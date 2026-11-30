@@ -15,11 +15,11 @@ import {
   FormGrid,
   FormField,
   Modal,
-  Alert,
   PageHeader,
   IconButton,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import { GeneralInformation } from './GeneralInformation';
 import { PersonalInformation } from './PersonalInformation';
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
@@ -217,6 +217,7 @@ export function EmployeeRegistration({
   isSavingEdit = false,
   saveEditError = null,
 }: EmployeeRegistrationProps) {
+  const toast = useToast();
   const isEditMode = mode === 'edit';
   // Optional: custom-fields context is only present inside the settings builder;
   // the registration form renders without it in production. Call the hook
@@ -834,7 +835,6 @@ export function EmployeeRegistration({
   const [isDraftsModalOpen, setIsDraftsModalOpen] = useState(false);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [pendingDestination, setPendingDestination] = useState<string | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [draftsList, setDraftsList] = useState<EmployeeRegistrationDraft[]>(() => {
     try {
@@ -854,10 +854,12 @@ export function EmployeeRegistration({
     }
   };
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
-  };
+  const showToast = useCallback(
+    (msg: string) => {
+      toast.info(msg);
+    },
+    [toast],
+  );
 
   const handleSaveDraft = useCallback(
     (overrideExit = false) => {
@@ -922,6 +924,7 @@ export function EmployeeRegistration({
       activeSection,
       getSectionSnapshot,
       onCancel,
+      showToast,
     ],
   );
 
@@ -960,7 +963,7 @@ export function EmployeeRegistration({
     if (onSaveEdit) {
       await onSaveEdit(formData);
     }
-  }, [formData, isSavingEdit, isSubmitting, onSaveEdit]);
+  }, [formData, isSavingEdit, isSubmitting, onSaveEdit, showToast]);
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -1040,7 +1043,14 @@ export function EmployeeRegistration({
       }
       navigateToSection(nextSectionId);
     }
-  }, [activeSection, allSections, registrationConfig, getSectionSnapshot, navigateToSection]);
+  }, [
+    activeSection,
+    allSections,
+    registrationConfig,
+    getSectionSnapshot,
+    navigateToSection,
+    showToast,
+  ]);
 
   const handleContinueDraft = (draft: EmployeeRegistrationDraft) => {
     setCurrentDraftId(draft.id);
@@ -1181,13 +1191,6 @@ export function EmployeeRegistration({
         className="bezent-modal__body employee-registration-workspace-content"
       >
         <Stack gap="xl">
-          {/* Toast Alert Banner */}
-          {toastMsg && (
-            <Alert variant="info" onDismiss={() => setToastMsg(null)}>
-              {toastMsg}
-            </Alert>
-          )}
-
           {/* Animated Chapter Page Container */}
           <div key={activeSection} className="bezent-chapter-page-transition">
             {activeSection === 'general' ? (

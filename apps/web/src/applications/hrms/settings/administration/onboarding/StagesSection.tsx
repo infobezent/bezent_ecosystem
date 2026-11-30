@@ -19,6 +19,7 @@ import {
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
 import { useOptionalAuth } from '../../../../../platform/auth';
+import { useToast } from '../../../../../platform/toast';
 import {
   fetchStageConfigs,
   createStageConfig,
@@ -82,10 +83,7 @@ export function StagesSection({
   // Reorder State
   const [reordering, setReordering] = useState(false);
 
-  // Global Feedback
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'danger'; message: string } | null>(
-    null,
-  );
+  const toast = useToast();
 
   const loadStages = useCallback(() => {
     let isMounted = true;
@@ -190,10 +188,7 @@ export function StagesSection({
         ),
       );
 
-      setFeedback({
-        type: 'success',
-        message: `Stage "${trimmedName}" updated successfully.`,
-      });
+      toast.success(`Stage "${trimmedName}" updated successfully.`);
       closeEditModal();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Failed to update stage configuration');
@@ -252,10 +247,7 @@ export function StagesSection({
         setStages(reloaded);
       }
 
-      setFeedback({
-        type: 'success',
-        message: `Custom stage "${trimmedName}" created successfully.`,
-      });
+      toast.success(`Custom stage "${trimmedName}" created successfully.`);
       closeAddModal();
     } catch (err) {
       setAddError(err instanceof Error ? err.message : 'Failed to create stage');
@@ -286,15 +278,9 @@ export function StagesSection({
         const updated = await reorderStageConfigs(newKeys);
         setStages(updated);
       }
-      setFeedback({
-        type: 'success',
-        message: `Workflow order updated: moved "${stage.name}" up.`,
-      });
+      toast.success(`Workflow order updated: moved "${stage.name}" up.`);
     } catch (err) {
-      setFeedback({
-        type: 'danger',
-        message: err instanceof Error ? err.message : 'Failed to reorder stages',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to reorder stages');
     } finally {
       setReordering(false);
     }
@@ -320,15 +306,9 @@ export function StagesSection({
         const updated = await reorderStageConfigs(newKeys);
         setStages(updated);
       }
-      setFeedback({
-        type: 'success',
-        message: `Workflow order updated: moved "${stage.name}" down.`,
-      });
+      toast.success(`Workflow order updated: moved "${stage.name}" down.`);
     } catch (err) {
-      setFeedback({
-        type: 'danger',
-        message: err instanceof Error ? err.message : 'Failed to reorder stages',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to reorder stages');
     } finally {
       setReordering(false);
     }
@@ -360,10 +340,7 @@ export function StagesSection({
       }
 
       setStages((prev) => prev.filter((s) => s.stageKey !== deletingStage.stageKey));
-      setFeedback({
-        type: 'success',
-        message: `Stage "${deletingStage.name}" deleted successfully.`,
-      });
+      toast.success(`Stage "${deletingStage.name}" deleted successfully.`);
       closeDeleteModal();
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Failed to delete stage');
@@ -415,12 +392,6 @@ export function StagesSection({
           ) : null
         }
       />
-
-      {feedback && (
-        <Alert variant={feedback.type} dismissible onDismiss={() => setFeedback(null)}>
-          {feedback.message}
-        </Alert>
-      )}
 
       {loading ? (
         <LoadingState label="Loading onboarding stages..." />

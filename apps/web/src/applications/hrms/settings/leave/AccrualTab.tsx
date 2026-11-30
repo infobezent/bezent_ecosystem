@@ -23,6 +23,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
 import { accrualApi } from './api/leaveAdminApi';
@@ -59,10 +60,10 @@ const errorText = (err: unknown, fallback: string) =>
 const days = (n: number | null) => (n === null ? 'No limit' : `${n} day(s)`);
 
 export function AccrualTab({ canManage = true, initialRows }: AccrualTabProps = {}) {
+  const toast = useToast();
   const [rows, setRows] = useState<AccrualRuleRow[]>(initialRows ?? []);
   const [loading, setLoading] = useState(!initialRows);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [editing, setEditing] = useState<AccrualRuleRow | null>(null);
 
   const load = useCallback(async () => {
@@ -124,11 +125,6 @@ export function AccrualTab({ canManage = true, initialRows }: AccrualTabProps = 
             },
           ]}
         />
-      )}
-      {success && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setSuccess(null)}>
-          {success}
-        </Alert>
       )}
       {error && (
         <Alert variant="error" title="Error" dismissible onDismiss={() => setError(null)}>
@@ -231,7 +227,7 @@ export function AccrualTab({ canManage = true, initialRows }: AccrualTabProps = 
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setSuccess(`Accrual rule for ${editing.leaveType.name} saved.`);
+            toast.success(`Accrual rule for ${editing.leaveType.name} saved.`);
             void load();
           }}
         />

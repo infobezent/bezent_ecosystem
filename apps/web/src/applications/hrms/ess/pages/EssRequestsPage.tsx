@@ -27,6 +27,7 @@ import {
   Divider,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import { essApi, type EssRequest } from '../api/essApi';
 
 const STATUS_FILTER_OPTIONS = [
@@ -64,10 +65,10 @@ const DOCUMENT_LETTER_PRESETS = [
 ];
 
 export function EssRequestsPage() {
+  const toast = useToast();
   const [requests, setRequests] = useState<EssRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('all');
@@ -132,7 +133,7 @@ export function EssRequestsPage() {
           reason: regReason.trim(),
           requestType: 'punch_correction',
         });
-        setSuccessMsg('Attendance regularization request submitted successfully.');
+        toast.success('Attendance regularization request submitted successfully.');
         setCreateOpen(false);
         setRegReason('');
         await load();
@@ -153,7 +154,7 @@ export function EssRequestsPage() {
           submittedAt: new Date().toISOString(),
         },
       });
-      setSuccessMsg('Your request has been submitted successfully.');
+      toast.success('Your request has been submitted successfully.');
       setCreateOpen(false);
       setSubject('');
       setDescription('');
@@ -170,11 +171,11 @@ export function EssRequestsPage() {
     setCancellingId(confirmCancelRequest.id);
     try {
       await essApi.cancelRequest(confirmCancelRequest.id);
-      setSuccessMsg('Request cancelled successfully.');
+      toast.success('Request cancelled successfully.');
       setConfirmCancelRequest(null);
       await load();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to cancel request');
+      toast.danger(err instanceof Error ? err.message : 'Failed to cancel request');
     } finally {
       setCancellingId(null);
     }
@@ -222,12 +223,6 @@ export function EssRequestsPage() {
           </Button>
         }
       />
-
-      {successMsg && (
-        <Alert variant="success" title="Success">
-          {successMsg}
-        </Alert>
-      )}
 
       {/* ── Summary Counters Strip ─────────────────────────────────── */}
       <Section title="Requests Overview">

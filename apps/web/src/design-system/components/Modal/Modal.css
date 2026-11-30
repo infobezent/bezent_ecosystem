@@ -33,7 +33,7 @@
   max-height: calc(100vh - 40px);
   background: var(--bg-surface, #ffffff);
   border: 1px solid #e9eaf4;
-  border-radius: 18px;
+  border-radius: var(--radius-modal, 8px);
   box-shadow:
     0 25px 50px -12px rgba(32, 45, 75, 0.2),
     0 0 0 1px rgba(32, 45, 75, 0.03);
@@ -79,7 +79,7 @@
   max-width: calc(100vw - 40px);
   height: 94vh;
   max-height: calc(100vh - 40px);
-  border-radius: 18px;
+  border-radius: var(--radius-modal, 8px);
   box-shadow: 0 25px 60px -15px rgba(32, 45, 75, 0.24);
 }
 
@@ -371,4 +371,12 @@
   border-top: 1px solid var(--border-subtle, #e7ebf0);
   background: var(--bg-surface-secondary, #f0f4f9);
   flex-shrink: 0;
+}
+
+/* ── Sharp Surface Rules for Popups & Inner Cards ── */
+.bezent-modal .bezent-card,
+.bezent-modal .bezent-card--clay,
+.bezent-modal .bezent-clay-card,
+.bezent-modal .bezent-section--card {
+  border-radius: var(--radius-sm, 6px) !important;
 }

@@ -15,6 +15,7 @@ import {
   Tabs,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { CompanyWorkspaceHeader } from '../components/CompanyWorkspaceHeader';
 import { AddUnitModal, type UnitType } from '../components/AddUnitModal';
@@ -56,6 +57,7 @@ export function CompanyOrganizationStructurePage({
   const { companyId } = useParams<{ companyId: string }>();
   const navigate = useNavigate();
   const { companies, isLoading: isContextLoading, selectCompany } = useTenantAdmin();
+  const toast = useToast();
 
   // Context resolution and tenant boundary
   const companyFromContext = useMemo(
@@ -71,7 +73,6 @@ export function CompanyOrganizationStructurePage({
   const [eligibleHeads, setEligibleHeads] = useState<EligibleHead[]>(initialEligibleHeads ?? []);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(!initialHierarchy);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState<boolean>(false);
 
   // Search & Type Filter state
@@ -330,12 +331,6 @@ export function CompanyOrganizationStructurePage({
             {error}
           </Alert>
         )}
-        {successMessage && (
-          <Alert variant="success" onDismiss={() => setSuccessMessage(null)}>
-            {successMessage}
-          </Alert>
-        )}
-
         {/* 3. Structure Toolbar */}
         <div className="bezent-structure-toolbar">
           <h2 className="bezent-structure-toolbar__title">Organization Structure</h2>
@@ -1048,7 +1043,7 @@ export function CompanyOrganizationStructurePage({
           initialParentId={addUnitDefaultParentId}
           onSuccess={async () => {
             await loadData();
-            setSuccessMessage('Organization unit created successfully.');
+            toast.success('Organization unit created successfully.');
           }}
         />
 
@@ -1065,7 +1060,7 @@ export function CompanyOrganizationStructurePage({
           eligibleHeads={eligibleHeads}
           onSuccess={async () => {
             await loadData();
-            setSuccessMessage('Organization unit updated successfully.');
+            toast.success('Organization unit updated successfully.');
           }}
         />
       </Stack>

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useToast } from '../../../../platform/toast';
 import {
   Page,
   PageHeader,
@@ -6,6 +7,7 @@ import {
   Stack,
   Inline,
   Button,
+  IconButton,
   Badge,
   Table,
   TableHead,
@@ -29,6 +31,16 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { AttendanceSectionTabs } from '../components/AttendanceSectionTabs';
 import { AttendanceImportModal } from '../components/import';
+import { RequestStatStrip } from '../components/RequestStatStrip';
+import { PunchLogsFilterDrawer } from '../components/PunchLogsFilterDrawer';
+import {
+  EMPTY_PUNCH_LOGS_FILTERS,
+  buildActivePunchLogsFilterChips,
+  buildPunchLogsQueryParams,
+  countActivePunchLogsFilters,
+  removePunchLogsFilterChip,
+  type PunchLogsFilterState,
+} from '../utils/punchLogsFilters';
 import {
   fetchPunchLogs,
   fetchPunchDetails,
@@ -110,8 +122,10 @@ function formatSourceLabel(source?: string | null): string {
 function formatDirectionLabel(direction?: string | null): string {
   if (!direction) return '—';
   const d = direction.toLowerCase().trim();
-  if (d === 'in' || d === 'break_in') return 'In';
-  if (d === 'out' || d === 'break_out') return 'Out';
+  if (d === 'in') return 'In';
+  if (d === 'out') return 'Out';
+  if (d === 'break_out') return 'Break Start';
+  if (d === 'break_in') return 'Break End';
   return d.charAt(0).toUpperCase() + d.slice(1);
 }
 
@@ -163,6 +177,7 @@ function extractSelfieThumbnail(punch: PunchLogItem): string | null {
 }
 
 export function PunchLogsPage() {
+  const toast = useToast();
   // ── 1. Page Header Date Range & Basis State ────────────────────────────────
   const [dateFrom, setDateFrom] = useState(() => new Date().toISOString().slice(0, 10));
   const [dateTo, setDateTo] = useState(() => new Date().toISOString().slice(0, 10));
@@ -173,9 +188,8 @@ export function PunchLogsPage() {
   // ── 3. Filter Bar State ───────────────────────────────────────────────────
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('all');
-  const [deviceFilter, setDeviceFilter] = useState('all');
-  const [resultFilter, setResultFilter] = useState('all');
+  const [appliedFilters, setAppliedFilters] =
+    useState<PunchLogsFilterState>(EMPTY_PUNCH_LOGS_FILTERS);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
   // ── Pagination State ──────────────────────────────────────────────────────
@@ -202,10 +216,6 @@ export function PunchLogsPage() {
 
   // ── Row Selection ─────────────────────────────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-
-  // ── Contextual Row Menu ───────────────────────────────────────────────────
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
 
   // ── 7. Punch Detail Drawer State ──────────────────────────────────────────
   const [drawerPunchId, setDrawerPunchId] = useState<string | null>(null);
@@ -235,12 +245,6 @@ export function PunchLogsPage() {
   const [retryPunchTarget, setRetryPunchTarget] = useState<PunchLogItem | null>(null);
   const [retrySubmitting, setRetrySubmitting] = useState(false);
 
-  // ── Feedback Toast / Banner ───────────────────────────────────────────────
-  const [bannerMessage, setBannerMessage] = useState<{
-    type: 'success' | 'danger' | 'info' | 'warning';
-    text: string;
-  } | null>(null);
-
   // ── Export Modal ──────────────────────────────────────────────────────────
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [exportScope, setExportScope] = useState<'all' | 'selected'>('all');
@@ -254,21 +258,6 @@ export function PunchLogsPage() {
     }, 300);
     return () => clearTimeout(handler);
   }, [search]);
-
-  // ── Close action menu & filter panel on click outside ─────────────────────
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      const target = e.target as HTMLElement;
-      if (!target.closest?.('.bezent-table-action-menu')) {
-        setActiveMenuId(null);
-      }
-      if (!target.closest?.('.bezent-filter-anchor')) {
-        setIsFilterPanelOpen(false);
-      }
-    }
-    window.addEventListener('mousedown', handleClickOutside);
-    return () => window.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   // ── Fetch Master Metadata on Mount ────────────────────────────────────────
   useEffect(() => {
@@ -291,39 +280,31 @@ export function PunchLogsPage() {
     return Array.from(set);
   }, [items]);
 
-  // ── Active Filter Count Calculation ───────────────────────────────────────
-  const appliedFilterCount = useMemo(() => {
-    let count = 0;
-    if (sourceFilter !== 'all') count += 1;
-    if (deviceFilter !== 'all') count += 1;
-    if (resultFilter !== 'all') count += 1;
-    return count;
-  }, [sourceFilter, deviceFilter, resultFilter]);
-
-  const hasActiveFilters = Boolean(
-    search.trim() || sourceFilter !== 'all' || deviceFilter !== 'all' || resultFilter !== 'all',
+  // ── Active Filter Count & Chips Calculation ───────────────────────────────
+  const appliedFilterCount = useMemo(
+    () => countActivePunchLogsFilters(appliedFilters),
+    [appliedFilters],
   );
+
+  const activeFilterChips = useMemo(
+    () => buildActivePunchLogsFilterChips(appliedFilters, departments, workLocations),
+    [appliedFilters, departments, workLocations],
+  );
+
+  const hasActiveFilters = Boolean(search.trim() || appliedFilterCount > 0);
 
   // ── Data Loader ───────────────────────────────────────────────────────────
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      const queryFilters = buildPunchLogsQueryParams(appliedFilters);
       const filter: PunchLogFilter = {
         dateFrom,
         dateTo,
         dateInterpretation,
         search: debouncedSearch || undefined,
-        source: sourceFilter === 'all' ? undefined : sourceFilter,
-        validationStatus:
-          resultFilter === 'accepted'
-            ? 'valid'
-            : resultFilter === 'flagged'
-              ? 'needs_review'
-              : resultFilter === 'rejected'
-                ? 'invalid'
-                : undefined,
-        processingState: resultFilter === 'failed' ? 'failed' : undefined,
+        ...queryFilters,
         page,
         limit,
       };
@@ -346,28 +327,37 @@ export function PunchLogsPage() {
     } finally {
       setLoading(false);
     }
-  }, [
-    dateFrom,
-    dateTo,
-    dateInterpretation,
-    debouncedSearch,
-    sourceFilter,
-    resultFilter,
-    page,
-    limit,
-  ]);
+  }, [dateFrom, dateTo, dateInterpretation, debouncedSearch, appliedFilters, page, limit]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
+  const activeSingleResult = appliedFilters.results.length === 1 ? appliedFilters.results[0] : null;
+
+  const handleCounterClick = (
+    targetResult: 'all' | 'accepted' | 'flagged' | 'duplicate' | 'unmatched' | 'failed',
+  ) => {
+    setPage(1);
+    setSelectedIds(new Set());
+    if (targetResult === 'all') {
+      setAppliedFilters((prev) => ({ ...prev, results: [] }));
+      return;
+    }
+    setAppliedFilters((prev) => {
+      const isAlreadyActive = prev.results.length === 1 && prev.results[0] === targetResult;
+      return {
+        ...prev,
+        results: isAlreadyActive ? [] : [targetResult],
+      };
+    });
+  };
+
   // ── Reset Filters ─────────────────────────────────────────────────────────
   const handleResetFilters = () => {
     setSearch('');
     setDebouncedSearch('');
-    setSourceFilter('all');
-    setDeviceFilter('all');
-    setResultFilter('all');
+    setAppliedFilters(EMPTY_PUNCH_LOGS_FILTERS);
     setSelectedIds(new Set());
     setPage(1);
   };
@@ -398,7 +388,6 @@ export function PunchLogsPage() {
 
   // ── 8. Investigate Flow Handlers ──────────────────────────────────────────
   const handleOpenInvestigation = (punch: PunchLogItem) => {
-    setActiveMenuId(null);
     setInvestigatingPunch(punch);
     setInvestigationDecision('accept');
     setInvestigationReason('');
@@ -422,10 +411,7 @@ export function PunchLogsPage() {
         investigationStatus: isAccept ? 'resolved' : 'closed',
         investigationNotes: `[Decision: ${isAccept ? 'Accepted' : 'Rejected'}] Reason: ${investigationReason.trim()} | Comment: ${investigationComment.trim()}`,
       });
-      setBannerMessage({
-        type: 'success',
-        text: `Punch marked as ${isAccept ? 'Accepted' : 'Rejected'}.`,
-      });
+      toast.success(`Punch marked as ${isAccept ? 'Accepted' : 'Rejected'}.`);
       setInvestigationModalOpen(false);
       setInvestigatingPunch(null);
       await loadData();
@@ -433,10 +419,7 @@ export function PunchLogsPage() {
         handleOpenDrawer(investigatingPunch.id, drawerTab);
       }
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Could not save investigation decision.',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Could not save investigation decision.');
     } finally {
       setInvestigationSubmitting(false);
     }
@@ -444,7 +427,6 @@ export function PunchLogsPage() {
 
   // ── 9. Retry Processing Flow Handlers ─────────────────────────────────────
   const handleOpenRetryConfirmation = (punch: PunchLogItem) => {
-    setActiveMenuId(null);
     setRetryPunchTarget(punch);
     setRetryModalOpen(true);
   };
@@ -454,21 +436,15 @@ export function PunchLogsPage() {
     setRetrySubmitting(true);
     try {
       await retryPunchProcessing([retryPunchTarget.id]);
-      setBannerMessage({
-        type: 'success',
-        text: 'Punch processed successfully.',
-      });
+      toast.success('Punch processed successfully.');
       setRetryModalOpen(false);
       setRetryPunchTarget(null);
       await loadData();
       if (drawerPunchId === retryPunchTarget.id) {
         handleOpenDrawer(retryPunchTarget.id, drawerTab);
       }
-    } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: 'Could not process this punch. Please check the details and try again.',
-      });
+    } catch {
+      toast.danger('Could not process this punch. Please check the details and try again.');
     } finally {
       setRetrySubmitting(false);
     }
@@ -497,22 +473,14 @@ export function PunchLogsPage() {
     setIsExporting(true);
     try {
       const selectedList = exportScope === 'selected' ? Array.from(selectedIds) : undefined;
+      const queryFilters = buildPunchLogsQueryParams(appliedFilters);
       const blob = await exportPunchLogsCsv(
         {
           dateFrom,
           dateTo,
           dateInterpretation,
           search: debouncedSearch || undefined,
-          source: sourceFilter === 'all' ? undefined : sourceFilter,
-          validationStatus:
-            resultFilter === 'accepted'
-              ? 'valid'
-              : resultFilter === 'flagged'
-                ? 'needs_review'
-                : resultFilter === 'rejected'
-                  ? 'invalid'
-                  : undefined,
-          processingState: resultFilter === 'failed' ? 'failed' : undefined,
+          ...queryFilters,
         },
         selectedList,
       );
@@ -527,12 +495,9 @@ export function PunchLogsPage() {
       window.URL.revokeObjectURL(url);
 
       setExportModalOpen(false);
-      setBannerMessage({ type: 'success', text: 'Punch logs export downloaded successfully.' });
+      toast.success('Punch logs export downloaded successfully.');
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Export failed.',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Export failed.');
     } finally {
       setIsExporting(false);
     }
@@ -582,12 +547,58 @@ export function PunchLogsPage() {
       <PageHeader title="Attendance" actions={<AttendanceSectionTabs group="records" />} />
 
       <Stack gap="md">
-        {/* Banner Notification */}
-        {bannerMessage && (
-          <Alert variant={bannerMessage.type} dismissible onDismiss={() => setBannerMessage(null)}>
-            {bannerMessage.text}
-          </Alert>
-        )}
+        <RequestStatStrip
+          ariaLabel="Punch logs summary"
+          stats={[
+            {
+              label: 'Total Punches',
+              value: counters.total,
+              tone: 'neutral',
+              onClick: () => handleCounterClick('all'),
+              hint: 'Show all punch events in selected date range',
+            },
+            {
+              label: 'Valid',
+              value: counters.valid,
+              tone: 'success',
+              active: activeSingleResult === 'accepted',
+              onClick: () => handleCounterClick('accepted'),
+              hint: 'Accepted punches used in attendance calculation',
+            },
+            {
+              label: 'Needs Review',
+              value: counters.needsReview,
+              tone: 'warning',
+              active: activeSingleResult === 'flagged',
+              onClick: () => handleCounterClick('flagged'),
+              hint: 'Flagged punches or active investigations',
+            },
+            {
+              label: 'Duplicates',
+              value: counters.duplicates,
+              tone: 'info',
+              active: activeSingleResult === 'duplicate',
+              onClick: () => handleCounterClick('duplicate'),
+              hint: 'Repeated punches within duplicate threshold',
+            },
+            {
+              label: 'Unmatched',
+              value: counters.unmatched,
+              tone: 'neutral',
+              active: activeSingleResult === 'unmatched',
+              onClick: () => handleCounterClick('unmatched'),
+              hint: 'Punches without a matched employee profile',
+            },
+            {
+              label: 'Processing Failed',
+              value: counters.processingFailed,
+              tone: 'danger',
+              active: activeSingleResult === 'failed',
+              onClick: () => handleCounterClick('failed'),
+              hint: 'Punches that failed attendance processing',
+            },
+          ]}
+        />
 
         {/* ── Unified Single-Line Directory Toolbar ── */}
         <div className="bezent-directory-toolbar bezent-att-directory-toolbar">
@@ -609,158 +620,34 @@ export function PunchLogsPage() {
                 size="md"
                 shape="rounded"
                 className={appliedFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                leftIcon={<BezentIcon name="filter" size={16} />}
                 onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+                aria-label={
+                  appliedFilterCount > 0 ? `Filters (${appliedFilterCount} active)` : 'Filters'
+                }
+                title={
+                  appliedFilterCount > 0 ? `Filters (${appliedFilterCount} active)` : 'Filters'
+                }
               >
-                Filters
+                <BezentIcon name="filter" size={16} />
                 {appliedFilterCount > 0 && (
-                  <span className="bezent-btn__filter-count">{appliedFilterCount}</span>
+                  <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
+                    {appliedFilterCount}
+                  </span>
                 )}
               </Button>
-
-              {isFilterPanelOpen && (
-                <div className="bezent-filter-panel" onClick={(e) => e.stopPropagation()}>
-                  {/* Panel Header */}
-                  <div className="bezent-filter-panel__header">
-                    <div className="bezent-filter-panel__title-group">
-                      <BezentIcon name="filter" size={16} />
-                      <h3 className="bezent-filter-panel__title">Filter Punch Logs</h3>
-                    </div>
-                    <button
-                      type="button"
-                      className="bezent-filter-panel__close-btn"
-                      aria-label="Close filter panel"
-                      onClick={() => setIsFilterPanelOpen(false)}
-                    >
-                      <BezentIcon name="close" size={18} />
-                    </button>
-                  </div>
-
-                  {/* Panel Form Body */}
-                  <div className="bezent-filter-panel__body-compact">
-                    <div className="bezent-filter-form-grid">
-                      {/* Source Filter */}
-                      <div className="bezent-filter-form-group">
-                        <label className="bezent-filter-label" htmlFor="filter-source">
-                          Source
-                        </label>
-                        <div className="bezent-filter-select-wrap">
-                          <select
-                            id="filter-source"
-                            className="bezent-filter-select-control"
-                            value={sourceFilter}
-                            onChange={(e) => {
-                              setSourceFilter(e.target.value);
-                              setPage(1);
-                            }}
-                          >
-                            <option value="all">All Sources</option>
-                            <option value="biometric">Biometric</option>
-                            <option value="web">Web</option>
-                            <option value="mobile">Mobile</option>
-                            <option value="manual">Manual</option>
-                            <option value="import">Import</option>
-                          </select>
-                          <span className="bezent-filter-select-chevron">
-                            <BezentIcon name="chevronDown" size={16} />
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Device Filter */}
-                      <div className="bezent-filter-form-group">
-                        <label className="bezent-filter-label" htmlFor="filter-device">
-                          Device
-                        </label>
-                        <div className="bezent-filter-select-wrap">
-                          <select
-                            id="filter-device"
-                            className="bezent-filter-select-control"
-                            value={deviceFilter}
-                            onChange={(e) => {
-                              setDeviceFilter(e.target.value);
-                              setPage(1);
-                            }}
-                          >
-                            <option value="all">All Devices</option>
-                            {knownDevices.map((dev) => (
-                              <option key={dev} value={dev}>
-                                {dev}
-                              </option>
-                            ))}
-                          </select>
-                          <span className="bezent-filter-select-chevron">
-                            <BezentIcon name="chevronDown" size={16} />
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Result Filter */}
-                      <div className="bezent-filter-form-group--full">
-                        <label className="bezent-filter-label" htmlFor="filter-result">
-                          Result
-                        </label>
-                        <div className="bezent-filter-select-wrap">
-                          <select
-                            id="filter-result"
-                            className="bezent-filter-select-control"
-                            value={resultFilter}
-                            onChange={(e) => {
-                              setResultFilter(e.target.value);
-                              setPage(1);
-                            }}
-                          >
-                            <option value="all">All</option>
-                            <option value="accepted">Accepted</option>
-                            <option value="flagged">Flagged</option>
-                            <option value="rejected">Rejected</option>
-                            <option value="failed">Failed to Process</option>
-                          </select>
-                          <span className="bezent-filter-select-chevron">
-                            <BezentIcon name="chevronDown" size={16} />
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Panel Footer */}
-                  <div className="bezent-filter-panel__footer-compact">
-                    <button
-                      type="button"
-                      className="bezent-filter-panel__clear-btn"
-                      onClick={handleResetFilters}
-                      disabled={!hasActiveFilters}
-                    >
-                      Clear all
-                    </button>
-                    <div className="bezent-filter-panel__footer-actions">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        shape="rounded"
-                        onClick={() => setIsFilterPanelOpen(false)}
-                      >
-                        Apply Filters
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
 
-            {hasActiveFilters && (
-              <Button
-                variant="outline"
-                size="md"
-                shape="rounded"
-                leftIcon={<BezentIcon name="reset" size={14} />}
-                onClick={handleResetFilters}
-                title="Reset all active filters"
-              >
-                Reset
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="md"
+              shape="rounded"
+              onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              aria-label="Reset all active filters"
+              title="Reset all active filters"
+            >
+              <BezentIcon name="reset" size={16} />
+            </Button>
           </div>
 
           <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
@@ -844,59 +731,32 @@ export function PunchLogsPage() {
           </div>
         </div>
 
-        {/* Active Filter Chips Strip */}
+        {/* Active Filter Chips Strip (Matches Daily & Monthly Attendance) */}
         {appliedFilterCount > 0 && (
-          <div className="bezent-active-chips-strip">
-            {sourceFilter !== 'all' && (
-              <span className="bezent-active-filter-chip">
-                <span>{`Source: ${formatSourceLabel(sourceFilter)}`}</span>
+          <div className="bezent-att-active-chips-bar" aria-label="Active filters">
+            {activeFilterChips.map((chip) => (
+              <span key={chip.key} className="bezent-att-chip">
+                <span>{chip.label}</span>
                 <button
                   type="button"
-                  className="bezent-active-filter-chip__remove"
-                  aria-label="Remove source filter"
+                  className="bezent-att-chip__remove"
+                  aria-label={`Remove ${chip.label}`}
                   onClick={() => {
-                    setSourceFilter('all');
+                    setAppliedFilters((prev) => removePunchLogsFilterChip(prev, chip));
                     setPage(1);
                   }}
                 >
                   ×
                 </button>
               </span>
-            )}
-
-            {deviceFilter !== 'all' && (
-              <span className="bezent-active-filter-chip">
-                <span>{`Device: ${deviceFilter}`}</span>
-                <button
-                  type="button"
-                  className="bezent-active-filter-chip__remove"
-                  aria-label="Remove device filter"
-                  onClick={() => {
-                    setDeviceFilter('all');
-                    setPage(1);
-                  }}
-                >
-                  ×
-                </button>
-              </span>
-            )}
-
-            {resultFilter !== 'all' && (
-              <span className="bezent-active-filter-chip">
-                <span>{`Result: ${resultFilter.charAt(0).toUpperCase() + resultFilter.slice(1)}`}</span>
-                <button
-                  type="button"
-                  className="bezent-active-filter-chip__remove"
-                  aria-label="Remove result filter"
-                  onClick={() => {
-                    setResultFilter('all');
-                    setPage(1);
-                  }}
-                >
-                  ×
-                </button>
-              </span>
-            )}
+            ))}
+            <button
+              type="button"
+              className="bezent-att-chips-clear-all"
+              onClick={handleResetFilters}
+            >
+              Clear all
+            </button>
           </div>
         )}
 
@@ -926,301 +786,281 @@ export function PunchLogsPage() {
           </Card>
         )}
 
-        {/* ── 10. Empty & Error States / 5. Main Table (Spec Section 5 & 10) ── */}
-        {loading ? (
-          <Card padding="none">
-            <Table compact hoverable>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell className="bezent-table-col--select">
-                    <Checkbox disabled aria-label="Select all rows" />
-                  </TableHeaderCell>
-                  <TableHeaderCell>Employee</TableHeaderCell>
-                  <TableHeaderCell>Punch Time</TableHeaderCell>
-                  <TableHeaderCell>Direction</TableHeaderCell>
-                  <TableHeaderCell>Source</TableHeaderCell>
-                  <TableHeaderCell>Device</TableHeaderCell>
-                  <TableHeaderCell>Location</TableHeaderCell>
-                  <TableHeaderCell>Result</TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--actions">Actions</TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableSkeleton rows={8} columns={9} />
-            </Table>
-          </Card>
-        ) : error ? (
-          <Alert variant="danger" title="Could not load punch logs">
-            <span>Something went wrong while loading.</span>
-            <Inline gap="xs">
-              <Button variant="secondary" size="sm" onClick={loadData}>
-                Retry
-              </Button>
-            </Inline>
-          </Alert>
-        ) : items.length === 0 ? (
-          hasActiveFilters ? (
-            <EmptyState
-              variant="attendance"
-              title="No matching punches"
-              description="No punches match your filters."
-              primaryAction={{
-                label: 'Reset Filters',
-                onClick: handleResetFilters,
-              }}
-            />
-          ) : (
-            <EmptyState
-              variant="attendance"
-              title="No punches found"
-              description="No punches were captured for the selected date range."
-            />
-          )
-        ) : (
-          <Card padding="none">
-            <Table compact hoverable>
-              <TableHead>
-                <TableRow>
-                  {/* Select Checkbox */}
-                  <TableHeaderCell className="bezent-table-col--select">
-                    <Checkbox
-                      checked={selectedIds.size === items.length && items.length > 0}
-                      onChange={handleToggleSelectAll}
-                      aria-label="Select all rows"
-                    />
-                  </TableHeaderCell>
-                  {/* 1. Employee */}
-                  <TableHeaderCell>Employee</TableHeaderCell>
-                  {/* 2. Punch Time (Matches Event Time basis) */}
-                  <TableHeaderCell>Punch Time</TableHeaderCell>
-                  {/* 3. Direction */}
-                  <TableHeaderCell>Direction</TableHeaderCell>
-                  {/* 4. Source */}
-                  <TableHeaderCell>Source</TableHeaderCell>
-                  {/* 5. Device */}
-                  <TableHeaderCell>Device</TableHeaderCell>
-                  {/* 6. Location */}
-                  <TableHeaderCell>Location</TableHeaderCell>
-                  {/* 7. Result */}
-                  <TableHeaderCell>Result</TableHeaderCell>
-                  {/* 8. Used in Calculation */}
-                  <TableHeaderCell>Used in Calculation</TableHeaderCell>
-                  {/* 9. Actions (Sticky Right) */}
-                  <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                    Actions
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
-
-              <TableBody>
-                {items.map((punch) => {
-                  const isSelected = selectedIds.has(punch.id);
-                  const isMenuOpen = activeMenuId === punch.id;
-                  const resultBadge = getPunchResultBadge(punch);
-                  const deviceName = extractTerminalDeviceName(punch);
-                  const selfieUrl = extractSelfieThumbnail(punch);
-                  const isUsedInCalc =
-                    punch.linkedAttendanceId !== null &&
-                    punch.linkedAttendanceId !== undefined &&
-                    resultBadge.label === 'Accepted';
-
-                  return (
-                    <TableRow key={punch.id} onClick={() => handleOpenDrawer(punch.id)}>
-                      {/* Checkbox */}
-                      <TableCell
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleSelectRow(punch.id);
-                        }}
-                      >
+        {/* ── 10. Table & Right-Side Filter Push Drawer (Width: 340px) ── */}
+        <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          <div className="bezent-att-table-container">
+            {loading ? (
+              <Card padding="none">
+                <Table compact hoverable>
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell className="bezent-table-col--select">
+                        <Checkbox disabled aria-label="Select all rows" />
+                      </TableHeaderCell>
+                      <TableHeaderCell>Employee</TableHeaderCell>
+                      <TableHeaderCell>Punch Time</TableHeaderCell>
+                      <TableHeaderCell>Direction</TableHeaderCell>
+                      <TableHeaderCell>Source</TableHeaderCell>
+                      <TableHeaderCell>Device</TableHeaderCell>
+                      <TableHeaderCell>Location</TableHeaderCell>
+                      <TableHeaderCell>Result</TableHeaderCell>
+                      <TableHeaderCell>Used in Calculation</TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--actions bezent-att-col--actions-single">
+                        Actions
+                      </TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableSkeleton rows={8} columns={10} label="Loading punch logs…" />
+                </Table>
+              </Card>
+            ) : error ? (
+              <Alert variant="danger" title="Could not load punch logs">
+                <span>Something went wrong while loading.</span>
+                <Inline gap="xs">
+                  <Button variant="secondary" size="sm" onClick={loadData}>
+                    Retry
+                  </Button>
+                </Inline>
+              </Alert>
+            ) : items.length === 0 ? (
+              hasActiveFilters ? (
+                <EmptyState
+                  variant="attendance"
+                  title="No matching punches"
+                  description="No punches match your filters."
+                  primaryAction={{
+                    label: 'Reset Filters',
+                    onClick: handleResetFilters,
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  variant="attendance"
+                  title="No punches found"
+                  description="No punches were captured for the selected date range."
+                />
+              )
+            ) : (
+              <Card padding="none">
+                <Table compact hoverable>
+                  <TableHead>
+                    <TableRow>
+                      {/* Select Checkbox */}
+                      <TableHeaderCell className="bezent-table-col--select">
                         <Checkbox
-                          checked={isSelected}
-                          onChange={() => handleToggleSelectRow(punch.id)}
-                          aria-label={`Select punch event ${punch.id}`}
+                          checked={selectedIds.size === items.length && items.length > 0}
+                          onChange={handleToggleSelectAll}
+                          aria-label="Select all rows"
                         />
-                      </TableCell>
+                      </TableHeaderCell>
+                      {/* 1. Employee */}
+                      <TableHeaderCell>Employee</TableHeaderCell>
+                      {/* 2. Punch Time (Matches Event Time basis) */}
+                      <TableHeaderCell>Punch Time</TableHeaderCell>
+                      {/* 3. Direction */}
+                      <TableHeaderCell>Direction</TableHeaderCell>
+                      {/* 4. Source */}
+                      <TableHeaderCell>Source</TableHeaderCell>
+                      {/* 5. Device */}
+                      <TableHeaderCell>Device</TableHeaderCell>
+                      {/* 6. Location */}
+                      <TableHeaderCell>Location</TableHeaderCell>
+                      {/* 7. Result */}
+                      <TableHeaderCell>Result</TableHeaderCell>
+                      {/* 8. Used in Calculation */}
+                      <TableHeaderCell>Used in Calculation</TableHeaderCell>
+                      {/* 9. Actions (Sticky Right) */}
+                      <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                        Actions
+                      </TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
 
-                      {/* 1. Employee (Avatar + Name + ID + optional selfie thumbnail) */}
-                      <TableCell>
-                        <div className="bezent-table-cell--avatar-meta">
-                          <Avatar
-                            initials={
-                              punch.employeeName
-                                ? punch.employeeName.slice(0, 2).toUpperCase()
-                                : '?'
-                            }
-                            alt={punch.employeeName || 'Unmatched'}
-                            src={selfieUrl || punch.avatarUrl}
-                            size="sm"
-                          />
-                          <div className="bezent-table-meta-group">
-                            <span className="bezent-table-meta-title">
-                              {punch.employeeName || 'Unmatched Identity'}
-                            </span>
-                            <span className="bezent-table-meta-subtitle">
-                              {punch.employeeCode || punch.rawIdentifier || '—'}
-                            </span>
-                          </div>
-                        </div>
-                      </TableCell>
+                  <TableBody>
+                    {items.map((punch) => {
+                      const isSelected = selectedIds.has(punch.id);
+                      const resultBadge = getPunchResultBadge(punch);
+                      const deviceName = extractTerminalDeviceName(punch);
+                      const selfieUrl = extractSelfieThumbnail(punch);
+                      const isUsedInCalc =
+                        punch.linkedAttendanceId !== null &&
+                        punch.linkedAttendanceId !== undefined &&
+                        resultBadge.label === 'Accepted';
 
-                      {/* 2. Punch Time (Date + HH:MM:SS 24-hr format) */}
-                      <TableCell>
-                        <span className="bezent-table-meta-title">
-                          {format24HourTime(punch.punchTime)}
-                        </span>
-                      </TableCell>
-
-                      {/* 3. Direction (In / Out) */}
-                      <TableCell>
-                        <span className="bezent-table-meta-title">
-                          {formatDirectionLabel(punch.punchType)}
-                        </span>
-                      </TableCell>
-
-                      {/* 4. Source Badge */}
-                      <TableCell>
-                        <Badge variant="neutral">{formatSourceLabel(punch.source)}</Badge>
-                      </TableCell>
-
-                      {/* 5. Device (Terminal name, else —) */}
-                      <TableCell>
-                        <span className="bezent-table-meta-title">{deviceName}</span>
-                      </TableCell>
-
-                      {/* 6. Location (Zone name or Outside zone / —) */}
-                      <TableCell>
-                        <span className="bezent-table-meta-title">{punch.workLocation || '—'}</span>
-                      </TableCell>
-
-                      {/* 7. Result Badge */}
-                      <TableCell>
-                        <span title={resultBadge.tooltip}>
-                          <Badge variant={resultBadge.variant}>{resultBadge.label}</Badge>
-                        </span>
-                      </TableCell>
-
-                      {/* 8. Used in Calculation (Yes / No) */}
-                      <TableCell>
-                        <span className="bezent-table-meta-title">
-                          {isUsedInCalc ? 'Yes' : 'No'}
-                        </span>
-                      </TableCell>
-
-                      {/* 9. Row Actions (Sticky Right — Spec Section 6) */}
-                      <TableCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                        <div
-                          className="bezent-table-action-menu"
-                          ref={isMenuOpen ? menuRef : undefined}
-                        >
-                          <button
-                            type="button"
-                            className={`bezent-table-action-btn ${isMenuOpen ? 'is-active' : ''}`}
+                      return (
+                        <TableRow key={punch.id} onClick={() => handleOpenDrawer(punch.id)}>
+                          {/* Checkbox */}
+                          <TableCell
                             onClick={(e) => {
                               e.stopPropagation();
-                              setActiveMenuId(isMenuOpen ? null : punch.id);
+                              handleToggleSelectRow(punch.id);
                             }}
-                            aria-label={`Actions for punch ${punch.id}`}
                           >
-                            <BezentIcon name="more" size={16} />
-                          </button>
+                            <Checkbox
+                              checked={isSelected}
+                              onChange={() => handleToggleSelectRow(punch.id)}
+                              aria-label={`Select punch event ${punch.id}`}
+                            />
+                          </TableCell>
 
-                          {isMenuOpen && (
-                            <div
-                              className="bezent-table-action-menu__dropdown"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {/* Open detail: Always */}
-                              <button
-                                type="button"
-                                className="bezent-table-action-menu__item"
-                                onClick={() => {
-                                  setActiveMenuId(null);
+                          {/* 1. Employee (Avatar + Name + ID + optional selfie thumbnail) */}
+                          <TableCell>
+                            <div className="bezent-table-cell--avatar-meta">
+                              <Avatar
+                                initials={
+                                  punch.employeeName
+                                    ? punch.employeeName.slice(0, 2).toUpperCase()
+                                    : '?'
+                                }
+                                alt={punch.employeeName || 'Unmatched'}
+                                src={selfieUrl || punch.avatarUrl}
+                                size="sm"
+                              />
+                              <div className="bezent-table-meta-group">
+                                <span className="bezent-table-meta-title">
+                                  {punch.employeeName || 'Unmatched Identity'}
+                                </span>
+                                <span className="bezent-table-meta-subtitle">
+                                  {punch.employeeCode || punch.rawIdentifier || '—'}
+                                </span>
+                              </div>
+                            </div>
+                          </TableCell>
+
+                          {/* 2. Punch Time (Date + HH:MM:SS 24-hr format) */}
+                          <TableCell>
+                            <span className="bezent-table-meta-title">
+                              {format24HourTime(punch.punchTime)}
+                            </span>
+                          </TableCell>
+
+                          {/* 3. Direction (In / Out) */}
+                          <TableCell>
+                            <span className="bezent-table-meta-title">
+                              {formatDirectionLabel(punch.punchType)}
+                            </span>
+                          </TableCell>
+
+                          {/* 4. Source Badge */}
+                          <TableCell>
+                            <Badge variant="neutral">{formatSourceLabel(punch.source)}</Badge>
+                          </TableCell>
+
+                          {/* 5. Device (Terminal name, else —) */}
+                          <TableCell>
+                            <span className="bezent-table-meta-title">{deviceName}</span>
+                          </TableCell>
+
+                          {/* 6. Location (Zone name or Outside zone / —) */}
+                          <TableCell>
+                            <span className="bezent-table-meta-title">
+                              {punch.workLocation || '—'}
+                            </span>
+                          </TableCell>
+
+                          {/* 7. Result Badge */}
+                          <TableCell>
+                            <span title={resultBadge.tooltip}>
+                              <Badge variant={resultBadge.variant}>{resultBadge.label}</Badge>
+                            </span>
+                          </TableCell>
+
+                          {/* 8. Used in Calculation (Yes / No) */}
+                          <TableCell>
+                            <span className="bezent-table-meta-title">
+                              {isUsedInCalc ? 'Yes' : 'No'}
+                            </span>
+                          </TableCell>
+
+                          {/* 9. Row Actions (Sticky Right — Simple View Icon) */}
+                          <TableCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                            <div className="bezent-table-row-actions bezent-att-row-actions">
+                              <IconButton
+                                label="View details"
+                                variant="ghost"
+                                tooltipDirection="left"
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   handleOpenDrawer(punch.id, 'info');
                                 }}
+                                aria-label={`View punch details for ${punch.employeeName || punch.id}`}
                               >
-                                <BezentIcon name="visibility" size={14} /> View Details
-                              </button>
-
-                              {/* Investigate: When Flagged */}
-                              {resultBadge.label === 'Flagged' && (
-                                <button
-                                  type="button"
-                                  className="bezent-table-action-menu__item"
-                                  onClick={() => handleOpenInvestigation(punch)}
-                                >
-                                  <BezentIcon name="search" size={14} /> Investigate
-                                </button>
-                              )}
-
-                              {/* Retry: When Failed */}
-                              {resultBadge.label === 'Failed' && (
-                                <button
-                                  type="button"
-                                  className="bezent-table-action-menu__item"
-                                  onClick={() => handleOpenRetryConfirmation(punch)}
-                                >
-                                  <BezentIcon name="reset" size={14} /> Retry Processing
-                                </button>
-                              )}
+                                <BezentIcon name="visibility" size={17} />
+                              </IconButton>
                             </div>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
 
-            {/* Table Footer: Clean Records Summary & Enterprise Pagination */}
-            <div className="bezent-att-table-footer">
-              <span className="bezent-att-table-footer-info" aria-live="polite">
-                {totalPages <= 1
-                  ? `Showing all ${items.length} ${items.length === 1 ? 'record' : 'records'}`
-                  : `Showing ${(page - 1) * limit + 1}–${Math.min(page * limit, totalCount)} of ${totalCount} records`}
-              </span>
+                {/* Table Footer: Clean Records Summary & Enterprise Pagination */}
+                <div className="bezent-att-table-footer">
+                  <span className="bezent-att-table-footer-info" aria-live="polite">
+                    {totalPages <= 1
+                      ? `Showing all ${items.length} ${items.length === 1 ? 'record' : 'records'}`
+                      : `Showing ${(page - 1) * limit + 1}–${Math.min(page * limit, totalCount)} of ${totalCount} records`}
+                  </span>
 
-              {totalPages > 1 && (
-                <div className="bezent-pagination" role="navigation" aria-label="Pagination">
-                  <button
-                    type="button"
-                    className="bezent-pagination__btn"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    aria-label="Previous page"
-                  >
-                    ‹
-                  </button>
-                  {getPaginationItems(page, totalPages).map((item, idx) =>
-                    item === 'ellipsis' ? (
-                      <span key={`ellipsis-${idx}`} className="bezent-pagination__ellipsis">
-                        …
-                      </span>
-                    ) : (
+                  {totalPages > 1 && (
+                    <div className="bezent-pagination" role="navigation" aria-label="Pagination">
                       <button
-                        key={`page-${item}`}
                         type="button"
-                        className={`bezent-pagination__btn ${item === page ? 'is-active' : ''}`}
-                        onClick={() => setPage(item)}
+                        className="bezent-pagination__btn"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        aria-label="Previous page"
                       >
-                        {item}
+                        ‹
                       </button>
-                    ),
+                      {getPaginationItems(page, totalPages).map((item, idx) =>
+                        item === 'ellipsis' ? (
+                          <span key={`ellipsis-${idx}`} className="bezent-pagination__ellipsis">
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={`page-${item}`}
+                            type="button"
+                            className={`bezent-pagination__btn ${item === page ? 'is-active' : ''}`}
+                            onClick={() => setPage(item)}
+                          >
+                            {item}
+                          </button>
+                        ),
+                      )}
+                      <button
+                        type="button"
+                        className="bezent-pagination__btn"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        aria-label="Next page"
+                      >
+                        ›
+                      </button>
+                    </div>
                   )}
-                  <button
-                    type="button"
-                    className="bezent-pagination__btn"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    aria-label="Next page"
-                  >
-                    ›
-                  </button>
                 </div>
-              )}
-            </div>
-          </Card>
-        )}
+              </Card>
+            )}
+          </div>
+
+          {isFilterPanelOpen && (
+            <PunchLogsFilterDrawer
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              appliedFilters={appliedFilters}
+              onApply={(nextFilters) => {
+                setAppliedFilters(nextFilters);
+                setPage(1);
+              }}
+              departments={departments}
+              workLocations={workLocations}
+              knownDevices={knownDevices}
+            />
+          )}
+        </div>
 
         {/* ── 7. Punch Detail Drawer (Spec Section 7) ── */}
         <Modal
@@ -1235,6 +1075,35 @@ export function PunchLogsPage() {
               activeId={drawerTab}
               onChange={(id) => setDrawerTab(id as 'info' | 'location' | 'processing' | 'history')}
             />
+          }
+          footer={
+            drawerDetail ? (
+              <Inline justify="between" align="center">
+                <Button variant="ghost" onClick={handleCloseDrawer}>
+                  Close
+                </Button>
+                <Inline gap="xs">
+                  {getPunchResultBadge(drawerDetail).label === 'Flagged' && (
+                    <Button
+                      variant="secondary"
+                      leftIcon={<BezentIcon name="search" size={15} />}
+                      onClick={() => handleOpenInvestigation(drawerDetail)}
+                    >
+                      Investigate
+                    </Button>
+                  )}
+                  {getPunchResultBadge(drawerDetail).label === 'Failed' && (
+                    <Button
+                      variant="primary"
+                      leftIcon={<BezentIcon name="reset" size={15} />}
+                      onClick={() => handleOpenRetryConfirmation(drawerDetail)}
+                    >
+                      Retry Processing
+                    </Button>
+                  )}
+                </Inline>
+              </Inline>
+            ) : undefined
           }
         >
           {drawerLoading ? (

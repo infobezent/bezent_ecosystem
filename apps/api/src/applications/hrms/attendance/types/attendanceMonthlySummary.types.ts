@@ -12,6 +12,16 @@ export interface MonthlySummaryRow {
   employeeCode: string;
   departmentName: string;
   departmentId?: string;
+  locationId?: string | null;
+  locationName?: string | null;
+  shiftId?: string | null;
+  shiftName?: string | null;
+  shiftScheduleRef?: string | null;
+  employmentType?: string | null;
+  pendingDays?: number;
+  attendancePercentage?: number;
+  missedPunchCount?: number;
+  hasMissedPunch?: boolean;
   month: string;
   timezone: string;
   scheduledDays: number;
@@ -78,12 +88,18 @@ export interface MonthlySummaryFilter {
   locationId?: string;
   reportingManagerId?: string;
   shiftId?: string;
+  employmentType?: string;
   employmentStatus?: string;
-  reviewState?: AttendanceReviewState;
+  reviewState?: AttendanceReviewState | string;
   isLocked?: boolean;
   hasExceptions?: boolean;
   hasPendingCorrections?: boolean;
   hasProcessingIssues?: boolean;
+  hasMissedPunch?: boolean;
+  minAbsentDays?: number;
+  minPendingDays?: number;
+  minLateDays?: number;
+  maxAttendancePct?: number;
   counterFilter?: 'all' | 'ready' | 'needs_review' | 'issues' | 'locked' | 'corrections';
   page?: number;
   pageSize?: number;
@@ -114,6 +130,13 @@ export interface MonthlySummaryDailyRecord {
   onDutyStatus?: string;
   leaveType?: string;
   leaveMinutes?: number;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  source?: string | null;
+  workLocation?: string | null;
+  isWfh?: boolean;
+  isMissingPunch?: boolean;
+  notes?: string | null;
   isLate: boolean;
   lateMinutes: number;
   isEarlyExit: boolean;
@@ -136,6 +159,11 @@ export interface MonthlySummaryReadinessReport {
   evaluatedAt: string;
 }
 
+export type MonthlyHistoryEventCategory =
+  'review' | 'back' | 'adjust' | 'leave' | 'system' | 'punch';
+
+export type MonthlyHistorySource = 'Web' | 'Biometric' | 'Manual' | 'System';
+
 export interface MonthlySummaryReviewHistoryItem {
   id: string;
   reviewerUserId: string;
@@ -145,6 +173,17 @@ export interface MonthlySummaryReviewHistoryItem {
   reviewNotes?: string | null;
   reopenReason?: string | null;
   createdAt: string;
+  timezone?: string;
+  category?: MonthlyHistoryEventCategory;
+  eventType?: string;
+  title?: string;
+  actorName?: string;
+  source?: MonthlyHistorySource;
+  beforeValue?: string | null;
+  afterValue?: string | null;
+  note?: string | null;
+  workday?: string | null;
+  readOnly?: boolean;
 }
 
 export interface MonthlySummaryBulkActionInput {
@@ -184,7 +223,15 @@ export interface MonthlySummaryExportInput {
   level: 'standard' | 'detailed' | 'audit';
   departmentId?: string;
   payrollReadiness?: AttendancePayrollReadiness;
-  reviewState?: AttendanceReviewState;
+  reviewState?: AttendanceReviewState | string;
+  locationId?: string;
+  shiftId?: string;
+  employmentType?: string;
+  minAbsentDays?: number;
+  minPendingDays?: number;
+  minLateDays?: number;
+  maxAttendancePct?: number;
+  hasMissedPunch?: boolean;
   search?: string;
 }
 

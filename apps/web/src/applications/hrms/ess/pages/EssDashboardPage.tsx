@@ -11,7 +11,6 @@ import {
   LoadingState,
   EmptyState,
   ProgressBar,
-  EmployeeCartoonAvatar,
   Modal,
   Input,
 } from '../../../../design-system/components';
@@ -21,6 +20,7 @@ import {
   type AttendanceSummaryMetrics,
 } from '../components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   essApi,
   type EssDashboardData,
@@ -31,6 +31,7 @@ import { useEssAttendance } from '../hooks';
 
 export function EssDashboardPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [data, setData] = useState<EssDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,30 +48,6 @@ export function EssDashboardPage() {
   // Feed comment dialog
   const [commentModalPost, setCommentModalPost] = useState<EssFeedPost | null>(null);
   const [commentText, setCommentText] = useState('');
-
-  // Cartoon avatar preference state
-  const [avatarPreference, setAvatarPreference] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('bezent_ess_avatar_preference');
-    } catch {
-      return null;
-    }
-  });
-  const [showAvatarModal, setShowAvatarModal] = useState(false);
-
-  const handleSelectAvatarPreference = (pref: string | null) => {
-    setAvatarPreference(pref);
-    try {
-      if (pref) {
-        localStorage.setItem('bezent_ess_avatar_preference', pref);
-      } else {
-        localStorage.removeItem('bezent_ess_avatar_preference');
-      }
-    } catch {
-      // ignore storage unavailability
-    }
-    setShowAvatarModal(false);
-  };
 
   // Monthly Attendance Snapshot Month state
   const [selectedMonthDate, setSelectedMonthDate] = useState<Date>(new Date());
@@ -161,6 +138,14 @@ export function EssDashboardPage() {
     onRefresh: fetchDashboard,
   });
 
+  useEffect(() => {
+    if (punchSuccess) toast.success(punchSuccess);
+  }, [punchSuccess, toast]);
+
+  useEffect(() => {
+    if (punchError) toast.danger(punchError, 'Action Error');
+  }, [punchError, toast]);
+
   const handleToggleLike = (postId: string) => {
     setLocalPosts((prev) =>
       prev.map((post) => {
@@ -238,24 +223,12 @@ export function EssDashboardPage() {
   return (
     <Page>
       <div className="ess-dashboard-content">
-        {punchError && (
-          <Alert variant="error" title="Action Error">
-            {punchError}
-          </Alert>
-        )}
-        {punchSuccess && (
-          <Alert variant="success" title="Success">
-            {punchSuccess}
-          </Alert>
-        )}
-
         {/* ── 1. Unified Employee Welcome + Attendance Hero Card (Approved Design) ─── */}
         <EssAttendanceHero
           employee={{
             firstName: emp.firstName,
             lastName: emp.lastName,
             gender: emp.gender,
-            avatarPreference,
             designationTitle: emp.designationTitle,
             departmentName: emp.departmentName,
             employeeNumber: emp.employeeNumber,
@@ -271,6 +244,9 @@ export function EssDashboardPage() {
             isOnBreak: today.isOnBreak,
             currentBreakType: today.currentBreakType,
             currentBreakStartTime: today.currentBreakStartTime,
+            breakAllowanceMinutes: today.breakAllowanceMinutes,
+            scheduledBreakLabel: today.scheduledBreakLabel,
+            nextScheduledBreak: today.nextScheduledBreak,
             status: today.status,
             shift: today.shift,
             workLocation: today.workLocation,
@@ -295,7 +271,6 @@ export function EssDashboardPage() {
           onCheckOut={handleCheckOut}
           onStartBreak={() => handleStartBreak('tea')}
           onEndBreak={handleEndBreak}
-          onAvatarClick={() => setShowAvatarModal(true)}
           onViewProfileClick={() => navigate('/ess/profile')}
           onViewActionsClick={() => navigate('/ess/requests')}
         />
@@ -303,7 +278,7 @@ export function EssDashboardPage() {
         {/* ── 2. Quick Actions ──────────────────────────────────────── */}
         <div className="ess-section-block">
           <div className="ess-section-header">
-            <h2 className="ess-section-title">Quick Actions</h2>
+            <h2 className="ess-section-title">Quick actions</h2>
             <p className="ess-section-subtitle">Frequently used shortcuts</p>
           </div>
           <div className="ess-quick-actions-card">
@@ -885,110 +860,7 @@ export function EssDashboardPage() {
         </Modal>
       )}
 
-      {/* ── Cartoon Avatar Customization Modal ────────────────────── */}
-      {showAvatarModal && (
-        <Modal
-          isOpen={true}
-          title="Customize Cartoon Character Avatar"
-          onClose={() => setShowAvatarModal(false)}
-          footer={
-            <Inline gap="sm" justify="end">
-              <Button variant="secondary" onClick={() => setShowAvatarModal(false)}>
-                Close
-              </Button>
-            </Inline>
-          }
-        >
-          <Stack gap="md">
-            <p>
-              Choose your preferred cartoon avatar character for the BEZENT ESS Dashboard. By
-              default, your verified profile details determine your character.
-            </p>
-
-            <Grid columns={3} gap="md">
-              {/* Male Character */}
-              <Card variant={avatarPreference === 'male' ? 'tint-blue' : 'flat'} padding="sm">
-                <Stack gap="sm" align="center">
-                  <EmployeeCartoonAvatar
-                    avatarVariant="male"
-                    size="lg"
-                    employeeName="Male Character (Arjun)"
-                  />
-                  <strong>Male Character</strong>
-                  <span>Office Classic</span>
-                  <Button
-                    variant={avatarPreference === 'male' ? 'primary' : 'secondary'}
-                    size="sm"
-                    onClick={() => handleSelectAvatarPreference('male')}
-                  >
-                    {avatarPreference === 'male' ? 'Active' : 'Select'}
-                  </Button>
-                </Stack>
-              </Card>
-
-              {/* Female Character */}
-              <Card variant={avatarPreference === 'female' ? 'tint-blue' : 'flat'} padding="sm">
-                <Stack gap="sm" align="center">
-                  <EmployeeCartoonAvatar
-                    avatarVariant="female"
-                    size="lg"
-                    employeeName="Female Character (Priya)"
-                  />
-                  <strong>Female Character</strong>
-                  <span>Office Modern</span>
-                  <Button
-                    variant={avatarPreference === 'female' ? 'primary' : 'secondary'}
-                    size="sm"
-                    onClick={() => handleSelectAvatarPreference('female')}
-                  >
-                    {avatarPreference === 'female' ? 'Active' : 'Select'}
-                  </Button>
-                </Stack>
-              </Card>
-
-              {/* Neutral Default Character */}
-              <Card variant={avatarPreference === 'neutral' ? 'tint-blue' : 'flat'} padding="sm">
-                <Stack gap="sm" align="center">
-                  <EmployeeCartoonAvatar
-                    avatarVariant="neutral"
-                    size="lg"
-                    employeeName="Neutral Character"
-                  />
-                  <strong>Neutral Character</strong>
-                  <span>Corporate Default</span>
-                  <Button
-                    variant={avatarPreference === 'neutral' ? 'primary' : 'secondary'}
-                    size="sm"
-                    onClick={() => handleSelectAvatarPreference('neutral')}
-                  >
-                    {avatarPreference === 'neutral' ? 'Active' : 'Select'}
-                  </Button>
-                </Stack>
-              </Card>
-            </Grid>
-
-            <Inline justify="between" align="center">
-              <span>
-                Current Selection:{' '}
-                <strong>
-                  {avatarPreference
-                    ? `Manual (${avatarPreference})`
-                    : `Automatic (Profile: ${emp.gender || 'neutral'})`}
-                </strong>
-              </span>
-              {avatarPreference && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleSelectAvatarPreference(null)}
-                >
-                  Reset to Profile Automatic
-                </Button>
-              )}
-            </Inline>
-          </Stack>
-        </Modal>
-      )}
+      {/* ── End of Comment Modal ── */}
     </Page>
   );
 }

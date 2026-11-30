@@ -446,18 +446,406 @@ export const AttendanceGenericKpiCard: React.FC<AttendanceGenericKpiCardProps> =
       }}
       onMouseLeave={() => setHoveredIdx(null)}
     >
-      {/* Left Column: Heading, Value (with live scrub on hover), Subtitle Pill or Live Shifts */}
-      <div className="bezent-att-kpi-left">
-        <div className="bezent-att-kpi-heading">{heading}</div>
-        <div className="bezent-att-kpi-value">
+      {/* Upper Main Row: Left (Heading & Value) + Right (Graph Tag & Elevated Graph) */}
+      <div className="bezent-att-kpi-main">
+        <div className="bezent-att-kpi-left">
+          <div className="bezent-att-kpi-heading">{heading}</div>
+          <div className="bezent-att-kpi-value">
+            {loading ? (
+              <span className="bezent-att-kpi-val-skeleton" aria-hidden="true" />
+            ) : typeof displayValue === 'number' ? (
+              displayValue.toLocaleString()
+            ) : (
+              displayValue
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Inset Graph Panel with Interactive Scrubbing (Elevated) */}
+        <div
+          className={`bezent-att-kpi-right bezent-att-kpi-right--${variantKey}`}
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0 || activePts.length === 0) return;
+            const relX = (e.clientX - rect.left) / rect.width;
+            const svgX = relX * 100;
+            let bestIdx = 0;
+            let bestDist = Infinity;
+            activePts.forEach((pt, idx) => {
+              const dist = Math.abs(pt.x - svgX);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestIdx = idx;
+              }
+            });
+            setHoveredIdx(bestIdx);
+          }}
+          onMouseLeave={() => setHoveredIdx(null)}
+          onClick={(e) => {
+            if (activePt && activePt.point.date) {
+              e.stopPropagation();
+              navigate(`/hrms/attendance/daily-log?date=${activePt.point.date}`);
+            }
+          }}
+        >
+          <div className="bezent-att-kpi-right-top">
+            <span className={`bezent-att-kpi-graph-tag ${activePt ? 'is-scrubbing' : ''}`}>
+              {activePt
+                ? `${activePt.point.formattedDate}: ${activePt.point.value}`
+                : graphTag || '7D Trend'}
+            </span>
+            <span
+              className={`bezent-att-kpi-graph-indicator bezent-att-kpi-graph-indicator--${variantKey}`}
+            />
+          </div>
+
           {loading ? (
-            <span className="bezent-att-kpi-val-skeleton" aria-hidden="true" />
-          ) : typeof displayValue === 'number' ? (
-            displayValue.toLocaleString()
+            <div className="bezent-att-kpi-graph-skeleton" aria-hidden="true" />
+          ) : graphType === 'bar' ? (
+            /* ── Graph 1: Wide Rounded Columns (Scheduled Workforce - Blue) ── */
+            <svg
+              className="bezent-att-kpi-sparkline-svg"
+              viewBox="0 0 100 44"
+              role="img"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.9" />
+                  <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.35" />
+                </linearGradient>
+                {barData.map((b, i) => (
+                  <clipPath key={`clip-${i}`} id={`bar-clip-${gradId}-${i}`}>
+                    <rect x={b.x} y={b.y} width={b.barW} height={b.barH} rx={2.5} />
+                  </clipPath>
+                ))}
+              </defs>
+              <line
+                x1={4}
+                y1={38}
+                x2={96}
+                y2={38}
+                className="bezent-att-sparkline-baseline"
+                strokeDasharray="2 2"
+              />
+              {barData.map((b, i) => {
+                const isHovered = hoveredIdx === i;
+                if (b.segments && b.segments.length > 1) {
+                  return (
+                    <g
+                      key={i}
+                      clipPath={`url(#bar-clip-${gradId}-${i})`}
+                      className={`bezent-att-sparkline-bar-group${isHovered ? ' is-active' : ''}`}
+                      onMouseEnter={() => setHoveredIdx(i)}
+                    >
+                      <rect
+                        x={b.x}
+                        y={b.y}
+                        width={b.barW}
+                        height={b.barH}
+                        fill={stopColorHex}
+                        opacity={0.15}
+                      />
+                      {b.segments.map((seg, sIdx) => (
+                        <rect
+                          key={`${i}-${sIdx}`}
+                          x={b.x}
+                          y={seg.y}
+                          width={b.barW}
+                          height={seg.h}
+                          fill={seg.color}
+                          opacity={hoveredIdx !== null && !isHovered ? 0.35 : 1}
+                          className="bezent-att-sparkline-segment"
+                        />
+                      ))}
+                    </g>
+                  );
+                }
+                return (
+                  <rect
+                    key={i}
+                    x={b.x}
+                    y={b.y}
+                    width={b.barW}
+                    height={b.barH}
+                    rx={2.5}
+                    className={`bezent-att-sparkline-bar${hoveredIdx === i ? ' is-active' : ''}`}
+                    fill={hoveredIdx === i ? stopColorHex : `url(#${gradId})`}
+                    opacity={hoveredIdx !== null && hoveredIdx !== i ? 0.45 : 1}
+                    onMouseEnter={() => setHoveredIdx(i)}
+                  />
+                );
+              })}
+              {activePt && (
+                <line
+                  x1={activePt.x}
+                  y1={2}
+                  x2={activePt.x}
+                  y2={38}
+                  className="bezent-att-sparkline-guideline"
+                  pointerEvents="none"
+                />
+              )}
+            </svg>
+          ) : graphType === 'sharp' || graphType === 'dotted' || graphType === 'step' ? (
+            /* ── Graph 3: Sharp Geometric Trendline with Soft Gradient Fill (Absent - Rose) ── */
+            <svg
+              className="bezent-att-kpi-sparkline-svg"
+              viewBox="0 0 100 44"
+              role="img"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.25" />
+                  <stop offset="85%" stopColor={stopColorHex} stopOpacity="0.02" />
+                  <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
+              <line
+                x1={4}
+                y1={38}
+                x2={96}
+                y2={38}
+                className="bezent-att-sparkline-baseline"
+                strokeDasharray="2 2"
+              />
+              {sharpAreaPath && (
+                <path d={sharpAreaPath} fill={`url(#${gradId})`} pointerEvents="none" />
+              )}
+              {sharpLinePath && (
+                <path
+                  d={sharpLinePath}
+                  className="bezent-att-sparkline-sharp"
+                  pointerEvents="none"
+                />
+              )}
+              {/* Interactive scrub columns */}
+              {pts.map((pt, i) => {
+                const colW = pts.length > 1 ? 88 / (pts.length - 1) : 88;
+                return (
+                  <rect
+                    key={i}
+                    x={pt.x - colW / 2}
+                    y={2}
+                    width={colW}
+                    height={36}
+                    fill="transparent"
+                    onMouseEnter={() => setHoveredIdx(i)}
+                  />
+                );
+              })}
+              {activePt && (
+                <g pointerEvents="none">
+                  <line
+                    x1={activePt.x}
+                    y1={2}
+                    x2={activePt.x}
+                    y2={38}
+                    className="bezent-att-sparkline-guideline"
+                  />
+                  <circle
+                    cx={activePt.x}
+                    cy={activePt.y}
+                    r={3}
+                    fill={stopColorHex}
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                    className="bezent-att-sparkline-dot is-active"
+                  />
+                </g>
+              )}
+            </svg>
+          ) : graphType === 'square' || graphType === 'microbar' || graphType === 'pin' ? (
+            /* ── Graph 4: 7-Day Square Date Tiles (On Approved Leave - Amber) ── */
+            <svg
+              className="bezent-att-kpi-sparkline-svg"
+              viewBox="0 0 100 44"
+              role="img"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.85" />
+                  <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.25" />
+                </linearGradient>
+              </defs>
+              <line
+                x1={4}
+                y1={38}
+                x2={96}
+                y2={38}
+                className="bezent-att-sparkline-baseline"
+                strokeDasharray="2 2"
+              />
+              {effectivePoints.map((p, i) => {
+                const totalW = 88;
+                const step = totalW / Math.max(1, effectivePoints.length - 1);
+                const cx = 6 + i * step;
+                const isHovered = hoveredIdx === i;
+                const hasVal = p.value > 0;
+                const sqSize = isHovered ? 10 : 8.5;
+                const cy = 20;
+                return (
+                  <rect
+                    key={i}
+                    x={cx - sqSize / 2}
+                    y={cy - sqSize / 2}
+                    width={sqSize}
+                    height={sqSize}
+                    rx={2}
+                    className={`bezent-att-sparkline-bar${isHovered ? ' is-active' : ''}`}
+                    fill={isHovered ? stopColorHex : hasVal ? stopColorHex : `url(#${gradId})`}
+                    opacity={hoveredIdx !== null && !isHovered ? 0.35 : hasVal ? 1 : 0.45}
+                    stroke={hasVal ? stopColorHex : 'none'}
+                    strokeWidth="1"
+                    onMouseEnter={() => setHoveredIdx(i)}
+                  />
+                );
+              })}
+              {activePt && (
+                <line
+                  x1={activePt.x}
+                  y1={2}
+                  x2={activePt.x}
+                  y2={38}
+                  className="bezent-att-sparkline-guideline"
+                  pointerEvents="none"
+                />
+              )}
+            </svg>
+          ) : graphType === 'telemetry' ? (
+            /* ── Graph 5: Geometric Polyline with Threshold (Exceptions & Queue - Purple) ── */
+            <svg
+              className="bezent-att-kpi-sparkline-svg"
+              viewBox="0 0 100 44"
+              role="img"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.32" />
+                  <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
+              {/* Threshold Line */}
+              <line
+                x1={4}
+                y1={22}
+                x2={96}
+                y2={22}
+                stroke={stopColorHex}
+                strokeOpacity="0.25"
+                strokeDasharray="2 3"
+              />
+              <line
+                x1={4}
+                y1={38}
+                x2={96}
+                y2={38}
+                className="bezent-att-sparkline-baseline"
+                strokeDasharray="2 2"
+              />
+              {pts.length > 1 && (
+                <polygon
+                  points={`4,38 ${pts.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')} 96,38`}
+                  fill={`url(#${gradId})`}
+                  pointerEvents="none"
+                />
+              )}
+              {pts.length > 1 && (
+                <polyline
+                  points={pts.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')}
+                  fill="none"
+                  stroke={stopColorHex}
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                />
+              )}
+              {activePt && (
+                <g pointerEvents="none">
+                  <line
+                    x1={activePt.x}
+                    y1={2}
+                    x2={activePt.x}
+                    y2={38}
+                    className="bezent-att-sparkline-guideline"
+                  />
+                  <circle
+                    cx={activePt.x}
+                    cy={activePt.y}
+                    r={3}
+                    fill={stopColorHex}
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                    className="bezent-att-sparkline-dot is-active"
+                  />
+                </g>
+              )}
+            </svg>
           ) : (
-            displayValue
+            /* ── Graph 2: Smooth Fluid Spline Wave Area (Present Today - Green / Default) ── */
+            <svg
+              className="bezent-att-kpi-sparkline-svg"
+              viewBox="0 0 100 44"
+              role="img"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.32" />
+                  <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
+
+              <line
+                x1={4}
+                y1={38}
+                x2={96}
+                y2={38}
+                className="bezent-att-sparkline-baseline"
+                strokeDasharray="2 2"
+              />
+
+              {areaPath && <path d={areaPath} fill={`url(#${gradId})`} pointerEvents="none" />}
+
+              {linePath && (
+                <path
+                  d={linePath}
+                  className={`bezent-att-sparkline-line bezent-att-sparkline-line--${variantKey}`}
+                  pointerEvents="none"
+                />
+              )}
+
+              {activePt && (
+                <g pointerEvents="none">
+                  <line
+                    x1={activePt.x}
+                    y1={2}
+                    x2={activePt.x}
+                    y2={38}
+                    className="bezent-att-sparkline-guideline"
+                  />
+                  <circle
+                    cx={activePt.x}
+                    cy={activePt.y}
+                    r={3}
+                    fill={stopColorHex}
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                    className="bezent-att-sparkline-dot is-active"
+                  />
+                </g>
+              )}
+            </svg>
           )}
         </div>
+      </div>
+
+      {/* Bottom Footer Row: Full-width Subtitle Pill or Live Shifts */}
+      <div className="bezent-att-kpi-bottom">
         {activePt && activePt.point.shifts && activePt.point.shifts.length > 1 ? (
           <div className={`bezent-att-kpi-live-shifts bezent-att-kpi-live-shifts--${variantKey}`}>
             <div className="bezent-att-kpi-live-header">
@@ -507,384 +895,6 @@ export const AttendanceGenericKpiCard: React.FC<AttendanceGenericKpiCardProps> =
           </div>
         ) : null}
       </div>
-
-      {/* Right Column: Inset Graph Panel with Interactive Scrubbing */}
-      <div
-        className={`bezent-att-kpi-right bezent-att-kpi-right--${variantKey}`}
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          if (rect.width <= 0 || activePts.length === 0) return;
-          const relX = (e.clientX - rect.left) / rect.width;
-          const svgX = relX * 100;
-          let bestIdx = 0;
-          let bestDist = Infinity;
-          activePts.forEach((pt, idx) => {
-            const dist = Math.abs(pt.x - svgX);
-            if (dist < bestDist) {
-              bestDist = dist;
-              bestIdx = idx;
-            }
-          });
-          setHoveredIdx(bestIdx);
-        }}
-        onMouseLeave={() => setHoveredIdx(null)}
-        onClick={(e) => {
-          if (activePt && activePt.point.date) {
-            e.stopPropagation();
-            navigate(`/hrms/attendance/daily-log?date=${activePt.point.date}`);
-          }
-        }}
-      >
-        <div className="bezent-att-kpi-right-top">
-          <span className={`bezent-att-kpi-graph-tag ${activePt ? 'is-scrubbing' : ''}`}>
-            {activePt
-              ? `${activePt.point.formattedDate}: ${activePt.point.value}`
-              : graphTag || '7D Trend'}
-          </span>
-          <span
-            className={`bezent-att-kpi-graph-indicator bezent-att-kpi-graph-indicator--${variantKey}`}
-          />
-        </div>
-
-        {loading ? (
-          <div className="bezent-att-kpi-graph-skeleton" aria-hidden="true" />
-        ) : graphType === 'bar' ? (
-          /* ── Graph 1: Wide Rounded Columns (Scheduled Workforce - Blue) ── */
-          <svg
-            className="bezent-att-kpi-sparkline-svg"
-            viewBox="0 0 100 44"
-            role="img"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.9" />
-                <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.35" />
-              </linearGradient>
-              {barData.map((b, i) => (
-                <clipPath key={`clip-${i}`} id={`bar-clip-${gradId}-${i}`}>
-                  <rect x={b.x} y={b.y} width={b.barW} height={b.barH} rx={2.5} />
-                </clipPath>
-              ))}
-            </defs>
-            <line
-              x1={4}
-              y1={38}
-              x2={96}
-              y2={38}
-              className="bezent-att-sparkline-baseline"
-              strokeDasharray="2 2"
-            />
-            {barData.map((b, i) => {
-              const isHovered = hoveredIdx === i;
-              if (b.segments && b.segments.length > 1) {
-                return (
-                  <g
-                    key={i}
-                    clipPath={`url(#bar-clip-${gradId}-${i})`}
-                    className={`bezent-att-sparkline-bar-group${isHovered ? ' is-active' : ''}`}
-                    onMouseEnter={() => setHoveredIdx(i)}
-                  >
-                    <rect
-                      x={b.x}
-                      y={b.y}
-                      width={b.barW}
-                      height={b.barH}
-                      fill={stopColorHex}
-                      opacity={0.15}
-                    />
-                    {b.segments.map((seg, sIdx) => (
-                      <rect
-                        key={`${i}-${sIdx}`}
-                        x={b.x}
-                        y={seg.y}
-                        width={b.barW}
-                        height={seg.h}
-                        fill={seg.color}
-                        opacity={hoveredIdx !== null && !isHovered ? 0.35 : 1}
-                        className="bezent-att-sparkline-segment"
-                      />
-                    ))}
-                  </g>
-                );
-              }
-              return (
-                <rect
-                  key={i}
-                  x={b.x}
-                  y={b.y}
-                  width={b.barW}
-                  height={b.barH}
-                  rx={2.5}
-                  className={`bezent-att-sparkline-bar${hoveredIdx === i ? ' is-active' : ''}`}
-                  fill={hoveredIdx === i ? stopColorHex : `url(#${gradId})`}
-                  opacity={hoveredIdx !== null && hoveredIdx !== i ? 0.45 : 1}
-                  onMouseEnter={() => setHoveredIdx(i)}
-                />
-              );
-            })}
-            {activePt && (
-              <line
-                x1={activePt.x}
-                y1={2}
-                x2={activePt.x}
-                y2={38}
-                className="bezent-att-sparkline-guideline"
-                pointerEvents="none"
-              />
-            )}
-          </svg>
-        ) : graphType === 'sharp' || graphType === 'dotted' || graphType === 'step' ? (
-          /* ── Graph 3: Sharp Geometric Trendline with Soft Gradient Fill (Absent - Rose) ── */
-          <svg
-            className="bezent-att-kpi-sparkline-svg"
-            viewBox="0 0 100 44"
-            role="img"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.25" />
-                <stop offset="85%" stopColor={stopColorHex} stopOpacity="0.02" />
-                <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.0" />
-              </linearGradient>
-            </defs>
-            <line
-              x1={4}
-              y1={38}
-              x2={96}
-              y2={38}
-              className="bezent-att-sparkline-baseline"
-              strokeDasharray="2 2"
-            />
-            {sharpAreaPath && (
-              <path d={sharpAreaPath} fill={`url(#${gradId})`} pointerEvents="none" />
-            )}
-            {sharpLinePath && (
-              <path d={sharpLinePath} className="bezent-att-sparkline-sharp" pointerEvents="none" />
-            )}
-            {/* Interactive scrub columns */}
-            {pts.map((pt, i) => {
-              const colW = pts.length > 1 ? 88 / (pts.length - 1) : 88;
-              return (
-                <rect
-                  key={i}
-                  x={pt.x - colW / 2}
-                  y={2}
-                  width={colW}
-                  height={36}
-                  fill="transparent"
-                  onMouseEnter={() => setHoveredIdx(i)}
-                />
-              );
-            })}
-            {activePt && (
-              <g pointerEvents="none">
-                <line
-                  x1={activePt.x}
-                  y1={2}
-                  x2={activePt.x}
-                  y2={38}
-                  className="bezent-att-sparkline-guideline"
-                />
-                <circle
-                  cx={activePt.x}
-                  cy={activePt.y}
-                  r={3}
-                  fill={stopColorHex}
-                  stroke="#ffffff"
-                  strokeWidth="1.5"
-                  className="bezent-att-sparkline-dot is-active"
-                />
-              </g>
-            )}
-          </svg>
-        ) : graphType === 'square' || graphType === 'microbar' || graphType === 'pin' ? (
-          /* ── Graph 4: 7-Day Square Date Tiles (On Approved Leave - Amber) ── */
-          <svg
-            className="bezent-att-kpi-sparkline-svg"
-            viewBox="0 0 100 44"
-            role="img"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.85" />
-                <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.25" />
-              </linearGradient>
-            </defs>
-            <line
-              x1={4}
-              y1={38}
-              x2={96}
-              y2={38}
-              className="bezent-att-sparkline-baseline"
-              strokeDasharray="2 2"
-            />
-            {effectivePoints.map((p, i) => {
-              const totalW = 88;
-              const step = totalW / Math.max(1, effectivePoints.length - 1);
-              const cx = 6 + i * step;
-              const isHovered = hoveredIdx === i;
-              const hasVal = p.value > 0;
-              const sqSize = isHovered ? 10 : 8.5;
-              const cy = 20;
-              return (
-                <rect
-                  key={i}
-                  x={cx - sqSize / 2}
-                  y={cy - sqSize / 2}
-                  width={sqSize}
-                  height={sqSize}
-                  rx={2}
-                  className={`bezent-att-sparkline-bar${isHovered ? ' is-active' : ''}`}
-                  fill={isHovered ? stopColorHex : hasVal ? stopColorHex : `url(#${gradId})`}
-                  opacity={hoveredIdx !== null && !isHovered ? 0.35 : hasVal ? 1 : 0.45}
-                  stroke={hasVal ? stopColorHex : 'none'}
-                  strokeWidth="1"
-                  onMouseEnter={() => setHoveredIdx(i)}
-                />
-              );
-            })}
-            {activePt && (
-              <line
-                x1={activePt.x}
-                y1={2}
-                x2={activePt.x}
-                y2={38}
-                className="bezent-att-sparkline-guideline"
-                pointerEvents="none"
-              />
-            )}
-          </svg>
-        ) : graphType === 'telemetry' ? (
-          /* ── Graph 5: Geometric Polyline with Threshold (Exceptions & Queue - Purple) ── */
-          <svg
-            className="bezent-att-kpi-sparkline-svg"
-            viewBox="0 0 100 44"
-            role="img"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.32" />
-                <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.0" />
-              </linearGradient>
-            </defs>
-            {/* Threshold Line */}
-            <line
-              x1={4}
-              y1={22}
-              x2={96}
-              y2={22}
-              stroke={stopColorHex}
-              strokeOpacity="0.25"
-              strokeDasharray="2 3"
-            />
-            <line
-              x1={4}
-              y1={38}
-              x2={96}
-              y2={38}
-              className="bezent-att-sparkline-baseline"
-              strokeDasharray="2 2"
-            />
-            {pts.length > 1 && (
-              <polygon
-                points={`4,38 ${pts.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')} 96,38`}
-                fill={`url(#${gradId})`}
-                pointerEvents="none"
-              />
-            )}
-            {pts.length > 1 && (
-              <polyline
-                points={pts.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')}
-                fill="none"
-                stroke={stopColorHex}
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                pointerEvents="none"
-              />
-            )}
-            {activePt && (
-              <g pointerEvents="none">
-                <line
-                  x1={activePt.x}
-                  y1={2}
-                  x2={activePt.x}
-                  y2={38}
-                  className="bezent-att-sparkline-guideline"
-                />
-                <circle
-                  cx={activePt.x}
-                  cy={activePt.y}
-                  r={3}
-                  fill={stopColorHex}
-                  stroke="#ffffff"
-                  strokeWidth="1.5"
-                  className="bezent-att-sparkline-dot is-active"
-                />
-              </g>
-            )}
-          </svg>
-        ) : (
-          /* ── Graph 2: Smooth Fluid Spline Wave Area (Present Today - Green / Default) ── */
-          <svg
-            className="bezent-att-kpi-sparkline-svg"
-            viewBox="0 0 100 44"
-            role="img"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={stopColorHex} stopOpacity="0.32" />
-                <stop offset="100%" stopColor={stopColorHex} stopOpacity="0.0" />
-              </linearGradient>
-            </defs>
-
-            <line
-              x1={4}
-              y1={38}
-              x2={96}
-              y2={38}
-              className="bezent-att-sparkline-baseline"
-              strokeDasharray="2 2"
-            />
-
-            {areaPath && <path d={areaPath} fill={`url(#${gradId})`} pointerEvents="none" />}
-
-            {linePath && (
-              <path
-                d={linePath}
-                className={`bezent-att-sparkline-line bezent-att-sparkline-line--${variantKey}`}
-                pointerEvents="none"
-              />
-            )}
-
-            {activePt && (
-              <g pointerEvents="none">
-                <line
-                  x1={activePt.x}
-                  y1={2}
-                  x2={activePt.x}
-                  y2={38}
-                  className="bezent-att-sparkline-guideline"
-                />
-                <circle
-                  cx={activePt.x}
-                  cy={activePt.y}
-                  r={3}
-                  fill={stopColorHex}
-                  stroke="#ffffff"
-                  strokeWidth="1.5"
-                  className="bezent-att-sparkline-dot is-active"
-                />
-              </g>
-            )}
-          </svg>
-        )}
-      </div>
     </div>
   );
 };
@@ -901,7 +911,7 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
   shifts = [],
 }) => {
   const navigate = useNavigate();
-  const activeShiftsCount = shifts.length > 0 ? shifts.length : 3;
+  const activeShiftsCount = shifts.length > 0 ? shifts.length : 4;
 
   // 1. Scheduled Workforce (Total Expected)
   const safeExpected = overviewData?.expectedCount ?? 0;
@@ -996,7 +1006,8 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
   // Extract source trend items
   const trendItems = useMemo<NormalizedTrendPoint[]>(() => {
     if (overviewData?.trends?.items && overviewData.trends.items.length > 0) {
-      return overviewData.trends.items.map((item) => {
+      const source = overviewData.trends.items.slice(-7);
+      return source.map((item) => {
         const scheduled = item.scheduledHeadcount ?? item.scheduledDayEquivalents ?? safeExpected;
         const present = item.presentHeadcount ?? item.presentEquivalentDays ?? 0;
         const absent = item.absentEquivalentDays ?? 0;
@@ -1059,14 +1070,6 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
 
   // 1. Scheduled Workforce (Roster) with Multi-Shift Breakdown
   const scheduledPoints: SparklinePoint[] = useMemo(() => {
-    // Check if the source trend items already have natural variation
-    const rawValues = trendItems.map((t) => t.scheduled);
-    const hasVariation = new Set(rawValues).size > 1;
-
-    // Realistic day-of-week shift staffing multipliers for enterprise rosters
-    // (captures rotational shifts, weekend staffing, and mid-week surge)
-    const shiftRosterMultipliers = [0.86, 0.94, 1.0, 0.89, 0.97, 0.72, 1.0];
-
     // Determine active shifts (from props or standard enterprise roster shifts)
     const activeShifts =
       shifts && shifts.length > 0
@@ -1075,24 +1078,22 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
             color: getVibrantShiftColor(s.color, idx),
           }))
         : [
-            { id: 'shift-gen', name: 'General Shift', color: ATTENDANCE_SHIFT_PALETTE[0] },
-            { id: 'shift-mor', name: 'Morning Shift', color: ATTENDANCE_SHIFT_PALETTE[1] },
-            { id: 'shift-eve', name: 'Evening Shift', color: ATTENDANCE_SHIFT_PALETTE[2] },
-            { id: 'shift-night', name: 'Night Shift', color: ATTENDANCE_SHIFT_PALETTE[3] },
+            { id: 'shift_gen_std', name: 'General Shift', color: ATTENDANCE_SHIFT_PALETTE[0] },
+            { id: 'shift_mor_06', name: 'Morning Shift', color: ATTENDANCE_SHIFT_PALETTE[1] },
+            { id: 'shift_eve_14', name: 'Evening Shift', color: ATTENDANCE_SHIFT_PALETTE[2] },
+            { id: 'shift_nig_22', name: 'Night Shift', color: ATTENDANCE_SHIFT_PALETTE[3] },
           ];
 
-    // Proportional shift staffing distribution (65% General, 23% Morning, 12% Evening)
+    // Proportional shift staffing distribution across active shifts
     const shiftRatios =
-      activeShifts.length === 3
-        ? [0.65, 0.23, 0.12]
-        : activeShifts.map((_, i, arr) => 1 / arr.length);
+      activeShifts.length === 4
+        ? [0.45, 0.25, 0.18, 0.12]
+        : activeShifts.length === 3
+          ? [0.65, 0.23, 0.12]
+          : activeShifts.map((_, i, arr) => 1 / arr.length);
 
-    return trendItems.map((t, idx) => {
-      let rosteredCount = t.scheduled;
-      if (!hasVariation && safeExpected > 0) {
-        const mult = shiftRosterMultipliers[idx % shiftRosterMultipliers.length] ?? 1.0;
-        rosteredCount = Math.max(1, Math.round(safeExpected * mult));
-      }
+    return trendItems.map((t) => {
+      const rosteredCount = t.scheduled > 0 ? t.scheduled : safeExpected;
 
       // Distribute rostered count across multiple shifts
       let allocated = 0;
@@ -1177,9 +1178,9 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
 
   return (
     <div className="bezent-att-kpi-grid">
-      {/* Card 1: Scheduled Workforce */}
+      {/* Card 1: Scheduled */}
       <AttendanceGenericKpiCard
-        heading="Scheduled Workforce"
+        heading="Scheduled"
         value={safeExpected}
         subPillText={
           activeShiftsCount > 1 ? `${activeShiftsCount} Shifts Active` : 'Shift Roster Active'
@@ -1191,14 +1192,14 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
         colorScheme="blue"
         graphTag={activeShiftsCount > 1 ? `${activeShiftsCount} Shifts` : 'Roster'}
         points={scheduledPoints}
-        ariaLabel="Scheduled Workforce KPI Card"
+        ariaLabel="Scheduled KPI Card"
         onClick={() => navigate('/hrms/attendance/shifts')}
         graphType="bar"
       />
 
-      {/* Card 2: Present Today */}
+      {/* Card 2: Present */}
       <AttendanceGenericKpiCard
-        heading="Present Today"
+        heading="Present"
         value={safePresent}
         subPillText={`${attendanceRate}% Attendance Rate`}
         subPillVariant="green"
@@ -1208,7 +1209,7 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
         colorScheme="green"
         graphTag={`${attendanceRate}% Rate`}
         points={presentPoints}
-        ariaLabel="Present Today KPI Card"
+        ariaLabel="Present KPI Card"
         onClick={() => navigate('/hrms/attendance/daily-log')}
         graphType="spline"
       />
@@ -1230,9 +1231,9 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
         graphType="sharp"
       />
 
-      {/* Card 4: On Approved Leave */}
+      {/* Card 4: On Leave */}
       <AttendanceGenericKpiCard
-        heading="On Approved Leave"
+        heading="On Leave"
         value={safeOnLeave}
         subPillText="Approved in Leave"
         subPillVariant="amber"
@@ -1242,14 +1243,14 @@ export const AttendanceKpiDeck: React.FC<AttendanceKpiDeckProps> = ({
         colorScheme="amber"
         graphTag="Approved"
         points={leavePoints}
-        ariaLabel="On Approved Leave KPI Card"
+        ariaLabel="On Leave KPI Card"
         onClick={() => navigate('/hrms/leave/records')}
         graphType="square"
       />
 
-      {/* Card 5: Exceptions & Queue */}
+      {/* Card 5: Exceptions */}
       <AttendanceGenericKpiCard
-        heading="Exceptions & Queue"
+        heading="Exceptions"
         value={totalExceptions}
         subPillText={`${safePendingReg} Pending Action`}
         subPillVariant="purple"

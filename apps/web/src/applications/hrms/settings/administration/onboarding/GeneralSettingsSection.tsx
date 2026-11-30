@@ -13,6 +13,7 @@ import {
   Switch,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import { fetchGeneralSettings, updateGeneralSettings } from '../../api/onboardingSettingsApi';
 import type {
   OnboardingGeneralSettings,
@@ -97,10 +98,9 @@ export function GeneralSettingsSection({
   });
 
   const [durationError, setDurationError] = useState<string | null>(null);
+  const toast = useToast();
   const [prefixError, setPrefixError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
-    null,
-  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialData) {
@@ -132,10 +132,7 @@ export function GeneralSettingsSection({
       })
       .catch((err) => {
         if (!isMounted) return;
-        setFeedback({
-          type: 'error',
-          message: err instanceof Error ? err.message : 'Failed to load general settings',
-        });
+        setErrorMessage(err instanceof Error ? err.message : 'Failed to load general settings');
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -153,7 +150,7 @@ export function GeneralSettingsSection({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setFeedback(null);
+    setErrorMessage(null);
 
     const validation = validateGeneralSettingsValues({
       defaultDurationDays,
@@ -185,15 +182,9 @@ export function GeneralSettingsSection({
         idPrefix: idPrefix.trim(),
       });
       setIdPrefix(idPrefix.trim());
-      setFeedback({
-        type: 'success',
-        message: 'General settings saved successfully.',
-      });
+      toast.success('General settings saved successfully.');
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to save general settings',
-      });
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to save general settings');
     } finally {
       setInternalSaving(false);
     }
@@ -223,11 +214,7 @@ export function GeneralSettingsSection({
           </Stack>
         </Inline>
 
-        {feedback && (
-          <Alert variant={feedback.type === 'success' ? 'success' : 'danger'}>
-            {feedback.message}
-          </Alert>
-        )}
+        {errorMessage && <Alert variant="danger">{errorMessage}</Alert>}
 
         {/* Single clean settings surface */}
         <Card variant="flat" padding="md">

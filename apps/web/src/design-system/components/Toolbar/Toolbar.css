@@ -179,7 +179,8 @@
   display: inline-flex;
 }
 
-.bezent-filter-anchor .bezent-icon-btn {
+.bezent-filter-anchor .bezent-icon-btn,
+.bezent-filter-anchor .bezent-btn {
   position: relative;
 }
 

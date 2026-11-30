@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Button } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 
 export type RequestFilterValues = Record<string, string>;
@@ -6,6 +7,7 @@ export type RequestFilterValues = Record<string, string>;
 export interface RequestFilterField {
   key: string;
   label: string;
+  hint?: string;
   options: Array<{ value: string; label: string }>;
 }
 
@@ -13,6 +15,12 @@ export interface RequestFilterDateRange {
   label: string;
   fromKey: string;
   toKey: string;
+}
+
+export interface RequestFilterChip {
+  key: string;
+  label: string;
+  isDateRange?: boolean;
 }
 
 /** Number of filters that differ from their empty/default value (a date range counts once). */
@@ -30,6 +38,41 @@ export function countActiveRequestFilters(
   return count;
 }
 
+/** Builds active removable chip metadata for the shared RequestFilterPanel state. */
+export function buildRequestFilterChips(
+  fields: RequestFilterField[],
+  values: RequestFilterValues,
+  defaults: RequestFilterValues,
+  dateRange?: RequestFilterDateRange,
+): RequestFilterChip[] {
+  const chips: RequestFilterChip[] = [];
+  for (const field of fields) {
+    const val = values[field.key] ?? defaults[field.key];
+    if (val && val !== defaults[field.key]) {
+      const optLabel = field.options.find((o) => o.value === val)?.label ?? val;
+      chips.push({ key: field.key, label: `${field.label}: ${optLabel}` });
+    }
+  }
+  if (dateRange) {
+    const fromVal = values[dateRange.fromKey];
+    const toVal = values[dateRange.toKey];
+    if (fromVal || toVal) {
+      const rangeLabel =
+        fromVal && toVal
+          ? `${fromVal} to ${toVal}`
+          : fromVal
+            ? `From ${fromVal}`
+            : `Until ${toVal}`;
+      chips.push({
+        key: dateRange.fromKey,
+        label: `${dateRange.label}: ${rangeLabel}`,
+        isDateRange: true,
+      });
+    }
+  }
+  return chips;
+}
+
 interface RequestFilterPanelProps {
   isOpen: boolean;
   onClose: () => void;
@@ -42,9 +85,7 @@ interface RequestFilterPanelProps {
 }
 
 /**
- * Floating filter popover shared by the Attendance request pages.
- * Same look as the Employee and Daily Attendance filter panels: two-column fields,
- * Clear all, Cancel and Apply Filters.
+ * Right-side push filter drawer shared by Attendance request pages (Daily/Monthly/Punch Logs pattern).
  */
 export const RequestFilterPanel: React.FC<RequestFilterPanelProps> = ({
   isOpen,
@@ -57,98 +98,115 @@ export const RequestFilterPanel: React.FC<RequestFilterPanelProps> = ({
   onApply,
 }) => {
   const [draft, setDraft] = useState<RequestFilterValues>(appliedValues);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
 
-  // Start from the applied filters every time the panel opens
+  // Start from the applied filters every time the drawer opens
   useEffect(() => {
     if (isOpen) setDraft(appliedValues);
   }, [isOpen, appliedValues]);
 
-  // Close on Escape or outside click
+  // Escape key closes the drawer
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    const handleClickOutside = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const rows: RequestFilterField[][] = [];
-  for (let i = 0; i < fields.length; i += 2) rows.push(fields.slice(i, i + 2));
+  const activeCount = countActiveRequestFilters(draft, defaults, dateRange);
+
+  const handleApply = () => {
+    onApply(draft);
+    onClose();
+  };
 
   return (
-    <div
-      ref={panelRef}
-      className="bezent-filter-panel"
-      role="dialog"
+    <aside
+      ref={drawerRef}
+      className="bezent-att-filter-drawer"
       aria-label={title}
+      data-testid="request-filter-drawer"
+      role="dialog"
       aria-modal="false"
     >
-      <div className="bezent-filter-panel__header">
-        <div className="bezent-filter-panel__title-group">
+      {/* Sticky Header */}
+      <div className="bezent-att-filter-drawer__header">
+        <div className="bezent-att-filter-drawer__title">
           <BezentIcon name="filter" size={16} />
-          <h3 className="bezent-filter-panel__title">{title}</h3>
+          <span>{title}</span>
+          {activeCount > 0 && (
+            <span className="bezent-att-filter-drawer__badge">{activeCount} Active</span>
+          )}
         </div>
-        <button
-          type="button"
-          className="bezent-filter-panel__close-btn"
-          aria-label="Close filter panel"
-          onClick={onClose}
-        >
-          <BezentIcon name="close" size={18} />
-        </button>
+        <div className="bezent-att-filter-drawer__header-actions">
+          <button
+            type="button"
+            className="bezent-att-filter-drawer__reset-btn"
+            onClick={() => setDraft({ ...defaults })}
+            disabled={activeCount === 0}
+            title="Reset filters"
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            className="bezent-att-filter-drawer__close-btn"
+            onClick={onClose}
+            aria-label="Close filters"
+            title="Close"
+          >
+            <BezentIcon name="close" size={14} />
+          </button>
+        </div>
       </div>
 
-      <div className="bezent-filter-panel__body-compact">
-        {rows.map((row) => (
-          <div className="bezent-filter-form-grid" key={row.map((f) => f.key).join('-')}>
-            {row.map((field) => (
-              <div className="bezent-filter-form-group" key={field.key}>
-                <label className="bezent-filter-label" htmlFor={`req-filter-${field.key}`}>
-                  {field.label}
-                </label>
-                <div className="bezent-filter-select-wrap">
-                  <select
-                    id={`req-filter-${field.key}`}
-                    className="bezent-filter-select-control"
-                    value={draft[field.key] ?? defaults[field.key]}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDraft((prev) => ({ ...prev, [field.key]: val }));
-                    }}
-                  >
-                    {field.options.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="bezent-filter-select-chevron">
-                    <BezentIcon name="chevronDown" size={16} />
-                  </span>
-                </div>
-              </div>
-            ))}
+      {/* Scrollable Body */}
+      <div className="bezent-att-filter-drawer__body">
+        {fields.map((field) => (
+          <div className="bezent-filter-form-group" key={field.key}>
+            <div className="bezent-filter-label-row">
+              <label className="bezent-filter-label" htmlFor={`req-filter-${field.key}`}>
+                {field.label}
+              </label>
+              {field.hint && <span className="bezent-filter-label-hint">{field.hint}</span>}
+            </div>
+            <div className="bezent-filter-select-wrap">
+              <select
+                id={`req-filter-${field.key}`}
+                className="bezent-filter-select-control"
+                value={draft[field.key] ?? defaults[field.key]}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDraft((prev) => ({ ...prev, [field.key]: val }));
+                }}
+              >
+                {field.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <span className="bezent-filter-select-chevron">
+                <BezentIcon name="chevronDown" size={14} />
+              </span>
+            </div>
           </div>
         ))}
 
         {dateRange && (
-          <div className="bezent-filter-form-group--full">
-            <label className="bezent-filter-label">{dateRange.label}</label>
+          <div className="bezent-filter-form-group">
+            <div className="bezent-filter-label-row">
+              <span className="bezent-filter-label">{dateRange.label}</span>
+              <span className="bezent-filter-label-hint">Date Range</span>
+            </div>
             <div className="bezent-filter-dates-grid">
               <div className="bezent-filter-date-field">
                 <span className="bezent-filter-date-icon">
-                  <BezentIcon name="calendar" size={15} />
+                  <BezentIcon name="calendar" size={14} />
                 </span>
                 <input
                   type="date"
@@ -163,7 +221,7 @@ export const RequestFilterPanel: React.FC<RequestFilterPanelProps> = ({
               </div>
               <div className="bezent-filter-date-field">
                 <span className="bezent-filter-date-icon">
-                  <BezentIcon name="calendar" size={15} />
+                  <BezentIcon name="calendar" size={14} />
                 </span>
                 <input
                   type="date"
@@ -181,34 +239,28 @@ export const RequestFilterPanel: React.FC<RequestFilterPanelProps> = ({
         )}
       </div>
 
-      <div className="bezent-filter-panel__footer-compact">
-        <button
+      {/* Sticky Footer */}
+      <div className="bezent-att-filter-drawer__footer">
+        <Button
           type="button"
-          className="bezent-filter-panel__clear-btn"
+          variant="outline"
+          size="md"
+          className="bezent-att-filter-drawer__clear-btn"
           onClick={() => setDraft({ ...defaults })}
+          disabled={activeCount === 0}
         >
-          Clear all
-        </button>
-        <div className="bezent-filter-panel__footer-actions">
-          <button
-            type="button"
-            className="bezent-btn bezent-btn--outline bezent-btn--pill bezent-btn--md"
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="bezent-btn bezent-btn--primary bezent-btn--pill bezent-btn--md"
-            onClick={() => {
-              onApply(draft);
-              onClose();
-            }}
-          >
-            Apply Filters
-          </button>
-        </div>
+          Clear
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          className="bezent-att-filter-drawer__apply-btn"
+          onClick={handleApply}
+        >
+          {activeCount > 0 ? `Apply Filters (${activeCount})` : 'Apply Filters'}
+        </Button>
       </div>
-    </div>
+    </aside>
   );
 };

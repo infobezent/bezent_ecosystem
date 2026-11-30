@@ -23,8 +23,11 @@
   --radius-xl: 12px;
   --radius-full: 9999px;
 
-  /* Card surface radius: the Workforce reference. One source for every card family. */
-  --radius-card: 16px;
+  /* Card surface radius: canonical sharp enterprise container radius */
+  --radius-card: 8px;
+
+  /* Modal & Dialog surface radius: canonical slightly sharp popup radius */
+  --radius-modal: 8px;
 
   /* Semantic Container Radius Alias */
   --card-radius: var(--radius-card);

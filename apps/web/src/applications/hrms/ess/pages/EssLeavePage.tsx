@@ -30,6 +30,7 @@ import {
   Tabs,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   essApi,
   type EssHalfDaySession,
@@ -74,6 +75,7 @@ export function EssLeavePage({
   initialTransactions,
   initialActiveTab,
 }: EssLeavePageProps = {}) {
+  const toast = useToast();
   const [workspace, setWorkspace] = useState<LeaveWorkspace | null>(initialWorkspace ?? null);
   const [loading, setLoading] = useState(
     initialLoading !== undefined ? initialLoading : initialWorkspace === undefined,
@@ -137,7 +139,6 @@ export function EssLeavePage({
   const [applyOpen, setApplyOpen] = useState(false);
   const [applyLoading, setApplyLoading] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [leaveTypeId, setLeaveTypeId] = useState(initialWorkspace?.balances[0]?.leaveTypeId || '');
   const [duration, setDuration] = useState<'full' | EssHalfDaySession>('full');
   const [startDate, setStartDate] = useState('');
@@ -177,14 +178,14 @@ export function EssLeavePage({
     try {
       if (decision === 'approve') await essApi.approveLeave(item.approvalId);
       else await essApi.rejectLeave(item.approvalId, rejectComment);
-      setSuccessMsg(
+      toast.success(
         `Leave request of ${item.employeeName} ${decision === 'approve' ? 'approved' : 'rejected'}.`,
       );
       setRejecting(null);
       setRejectComment('');
       await loadApprovals();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to record decision');
+      toast.danger(err instanceof Error ? err.message : 'Failed to record decision');
     } finally {
       setDecidingId(null);
     }
@@ -241,7 +242,7 @@ export function EssLeavePage({
     setApplyError(null);
     try {
       await essApi.applyLeave({ leaveTypeId, startDate, endDate, reason, session });
-      setSuccessMsg('Leave application submitted successfully.');
+      toast.success('Leave application submitted successfully.');
       setApplyOpen(false);
       setStartDate('');
       setEndDate('');
@@ -260,11 +261,11 @@ export function EssLeavePage({
     setCancellingId(confirmCancelRequest.id);
     try {
       await essApi.cancelLeave(confirmCancelRequest.id);
-      setSuccessMsg('Leave request cancelled successfully.');
+      toast.success('Leave request cancelled successfully.');
       setConfirmCancelRequest(null);
       await load();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to cancel leave');
+      toast.danger(err instanceof Error ? err.message : 'Failed to cancel leave');
     } finally {
       setCancellingId(null);
     }
@@ -304,12 +305,6 @@ export function EssLeavePage({
           </Button>
         }
       />
-
-      {successMsg && (
-        <Alert variant="success" title="Success">
-          {successMsg}
-        </Alert>
-      )}
 
       {/* ── Leave Balances ────────────────────────────────────────── */}
       <Section

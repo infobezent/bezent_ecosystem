@@ -115,7 +115,7 @@ describe('BEZENT HRMS — Overtime V1.0 Frontend Page', () => {
     });
   });
 
-  it('renders PageHeader with title, subtitle, breadcrumb, and period selector', () => {
+  it('renders clean Requests PageHeader without subtitle or breadcrumb, plus period selector', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttendanceOvertimePage />
@@ -123,8 +123,8 @@ describe('BEZENT HRMS — Overtime V1.0 Frontend Page', () => {
     );
 
     expect(html).toContain('Overtime');
-    expect(html).toContain('Attendance › Requests');
-    expect(html).toContain('Review overtime hours and choose how each record is settled.');
+    expect(html).not.toContain('Attendance › Requests');
+    expect(html).not.toContain('Review overtime hours and choose how each record is settled.');
     expect(html).toContain('bezent-date-range-trigger');
     expect(html).toContain('Export');
   });
@@ -161,5 +161,42 @@ describe('BEZENT HRMS — Overtime V1.0 Frontend Page', () => {
     );
 
     expect(html).toContain('Loading overtime records...');
+  });
+
+  it('places section tabs in header and search, filter, reset, and date controls in compact toolbar order', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AttendanceOvertimePage />
+      </MemoryRouter>,
+    );
+
+    const headerStart = html.indexOf('bezent-page-header__actions');
+    const toolbarStart = html.indexOf('bezent-att-directory-toolbar');
+    const headerSlice = html.slice(headerStart, toolbarStart);
+    expect(headerStart).toBeGreaterThan(-1);
+    expect(toolbarStart).toBeGreaterThan(headerStart);
+    expect(headerSlice).toContain('Overtime');
+    expect(headerSlice).not.toContain('bezent-date-range-trigger');
+
+    const searchIdx = html.indexOf('bezent-att-search', toolbarStart);
+    const filterIdx = html.indexOf('aria-label="Filters"', toolbarStart);
+    const resetIdx = html.indexOf('aria-label="Reset all active filters"', toolbarStart);
+    const dateIdx = html.indexOf('bezent-att-toolbar-date', toolbarStart);
+    expect(searchIdx).toBeGreaterThan(toolbarStart);
+    expect(filterIdx).toBeGreaterThan(searchIdx);
+    expect(resetIdx).toBeGreaterThan(filterIdx);
+    expect(dateIdx).toBeGreaterThan(resetIdx);
+    expect(html.slice(dateIdx)).toContain('bezent-date-range-trigger');
+    expect(html).toContain('bezent-att-workspace-layout');
+    expect(html).toContain('bezent-att-table-container');
+    expect(html).toContain('bezent-att-col--actions-single');
+    expect(html).toContain('>Hours<');
+    expect(html).toContain('>Amount<');
+    expect(html).not.toContain('bezent-filter-panel');
+    expect(html).not.toContain('>Day Type<');
+    expect(html).not.toContain('Not approved yet');
+    expect(html).not.toContain('bezent-action-trigger-btn');
+    expect(html).not.toContain('>Filters<');
+    expect(html).not.toContain('>Reset Filters<');
   });
 });

@@ -17,8 +17,8 @@ describe('BEZENT HRMS — Attendance Comp-Off V1.0 Regression & Runtime Defense 
     );
 
     expect(html).toContain('Comp-Off');
-    expect(html).toContain('Attendance › Requests');
-    expect(html).toContain('Track comp-off earned, used and expired for each employee.');
+    expect(html).not.toContain('Attendance › Requests');
+    expect(html).not.toContain('Track comp-off earned, used and expired for each employee.');
     expect(html).toContain('Run Expiry Check');
     expect(html).toContain('Export');
     expect(html).toContain('Grant Comp-Off');
@@ -36,13 +36,44 @@ describe('BEZENT HRMS — Attendance Comp-Off V1.0 Regression & Runtime Defense 
     });
 
     // Ensure rendering with empty collection does not throw TypeError: Cannot read properties of undefined (reading 'length')
+    let html = '';
     expect(() => {
-      renderToStaticMarkup(
+      html = renderToStaticMarkup(
         <MemoryRouter>
           <AttendanceCompOffPage />
         </MemoryRouter>,
       );
     }).not.toThrow();
+    const headerStart = html.indexOf('bezent-page-header__actions');
+    const toolbarStart = html.indexOf('bezent-att-directory-toolbar');
+    const headerSlice = html.slice(headerStart, toolbarStart);
+    expect(headerStart).toBeGreaterThan(-1);
+    expect(toolbarStart).toBeGreaterThan(headerStart);
+    expect(headerSlice).toContain('Comp-Off');
+    expect(headerSlice).not.toContain('bezent-date-range-trigger');
+
+    const searchIdx = html.indexOf('bezent-att-search', toolbarStart);
+    const filterIdx = html.indexOf('aria-label="Filters"', toolbarStart);
+    const resetIdx = html.indexOf('aria-label="Reset all active filters"', toolbarStart);
+    const dateIdx = html.indexOf('bezent-att-toolbar-date', toolbarStart);
+    const subTabsIdx = html.indexOf('bezent-att-toolbar-tabs', toolbarStart);
+    const rightActionsIdx = html.indexOf('bezent-att-toolbar-actions', toolbarStart);
+    expect(searchIdx).toBeGreaterThan(toolbarStart);
+    expect(filterIdx).toBeGreaterThan(searchIdx);
+    expect(resetIdx).toBeGreaterThan(filterIdx);
+    expect(dateIdx).toBeGreaterThan(resetIdx);
+    expect(subTabsIdx).toBeGreaterThan(dateIdx);
+    expect(rightActionsIdx).toBeGreaterThan(subTabsIdx);
+    expect(html.slice(subTabsIdx, rightActionsIdx)).toContain('Earnings');
+    expect(html.slice(subTabsIdx, rightActionsIdx)).toContain('Leave Handoff');
+    expect(html.slice(dateIdx, subTabsIdx)).toContain('bezent-date-range-trigger');
+    expect(html).toContain('bezent-att-workspace-layout');
+    expect(html).toContain('bezent-att-table-container');
+    expect(html).toContain('bezent-att-col--actions-single');
+    expect(html).not.toContain('bezent-filter-panel');
+    expect(html).not.toContain('bezent-action-trigger-btn');
+    expect(html).not.toContain('>Filters<');
+    expect(html).not.toContain('>Reset Filters<');
   });
 
   it('Issue 1 Regression: handles normalized or unnormalized API payload shapes safely in API adapter', async () => {

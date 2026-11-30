@@ -126,10 +126,29 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         : '',
   );
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const [autoAlignRight, setAutoAlignRight] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const listboxRef = useRef<HTMLUListElement>(null);
   const nativeSelectRef = useRef<HTMLSelectElement | null>(null);
+
+  // Auto-detect right viewport edge boundary collision when dropdown opens
+  useEffect(() => {
+    if (!isOpen) {
+      setAutoAlignRight(false);
+      return;
+    }
+
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const estimatedDropdownWidth = 240;
+      if (align === 'right' || rect.left + estimatedDropdownWidth > window.innerWidth - 16) {
+        setAutoAlignRight(true);
+      } else {
+        setAutoAlignRight(false);
+      }
+    }
+  }, [isOpen, align]);
 
   // Sync internal state if controlled value changes
   useEffect(() => {
@@ -273,10 +292,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     }
   };
 
+  const effectiveAlign = align === 'right' || autoAlignRight ? 'right' : 'left';
+
   return (
     <div
       ref={containerRef}
-      className={`bezent-select-wrapper bezent-select-wrapper--${size} bezent-select-wrapper--width-${width} bezent-select-wrapper--placement-${placement} bezent-select-wrapper--align-${align} ${
+      className={`bezent-select-wrapper bezent-select-wrapper--${size} bezent-select-wrapper--width-${width} bezent-select-wrapper--placement-${placement} bezent-select-wrapper--align-${effectiveAlign} ${
         error ? 'has-error' : ''
       } ${disabled ? 'is-disabled' : ''} ${isOpen ? 'is-open' : ''} ${className || ''}`.trim()}
       onKeyDown={handleKeyDown}

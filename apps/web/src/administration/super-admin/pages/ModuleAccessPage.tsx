@@ -15,6 +15,7 @@ import {
   Toolbar,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import {
   superAdminApi,
   type ModuleCatalogItem,
@@ -23,6 +24,7 @@ import {
 } from '../api/superAdminApi';
 
 export function ModuleAccessPage() {
+  const toast = useToast();
   const [catalog, setCatalog] = useState<ModuleCatalogItem[]>([]);
   const [tenants, setTenants] = useState<TenantRecord[]>([]);
   const [selectedTenantId, setSelectedTenantId] = useState<string>('');
@@ -30,7 +32,6 @@ export function ModuleAccessPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [updatingCode, setUpdatingCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   const fetchInitial = useCallback(async () => {
     setLoading(true);
@@ -91,14 +92,13 @@ export function ModuleAccessPage() {
 
     setUpdatingCode(item.code);
     setError(null);
-    setSuccess(null);
     try {
       if (isEnabled) {
         await superAdminApi.disableModule(selectedTenantId, item.code);
-        setSuccess(`Application '${item.name}' has been disabled for this customer.`);
+        toast.success(`Application '${item.name}' has been disabled for this customer.`);
       } else {
         await superAdminApi.enableModule(selectedTenantId, item.code);
-        setSuccess(`Application '${item.name}' has been enabled for this customer.`);
+        toast.success(`Application '${item.name}' has been enabled for this customer.`);
       }
       await fetchTenantModules(selectedTenantId);
     } catch (err: unknown) {
@@ -124,12 +124,6 @@ export function ModuleAccessPage() {
       {error && (
         <Alert variant="error" title="Action Error" onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert variant="success" title="Entitlement Updated" onDismiss={() => setSuccess(null)}>
-          {success}
         </Alert>
       )}
 

@@ -17,6 +17,7 @@ import {
   Stack,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   fetchResolvedForm,
   saveFormDefinition,
@@ -66,10 +67,10 @@ function FormBuilderPageInner({
   navigate,
   formKey = 'employee-registration',
 }: FormBuilderPageInnerProps) {
+  const toast = useToast();
   // Loading & sync state
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [hasDraftChanges, setHasDraftChanges] = useState(false);
@@ -476,8 +477,7 @@ function FormBuilderPageInner({
   const handleSaveDraft = async () => {
     const ok = await saveDraft();
     if (ok) {
-      setSaveSuccess('Form draft saved successfully.');
-      setTimeout(() => setSaveSuccess(null), 3000);
+      toast.success('Form draft saved successfully.');
     }
   };
 
@@ -496,8 +496,7 @@ function FormBuilderPageInner({
       setConfig((prev) => ({ ...prev, status: 'published', publishedVersion: result.version }));
       setHasDraftChanges(false);
       setIsPublishModalOpen(false);
-      setSaveSuccess(`Version ${result.version}.0 published successfully.`);
-      setTimeout(() => setSaveSuccess(null), 4000);
+      toast.success(`Version ${result.version}.0 published successfully.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to publish this form.');
     } finally {
@@ -653,23 +652,11 @@ function FormBuilderPageInner({
       </header>
 
       {/* Alerts */}
-      {(error || saveSuccess) && (
+      {error && (
         <div className="bezent-cif-builder-alerts">
-          {error && (
-            <Alert variant="danger" title="Notice" dismissible onDismiss={() => setError(null)}>
-              {error}
-            </Alert>
-          )}
-          {saveSuccess && (
-            <Alert
-              variant="success"
-              title="Success"
-              dismissible
-              onDismiss={() => setSaveSuccess(null)}
-            >
-              {saveSuccess}
-            </Alert>
-          )}
+          <Alert variant="danger" title="Notice" dismissible onDismiss={() => setError(null)}>
+            {error}
+          </Alert>
         </div>
       )}
 

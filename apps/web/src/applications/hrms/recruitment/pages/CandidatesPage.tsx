@@ -12,6 +12,7 @@ import {
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type { Candidate, CandidateStage, AddCandidateInput } from '../types/candidate';
 import type { JobOpening } from '../types/jobOpening';
 import { CandidateMetrics } from '../components/CandidateMetrics';
@@ -38,6 +39,7 @@ export interface CandidatesPageProps {
 export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPageProps = {}) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const toast = useToast();
 
   // Selected job from URL if arrived from Job Openings
   const urlJobId = searchParams.get('jobId') || 'all';
@@ -59,7 +61,6 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const loadCandidatesData = useCallback(async () => {
     setIsLoading(true);
@@ -191,13 +192,13 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
         prev.map((c) => (c.id === candidateId ? { ...c, currentStage: newStage } : c)),
       );
       if (candidate) {
-        setBannerNotice(
+        toast.success(
           `Candidate "${candidate.fullName}" transitioned to stage: ${newStage.toUpperCase()}.`,
         );
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update candidate stage';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -234,12 +235,12 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
 
       const adapted = adaptCandidateToFrontend(created, app);
       setCandidates((prev) => [adapted, ...prev]);
-      setBannerNotice(
+      toast.success(
         `Successfully added candidate "${adapted.fullName}" (${adapted.candidateNumber}).`,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to add candidate';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -252,12 +253,6 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
       <PageHeader title="Candidate Directory" />
 
       <Stack gap="md">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center">

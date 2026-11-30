@@ -1,4 +1,4 @@
-import { eq, and, desc, sql, gte, lte, or, like } from 'drizzle-orm';
+import { eq, and, desc, sql, gte, lte, or, like, inArray } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   attendanceMonthlySummaries,
@@ -7,8 +7,10 @@ import {
   attendanceMonthlyAudits,
   employees,
   departments,
+  locations,
   users,
   employeeAttendance,
+  attendancePunches,
   attendanceOnDutyWorkdays,
   employeeLeaveRequests,
   leaveTypes,
@@ -17,6 +19,8 @@ import {
   employeeWorkSchedules,
   attendancePeriods,
   employeeNotifications,
+  hrmsShifts,
+  hrmsShiftAssignments,
   type AttendanceMonthlySummary,
   type NewAttendanceMonthlySummary,
   type AttendanceMonthlyReview,
@@ -25,6 +29,7 @@ import {
   type NewAttendanceMonthlyReadinessEvaluation,
   type AttendanceMonthlyAudit,
   type NewAttendanceMonthlyAudit,
+  type EmployeeWorkSchedule,
 } from '../../../../db/schema.js';
 import type {
   MonthlySummaryFilter,
@@ -44,11 +49,15 @@ export class AttendanceMonthlySummaryRepository {
         summary: attendanceMonthlySummaries,
         employee: employees,
         department: departments,
+        location: locations,
+        schedule: employeeWorkSchedules,
         assignedUser: users,
       })
       .from(attendanceMonthlySummaries)
       .innerJoin(employees, eq(attendanceMonthlySummaries.employeeId, employees.id))
       .leftJoin(departments, eq(employees.departmentId, departments.id))
+      .leftJoin(locations, eq(employees.locationId, locations.id))
+      .leftJoin(employeeWorkSchedules, eq(employees.id, employeeWorkSchedules.employeeId))
       .leftJoin(users, eq(attendanceMonthlySummaries.assignedReviewerId, users.id))
       .where(
         and(
@@ -61,7 +70,16 @@ export class AttendanceMonthlySummaryRepository {
 
     if (!rows || rows.length === 0 || !rows[0]) return null;
     const r = rows[0];
-    return this.mapToRow(r.summary, r.employee, r.department, r.assignedUser);
+    const enrichment = await this.loadMonthEnrichmentMaps(tenantId, companyId, r.summary.month);
+    return this.mapToRow(
+      r.summary,
+      r.employee,
+      r.department,
+      r.assignedUser,
+      r.location,
+      r.schedule,
+      enrichment,
+    );
   }
 
   async getSummaryByEmployeeMonth(
@@ -111,16 +129,97 @@ export class AttendanceMonthlySummaryRepository {
       );
     }
 
-    if (filter.departmentId) {
-      conditions.push(eq(employees.departmentId, filter.departmentId));
+    const splitCsv = (raw?: string): string[] =>
+      raw
+        ? raw
+            .split(',')
+            .map((v) => v.trim())
+            .filter((v) => v.length > 0 && v.toLowerCase() !== 'all')
+        : [];
+
+    const departmentIds = splitCsv(filter.departmentId);
+    if (departmentIds.length === 1) {
+      conditions.push(eq(employees.departmentId, departmentIds[0]!));
+    } else if (departmentIds.length > 1) {
+      conditions.push(inArray(employees.departmentId, departmentIds));
+    }
+
+    const locationIds = splitCsv(filter.locationId);
+    if (locationIds.length === 1) {
+      conditions.push(eq(employees.locationId, locationIds[0]!));
+    } else if (locationIds.length > 1) {
+      conditions.push(inArray(employees.locationId, locationIds));
+    }
+
+    const empTypeAliases: Record<string, 'full_time' | 'part_time' | 'contract' | 'intern'> = {
+      full_time: 'full_time',
+      ft: 'full_time',
+      part_time: 'part_time',
+      pt: 'part_time',
+      contract: 'contract',
+      cnt: 'contract',
+      contractor: 'contract',
+      intern: 'intern',
+      int: 'intern',
+      internship: 'intern',
+    };
+    const requestedEmpTypes = splitCsv(filter.employmentType)
+      .map((t) => empTypeAliases[t.toLowerCase()])
+      .filter((t): t is 'full_time' | 'part_time' | 'contract' | 'intern' => Boolean(t));
+    if (requestedEmpTypes.length === 1) {
+      conditions.push(eq(employees.employmentType, requestedEmpTypes[0]!));
+    } else if (requestedEmpTypes.length > 1) {
+      conditions.push(inArray(employees.employmentType, requestedEmpTypes));
     }
 
     if (filter.payrollReadiness) {
       conditions.push(eq(attendanceMonthlySummaries.payrollReadiness, filter.payrollReadiness));
     }
 
-    if (filter.reviewState) {
-      conditions.push(eq(attendanceMonthlySummaries.reviewState, filter.reviewState));
+    const reviewTokens = splitCsv(filter.reviewState);
+    if (reviewTokens.length > 0) {
+      const mappedStates = new Set<
+        'not_reviewed' | 'in_review' | 'needs_correction' | 'reviewed' | 'reopened'
+      >();
+      let includeFrozen = false;
+      for (const token of reviewTokens) {
+        const norm = token.toLowerCase();
+        if (norm === 'frozen' || norm === 'locked') {
+          includeFrozen = true;
+        } else if (norm === 'pending' || norm === 'not_reviewed') {
+          mappedStates.add('not_reviewed');
+        } else if (norm === 'in_review') {
+          mappedStates.add('in_review');
+        } else if (norm === 'approved' || norm === 'reviewed') {
+          mappedStates.add('reviewed');
+        } else if (norm === 'needs_correction') {
+          mappedStates.add('needs_correction');
+        } else if (norm === 'reopened') {
+          mappedStates.add('reopened');
+        } else if (norm === 'needs_review') {
+          mappedStates.add('not_reviewed');
+          mappedStates.add('in_review');
+          mappedStates.add('needs_correction');
+          mappedStates.add('reopened');
+        }
+      }
+      const statesArr = Array.from(mappedStates);
+      if (statesArr.length > 0 && includeFrozen) {
+        conditions.push(
+          or(
+            statesArr.length === 1
+              ? eq(attendanceMonthlySummaries.reviewState, statesArr[0]!)
+              : inArray(attendanceMonthlySummaries.reviewState, statesArr),
+            eq(attendanceMonthlySummaries.isLocked, true),
+          )!,
+        );
+      } else if (statesArr.length === 1) {
+        conditions.push(eq(attendanceMonthlySummaries.reviewState, statesArr[0]!));
+      } else if (statesArr.length > 1) {
+        conditions.push(inArray(attendanceMonthlySummaries.reviewState, statesArr));
+      } else if (includeFrozen) {
+        conditions.push(eq(attendanceMonthlySummaries.isLocked, true));
+      }
     }
 
     if (filter.isLocked !== undefined) {
@@ -169,6 +268,95 @@ export class AttendanceMonthlySummaryRepository {
     }
 
     const whereClause = and(...conditions);
+    const shiftFilters = splitCsv(filter.shiftId).map((s) => s.toLowerCase());
+    const hasPostSqlFilters =
+      shiftFilters.length > 0 ||
+      filter.minAbsentDays !== undefined ||
+      filter.minPendingDays !== undefined ||
+      filter.minLateDays !== undefined ||
+      filter.maxAttendancePct !== undefined ||
+      Boolean(filter.hasMissedPunch);
+
+    const page = Math.max(1, filter.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
+    const offset = (page - 1) * pageSize;
+
+    const enrichment = await this.loadMonthEnrichmentMaps(tenantId, companyId, filter.month);
+
+    if (hasPostSqlFilters) {
+      const allRows = await db
+        .select({
+          summary: attendanceMonthlySummaries,
+          employee: employees,
+          department: departments,
+          location: locations,
+          schedule: employeeWorkSchedules,
+          assignedUser: users,
+        })
+        .from(attendanceMonthlySummaries)
+        .innerJoin(employees, eq(attendanceMonthlySummaries.employeeId, employees.id))
+        .leftJoin(departments, eq(employees.departmentId, departments.id))
+        .leftJoin(locations, eq(employees.locationId, locations.id))
+        .leftJoin(employeeWorkSchedules, eq(employees.id, employeeWorkSchedules.employeeId))
+        .leftJoin(users, eq(attendanceMonthlySummaries.assignedReviewerId, users.id))
+        .where(whereClause)
+        .orderBy(desc(attendanceMonthlySummaries.updatedAt));
+
+      const filteredItems = allRows
+        .map((r) =>
+          this.mapToRow(
+            r.summary,
+            r.employee,
+            r.department,
+            r.assignedUser,
+            r.location,
+            r.schedule,
+            enrichment,
+          ),
+        )
+        .filter((row) => {
+          if (shiftFilters.length > 0) {
+            const rowShiftId = (row.shiftId ?? '').toLowerCase();
+            const rowShiftName = (row.shiftName ?? '').toLowerCase();
+            const rowShiftRef = (row.shiftScheduleRef ?? '').toLowerCase();
+            const matchedShift = shiftFilters.some(
+              (sf) =>
+                (rowShiftId && rowShiftId === sf) ||
+                (rowShiftName && (rowShiftName === sf || rowShiftName.includes(sf))) ||
+                (rowShiftRef && rowShiftRef.includes(sf)),
+            );
+            if (!matchedShift) return false;
+          }
+          if (filter.minAbsentDays !== undefined && row.absentDays < filter.minAbsentDays) {
+            return false;
+          }
+          if (
+            filter.minPendingDays !== undefined &&
+            (row.pendingDays ?? 0) < filter.minPendingDays
+          ) {
+            return false;
+          }
+          if (filter.minLateDays !== undefined && row.lateOccurrences < filter.minLateDays) {
+            return false;
+          }
+          if (
+            filter.maxAttendancePct !== undefined &&
+            filter.maxAttendancePct < 100 &&
+            (row.attendancePercentage ?? 100) >= filter.maxAttendancePct
+          ) {
+            return false;
+          }
+          if (filter.hasMissedPunch && !row.hasMissedPunch) {
+            return false;
+          }
+          return true;
+        });
+
+      return {
+        items: filteredItems.slice(offset, offset + pageSize),
+        totalCount: filteredItems.length,
+      };
+    }
 
     // Count
     const countResult = await db
@@ -178,20 +366,20 @@ export class AttendanceMonthlySummaryRepository {
       .where(whereClause);
     const totalCount = Number(countResult[0]?.count ?? 0);
 
-    const page = Math.max(1, filter.page ?? 1);
-    const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
-    const offset = (page - 1) * pageSize;
-
     const rows = await db
       .select({
         summary: attendanceMonthlySummaries,
         employee: employees,
         department: departments,
+        location: locations,
+        schedule: employeeWorkSchedules,
         assignedUser: users,
       })
       .from(attendanceMonthlySummaries)
       .innerJoin(employees, eq(attendanceMonthlySummaries.employeeId, employees.id))
       .leftJoin(departments, eq(employees.departmentId, departments.id))
+      .leftJoin(locations, eq(employees.locationId, locations.id))
+      .leftJoin(employeeWorkSchedules, eq(employees.id, employeeWorkSchedules.employeeId))
       .leftJoin(users, eq(attendanceMonthlySummaries.assignedReviewerId, users.id))
       .where(whereClause)
       .orderBy(desc(attendanceMonthlySummaries.updatedAt))
@@ -199,7 +387,15 @@ export class AttendanceMonthlySummaryRepository {
       .offset(offset);
 
     const items = rows.map((r) =>
-      this.mapToRow(r.summary, r.employee, r.department, r.assignedUser),
+      this.mapToRow(
+        r.summary,
+        r.employee,
+        r.department,
+        r.assignedUser,
+        r.location,
+        r.schedule,
+        enrichment,
+      ),
     );
 
     return { items, totalCount };
@@ -358,13 +554,24 @@ export class AttendanceMonthlySummaryRepository {
     await db.insert(attendanceMonthlyAudits).values(data);
   }
 
-  async getAuditHistory(monthlySummaryId: string): Promise<AttendanceMonthlyAudit[]> {
+  async getAuditHistory(
+    monthlySummaryId: string,
+  ): Promise<Array<AttendanceMonthlyAudit & { actorName?: string }>> {
     const db = getDb();
-    return db
-      .select()
+    const rows = await db
+      .select({
+        audit: attendanceMonthlyAudits,
+        user: users,
+      })
       .from(attendanceMonthlyAudits)
+      .leftJoin(users, eq(attendanceMonthlyAudits.actorUserId, users.id))
       .where(eq(attendanceMonthlyAudits.monthlySummaryId, monthlySummaryId))
       .orderBy(desc(attendanceMonthlyAudits.createdAt));
+
+    return rows.map((r) => ({
+      ...r.audit,
+      actorName: r.user ? `${r.user.firstName} ${r.user.lastName ?? ''}`.trim() : undefined,
+    }));
   }
 
   async getActiveEmployeesForMonth(
@@ -422,6 +629,7 @@ export class AttendanceMonthlySummaryRepository {
       exceptions,
       schedules,
       periods,
+      punches,
     ] = await Promise.all([
       db
         .select()
@@ -502,6 +710,27 @@ export class AttendanceMonthlySummaryRepository {
             gte(attendancePeriods.endDate, startDate),
           ),
         ),
+      db
+        .select()
+        .from(attendancePunches)
+        .where(
+          and(
+            eq(attendancePunches.tenantId, tenantId),
+            eq(attendancePunches.companyId, companyId),
+            eq(attendancePunches.employeeId, employeeId),
+            or(
+              and(
+                gte(attendancePunches.workday, startDate),
+                lte(attendancePunches.workday, endDate),
+              ),
+              and(
+                sql`${attendancePunches.workday} IS NULL`,
+                gte(attendancePunches.punchTime, new Date(`${startDate}T00:00:00.000Z`)),
+                lte(attendancePunches.punchTime, new Date(`${endDate}T23:59:59.999Z`)),
+              ),
+            )!,
+          ),
+        ),
     ]);
 
     return {
@@ -512,6 +741,7 @@ export class AttendanceMonthlySummaryRepository {
       exceptions,
       schedule: schedules[0] ?? null,
       periods,
+      punches,
     };
   }
 
@@ -541,12 +771,196 @@ export class AttendanceMonthlySummaryRepository {
     }
   }
 
+  private async loadMonthEnrichmentMaps(
+    tenantId: string,
+    companyId: string,
+    month: string,
+  ): Promise<{
+    shiftsById: Map<string, { id: string; name: string }>;
+    shiftByName: Map<string, { id: string; name: string }>;
+    empShiftMap: Map<string, string>;
+    deptShiftMap: Map<string, string>;
+    locShiftMap: Map<string, string>;
+    missedPunchCountByEmployee: Map<string, number>;
+    reviewerNamesById: Map<string, string>;
+  }> {
+    const db = getDb();
+    const monthStart = `${month}-01`;
+    const monthEnd = `${month}-31`;
+    const monthPrefix = `${month}-%`;
+
+    const [shiftRows, assignmentRows, missedAttRows, missedExcRows, reviewerRows] =
+      await Promise.all([
+        db
+          .select({ id: hrmsShifts.id, name: hrmsShifts.name })
+          .from(hrmsShifts)
+          .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+        db
+          .select({
+            shiftId: hrmsShiftAssignments.shiftId,
+            scope: hrmsShiftAssignments.assignmentScope,
+            employeeId: hrmsShiftAssignments.employeeId,
+            departmentId: hrmsShiftAssignments.departmentId,
+            locationId: hrmsShiftAssignments.locationId,
+          })
+          .from(hrmsShiftAssignments)
+          .where(
+            and(
+              eq(hrmsShiftAssignments.tenantId, tenantId),
+              eq(hrmsShiftAssignments.companyId, companyId),
+              eq(hrmsShiftAssignments.isActive, true),
+              lte(hrmsShiftAssignments.effectiveStartDate, monthEnd),
+              or(
+                sql`${hrmsShiftAssignments.effectiveEndDate} IS NULL`,
+                gte(hrmsShiftAssignments.effectiveEndDate, monthStart),
+              )!,
+            ),
+          ),
+        db
+          .select({
+            employeeId: employeeAttendance.employeeId,
+            date: employeeAttendance.date,
+          })
+          .from(employeeAttendance)
+          .where(
+            and(
+              eq(employeeAttendance.tenantId, tenantId),
+              eq(employeeAttendance.companyId, companyId),
+              like(employeeAttendance.date, monthPrefix),
+              eq(employeeAttendance.isMissingPunch, true),
+            ),
+          ),
+        db
+          .select({
+            employeeId: attendanceExceptions.employeeId,
+            workday: attendanceExceptions.workday,
+          })
+          .from(attendanceExceptions)
+          .where(
+            and(
+              eq(attendanceExceptions.tenantId, tenantId),
+              eq(attendanceExceptions.companyId, companyId),
+              like(attendanceExceptions.workday, monthPrefix),
+              eq(attendanceExceptions.status, 'open'),
+              inArray(attendanceExceptions.exceptionType, ['missing_in', 'missing_out']),
+            ),
+          ),
+        db
+          .select({
+            id: users.id,
+            firstName: users.firstName,
+            lastName: users.lastName,
+          })
+          .from(users)
+          .innerJoin(
+            attendanceMonthlySummaries,
+            eq(attendanceMonthlySummaries.reviewedByUserId, users.id),
+          )
+          .where(
+            and(
+              eq(attendanceMonthlySummaries.tenantId, tenantId),
+              eq(attendanceMonthlySummaries.companyId, companyId),
+              eq(attendanceMonthlySummaries.month, month),
+            ),
+          ),
+      ]);
+
+    const shiftsById = new Map<string, { id: string; name: string }>();
+    const shiftByName = new Map<string, { id: string; name: string }>();
+    for (const s of shiftRows) {
+      shiftsById.set(s.id, s);
+      shiftByName.set(s.name.toLowerCase(), s);
+    }
+
+    const empShiftMap = new Map<string, string>();
+    const deptShiftMap = new Map<string, string>();
+    const locShiftMap = new Map<string, string>();
+    for (const a of assignmentRows) {
+      if (a.scope === 'employee' && a.employeeId && !empShiftMap.has(a.employeeId)) {
+        empShiftMap.set(a.employeeId, a.shiftId);
+      } else if (a.scope === 'department' && a.departmentId && !deptShiftMap.has(a.departmentId)) {
+        deptShiftMap.set(a.departmentId, a.shiftId);
+      } else if (a.scope === 'location' && a.locationId && !locShiftMap.has(a.locationId)) {
+        locShiftMap.set(a.locationId, a.shiftId);
+      }
+    }
+
+    const missedDatesByEmp = new Map<string, Set<string>>();
+    for (const r of missedAttRows) {
+      const set = missedDatesByEmp.get(r.employeeId) ?? new Set<string>();
+      set.add(r.date);
+      missedDatesByEmp.set(r.employeeId, set);
+    }
+    for (const e of missedExcRows) {
+      if (!e.employeeId) continue;
+      const set = missedDatesByEmp.get(e.employeeId) ?? new Set<string>();
+      if (e.workday) set.add(e.workday);
+      missedDatesByEmp.set(e.employeeId, set);
+    }
+
+    const missedPunchCountByEmployee = new Map<string, number>();
+    for (const [empId, dates] of missedDatesByEmp.entries()) {
+      missedPunchCountByEmployee.set(empId, dates.size);
+    }
+
+    const reviewerNamesById = new Map<string, string>();
+    for (const u of reviewerRows) {
+      const fullName = `${u.firstName} ${u.lastName ?? ''}`.trim();
+      if (fullName) reviewerNamesById.set(u.id, fullName);
+    }
+
+    return {
+      shiftsById,
+      shiftByName,
+      empShiftMap,
+      deptShiftMap,
+      locShiftMap,
+      missedPunchCountByEmployee,
+      reviewerNamesById,
+    };
+  }
+
   private mapToRow(
     summary: AttendanceMonthlySummary,
     employee: typeof employees.$inferSelect,
     department: typeof departments.$inferSelect | null,
     assignedUser: typeof users.$inferSelect | null,
+    location?: typeof locations.$inferSelect | null,
+    schedule?: EmployeeWorkSchedule | null,
+    enrichment?: Awaited<ReturnType<AttendanceMonthlySummaryRepository['loadMonthEnrichmentMaps']>>,
   ): MonthlySummaryRow {
+    const presentDays = Number(summary.presentDays);
+    const absentDays = Number(summary.absentDays);
+    const leaveDays = Number(summary.leaveDays);
+    const scheduledDays = Number(summary.scheduledDays);
+    const resolvedDays = presentDays + absentDays + leaveDays;
+    const pendingDays = Math.max(0, Math.round((scheduledDays - resolvedDays) * 10) / 10);
+    const attendancePercentage =
+      resolvedDays > 0 ? Math.min(100, Math.round((presentDays / resolvedDays) * 100)) : 100;
+
+    const resolvedShiftId =
+      enrichment?.empShiftMap.get(employee.id) ??
+      (employee.departmentId ? enrichment?.deptShiftMap.get(employee.departmentId) : undefined) ??
+      (employee.locationId ? enrichment?.locShiftMap.get(employee.locationId) : undefined) ??
+      null;
+    const assignedShift = resolvedShiftId ? enrichment?.shiftsById.get(resolvedShiftId) : undefined;
+    const legacyScheduleRef = schedule?.workSchedule ?? null;
+    const cleanedScheduleName = legacyScheduleRef
+      ? legacyScheduleRef
+          .replace(/\s*\(\s*\d{1,2}:\d{2}.*?\)/g, '')
+          .replace(/\s+\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}.*$/g, '')
+          .trim()
+      : null;
+    const matchedByName =
+      !assignedShift && cleanedScheduleName
+        ? enrichment?.shiftByName.get(cleanedScheduleName.toLowerCase())
+        : undefined;
+
+    const shiftId = assignedShift?.id ?? matchedByName?.id ?? null;
+    const shiftName =
+      assignedShift?.name ?? matchedByName?.name ?? cleanedScheduleName ?? 'General';
+    const missedPunchCount = enrichment?.missedPunchCountByEmployee.get(employee.id) ?? 0;
+
     return {
       id: summary.id,
       tenantId: summary.tenantId,
@@ -556,13 +970,23 @@ export class AttendanceMonthlySummaryRepository {
       employeeCode: employee.employeeNumber,
       departmentName: department?.name ?? 'Unassigned',
       departmentId: employee.departmentId ?? undefined,
+      locationId: employee.locationId ?? null,
+      locationName: location?.name ?? null,
+      shiftId,
+      shiftName,
+      shiftScheduleRef: legacyScheduleRef,
+      employmentType: employee.employmentType ?? 'full_time',
+      pendingDays,
+      attendancePercentage,
+      missedPunchCount,
+      hasMissedPunch: missedPunchCount > 0,
       month: summary.month,
       timezone: summary.timezone,
       scheduledDays: summary.scheduledDays,
       scheduledMinutes: summary.scheduledMinutes,
-      presentDays: Number(summary.presentDays),
-      absentDays: Number(summary.absentDays),
-      leaveDays: Number(summary.leaveDays),
+      presentDays,
+      absentDays,
+      leaveDays,
       onDutyDays: Number(summary.onDutyDays),
       weeklyOffDays: summary.weeklyOffDays,
       holidayDays: summary.holidayDays,
@@ -590,7 +1014,9 @@ export class AttendanceMonthlySummaryRepository {
         : null,
       assignedAt: summary.assignedAt ? summary.assignedAt.toISOString() : null,
       reviewedByUserId: summary.reviewedByUserId,
-      reviewedByUserName: summary.reviewedByUserId ?? null,
+      reviewedByUserName: summary.reviewedByUserId
+        ? (enrichment?.reviewerNamesById.get(summary.reviewedByUserId) ?? summary.reviewedByUserId)
+        : null,
       reviewedAt: summary.reviewedAt ? summary.reviewedAt.toISOString() : null,
       reviewedVersion: summary.reviewedVersion,
       reviewNotes: summary.reviewNotes,

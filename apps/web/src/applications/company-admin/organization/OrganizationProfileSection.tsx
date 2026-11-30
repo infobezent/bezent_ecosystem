@@ -22,6 +22,7 @@ import {
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
 import { useAuth, useAuthorization } from '../../../platform/auth';
+import { useToast } from '../../../platform/toast';
 import {
   fetchOrganizationProfile,
   updateOrganizationProfile,
@@ -322,11 +323,11 @@ export function OrganizationProfileSection({
       'company.profile.update',
     ]) || isCompanyAdmin;
 
+  const toast = useToast();
   const [loading, setLoading] = useState(!initialProfile);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [logoBlockedNotice, setLogoBlockedNotice] = useState<string | null>(null);
 
   const [form, setForm] = useState<OrganizationProfileFormValues>(
@@ -370,7 +371,6 @@ export function OrganizationProfileSection({
   const updateField = (field: keyof OrganizationProfileFormValues, value: string | null) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     setIsDirty(true);
-    setSuccessNotice(null);
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -393,7 +393,6 @@ export function OrganizationProfileSection({
       };
     });
     setIsDirty(true);
-    setSuccessNotice(null);
     setFieldErrors((prev) => {
       if (!prev.country && !prev.state) return prev;
       const next = { ...prev };
@@ -408,7 +407,6 @@ export function OrganizationProfileSection({
     setFieldErrors({});
     setIsDirty(false);
     setErrorNotice(null);
-    setSuccessNotice(null);
     setLogoBlockedNotice(null);
   };
 
@@ -466,7 +464,7 @@ export function OrganizationProfileSection({
       setIsDirty(false);
       setFieldErrors({});
       setErrorNotice(null);
-      setSuccessNotice('Organization profile changes saved successfully.');
+      toast.success('Organization profile changes saved successfully.');
       onSaveSuccess?.(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to update organization profile';
@@ -581,17 +579,6 @@ export function OrganizationProfileSection({
           <Alert variant="info" title="Read-Only Mode">
             You have view-only access to organization profile settings. Contact your Company
             Administrator to modify organization details.
-          </Alert>
-        )}
-
-        {successNotice && (
-          <Alert
-            variant="success"
-            title="Success"
-            dismissible
-            onDismiss={() => setSuccessNotice(null)}
-          >
-            {successNotice}
           </Alert>
         )}
 

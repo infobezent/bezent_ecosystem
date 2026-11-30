@@ -193,7 +193,7 @@ describe('HRMS Attendance Module V1 Frontend', () => {
       expect(html).toContain('Export');
     });
 
-    it('renders MonthlyAttendanceSummaryPage without crashing', () => {
+    it('renders MonthlyAttendanceSummaryPage without crashing and includes complete Legend bar', () => {
       const html = renderToStaticMarkup(
         <MemoryRouter>
           <MonthlyAttendanceSummaryPage />
@@ -201,6 +201,22 @@ describe('HRMS Attendance Module V1 Frontend', () => {
       );
       expect(html).toContain('Attendance');
       expect(html).toContain('Monthly');
+      expect(html).toContain('bezent-attendance-grid-legend');
+      expect(html).toContain('Status');
+      expect(html).toContain('Indicators (shown on top of Present)');
+      expect(html).toContain('Click a legend item to filter the grid');
+      expect(html).toContain('On duty');
+      expect(html).toContain('Comp off');
+      expect(html).toContain('Pending');
+      expect(html).toContain('Work from home');
+      expect(html).toContain('Late arrival');
+      expect(html).toContain('Missed punch');
+      expect(html).toContain('Overtime');
+      expect(html).toContain('bezent-attendance-grid-pill--od');
+      expect(html).toContain('bezent-attendance-grid-pill--co');
+      expect(html).toContain('bezent-attendance-grid-pill--pn');
+      expect(html).toContain('bezent-attendance-grid-pill--p');
+      expect(html).toContain('bezent-attendance-legend-chip');
     });
 
     it('renders PunchLogsPage without crashing', () => {
@@ -220,7 +236,8 @@ describe('HRMS Attendance Module V1 Frontend', () => {
         </MemoryRouter>,
       );
       expect(html).toContain('Regularization');
-      expect(html).toContain('Submit, review and manage attendance correction requests');
+      expect(html).toContain('Requests');
+      expect(html).not.toContain('Submit, review and manage attendance correction requests');
     });
 
     it('renders AttendanceOnDutyPage without crashing', () => {

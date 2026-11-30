@@ -29,13 +29,14 @@ import {
   triggerCompOffAutoLapse,
   type CompOffPolicyItem,
 } from '../../../attendance/api/attendanceCompOffApi';
+import { useToast } from '../../../../../platform/toast';
 
 export function OvertimeCompOffTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [lapsing, setLapsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Overtime Policy State
   const [otPolicyId, setOtPolicyId] = useState<string | null>(null);
@@ -127,7 +128,6 @@ export function OvertimeCompOffTab() {
   const handleSave = async () => {
     setSaving(true);
     setError(null);
-    setSuccess(null);
 
     try {
       // 1. Save Overtime Policy
@@ -179,7 +179,7 @@ export function OvertimeCompOffTab() {
         setCoPolicyId(createdCo.id);
       }
 
-      setSuccess('Overtime and Comp-Off policies have been successfully saved.');
+      toast.success('Overtime and Comp-Off policies have been successfully saved.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save policies');
     } finally {
@@ -190,10 +190,9 @@ export function OvertimeCompOffTab() {
   const handleRunAutoLapse = async () => {
     setLapsing(true);
     setError(null);
-    setSuccess(null);
     try {
       const res = await triggerCompOffAutoLapse();
-      setSuccess(
+      toast.success(
         res.lapsedCount > 0
           ? `Comp-Off auto-lapse sweep completed: ${res.lapsedCount} expired entitlement(s) successfully lapsed.`
           : 'Comp-Off auto-lapse sweep completed: No expired entitlements found to lapse.',
@@ -212,7 +211,6 @@ export function OvertimeCompOffTab() {
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && <Alert variant="success">{success}</Alert>}
 
       {/* ── CARD 1: OVERTIME (OT) POLICY ── */}
       <Card>

@@ -2,13 +2,17 @@ import { leaveService, type LeaveService } from '../../leave/service/leave.servi
 import { EssRepository } from '../repository/ess.repository.js';
 import { milestoneRepository } from '../../milestones/repository/milestone.repository.js';
 import { attendanceService } from '../../attendance/service/attendance.service.js';
+import { attendancePolicyService } from '../../attendance/service/attendancePolicy.service.js';
 import { attendanceWorkdayService } from '../../attendance/service/attendanceWorkday.service.js';
 import { attendanceEmployeeViewService } from '../../attendance/service/attendanceEmployeeView.service.js';
 import { defaultShiftScheduleProvider } from '../../attendance/service/shiftSchedule.provider.js';
 import { attendanceRegularizationService } from '../../attendance/service/attendanceRegularization.service.js';
 import { attendanceRegularizationEligibilityService } from '../../attendance/service/attendanceRegularizationEligibility.service.js';
 import type { AttendanceRegularization, EmployeeAttendance } from '../../../../db/schema.js';
-import type { RegularizationRequestType } from '../../attendance/types/attendance.types.js';
+import type {
+  ClassificationRulesConfig,
+  RegularizationRequestType,
+} from '../../attendance/types/attendance.types.js';
 import type { EmployeeContext } from '../../../../platform/auth/middleware/auth.middleware.js';
 import { BadRequestError, NotFoundError, ConflictError } from '../../../../app/errors/AppError.js';
 import type {
@@ -694,10 +698,7 @@ export class EssService {
       if (p.punchType === 'break_out') {
         isOnBreak = true;
         currentBreakType = p.notes?.split(':')[0]?.trim() ?? 'Break';
-        currentBreakStartTime = p.punchTime.toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        });
+        currentBreakStartTime = p.punchTime.toISOString();
         lastBreakOut = p.punchTime;
       } else if (p.punchType === 'break_in') {
         isOnBreak = false;
@@ -769,12 +770,111 @@ export class EssService {
       ctx.id,
     );
 
-    const shift = await defaultShiftScheduleProvider.getAssignedShiftDetails(
-      ctx.tenantId,
-      ctx.companyId,
-      ctx.id,
-      effectiveTz,
-    );
+    const [shift, effectivePolicy] = await Promise.all([
+      defaultShiftScheduleProvider.getAssignedShiftDetails(
+        ctx.tenantId,
+        ctx.companyId,
+        ctx.id,
+        effectiveTz,
+      ),
+      attendancePolicyService.getEffectivePolicy(
+        ctx.tenantId,
+        ctx.companyId,
+        today,
+        ctx.id,
+        ctx.departmentId ?? undefined,
+      ),
+    ]);
+
+    const autoBreakConfig = (
+      effectivePolicy.classificationRules as ClassificationRulesConfig | null
+    )?.autoBreakConfig;
+
+    // 2. Auto-End Forgotten Break if maxBreakDurationMinutes exceeded
+    if (
+      isOnBreak &&
+      lastBreakOut &&
+      autoBreakConfig?.enableAutoEndBreak &&
+      (autoBreakConfig.maxBreakDurationMinutes ?? 0) > 0
+    ) {
+      const elapsedBreakMins = Math.floor((Date.now() - lastBreakOut.getTime()) / 60000);
+      if (elapsedBreakMins >= autoBreakConfig.maxBreakDurationMinutes!) {
+        try {
+          await attendanceService.recordBreakEnd(
+            ctx.tenantId,
+            ctx.companyId,
+            ctx.id,
+            today,
+            'Auto-ended: max break duration reached',
+          );
+          isOnBreak = false;
+          currentBreakType = null;
+          currentBreakStartTime = null;
+          totalBreakMinutes += elapsedBreakMins;
+        } catch {
+          // Ignore if period locked or concurrent break_in already recorded
+        }
+      }
+    }
+
+    // 3. Scheduled Break Windows & Allowance
+    let breakAllowanceMinutes: number | undefined;
+    let scheduledBreakLabel: string | null = null;
+    let nextScheduledBreak: {
+      label: string;
+      startTime: string;
+      durationMinutes: number;
+    } | null = null;
+    if (autoBreakConfig?.enableScheduledWindows && autoBreakConfig.scheduledWindows?.length) {
+      const refDate = isOnBreak && lastBreakOut ? lastBreakOut : new Date();
+      const localParts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: effectiveTz || 'UTC',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(refDate);
+      const lh = Number(localParts.find((p) => p.type === 'hour')?.value ?? '0');
+      const lm = Number(localParts.find((p) => p.type === 'minute')?.value ?? '0');
+      const refMins = lh * 60 + lm;
+
+      const parsedWindows = autoBreakConfig.scheduledWindows
+        .map((win) => {
+          const [sh, sm] = win.startTime.split(':').map(Number);
+          const [eh, em] = win.endTime.split(':').map(Number);
+          return {
+            win,
+            sMins: (sh || 0) * 60 + (sm || 0),
+            eMins: (eh || 0) * 60 + (em || 0),
+          };
+        })
+        .sort((a, b) => a.sMins - b.sMins);
+
+      const matchedWin = parsedWindows.find(
+        (item) => refMins >= item.sMins && refMins <= item.eMins,
+      );
+      if (matchedWin) {
+        scheduledBreakLabel = matchedWin.win.label;
+        breakAllowanceMinutes = matchedWin.win.durationMinutes;
+      }
+
+      if (!isOnBreak && !todayAtt?.checkOutTime) {
+        const upcoming = parsedWindows.find((item) => item.sMins > refMins);
+        if (upcoming) {
+          nextScheduledBreak = {
+            label: upcoming.win.label,
+            startTime: upcoming.win.startTime,
+            durationMinutes: upcoming.win.durationMinutes,
+          };
+        }
+      }
+    }
+    if (
+      breakAllowanceMinutes === undefined &&
+      autoBreakConfig?.enableAutoEndBreak &&
+      (autoBreakConfig.maxBreakDurationMinutes ?? 0) > 0
+    ) {
+      breakAllowanceMinutes = autoBreakConfig.maxBreakDurationMinutes;
+    }
 
     let returnedHistory = employeeView?.history ?? history;
     if (month && targetMonthRecords.length > 0) {
@@ -804,6 +904,9 @@ export class EssService {
         isOnBreak,
         currentBreakType,
         currentBreakStartTime,
+        breakAllowanceMinutes,
+        scheduledBreakLabel,
+        nextScheduledBreak,
         shift,
         punches,
       },

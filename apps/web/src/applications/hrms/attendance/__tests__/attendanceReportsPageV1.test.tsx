@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AttendanceReportsPage } from '../pages/AttendanceReportsPage';
 
 describe('HRMS Attendance — Reports V1.0 Frontend Tests', () => {
-  it('renders Reports header, subtitle and breadcrumb', () => {
+  it('renders Reports header cleanly without breadcrumb or subtitle', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttendanceReportsPage />
@@ -12,10 +12,10 @@ describe('HRMS Attendance — Reports V1.0 Frontend Tests', () => {
     );
 
     expect(html).toContain('Reports');
-    expect(html).toContain(
+    expect(html).not.toContain('Attendance › Reports');
+    expect(html).not.toContain(
       'Generate attendance reports and export them for payroll, audit and review.',
     );
-    expect(html).toContain('Attendance › Reports');
   });
 
   it('renders Available Reports catalog with search and open report actions', () => {
@@ -297,7 +297,7 @@ describe('HRMS Attendance — Reports V1.0 Frontend Tests', () => {
     expect(html).toContain('Daily Attendance');
     expect(html).toContain('Daily Operations');
     expect(html).toContain('In/out times, hours worked');
-    expect(html).toContain('Period: <strong>Today (Single Date)</strong>');
+    expect(html).toContain('Today');
     expect(html).toContain('Open Report');
   });
 

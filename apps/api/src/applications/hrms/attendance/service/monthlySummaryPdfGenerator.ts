@@ -312,3 +312,106 @@ export function generateMonthlySummaryPdf(options: PdfGeneratorOptions): Buffer 
 
   return Buffer.from(body + xref + trailer, 'utf-8');
 }
+
+export interface AuditHistoryPdfEntry {
+  createdAt: string;
+  title: string;
+  actorName: string;
+  source: string;
+  changeText?: string | null;
+  note?: string | null;
+}
+
+export function generateMonthlyAuditHistoryPdf(options: {
+  employeeName: string;
+  employeeCode: string;
+  month: string;
+  entries: AuditHistoryPdfEntry[];
+}): Buffer {
+  const { employeeName, employeeCode, month, entries } = options;
+  const pageWidth = 612;
+  const pageHeight = 792;
+  const marginLeft = 36;
+  const maxLinesPerPage = 38;
+
+  const lines: string[] = [];
+  for (const entry of entries) {
+    lines.push(
+      `${entry.createdAt} | [${entry.source}] ${entry.title} — By ${entry.actorName}${entry.changeText ? ` (${entry.changeText})` : ''}`,
+    );
+    if (entry.note) {
+      lines.push(`   Note: ${entry.note}`);
+    }
+  }
+  if (lines.length === 0) {
+    lines.push('No audit events recorded for this period.');
+  }
+
+  const totalPages = Math.max(1, Math.ceil(lines.length / maxLinesPerPage));
+  const objects: string[] = [];
+  const pageObjIds: number[] = [];
+  const streams: string[] = [];
+
+  for (let p = 0; p < totalPages; p++) {
+    const start = p * maxLinesPerPage;
+    const chunk = lines.slice(start, start + maxLinesPerPage);
+    let ops = '';
+    ops += `BT /F1 13 Tf ${marginLeft} ${pageHeight - 44} Td (${escapePdfText(
+      `Attendance Audit Trail - ${employeeName} (${employeeCode})`,
+    )}) Tj ET\n`;
+    ops += `BT /F2 9 Tf ${marginLeft} ${pageHeight - 60} Td (${escapePdfText(
+      `Month: ${month} | Page ${p + 1} of ${totalPages}`,
+    )}) Tj ET\n`;
+
+    let y = pageHeight - 86;
+    for (const line of chunk) {
+      ops += `BT /F2 8.5 Tf ${marginLeft} ${y} Td (${truncate(line, 108)}) Tj ET\n`;
+      y -= 16;
+    }
+    streams.push(ops);
+  }
+
+  let objId = 5;
+  for (let i = 0; i < totalPages; i++) {
+    pageObjIds.push(objId);
+    objId += 2;
+  }
+
+  objects.push(`1 0 obj\n<<\n  /Type /Catalog\n  /Pages 2 0 R\n>>\nendobj`);
+  objects.push(
+    `2 0 obj\n<<\n  /Type /Pages\n  /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}]\n  /Count ${totalPages}\n>>\nendobj`,
+  );
+  objects.push(
+    `3 0 obj\n<<\n  /Type /Font\n  /Subtype /Type1\n  /BaseFont /Helvetica-Bold\n  /Encoding /WinAnsiEncoding\n>>\nendobj`,
+  );
+  objects.push(
+    `4 0 obj\n<<\n  /Type /Font\n  /Subtype /Type1\n  /BaseFont /Helvetica\n  /Encoding /WinAnsiEncoding\n>>\nendobj`,
+  );
+
+  for (let i = 0; i < totalPages; i++) {
+    const pageObjId = pageObjIds[i]!;
+    const contentObjId = pageObjId + 1;
+    const stream = streams[i] ?? '';
+    objects.push(
+      `${pageObjId} 0 obj\n<<\n  /Type /Page\n  /Parent 2 0 R\n  /MediaBox [0 0 ${pageWidth} ${pageHeight}]\n  /Resources <<\n    /Font <<\n      /F1 3 0 R\n      /F2 4 0 R\n    >>\n  >>\n  /Contents ${contentObjId} 0 R\n>>\nendobj`,
+    );
+    objects.push(
+      `${contentObjId} 0 obj\n<<\n  /Length ${Buffer.byteLength(stream, 'utf-8')}\n>>\nstream\n${stream}\nendstream\nendobj`,
+    );
+  }
+
+  const header = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  let body = header;
+  const offsets: number[] = [0];
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(Buffer.byteLength(body, 'utf-8'));
+    body += objects[i] + '\n';
+  }
+  const xrefOffset = Buffer.byteLength(body, 'utf-8');
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  const trailer = `trailer\n<<\n  /Size ${objects.length + 1}\n  /Root 1 0 R\n>>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(body + xref + trailer, 'utf-8');
+}

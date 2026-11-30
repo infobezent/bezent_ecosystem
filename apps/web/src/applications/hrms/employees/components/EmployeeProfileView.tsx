@@ -17,7 +17,6 @@ import {
   employmentTypeLabel,
   formatDate,
   getAvatarColor,
-  getEmployeeAvatarId,
   getInitials,
 } from '../model/employeeModel';
 import {
@@ -81,10 +80,6 @@ export interface EmployeeProfileViewProps {
   canEdit?: boolean;
   onEditSection?: (section: EditableSectionType) => void;
   onReload?: () => void;
-  /** Active or selected avatar ID */
-  avatarId?: string;
-  /** Optional callback fired when avatar edit/selection is clicked */
-  onOpenAvatarPicker?: () => void;
   /** Documents tab state */
   documents?: Array<{
     id: string;
@@ -114,8 +109,6 @@ export function EmployeeProfileView({
   canEdit = false,
   onEditSection,
   onReload,
-  avatarId,
-  onOpenAvatarPicker,
   documents = [],
   documentsLoading = false,
   documentsError = null,
@@ -125,10 +118,9 @@ export function EmployeeProfileView({
 }: EmployeeProfileViewProps) {
   const { employee } = profile;
   const avatarColor = getAvatarColor(employee.id || employee.employeeNumber);
-  const resolvedAvatarId = avatarId ?? getEmployeeAvatarId(employee.id || employee.employeeNumber);
 
   return (
-    <Stack gap="lg">
+    <Stack gap="lg" className="bezent-employee-profile-workspace">
       {/* Hero Identity Header Card matching approved Workforce UI */}
       <div className="bezent-profile-header-card">
         <div className="bezent-profile-identity-row">
@@ -142,31 +134,12 @@ export function EmployeeProfileView({
               <BezentIcon name="arrowLeft" size={20} />
             </IconButton>
 
-            {onOpenAvatarPicker ? (
-              <button
-                type="button"
-                className="bezent-table-meta-title"
-                onClick={onOpenAvatarPicker}
-                aria-label={`Change avatar for ${employee.fullName}`}
-                title="Click to change avatar"
-              >
-                <Avatar
-                  avatarId={resolvedAvatarId}
-                  initials={getInitials(employee.fullName)}
-                  color={avatarColor}
-                  size="lg"
-                  alt={employee.fullName}
-                />
-              </button>
-            ) : (
-              <Avatar
-                avatarId={resolvedAvatarId}
-                initials={getInitials(employee.fullName)}
-                color={avatarColor}
-                size="lg"
-                alt={employee.fullName}
-              />
-            )}
+            <Avatar
+              initials={getInitials(employee.fullName)}
+              color={avatarColor}
+              size="lg"
+              alt={employee.fullName}
+            />
             <div className="bezent-profile-identity-titles">
               <h1 className="bezent-profile-name">{employee.fullName}</h1>
               <p className="bezent-profile-meta-line">

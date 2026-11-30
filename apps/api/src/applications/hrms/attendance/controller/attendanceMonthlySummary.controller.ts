@@ -7,7 +7,6 @@ import { BadRequestError } from '../../../../app/errors/AppError.js';
 import type {
   MonthlySummaryFilter,
   AttendancePayrollReadiness,
-  AttendanceReviewState,
 } from '../types/attendanceMonthlySummary.types.js';
 
 export class AttendanceMonthlySummaryController {
@@ -26,6 +25,19 @@ export class AttendanceMonthlySummaryController {
         month = `${req.query.year}-${String(req.query.month).padStart(2, '0')}`;
       }
 
+      const parseOptionalNumber = (val: unknown): number | undefined => {
+        if (typeof val !== 'string' || val.trim() === '') return undefined;
+        const parsed = Number(val);
+        return Number.isFinite(parsed) ? parsed : undefined;
+      };
+
+      const rawReviewState =
+        typeof req.query.reviewState === 'string'
+          ? req.query.reviewState
+          : typeof req.query.reviewStatus === 'string'
+            ? req.query.reviewStatus
+            : undefined;
+
       const filter: MonthlySummaryFilter = {
         month,
         search: typeof req.query.search === 'string' ? req.query.search : undefined,
@@ -35,10 +47,16 @@ export class AttendanceMonthlySummaryController {
           typeof req.query.payrollReadiness === 'string'
             ? (req.query.payrollReadiness as AttendancePayrollReadiness)
             : undefined,
-        reviewState:
-          typeof req.query.reviewState === 'string'
-            ? (req.query.reviewState as AttendanceReviewState)
-            : undefined,
+        reviewState: rawReviewState,
+        shiftId: typeof req.query.shiftId === 'string' ? req.query.shiftId : undefined,
+        locationId: typeof req.query.locationId === 'string' ? req.query.locationId : undefined,
+        employmentType:
+          typeof req.query.employmentType === 'string' ? req.query.employmentType : undefined,
+        minAbsentDays: parseOptionalNumber(req.query.minAbsentDays),
+        minPendingDays: parseOptionalNumber(req.query.minPendingDays),
+        minLateDays: parseOptionalNumber(req.query.minLateDays),
+        maxAttendancePct: parseOptionalNumber(req.query.maxAttendancePct),
+        hasMissedPunch: req.query.hasMissedPunch === 'true',
         isLocked:
           req.query.isLocked === 'true' ? true : req.query.isLocked === 'false' ? false : undefined,
         hasExceptions: req.query.hasExceptions === 'true',
@@ -74,7 +92,8 @@ export class AttendanceMonthlySummaryController {
     try {
       const { tenantId, companyId } = req.companyContext!;
       const id = req.params.id as string;
-      const data = await this.service.getDailyBreakdown(tenantId, companyId, id);
+      const month = typeof req.query.month === 'string' ? req.query.month : undefined;
+      const data = await this.service.getDailyBreakdown(tenantId, companyId, id, month);
       res.json({ data });
     } catch (err) {
       next(err);
@@ -98,6 +117,20 @@ export class AttendanceMonthlySummaryController {
       const id = req.params.id as string;
       const data = await this.service.getReviewHistory(tenantId, companyId, id);
       res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  exportHistory = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const id = req.params.id as string;
+      const format = req.query.format === 'pdf' ? 'pdf' : 'csv';
+      const result = await this.service.exportHistory(tenantId, companyId, id, format);
+      res.setHeader('Content-Type', result.mimeType);
+      res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+      res.send(result.content);
     } catch (err) {
       next(err);
     }
@@ -246,6 +279,33 @@ export class AttendanceMonthlySummaryController {
           level: (payload.level as 'standard' | 'detailed' | 'audit') || 'standard',
           selectedIds: Array.isArray(payload.selectedIds) ? payload.selectedIds : undefined,
           departmentId: typeof payload.departmentId === 'string' ? payload.departmentId : undefined,
+          reviewState:
+            typeof payload.reviewState === 'string'
+              ? payload.reviewState
+              : typeof payload.reviewStatus === 'string'
+                ? payload.reviewStatus
+                : undefined,
+          locationId: typeof payload.locationId === 'string' ? payload.locationId : undefined,
+          shiftId: typeof payload.shiftId === 'string' ? payload.shiftId : undefined,
+          employmentType:
+            typeof payload.employmentType === 'string' ? payload.employmentType : undefined,
+          minAbsentDays:
+            payload.minAbsentDays !== undefined && payload.minAbsentDays !== ''
+              ? Number(payload.minAbsentDays)
+              : undefined,
+          minPendingDays:
+            payload.minPendingDays !== undefined && payload.minPendingDays !== ''
+              ? Number(payload.minPendingDays)
+              : undefined,
+          minLateDays:
+            payload.minLateDays !== undefined && payload.minLateDays !== ''
+              ? Number(payload.minLateDays)
+              : undefined,
+          maxAttendancePct:
+            payload.maxAttendancePct !== undefined && payload.maxAttendancePct !== ''
+              ? Number(payload.maxAttendancePct)
+              : undefined,
+          hasMissedPunch: payload.hasMissedPunch === true || payload.hasMissedPunch === 'true',
           search: typeof payload.search === 'string' ? payload.search : undefined,
         },
         actorUserId,

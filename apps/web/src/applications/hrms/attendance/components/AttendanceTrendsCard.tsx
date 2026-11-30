@@ -1,6 +1,7 @@
 import React, { useState, useId, useMemo } from 'react';
 import { Card, CardHeader, CardTitle, CardBody } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { WorkforceInfoPopover } from '../../components/WorkforceInfoPopover';
 import type { AttendanceTrendsResult, AttendanceTrendItem } from '../types/attendance.types';
 
 export interface AttendanceTrendsCardProps {
@@ -55,21 +56,29 @@ function formatDateFull(dateStr: string): string {
 }
 
 /**
- * Generates a crisp, sharp polyline:
- * Direct linear segments between data points with sharp vertex angles.
+ * Builds a smooth cubic Bézier spline curve connecting an array of 2D data points.
+ * Matches the modern curved graph design of Workforce Analytics.
  */
-function generateSharpPolyline(points: Point[]): string {
-  if (points.length === 0) return '';
-  return points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(' ');
+function buildSmoothSplinePath(pts: Point[]): string {
+  if (pts.length === 0) return '';
+  const first = pts[0];
+  if (!first) return '';
+  let d = `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    if (!p0 || !p1) continue;
+    const midX = (p0.x + p1.x) / 2;
+    d += ` C ${midX.toFixed(1)} ${p0.y.toFixed(1)}, ${midX.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
 }
 
-function generateSharpArea(points: Point[], baselineY: number): string {
-  if (points.length < 2) return '';
-  const linePath = generateSharpPolyline(points);
-  const first = points[0];
-  const last = points[points.length - 1];
+function buildSmoothSplineArea(pts: Point[], baselineY: number): string {
+  if (pts.length < 2) return '';
+  const linePath = buildSmoothSplinePath(pts);
+  const first = pts[0];
+  const last = pts[pts.length - 1];
   if (!first || !last) return '';
   return `${linePath} L ${last.x.toFixed(1)} ${baselineY.toFixed(1)} L ${first.x.toFixed(1)} ${baselineY.toFixed(1)} Z`;
 }
@@ -82,15 +91,18 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
   const clipPrefix = useId().replace(/:/g, '');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  // Active series visibility toggles
-  const [showPresent, setShowPresent] = useState(true);
-  const [showAbsent, setShowAbsent] = useState(true);
-  const [showLate, setShowLate] = useState(true);
+  // Chart view mode: 'line' (Smooth Spline curve, default) | 'bar' (Side-by-side Grouped Bars)
+  const [chartType, setChartType] = useState<'line' | 'bar'>('line');
+
+  // Active series visibility
+  const showPresent = true;
+  const showAbsent = true;
+  const showLate = true;
 
   // Chart Dimensions (compact viewBox for streamlined card height)
   const chartW = 760;
-  const chartH = 150;
-  const padLeft = 44;
+  const chartH = 155;
+  const padLeft = 48;
   const padRight = 24;
   const padTop = 18;
   const padBottom = 26;
@@ -128,7 +140,7 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
   }, [trends?.items, recentTrends]);
 
   // Calculate scales, coordinates, and filleted paths
-  const { columns, maxVal, yTicks, paths } = useMemo(() => {
+  const { columns, maxVal, yTicks, paths, slotW } = useMemo(() => {
     if (rawItems.length === 0) {
       return {
         columns: [],
@@ -142,10 +154,11 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
           lateLine: '',
           lateArea: '',
         },
+        slotW: plotW,
       };
     }
 
-    const maxTotal = Math.max(...rawItems.map((d) => d.present + d.absent), 10);
+    const maxTotal = Math.max(...rawItems.map((d) => Math.max(d.present, d.absent, d.late)), 10);
 
     // Calculate a clean rounded max scale
     const magnitude = Math.pow(10, Math.floor(Math.log10(maxTotal)));
@@ -162,10 +175,11 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
     const ticks = [Math.round(step), Math.round(step * 2), Math.round(step * 3), topLimit];
 
     const n = rawItems.length;
-    const colStep = n > 1 ? plotW / (n - 1) : plotW;
+    const slotW = n > 0 ? plotW / n : plotW;
 
     const computedCols = rawItems.map((item, idx) => {
-      const cx = n > 1 ? padLeft + idx * colStep : padLeft + plotW / 2;
+      // Center each column within its slot to maintain comfortable spacing from Y-axis numbers
+      const cx = padLeft + (idx + 0.5) * slotW;
       const rate =
         item.attendanceRate !== undefined
           ? Math.round(item.attendanceRate)
@@ -193,12 +207,12 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
     const lPts = computedCols.map((c) => ({ x: c.cx, y: c.lY }));
 
     const computedPaths = {
-      presentLine: generateSharpPolyline(pPts),
-      presentArea: generateSharpArea(pPts, baselineY),
-      absentLine: generateSharpPolyline(aPts),
-      absentArea: generateSharpArea(aPts, baselineY),
-      lateLine: generateSharpPolyline(lPts),
-      lateArea: generateSharpArea(lPts, baselineY),
+      presentLine: buildSmoothSplinePath(pPts),
+      presentArea: buildSmoothSplineArea(pPts, baselineY),
+      absentLine: buildSmoothSplinePath(aPts),
+      absentArea: buildSmoothSplineArea(aPts, baselineY),
+      lateLine: buildSmoothSplinePath(lPts),
+      lateArea: buildSmoothSplineArea(lPts, baselineY),
     };
 
     return {
@@ -206,6 +220,7 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
       maxVal: topLimit,
       yTicks: ticks,
       paths: computedPaths,
+      slotW,
     };
   }, [rawItems, plotW, plotH, padLeft, baselineY]);
 
@@ -225,90 +240,120 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
             <div className="bezent-att-trends-icon">
               <BezentIcon name="reports" size={16} />
             </div>
-            <div>
+            <div className="bezent-att-trends-title-wrap">
               <CardTitle className="bezent-att-trends-title">Attendance Trends</CardTitle>
-              <span className="bezent-att-trends-subtitle">
-                Workforce presence, absence &amp; arrival punctuality
-              </span>
+              <WorkforceInfoPopover
+                label="Attendance Trends"
+                tooltip="Daily workforce presence, absence rate, and punctuality trends across active shifts"
+              />
             </div>
           </div>
-        </div>
-
-        {/* Right Header: Interactive Series Legend Toggles */}
-        <div className="bezent-att-trends-legend" role="toolbar" aria-label="Toggle trend lines">
-          {/* Present Toggle */}
-          <button
-            type="button"
-            className={`bezent-att-legend-btn ${showPresent ? 'is-active' : 'is-muted'}`}
-            onClick={() => setShowPresent((prev) => !prev)}
-            aria-pressed={showPresent}
-            title="Toggle Present series"
-          >
-            <span className="bezent-att-legend-pill bezent-att-legend-pill--present" />
-            <span className="bezent-att-legend-label">Present</span>
-          </button>
-
-          {/* Absent Toggle */}
-          <button
-            type="button"
-            className={`bezent-att-legend-btn ${showAbsent ? 'is-active' : 'is-muted'}`}
-            onClick={() => setShowAbsent((prev) => !prev)}
-            aria-pressed={showAbsent}
-            title="Toggle Absent series"
-          >
-            <span className="bezent-att-legend-pill bezent-att-legend-pill--absent" />
-            <span className="bezent-att-legend-label">Absent</span>
-          </button>
-
-          {/* Late Arrival Toggle */}
-          <button
-            type="button"
-            className={`bezent-att-legend-btn ${showLate ? 'is-active' : 'is-muted'}`}
-            onClick={() => setShowLate((prev) => !prev)}
-            aria-pressed={showLate}
-            title="Toggle Late Arrival series"
-          >
-            <span className="bezent-att-legend-pill bezent-att-legend-pill--late" />
-            <span className="bezent-att-legend-label">Late Arrival</span>
-          </button>
         </div>
       </CardHeader>
 
       <CardBody className="bezent-att-trends-body">
-        {/* Metric Summary Strip */}
-        <div className="bezent-att-trends-summary-strip">
-          <div className="bezent-att-summary-item">
-            <span className="bezent-att-summary-dot is-present" />
-            <div className="bezent-att-summary-meta">
-              <span className="bezent-att-summary-label">Average Attendance</span>
-              <span className="bezent-att-summary-val bezent-att-summary-val--present">
-                {loading ? '—' : avgAttendance !== null ? `${avgAttendance}%` : '—'}
+        {/* Executive Header Controls: Capsule Summary Ribbon on Left + Legends & View Switcher on Right (Single Clean Row) */}
+        <div className="bezent-att-analytics-chart-header-row">
+          {/* Executive Summary Ribbon */}
+          <div className="bezent-att-chart-summary-ribbon">
+            <div className="bezent-att-summary-stat bezent-att-summary-stat--present">
+              <span className="bezent-sr-only">Average Attendance</span>
+              <span className="bezent-att-summary-label" aria-hidden="true">
+                Present
+              </span>
+              <span className="bezent-att-summary-value">
+                {loading
+                  ? '—'
+                  : avgAttendance !== null
+                    ? `${avgAttendance}%`
+                    : columns.length > 0
+                      ? `${columns[columns.length - 1]?.present}`
+                      : '0'}
               </span>
             </div>
-          </div>
-          <div className="bezent-att-summary-divider" />
-          <div className="bezent-att-summary-item">
-            <span className="bezent-att-summary-dot is-absent" />
-            <div className="bezent-att-summary-meta">
-              <span className="bezent-att-summary-label">Average Absence</span>
-              <span className="bezent-att-summary-val bezent-att-summary-val--absent">
-                {loading ? '—' : avgAbsence !== null ? `${avgAbsence}%` : '—'}
+            <div className="bezent-att-summary-divider" />
+            <div className="bezent-att-summary-stat bezent-att-summary-stat--absent">
+              <span className="bezent-sr-only">Average Absence</span>
+              <span className="bezent-att-summary-label" aria-hidden="true">
+                Absent
+              </span>
+              <span className="bezent-att-summary-value">
+                {loading
+                  ? '—'
+                  : avgAbsence !== null
+                    ? `${avgAbsence}%`
+                    : columns.length > 0
+                      ? `${columns[columns.length - 1]?.absent}`
+                      : '0'}
               </span>
             </div>
-          </div>
-          <div className="bezent-att-summary-divider" />
-          <div className="bezent-att-summary-item">
-            <span className="bezent-att-summary-dot is-late" />
-            <div className="bezent-att-summary-meta">
-              <span className="bezent-att-summary-label">Total Late Occurrences</span>
-              <span className="bezent-att-summary-val bezent-att-summary-val--late">
-                {loading ? '—' : totalLate}
+            <div className="bezent-att-summary-divider" />
+            <div className="bezent-att-summary-stat bezent-att-summary-stat--late">
+              <span className="bezent-sr-only">Total Late Occurrences (Late Arrival)</span>
+              <span className="bezent-att-summary-label" aria-hidden="true">
+                Late
               </span>
+              <span className="bezent-att-summary-value">{loading ? '—' : totalLate}</span>
+            </div>
+          </div>
+
+          {/* Header Controls: View Switcher */}
+          <div className="bezent-att-chart-header-controls">
+            {/* View Switcher: [ Bars ] [ Line ] */}
+            <div
+              className="bezent-att-chart-type-toggle"
+              role="tablist"
+              aria-label="Chart view mode"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chartType === 'bar'}
+                className={`bezent-att-chart-toggle-btn ${chartType === 'bar' ? 'bezent-att-chart-toggle-btn--active' : ''}`}
+                onClick={() => setChartType('bar')}
+                title="Grouped Bars View"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="7" width="3" height="8" rx="1" />
+                  <rect x="7" y="2" width="3" height="13" rx="1" />
+                  <rect x="12" y="5" width="3" height="10" rx="1" />
+                </svg>
+                <span>Bars</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chartType === 'line'}
+                className={`bezent-att-chart-toggle-btn ${chartType === 'line' ? 'bezent-att-chart-toggle-btn--active' : ''}`}
+                onClick={() => setChartType('line')}
+                title="Trend Line View"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="2 12 6 7 10 10 14 3" />
+                </svg>
+                <span>Line</span>
+              </button>
             </div>
           </div>
         </div>
 
-        {/* SVG Filleted Polyline Chart or Skeleton */}
+        {/* SVG Filleted Polyline Chart / Grouped Bars or Skeleton */}
         {loading ? (
           <div className="bezent-att-trends-skeleton" aria-label="Loading trends..." />
         ) : (
@@ -317,7 +362,7 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
               viewBox={`0 0 ${chartW} ${chartH}`}
               className="bezent-att-trend-svg"
               role="img"
-              aria-label="Attendance Trends Line Chart"
+              aria-label="Attendance Trends Chart"
               onMouseLeave={() => setHoveredIdx(null)}
             >
               <defs>
@@ -330,20 +375,48 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
                     floodOpacity="0.25"
                   />
                 </filter>
+
+                {/* Line Mode Area Gradients */}
                 <linearGradient id={`${clipPrefix}-grad-present`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2563eb" stopOpacity="0.22" />
-                  <stop offset="85%" stopColor="#2563eb" stopOpacity="0.02" />
-                  <stop offset="100%" stopColor="#2563eb" stopOpacity="0" />
-                </linearGradient>
-                <linearGradient id={`${clipPrefix}-grad-absent`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.18" />
-                  <stop offset="85%" stopColor="#7c3aed" stopOpacity="0.02" />
-                  <stop offset="100%" stopColor="#7c3aed" stopOpacity="0" />
-                </linearGradient>
-                <linearGradient id={`${clipPrefix}-grad-late`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.20" />
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.22" />
                   <stop offset="85%" stopColor="#10b981" stopOpacity="0.02" />
                   <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id={`${clipPrefix}-grad-absent`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#e11d48" stopOpacity="0.18" />
+                  <stop offset="85%" stopColor="#e11d48" stopOpacity="0.02" />
+                  <stop offset="100%" stopColor="#e11d48" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id={`${clipPrefix}-grad-late`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0284c7" stopOpacity="0.20" />
+                  <stop offset="85%" stopColor="#0284c7" stopOpacity="0.02" />
+                  <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
+                </linearGradient>
+
+                {/* Bar Mode Rich Gradients */}
+                <linearGradient
+                  id={`${clipPrefix}-att-bar-grad-present`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop offset="0%" stopColor="#34d399" />
+                  <stop offset="100%" stopColor="#059669" />
+                </linearGradient>
+                <linearGradient
+                  id={`${clipPrefix}-att-bar-grad-absent`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop offset="0%" stopColor="#fb7185" />
+                  <stop offset="100%" stopColor="#e11d48" />
+                </linearGradient>
+                <linearGradient id={`${clipPrefix}-att-bar-grad-late`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#38bdf8" />
+                  <stop offset="100%" stopColor="#0284c7" />
                 </linearGradient>
               </defs>
 
@@ -389,6 +462,143 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
                 0
               </text>
 
+              {/* ── MODE 1: STRUCTURED EXECUTIVE GROUPED BARS ── */}
+              {chartType === 'bar' && (
+                <g className="bezent-att-bars-group">
+                  {columns.map((col, idx) => {
+                    const isHovered = hoveredIdx === idx;
+                    const trackW = Math.min(
+                      48,
+                      Math.max(12, slotW * (columns.length > 15 ? 0.8 : 0.52)),
+                    );
+
+                    // Filter active series
+                    const activeSeries = [];
+                    if (showPresent)
+                      activeSeries.push({
+                        key: 'present',
+                        val: col.present,
+                        grad: 'att-bar-grad-present',
+                        cls: 'bezent-att-bar--present',
+                      });
+                    if (showAbsent)
+                      activeSeries.push({
+                        key: 'absent',
+                        val: col.absent,
+                        grad: 'att-bar-grad-absent',
+                        cls: 'bezent-att-bar--absent',
+                      });
+                    if (showLate)
+                      activeSeries.push({
+                        key: 'late',
+                        val: col.late,
+                        grad: 'att-bar-grad-late',
+                        cls: 'bezent-att-bar--late',
+                      });
+
+                    if (activeSeries.length === 0) return null;
+
+                    const barGap = columns.length > 15 ? 2 : 4;
+                    const availableW = Math.max(6, trackW - (columns.length > 15 ? 4 : 10));
+                    const barW = Math.max(
+                      2,
+                      Math.min(
+                        18,
+                        (availableW - (activeSeries.length - 1) * barGap) / activeSeries.length,
+                      ),
+                    );
+                    const totalClusterW =
+                      activeSeries.length * barW + (activeSeries.length - 1) * barGap;
+                    let startX = col.cx - totalClusterW / 2;
+
+                    return (
+                      <g
+                        key={`bar-slot-${col.date}`}
+                        className={`bezent-att-bar-column ${isHovered ? 'bezent-att-bar-column--active' : ''}`}
+                      >
+                        {/* Soft rounded background track for clear day structure */}
+                        <rect
+                          x={col.cx - trackW / 2}
+                          y={padTop}
+                          width={trackW}
+                          height={plotH}
+                          rx={6}
+                          className={`bezent-att-col-slot-bg ${isHovered ? 'bezent-att-col-slot-bg--active' : ''}`}
+                        />
+
+                        {/* Series Bars with Rich Gradients & Rounded Tops */}
+                        {activeSeries.map((s) => {
+                          const h = (s.val / maxVal) * plotH;
+                          const displayH = s.val > 0 ? Math.max(5, Math.min(plotH, h)) : 0;
+                          const currentX = startX;
+                          startX += barW + barGap;
+
+                          if (displayH === 0) return null;
+
+                          return (
+                            <rect
+                              key={`bar-${s.key}-${col.date}`}
+                              x={currentX}
+                              y={baselineY - displayH}
+                              width={barW}
+                              height={displayH}
+                              rx={3.5}
+                              fill={`url(#${clipPrefix}-${s.grad})`}
+                              className={`bezent-att-bar ${s.cls} ${isHovered ? 'bezent-att-bar--active' : ''}`}
+                            />
+                          );
+                        })}
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+
+              {/* ── MODE 2: SMOOTH SPLINE CURVED LINES ── */}
+              {chartType === 'line' && (
+                <>
+                  {/* Subtle Gradient Areas */}
+                  {showAbsent && paths.absentArea && (
+                    <path
+                      d={paths.absentArea}
+                      fill={`url(#${clipPrefix}-grad-absent)`}
+                      className="bezent-att-area"
+                    />
+                  )}
+                  {showPresent && paths.presentArea && (
+                    <path
+                      d={paths.presentArea}
+                      fill={`url(#${clipPrefix}-grad-present)`}
+                      className="bezent-att-area"
+                    />
+                  )}
+                  {showLate && paths.lateArea && (
+                    <path
+                      d={paths.lateArea}
+                      fill={`url(#${clipPrefix}-grad-late)`}
+                      className="bezent-att-area"
+                    />
+                  )}
+
+                  {/* Smooth Curved Spline Tracks */}
+                  {showAbsent && paths.absentLine && (
+                    <path
+                      d={paths.absentLine}
+                      className="bezent-att-line bezent-att-line--absent"
+                    />
+                  )}
+                  {showPresent && paths.presentLine && (
+                    <path
+                      d={paths.presentLine}
+                      className="bezent-att-line bezent-att-line--present"
+                    />
+                  )}
+                  {showLate && paths.lateLine && (
+                    <path d={paths.lateLine} className="bezent-att-line bezent-att-line--late" />
+                  )}
+                </>
+              )}
+
               {/* Vertical Hover Guideline */}
               {activeCol && (
                 <line
@@ -400,42 +610,8 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
                 />
               )}
 
-              {/* Subtle Gradient Areas */}
-              {showAbsent && paths.absentArea && (
-                <path
-                  d={paths.absentArea}
-                  fill={`url(#${clipPrefix}-grad-absent)`}
-                  className="bezent-att-area"
-                />
-              )}
-              {showPresent && paths.presentArea && (
-                <path
-                  d={paths.presentArea}
-                  fill={`url(#${clipPrefix}-grad-present)`}
-                  className="bezent-att-area"
-                />
-              )}
-              {showLate && paths.lateArea && (
-                <path
-                  d={paths.lateArea}
-                  fill={`url(#${clipPrefix}-grad-late)`}
-                  className="bezent-att-area"
-                />
-              )}
-
-              {/* Sharp Polyline Tracks */}
-              {showAbsent && paths.absentLine && (
-                <path d={paths.absentLine} className="bezent-att-line bezent-att-line--absent" />
-              )}
-              {showPresent && paths.presentLine && (
-                <path d={paths.presentLine} className="bezent-att-line bezent-att-line--present" />
-              )}
-              {showLate && paths.lateLine && (
-                <path d={paths.lateLine} className="bezent-att-line bezent-att-line--late" />
-              )}
-
               {/* Active Hover Data Point Indicators (Scrub only, no resting markers) */}
-              {activeCol && (
+              {activeCol && chartType === 'line' && (
                 <g className="bezent-att-trend-tracker">
                   {showAbsent && (
                     <circle
@@ -464,34 +640,51 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
                 </g>
               )}
 
-              {/* X-Axis Date / Day Labels */}
-              {columns.map((col) => {
-                const isHovered = hoveredIdx === col.idx;
-                return (
-                  <text
-                    key={`label-${col.date}`}
-                    x={col.cx}
-                    y={baselineY + 18}
-                    textAnchor="middle"
-                    className={`bezent-att-trend-axis-label ${
-                      isHovered ? 'bezent-att-trend-axis-label--active' : ''
-                    }`}
-                  >
-                    {col.label}
-                  </text>
-                );
-              })}
+              {/* X-Axis Date / Day Labels (Intelligently sampled when >8 days to prevent collision) */}
+              {(() => {
+                const step =
+                  columns.length <= 8
+                    ? 1
+                    : columns.length <= 15
+                      ? 2
+                      : Math.ceil(columns.length / 6);
+
+                return columns.map((col, idx) => {
+                  const isHovered = hoveredIdx === col.idx;
+                  const isFirst = idx === 0;
+                  const isLast = idx === columns.length - 1;
+                  const isStep = idx % step === 0;
+                  // Don't show step label if too close to the last column label
+                  const tooCloseToLast = !isLast && isStep && columns.length - 1 - idx < step * 0.6;
+                  const shouldShow = isHovered || isFirst || isLast || (isStep && !tooCloseToLast);
+
+                  if (!shouldShow) return null;
+
+                  return (
+                    <text
+                      key={`label-${col.date}`}
+                      x={col.cx}
+                      y={baselineY + 18}
+                      textAnchor="middle"
+                      className={`bezent-att-trend-axis-label ${
+                        isHovered ? 'bezent-att-trend-axis-label--active' : ''
+                      }`}
+                    >
+                      {col.label}
+                    </text>
+                  );
+                });
+              })()}
 
               {/* Invisible Interactive Scrub Columns */}
               {columns.map((col, idx) => {
-                const colW = rawItems.length > 1 ? plotW / (rawItems.length - 1) : plotW;
-                const colX = col.cx - colW / 2;
+                const colX = padLeft + idx * slotW;
                 return (
                   <rect
                     key={`scrub-${col.date}`}
-                    x={Math.max(padLeft, colX)}
+                    x={colX}
                     y={padTop}
-                    width={colW}
+                    width={slotW}
                     height={plotH}
                     className="bezent-att-scrub-col"
                     onMouseEnter={() => setHoveredIdx(idx)}
@@ -570,7 +763,7 @@ export const AttendanceTrendsCard: React.FC<AttendanceTrendsCardProps> = ({
                       {/* Late Arrival Row */}
                       <circle cx={20} cy={89} r={3.5} className="bezent-att-tooltip-dot--late" />
                       <text x={30} y={92} className="bezent-att-tooltip-label">
-                        Late Arrival:
+                        Late:
                       </text>
                       <text
                         x={tooltipW - 14}

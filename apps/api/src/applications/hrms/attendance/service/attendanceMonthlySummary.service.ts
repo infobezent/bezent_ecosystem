@@ -10,7 +10,10 @@ import {
   attendanceMonthlyReadinessService,
   type AttendanceMonthlyReadinessService,
 } from './attendanceMonthlyReadiness.service.js';
-import { generateMonthlySummaryPdf } from './monthlySummaryPdfGenerator.js';
+import {
+  generateMonthlyAuditHistoryPdf,
+  generateMonthlySummaryPdf,
+} from './monthlySummaryPdfGenerator.js';
 import type {
   MonthlySummaryFilter,
   MonthlySummaryRow,
@@ -132,17 +135,21 @@ export class AttendanceMonthlySummaryService {
     tenantId: string,
     companyId: string,
     id: string,
+    requestedMonth?: string,
   ): Promise<MonthlySummaryDailyRecord[]> {
     const summary = await this.repo.getSummaryById(tenantId, companyId, id);
     if (!summary) {
       throw new NotFoundError('Monthly summary not found');
     }
 
+    const targetMonth =
+      requestedMonth && /^\d{4}-\d{2}$/.test(requestedMonth) ? requestedMonth : summary.month;
+
     const calcResult = await this.engine.calculateEmployeeMonth(
       tenantId,
       companyId,
       summary.employeeId,
-      summary.month,
+      targetMonth,
       { timezone: summary.timezone },
     );
 
@@ -177,7 +184,7 @@ export class AttendanceMonthlySummaryService {
   }
 
   /**
-   * Employee Monthly Drilldown Tab 4: Review History
+   * Employee Monthly Drilldown Tab 3: Unified Read-Only Audit History Timeline
    */
   async getReviewHistory(
     tenantId: string,
@@ -189,17 +196,357 @@ export class AttendanceMonthlySummaryService {
       throw new NotFoundError('Monthly summary not found');
     }
 
-    const reviews = await this.repo.getReviewHistory(id);
-    return reviews.map((r) => ({
-      id: r.id,
-      reviewerUserId: r.reviewerUserId,
-      reviewerName: r.reviewerName,
-      reviewStatus: r.reviewStatus,
-      reviewedSummaryVersion: r.reviewedSummaryVersion,
-      reviewNotes: r.reviewNotes,
-      reopenReason: r.reopenReason,
-      createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString(),
-    }));
+    const tz = summary.timezone || 'UTC';
+    const [reviews, audits, dailySources] = await Promise.all([
+      this.repo.getReviewHistory(id),
+      this.repo.getAuditHistory ? this.repo.getAuditHistory(id) : Promise.resolve([]),
+      this.repo.getDailySourcesForEmployeeMonth
+        ? this.repo.getDailySourcesForEmployeeMonth(
+            tenantId,
+            companyId,
+            summary.employeeId,
+            `${summary.month}-01`,
+            `${summary.month}-31`,
+          )
+        : Promise.resolve(null),
+    ]);
+
+    const toIsoUtc = (val?: Date | string | null): string => {
+      if (!val) return new Date().toISOString();
+      if (val instanceof Date) return val.toISOString();
+      const parsed = new Date(val);
+      return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+    };
+
+    const events: MonthlySummaryReviewHistoryItem[] = [];
+    const seenReviewTimestamps = new Set<string>();
+
+    // 1. Audit entries (reviews, send-backs, recalculations, period lock/unlock, assignments)
+    for (const a of audits as Array<(typeof audits)[number] & { actorName?: string }>) {
+      const iso = toIsoUtc(a.createdAt);
+      const oldState = (a.oldState ?? {}) as Record<string, unknown>;
+      const newState = (a.newState ?? {}) as Record<string, unknown>;
+
+      let category: MonthlySummaryReviewHistoryItem['category'] = 'system';
+      let eventType = String(a.action);
+      let title = `Monthly summary ${a.action.replace(/_/g, ' ')}`;
+      let source: MonthlySummaryReviewHistoryItem['source'] = 'Web';
+      let beforeValue: string | null = null;
+      let afterValue: string | null = null;
+
+      if (a.action === 'reviewed') {
+        category = 'review';
+        eventType = 'approved';
+        title = 'Monthly attendance approved';
+        beforeValue = oldState.reviewState
+          ? String(oldState.reviewState).replace(/_/g, ' ')
+          : 'Pending';
+        afterValue = 'Approved';
+        seenReviewTimestamps.add(`${a.action}:${iso.slice(0, 16)}`);
+      } else if (a.action === 'review_started') {
+        category = 'review';
+        eventType = 'submitted';
+        title = 'Submitted for review';
+        beforeValue = oldState.reviewState
+          ? String(oldState.reviewState).replace(/_/g, ' ')
+          : 'Not reviewed';
+        afterValue = 'In review';
+        seenReviewTimestamps.add(`in_review:${iso.slice(0, 16)}`);
+      } else if (a.action === 'assigned') {
+        category = 'review';
+        eventType = 'submitted';
+        title = 'Reviewer assigned';
+      } else if (a.action === 'correction_requested') {
+        category = 'back';
+        eventType = 'sent_back';
+        title = 'Sent back for correction';
+        beforeValue = oldState.reviewState
+          ? String(oldState.reviewState).replace(/_/g, ' ')
+          : 'In review';
+        afterValue = 'Needs correction';
+        seenReviewTimestamps.add(`needs_correction:${iso.slice(0, 16)}`);
+      } else if (a.action === 'reopened') {
+        category = 'back';
+        eventType = 'sent_back';
+        title = 'Review reopened';
+        beforeValue = oldState.reviewState
+          ? String(oldState.reviewState).replace(/_/g, ' ')
+          : 'Reviewed';
+        afterValue = 'Reopened';
+      } else if (a.action === 'recalculated' || a.action === 'created') {
+        category = 'system';
+        eventType = 'recalculation';
+        title =
+          a.action === 'created' ? 'Monthly summary generated' : 'Monthly summary recalculated';
+        source = 'System';
+        if (oldState.version !== undefined && newState.version !== undefined) {
+          beforeValue = `v${String(oldState.version)}`;
+          afterValue = `v${String(newState.version)}`;
+        }
+      } else if (a.action === 'locked' || a.action === 'unlocked') {
+        category = 'system';
+        eventType = a.action === 'locked' ? 'period_freeze' : 'period_open';
+        title = a.action === 'locked' ? 'Payroll period frozen' : 'Payroll period opened';
+        source = 'System';
+        beforeValue = a.action === 'locked' ? 'Open' : 'Frozen';
+        afterValue = a.action === 'locked' ? 'Frozen' : 'Open';
+      }
+
+      events.push({
+        id: `audit:${a.id}`,
+        reviewerUserId: a.actorUserId ?? 'system',
+        reviewerName: a.actorName || (a.actorUserId ? a.actorUserId : 'System'),
+        actorName: a.actorName || (a.actorUserId ? a.actorUserId : 'System'),
+        reviewStatus:
+          (newState.reviewState as AttendanceMonthlySummary['reviewState']) || summary.reviewState,
+        reviewedSummaryVersion: a.summaryVersion ?? summary.version,
+        reviewNotes: a.notes,
+        createdAt: iso,
+        timezone: tz,
+        category,
+        eventType,
+        title,
+        source,
+        beforeValue,
+        afterValue,
+        note: a.notes ?? null,
+        readOnly: true,
+      });
+    }
+
+    // 2. Fallback/Direct review records not already paired with an audit row
+    for (const r of reviews) {
+      const iso = toIsoUtc(r.createdAt);
+      const dedupeKey = `${r.reviewStatus}:${iso.slice(0, 16)}`;
+      if (seenReviewTimestamps.has(dedupeKey)) continue;
+
+      const isBack = r.reviewStatus === 'needs_correction' || r.reviewStatus === 'reopened';
+      events.push({
+        id: `rev:${r.id}`,
+        reviewerUserId: r.reviewerUserId,
+        reviewerName: r.reviewerName ?? r.reviewerUserId,
+        actorName: r.reviewerName ?? r.reviewerUserId,
+        reviewStatus: r.reviewStatus,
+        reviewedSummaryVersion: r.reviewedSummaryVersion,
+        reviewNotes: r.reviewNotes,
+        reopenReason: r.reopenReason,
+        createdAt: iso,
+        timezone: tz,
+        category: isBack ? 'back' : 'review',
+        eventType: r.reviewStatus === 'reviewed' ? 'approved' : isBack ? 'sent_back' : 'submitted',
+        title:
+          r.reviewStatus === 'reviewed'
+            ? 'Monthly attendance approved'
+            : r.reviewStatus === 'needs_correction'
+              ? 'Sent back for correction'
+              : r.reviewStatus === 'reopened'
+                ? 'Review reopened'
+                : 'Review initiated',
+        source: 'Web',
+        afterValue: r.reviewStatus.replace(/_/g, ' '),
+        note: r.reviewNotes || r.reopenReason || null,
+        readOnly: true,
+      });
+    }
+
+    // 3. Daily source events (adjustments, regularizations, leaves, punch imports, period events)
+    if (dailySources) {
+      for (const att of dailySources.dailyRecords) {
+        const meta = (att.calculationMetadata ?? {}) as Record<string, unknown>;
+        if (att.isRegularized || meta.correctedByUserId) {
+          const reason =
+            typeof meta.correctionReason === 'string' ? meta.correctionReason : att.notes;
+          events.push({
+            id: `adj:${att.id}`,
+            reviewerUserId:
+              typeof meta.correctedByUserId === 'string' ? meta.correctedByUserId : 'admin',
+            reviewerName:
+              typeof meta.correctedByUserId === 'string' ? meta.correctedByUserId : 'HR Admin',
+            actorName: 'HR Admin',
+            reviewStatus: summary.reviewState,
+            reviewedSummaryVersion: summary.version,
+            createdAt: toIsoUtc(att.updatedAt),
+            timezone: tz,
+            category: 'adjust',
+            eventType: 'adjustment',
+            title: `Attendance adjusted for ${att.date}`,
+            source: 'Manual',
+            beforeValue: 'Absent / Unverified',
+            afterValue: att.status.replace(/_/g, ' '),
+            note: reason ?? null,
+            workday: att.date,
+            readOnly: true,
+          });
+        }
+      }
+
+      for (const reg of dailySources.regularizations) {
+        events.push({
+          id: `reg:${reg.id}`,
+          reviewerUserId: reg.employeeId,
+          reviewerName: summary.employeeName,
+          actorName: summary.employeeName,
+          reviewStatus: summary.reviewState,
+          reviewedSummaryVersion: summary.version,
+          createdAt: toIsoUtc(reg.decidedAt ?? reg.appliedAt ?? reg.submittedAt ?? reg.createdAt),
+          timezone: tz,
+          category: 'adjust',
+          eventType: 'regularization',
+          title: `Regularization ${reg.approvalStatus} (${reg.workday})`,
+          source: 'Web',
+          beforeValue: 'Absent / Missed punch',
+          afterValue: reg.proposedStatus
+            ? reg.proposedStatus.replace(/_/g, ' ')
+            : reg.approvalStatus,
+          note: reg.reason,
+          workday: reg.workday,
+          readOnly: true,
+        });
+      }
+
+      for (const lv of dailySources.leaveRequests) {
+        events.push({
+          id: `leave:${lv.id}`,
+          reviewerUserId: lv.employeeId,
+          reviewerName: summary.employeeName,
+          actorName: summary.employeeName,
+          reviewStatus: summary.reviewState,
+          reviewedSummaryVersion: summary.version,
+          createdAt: toIsoUtc(lv.createdAt),
+          timezone: tz,
+          category: 'leave',
+          eventType: 'leave',
+          title: `Approved leave (${lv.leaveTypeCode}: ${lv.startDate} to ${lv.endDate})`,
+          source: 'Web',
+          beforeValue: 'Working day',
+          afterValue: `${lv.leaveTypeCode} Leave`,
+          note: lv.reason ?? null,
+          workday: lv.startDate,
+          readOnly: true,
+        });
+      }
+
+      const rawPunches = (
+        dailySources as unknown as {
+          punches?: Array<{
+            id: string;
+            source?: string | null;
+            punchType?: string | null;
+            punchTime?: Date | string | null;
+            workday?: string | null;
+            notes?: string | null;
+          }>;
+        }
+      ).punches;
+      if (Array.isArray(rawPunches)) {
+        for (const p of rawPunches) {
+          const rawSrc = (p.source ?? 'web').toLowerCase();
+          if (rawSrc === 'manual') continue; // manual punches already captured cleanly under adjustment
+          const mappedSource: MonthlySummaryReviewHistoryItem['source'] =
+            rawSrc === 'biometric' || rawSrc === 'kiosk'
+              ? 'Biometric'
+              : rawSrc === 'import' || rawSrc === 'api'
+                ? 'System'
+                : 'Web';
+          events.push({
+            id: `punch:${p.id}`,
+            reviewerUserId: 'system',
+            reviewerName: mappedSource === 'System' ? 'Bulk Import' : summary.employeeName,
+            actorName: mappedSource === 'System' ? 'Bulk Import' : summary.employeeName,
+            reviewStatus: summary.reviewState,
+            reviewedSummaryVersion: summary.version,
+            createdAt: toIsoUtc(p.punchTime),
+            timezone: tz,
+            category: 'punch',
+            eventType: rawSrc === 'import' ? 'punch_import' : 'punch',
+            title:
+              rawSrc === 'import'
+                ? `Punch imported (${(p.punchType ?? 'in').toUpperCase()})`
+                : `Punch ${(p.punchType ?? 'in').toUpperCase()} recorded`,
+            source: mappedSource,
+            note: p.notes ?? null,
+            workday: p.workday ?? null,
+            readOnly: true,
+          });
+        }
+      }
+    }
+
+    return events.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  /**
+   * Export History Audit Trail for a single employee monthly summary (CSV or PDF)
+   */
+  async exportHistory(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    format: 'csv' | 'pdf',
+  ): Promise<{ filename: string; mimeType: string; content: string | Buffer }> {
+    const summary = await this.repo.getSummaryById(tenantId, companyId, id);
+    if (!summary) {
+      throw new NotFoundError('Monthly summary not found');
+    }
+    const history = await this.getReviewHistory(tenantId, companyId, id);
+
+    if (format === 'pdf') {
+      const pdfBuffer = generateMonthlyAuditHistoryPdf({
+        employeeName: summary.employeeName,
+        employeeCode: summary.employeeCode,
+        month: summary.month,
+        entries: history.map((h) => ({
+          createdAt: h.createdAt,
+          title: h.title ?? `Status: ${h.reviewStatus}`,
+          actorName: h.actorName ?? h.reviewerName ?? h.reviewerUserId,
+          source: h.source ?? 'Web',
+          changeText: h.beforeValue && h.afterValue ? `${h.beforeValue} -> ${h.afterValue}` : null,
+          note: h.note ?? h.reviewNotes ?? h.reopenReason ?? null,
+        })),
+      });
+      return {
+        filename: `attendance_history_${summary.employeeCode}_${summary.month}.pdf`,
+        mimeType: 'application/pdf',
+        content: pdfBuffer,
+      };
+    }
+
+    const escapeCsv = (val: unknown): string => {
+      const s = String(val ?? '');
+      const guarded = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${guarded.replace(/"/g, '""')}"`;
+    };
+
+    const headers = [
+      'Timestamp (UTC)',
+      'Timezone',
+      'Type',
+      'Title',
+      'Actor',
+      'Source',
+      'Before',
+      'After',
+      'Note',
+    ];
+    const rows = history.map((h) =>
+      [
+        escapeCsv(h.createdAt),
+        escapeCsv(h.timezone ?? summary.timezone),
+        escapeCsv(h.eventType ?? h.category ?? 'review'),
+        escapeCsv(h.title ?? h.reviewStatus),
+        escapeCsv(h.actorName ?? h.reviewerName ?? h.reviewerUserId),
+        escapeCsv(h.source ?? 'Web'),
+        escapeCsv(h.beforeValue ?? ''),
+        escapeCsv(h.afterValue ?? ''),
+        escapeCsv(h.note ?? h.reviewNotes ?? h.reopenReason ?? ''),
+      ].join(','),
+    );
+
+    return {
+      filename: `attendance_history_${summary.employeeCode}_${summary.month}.csv`,
+      mimeType: 'text/csv; charset=utf-8',
+      content: [headers.join(','), ...rows].join('\r\n'),
+    };
   }
 
   /**
@@ -716,6 +1063,14 @@ export class AttendanceMonthlySummaryService {
       departmentId: input.departmentId,
       payrollReadiness: input.payrollReadiness,
       reviewState: input.reviewState,
+      locationId: input.locationId,
+      shiftId: input.shiftId,
+      employmentType: input.employmentType,
+      minAbsentDays: input.minAbsentDays,
+      minPendingDays: input.minPendingDays,
+      minLateDays: input.minLateDays,
+      maxAttendancePct: input.maxAttendancePct,
+      hasMissedPunch: input.hasMissedPunch,
       search: input.search,
       page: 1,
       pageSize: 5000,

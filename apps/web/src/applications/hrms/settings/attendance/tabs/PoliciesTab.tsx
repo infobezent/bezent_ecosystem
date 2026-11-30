@@ -40,17 +40,20 @@ import type {
   WorkingHoursConfig,
   LateArrivalConfig,
   EarlyExitConfig,
+  AutoBreakConfig,
+  ScheduledBreakWindow,
   ClassificationRulesConfig,
   PenaltyRulesConfig,
   OnDutyRulesConfig,
 } from '../../../attendance/types/attendance.types';
 import { SettingsRow } from '../components/SettingsRow';
+import { useToast } from '../../../../../platform/toast';
 
 export function PoliciesTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Policy List & Selection
   const [policies, setPolicies] = useState<AttendancePolicy[]>([]);
@@ -97,6 +100,32 @@ export function PoliciesTab() {
   const [breakDeductionMethod, setBreakDeductionMethod] = useState<'scheduled' | 'actual' | 'none'>(
     'scheduled',
   );
+
+  // 1a. Auto Break System State
+  const [enableAutoDeduction, setEnableAutoDeduction] = useState(false);
+  const [minWorkHoursForAutoDeduction, setMinWorkHoursForAutoDeduction] = useState(5);
+  const [autoDeductionMinutes, setAutoDeductionMinutes] = useState(60);
+  const [enableAutoEndBreak, setEnableAutoEndBreak] = useState(false);
+  const [maxBreakDurationMinutes, setMaxBreakDurationMinutes] = useState(60);
+  const [autoEndBreakOnCheckOut, setAutoEndBreakOnCheckOut] = useState(true);
+  const [enableScheduledWindows, setEnableScheduledWindows] = useState(false);
+  const [scheduledWindows, setScheduledWindows] = useState<ScheduledBreakWindow[]>([
+    {
+      id: 'coffee',
+      label: 'Coffee break',
+      startTime: '10:30',
+      endTime: '10:45',
+      durationMinutes: 15,
+    },
+    {
+      id: 'lunch',
+      label: 'Lunch break',
+      startTime: '13:00',
+      endTime: '13:45',
+      durationMinutes: 45,
+    },
+    { id: 'tea', label: 'Tea break', startTime: '16:00', endTime: '16:15', durationMinutes: 15 },
+  ]);
 
   // 1b. Shift Allocation Automation State
   const [shiftAssignmentMode, setShiftAssignmentMode] = useState<
@@ -328,6 +357,19 @@ export function PoliciesTab() {
         setFullDayPercentage(pol.classificationRules.fullDayPercentage ?? 100);
         setHalfDayPercentage(pol.classificationRules.halfDayPercentage ?? 50);
         setBelowMinimumAction(pol.classificationRules.insufficientHoursAction || 'mark_absent');
+        if (pol.classificationRules.autoBreakConfig) {
+          const ab = pol.classificationRules.autoBreakConfig;
+          setEnableAutoDeduction(ab.enableAutoDeduction ?? false);
+          setMinWorkHoursForAutoDeduction(ab.minWorkHoursForAutoDeduction ?? 5);
+          setAutoDeductionMinutes(ab.autoDeductionMinutes ?? 60);
+          setEnableAutoEndBreak(ab.enableAutoEndBreak ?? false);
+          setMaxBreakDurationMinutes(ab.maxBreakDurationMinutes ?? 60);
+          setAutoEndBreakOnCheckOut(ab.autoEndBreakOnCheckOut ?? true);
+          setEnableScheduledWindows(ab.enableScheduledWindows ?? false);
+          if (ab.scheduledWindows && ab.scheduledWindows.length > 0) {
+            setScheduledWindows(ab.scheduledWindows);
+          }
+        }
       }
 
       if (pol.penaltyRules) {
@@ -422,6 +464,17 @@ export function PoliciesTab() {
       extendedEarlyExitAction,
     };
 
+    const autoBreakConfig: AutoBreakConfig = {
+      enableAutoDeduction,
+      minWorkHoursForAutoDeduction: Number(minWorkHoursForAutoDeduction) || 0,
+      autoDeductionMinutes: Number(autoDeductionMinutes) || 0,
+      enableAutoEndBreak,
+      maxBreakDurationMinutes: Number(maxBreakDurationMinutes) || 60,
+      autoEndBreakOnCheckOut,
+      enableScheduledWindows,
+      scheduledWindows: enableScheduledWindows ? scheduledWindows : undefined,
+    };
+
     const classificationRules: ClassificationRulesConfig = {
       thresholdMode,
       fullDayPercentage: thresholdMode === 'percentage_of_shift' ? fullDayPercentage : undefined,
@@ -431,6 +484,7 @@ export function PoliciesTab() {
       workingHoursConfig: workingHours,
       lateArrivalConfig: lateArrival,
       earlyExitConfig: earlyExit,
+      autoBreakConfig,
     };
 
     const penaltyRules: PenaltyRulesConfig = {
@@ -492,6 +546,14 @@ export function PoliciesTab() {
     fullDayHours,
     halfDayHours,
     breakDeductionMethod,
+    enableAutoDeduction,
+    minWorkHoursForAutoDeduction,
+    autoDeductionMinutes,
+    enableAutoEndBreak,
+    maxBreakDurationMinutes,
+    autoEndBreakOnCheckOut,
+    enableScheduledWindows,
+    scheduledWindows,
     enableLateTracking,
     gracePeriodMinutes,
     enableEarlyExitTracking,
@@ -543,23 +605,27 @@ export function PoliciesTab() {
     setSaving(true);
     setError(null);
     try {
-      if (activePolicyId) {
+      if (activePolicyId && status === 'draft') {
         await updateAttendancePolicyV1(activePolicyId, {
           ...currentPayload,
           status: 'draft',
         });
-        setSuccess('Policy draft saved successfully.');
+        toast.success('Policy draft saved successfully.');
       } else {
         const created = await createAttendancePolicy({
           ...currentPayload,
           status: 'draft',
         });
         setActivePolicyId(created.id);
-        setSuccess('New override policy draft created successfully.');
+        setStatus('draft');
+        toast.success(
+          activePolicyId
+            ? 'New policy draft version created successfully.'
+            : 'New override policy draft created successfully.',
+        );
       }
       setIsDirty(false);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save draft');
     } finally {
@@ -577,14 +643,17 @@ export function PoliciesTab() {
     setError(null);
     try {
       let targetId = activePolicyId;
-      if (!targetId) {
+      if (!targetId || status !== 'draft') {
         const created = await createAttendancePolicy({
           ...currentPayload,
           status: 'draft',
         });
         targetId = created.id;
       } else {
-        await updateAttendancePolicyV1(targetId, currentPayload);
+        await updateAttendancePolicyV1(targetId, {
+          ...currentPayload,
+          status: 'draft',
+        });
       }
 
       const published = await publishAttendancePolicy(targetId, {
@@ -592,14 +661,13 @@ export function PoliciesTab() {
         effectiveFrom: publishEffectiveDate,
       });
 
-      setSuccess(
+      toast.success(
         `Policy successfully published as version v${published.version} (Effective from ${published.effectiveFrom}).`,
       );
       setIsPublishModalOpen(false);
       setPublishReason('');
       setIsDirty(false);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to publish attendance policy');
     } finally {
@@ -620,9 +688,8 @@ export function PoliciesTab() {
     setError(null);
     try {
       await rollbackAttendancePolicyVersion(target.id);
-      setSuccess(`Restored policy snapshot from v${target.version} as the new active version.`);
+      toast.success(`Restored policy snapshot from v${target.version} as the new active version.`);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to rollback policy');
     } finally {
@@ -661,7 +728,6 @@ export function PoliciesTab() {
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && <Alert variant="success">{success}</Alert>}
 
       {/* Scope Selector & Actions Card */}
       <Card variant="flat">
@@ -966,6 +1032,195 @@ export function PoliciesTab() {
                 />
               }
             />
+            <Divider spacing="sm" />
+
+            <SettingsRow
+              label="Auto-Deduct Break (No Punch Fallback)"
+              tooltip="Automatically deduct break minutes once worked hours cross the minimum threshold if no manual break punches are recorded."
+              control={
+                <Switch
+                  checked={enableAutoDeduction}
+                  onChange={(e) => {
+                    setEnableAutoDeduction(e.target.checked);
+                    handleFieldChange();
+                  }}
+                />
+              }
+            />
+            {enableAutoDeduction && (
+              <Grid columns={2} gap="md">
+                <Input
+                  label="Min Work Hours for Auto-Deduction"
+                  type="number"
+                  min={0}
+                  max={24}
+                  step={0.5}
+                  value={String(minWorkHoursForAutoDeduction)}
+                  onChange={(e) => {
+                    setMinWorkHoursForAutoDeduction(Number(e.target.value));
+                    handleFieldChange();
+                  }}
+                />
+                <Input
+                  label="Auto Deduction Minutes (0 = Shift Break)"
+                  type="number"
+                  min={0}
+                  max={480}
+                  value={String(autoDeductionMinutes)}
+                  onChange={(e) => {
+                    setAutoDeductionMinutes(Number(e.target.value));
+                    handleFieldChange();
+                  }}
+                />
+              </Grid>
+            )}
+            <Divider spacing="sm" />
+
+            <SettingsRow
+              label="Auto-End Forgotten Break"
+              tooltip="Automatically end an open break once it exceeds the maximum allowed duration or when the employee checks out."
+              control={
+                <Switch
+                  checked={enableAutoEndBreak}
+                  onChange={(e) => {
+                    setEnableAutoEndBreak(e.target.checked);
+                    handleFieldChange();
+                  }}
+                />
+              }
+            />
+            {enableAutoEndBreak && (
+              <Stack gap="sm">
+                <Grid columns={2} gap="md">
+                  <Input
+                    label="Max Break Duration (Minutes)"
+                    type="number"
+                    min={1}
+                    max={480}
+                    value={String(maxBreakDurationMinutes)}
+                    onChange={(e) => {
+                      setMaxBreakDurationMinutes(Number(e.target.value));
+                      handleFieldChange();
+                    }}
+                  />
+                  <SettingsRow
+                    label="Auto-End Break on Check-Out"
+                    tooltip="Automatically record Break End if the employee checks out while still on break."
+                    control={
+                      <Switch
+                        checked={autoEndBreakOnCheckOut}
+                        onChange={(e) => {
+                          setAutoEndBreakOnCheckOut(e.target.checked);
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                </Grid>
+              </Stack>
+            )}
+            <Divider spacing="sm" />
+
+            <SettingsRow
+              label="Scheduled Break Windows"
+              tooltip="Define fixed break windows to sync ESS Break Timer allowances and daily break calculations."
+              control={
+                <Switch
+                  checked={enableScheduledWindows}
+                  onChange={(e) => {
+                    setEnableScheduledWindows(e.target.checked);
+                    handleFieldChange();
+                  }}
+                />
+              }
+            />
+            {enableScheduledWindows && (
+              <Stack gap="sm">
+                {scheduledWindows.map((win, idx) => (
+                  <Grid key={win.id} columns={5} gap="sm">
+                    <Input
+                      label={idx === 0 ? 'Label' : undefined}
+                      value={win.label}
+                      placeholder="Coffee break"
+                      onChange={(e) => {
+                        const next = [...scheduledWindows];
+                        next[idx] = { ...win, label: e.target.value };
+                        setScheduledWindows(next);
+                        handleFieldChange();
+                      }}
+                    />
+                    <Input
+                      label={idx === 0 ? 'Start' : undefined}
+                      type="time"
+                      value={win.startTime}
+                      onChange={(e) => {
+                        const next = [...scheduledWindows];
+                        next[idx] = { ...win, startTime: e.target.value };
+                        setScheduledWindows(next);
+                        handleFieldChange();
+                      }}
+                    />
+                    <Input
+                      label={idx === 0 ? 'End' : undefined}
+                      type="time"
+                      value={win.endTime}
+                      onChange={(e) => {
+                        const next = [...scheduledWindows];
+                        next[idx] = { ...win, endTime: e.target.value };
+                        setScheduledWindows(next);
+                        handleFieldChange();
+                      }}
+                    />
+                    <Input
+                      label={idx === 0 ? 'Duration (m)' : undefined}
+                      type="number"
+                      min={1}
+                      max={240}
+                      value={String(win.durationMinutes)}
+                      onChange={(e) => {
+                        const next = [...scheduledWindows];
+                        next[idx] = { ...win, durationMinutes: Number(e.target.value) };
+                        setScheduledWindows(next);
+                        handleFieldChange();
+                      }}
+                    />
+                    <Inline align="end">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setScheduledWindows(scheduledWindows.filter((_, i) => i !== idx));
+                          handleFieldChange();
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </Inline>
+                  </Grid>
+                ))}
+                <Inline>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setScheduledWindows([
+                        ...scheduledWindows,
+                        {
+                          id: `win_${Date.now()}`,
+                          label: 'Break',
+                          startTime: '12:00',
+                          endTime: '12:15',
+                          durationMinutes: 15,
+                        },
+                      ]);
+                      handleFieldChange();
+                    }}
+                  >
+                    + Add Break Window
+                  </Button>
+                </Inline>
+              </Stack>
+            )}
           </Stack>
         )}
       </Card>

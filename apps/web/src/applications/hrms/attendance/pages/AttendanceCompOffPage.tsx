@@ -18,7 +18,8 @@
  * Zero CSS files, zero inline style objects, composing only Design System primitives.
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useToast } from '../../../../platform/toast';
 import {
   Page,
   PageHeader,
@@ -36,6 +37,7 @@ import {
   IconButton,
   SearchInput,
   Badge,
+  Avatar,
   Modal,
   Tabs,
   Alert,
@@ -48,6 +50,7 @@ import { AttendanceSectionTabs } from '../components/AttendanceSectionTabs';
 import { RequestStatStrip } from '../components/RequestStatStrip';
 import {
   RequestFilterPanel,
+  buildRequestFilterChips,
   type RequestFilterField,
   type RequestFilterValues,
 } from '../components/RequestFilterPanel';
@@ -245,16 +248,13 @@ type CompOffActiveTab = 'earnings' | 'balances' | 'handoff';
 const CO_FILTER_DEFAULTS: RequestFilterValues = { status: 'all', source: 'all', department: 'all' };
 
 export function AttendanceCompOffPage() {
+  const toast = useToast();
   // ── 2. Active Tab State (Spec Section 2) ────────────────────────────────────
   const [activeTab, setActiveTab] = useState<CompOffActiveTab>('earnings');
 
   // ── Data & Async States ────────────────────────────────────────────────────
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [bannerMessage, setBannerMessage] = useState<{
-    type: 'success' | 'warning' | 'danger' | 'info';
-    text: string;
-  } | null>(null);
 
   const [metrics, setMetrics] = useState<CompOffOverviewMetrics | null>(null);
   const [requests, setRequests] = useState<CompOffRequestItem[]>([]);
@@ -268,10 +268,6 @@ export function AttendanceCompOffPage() {
   const [sourceFilter, setSourceFilter] = useState('all'); // all | overtime | weekly_off | holiday | manual
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
-
-  // ── Row Context Menu ───────────────────────────────────────────────────────
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
 
   // ── 9. Reject Modal State ──────────────────────────────────────────────────
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
@@ -309,17 +305,6 @@ export function AttendanceCompOffPage() {
   const [detailItem, setDetailItem] = useState<
     (CompOffRequestItem & { audits: CompOffAuditItem[] }) | null
   >(null);
-
-  // Close popup menu on outside click
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setActiveMenuId(null);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   // ── Load All Data ──────────────────────────────────────────────────────────
   const loadData = useCallback(async () => {
@@ -647,17 +632,10 @@ export function AttendanceCompOffPage() {
         expectedVersion: item.version,
       });
       const days = item.requestedCreditDays || 1.0;
-      setBannerMessage({
-        type: 'success',
-        text: `Comp-off approved. ${days} day added to ${item.employeeName}’s balance.`,
-      });
-      setActiveMenuId(null);
+      toast.success(`Comp-off approved. ${days} day added to ${item.employeeName}’s balance.`);
       loadData();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: getErrorMessage(err, 'Failed to approve comp-off claim.'),
-      });
+      toast.danger(getErrorMessage(err, 'Failed to approve comp-off claim.'));
     }
   };
 
@@ -665,16 +643,12 @@ export function AttendanceCompOffPage() {
     setRejectTargetItem(item);
     setRejectComment('');
     setRejectModalOpen(true);
-    setActiveMenuId(null);
   };
 
   const handleConfirmReject = async () => {
     if (!rejectTargetItem) return;
     if (!rejectComment.trim()) {
-      setBannerMessage({
-        type: 'danger',
-        text: 'Please add a comment before rejecting.',
-      });
+      toast.danger('Please add a comment before rejecting.');
       return;
     }
     try {
@@ -684,17 +658,11 @@ export function AttendanceCompOffPage() {
         reviewNotes: rejectComment.trim(),
         expectedVersion: rejectTargetItem.version,
       });
-      setBannerMessage({
-        type: 'info',
-        text: `Comp-off rejected. ${rejectTargetItem.employeeName} has been notified.`,
-      });
+      toast.info(`Comp-off rejected. ${rejectTargetItem.employeeName} has been notified.`);
       setRejectModalOpen(false);
       loadData();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: getErrorMessage(err, 'Failed to reject comp-off claim.'),
-      });
+      toast.danger(getErrorMessage(err, 'Failed to reject comp-off claim.'));
     } finally {
       setRejectSubmitting(false);
     }
@@ -705,7 +673,6 @@ export function AttendanceCompOffPage() {
     setRevokeReason('');
     setRevokeValidationError(null);
     setRevokeModalOpen(true);
-    setActiveMenuId(null);
   };
 
   const handleConfirmRevoke = async () => {
@@ -717,10 +684,7 @@ export function AttendanceCompOffPage() {
     try {
       setRevokeSubmitting(true);
       await reverseCompOffEntitlement(revokeTargetEntitlement.id, revokeReason.trim());
-      setBannerMessage({
-        type: 'success',
-        text: 'Comp-off revoked. Balance updated.',
-      });
+      toast.success('Comp-off revoked. Balance updated.');
       setRevokeModalOpen(false);
       loadData();
     } catch (err: unknown) {
@@ -749,10 +713,7 @@ export function AttendanceCompOffPage() {
         requestedCreditDays: grantDays,
         reason: grantReason.trim(),
       });
-      setBannerMessage({
-        type: 'success',
-        text: `Comp-off granted to employee (${grantEmployeeId.trim()}).`,
-      });
+      toast.success(`Comp-off granted to employee (${grantEmployeeId.trim()}).`);
       setGrantModalOpen(false);
       loadData();
     } catch (err: unknown) {
@@ -768,23 +729,14 @@ export function AttendanceCompOffPage() {
       setExpiryCheckSubmitting(true);
       const res = await triggerCompOffAutoLapse();
       if (res && res.lapsedCount > 0) {
-        setBannerMessage({
-          type: 'success',
-          text: `${res.lapsedCount} comp-off credits expired.`,
-        });
+        toast.success(`${res.lapsedCount} comp-off credits expired.`);
       } else {
-        setBannerMessage({
-          type: 'info',
-          text: 'No comp-off credits have expired.',
-        });
+        toast.info('No comp-off credits have expired.');
       }
       setExpiryCheckModalOpen(false);
       loadData();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: getErrorMessage(err, 'Failed to run expiry check.'),
-      });
+      toast.danger(getErrorMessage(err, 'Failed to run expiry check.'));
     } finally {
       setExpiryCheckSubmitting(false);
     }
@@ -793,19 +745,13 @@ export function AttendanceCompOffPage() {
   // ── Retry Handoff Sync Handler (Spec Section 8) ────────────────────────────
   const handleRetryHandoffSync = async (handoff: CompOffHandoffItem) => {
     try {
-      setBannerMessage({
-        type: 'info',
-        text: `Retrying leave sync for ${handoff.employeeName || handoff.employeeId}...`,
-      });
+      toast.info(`Retrying leave sync for ${handoff.employeeName || handoff.employeeId}...`);
       // Refresh data to reflect retry result
       setTimeout(() => {
         loadData();
       }, 1000);
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: getErrorMessage(err, 'Could not retry sync.'),
-      });
+      toast.danger(getErrorMessage(err, 'Could not retry sync.'));
     }
   };
 
@@ -815,41 +761,17 @@ export function AttendanceCompOffPage() {
       const detail = await fetchCompOffRequestDetail(id);
       setDetailItem(detail);
       setDetailModalOpen(true);
-      setActiveMenuId(null);
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: getErrorMessage(err, 'Failed to load request detail.'),
-      });
+      toast.danger(getErrorMessage(err, 'Failed to load request detail.'));
     }
   };
 
   return (
     <Page maxWidth="default" gap="md">
       {/* ── 1. Page Header (Spec Section 1) ── */}
-      <PageHeader
-        eyebrow="Attendance › Requests"
-        title="Requests"
-        subtitle="Track comp-off earned, used and expired for each employee."
-        actions={
-          <AttendanceDateRangeControl
-            startDate={range.startDate}
-            endDate={range.endDate}
-            onChange={setRange}
-          />
-        }
-      />
-
-      <AttendanceSectionTabs group="requests" />
+      <PageHeader title="Requests" actions={<AttendanceSectionTabs group="requests" />} />
 
       <Stack gap="md">
-        {/* Banner Notification */}
-        {bannerMessage && (
-          <Alert variant={bannerMessage.type} dismissible onDismiss={() => setBannerMessage(null)}>
-            {bannerMessage.text}
-          </Alert>
-        )}
-
         {/* ── 3. Summary Cards (Spec Section 3) ── */}
         <RequestStatStrip
           ariaLabel="Comp-Off summary"
@@ -878,65 +800,80 @@ export function AttendanceCompOffPage() {
           ]}
         />
 
-        {/* ── 2. Tabs Navigation (Spec Section 2) ── */}
-        <Tabs
-          items={[
-            { id: 'earnings', label: 'Earnings' },
-            { id: 'balances', label: 'Balances' },
-            { id: 'handoff', label: 'Leave Handoff' },
-          ]}
-          activeId={activeTab}
-          onChange={(id) => {
-            setActiveTab(id as CompOffActiveTab);
-            setStatusFilter('all');
-          }}
-        />
+        {/* ── 4. Filter Bar & Inline Sub-Tabs (Attendance Records Pattern) ── */}
+        <div className="bezent-directory-toolbar bezent-att-directory-toolbar bezent-att-directory-toolbar--with-tabs">
+          <div className="bezent-att-toolbar-left">
+            <div className="bezent-att-search">
+              <SearchInput
+                value={search}
+                shape="rounded"
+                aria-label="Search by name or employee ID"
+                placeholder="Search by name or employee ID"
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
+              />
+            </div>
 
-        {/* ── 4. Filter Bar (Spec Section 4 — Workforce Directory Pattern) ── */}
-        <div className="bezent-directory-toolbar">
-          <div className="bezent-directory-toolbar__search">
-            <SearchInput
-              value={search}
-              shape="rounded"
-              aria-label="Search by name or employee ID"
-              placeholder="Search by name or employee ID"
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch('')}
-            />
-          </div>
-
-          <div className="bezent-directory-toolbar__actions">
             <div className="bezent-filter-anchor">
               <Button
                 variant={activeFilterCount > 0 || isFilterPanelOpen ? 'secondary' : 'outline'}
                 size="md"
                 shape="rounded"
                 className={activeFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                leftIcon={<BezentIcon name="filter" size={16} />}
                 onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+                aria-expanded={isFilterPanelOpen}
+                aria-label={
+                  activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
+                }
+                title={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'}
               >
-                Filters
+                <BezentIcon name="filter" size={16} />
                 {activeFilterCount > 0 && (
-                  <span className="bezent-btn__filter-count">{activeFilterCount}</span>
+                  <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
+                    {activeFilterCount}
+                  </span>
                 )}
               </Button>
-
-              <RequestFilterPanel
-                isOpen={isFilterPanelOpen}
-                onClose={() => setIsFilterPanelOpen(false)}
-                title="Filter Comp-Off"
-                fields={filterFields}
-                appliedValues={appliedPanelFilters}
-                defaults={CO_FILTER_DEFAULTS}
-                onApply={handleApplyPanelFilters}
-              />
             </div>
 
-            {hasActiveFilters && (
-              <Button variant="ghost" size="md" shape="rounded" onClick={handleResetFilters}>
-                Reset Filters
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="md"
+              shape="rounded"
+              onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              aria-label="Reset all active filters"
+              title="Reset all active filters"
+            >
+              <BezentIcon name="reset" size={16} />
+            </Button>
+
+            <div className="bezent-att-toolbar-date">
+              <AttendanceDateRangeControl
+                startDate={range.startDate}
+                endDate={range.endDate}
+                onChange={setRange}
+              />
+            </div>
+          </div>
+
+          <div className="bezent-att-toolbar-tabs">
+            <Tabs
+              variant="pills"
+              items={[
+                { id: 'earnings', label: 'Earnings' },
+                { id: 'balances', label: 'Balances' },
+                { id: 'handoff', label: 'Leave Handoff' },
+              ]}
+              activeId={activeTab}
+              onChange={(id) => {
+                setActiveTab(id as CompOffActiveTab);
+                setStatusFilter('all');
+              }}
+            />
+          </div>
+
+          <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
             <span className="bezent-records-badge">
               {activeTab === 'earnings'
                 ? `${filteredRequests.length} Records`
@@ -958,10 +895,7 @@ export function AttendanceCompOffPage() {
               variant="ghost"
               tooltipDirection="down"
               onClick={() => {
-                setBannerMessage({
-                  type: 'info',
-                  text: 'Exporting Comp-Off records...',
-                });
+                toast.info('Exporting Comp-Off records...');
               }}
             >
               <BezentIcon name="download" size={18} />
@@ -985,515 +919,492 @@ export function AttendanceCompOffPage() {
 
         {/* ── Active Filter Chips ── */}
         {hasActiveFilters && (
-          <div className="bezent-filter-chips-row">
+          <div className="bezent-att-active-chips-bar" aria-label="Active filters">
             {search && (
-              <span className="bezent-filter-chip">
-                Search: &quot;{search}&quot;
+              <span className="bezent-att-chip">
+                <span>Search: &quot;{search}&quot;</span>
                 <button
                   type="button"
-                  className="bezent-filter-chip__remove"
+                  className="bezent-att-chip__remove"
                   onClick={() => setSearch('')}
                   aria-label="Remove search filter"
                 >
-                  <BezentIcon name="x" size={12} />
+                  ×
                 </button>
               </span>
             )}
-            {statusFilter !== 'all' && (
-              <span className="bezent-filter-chip">
-                Status: {statusFilter}
-                <button
-                  type="button"
-                  className="bezent-filter-chip__remove"
-                  onClick={() => setStatusFilter('all')}
-                  aria-label="Remove status filter"
-                >
-                  <BezentIcon name="x" size={12} />
-                </button>
-              </span>
+            {buildRequestFilterChips(filterFields, appliedPanelFilters, CO_FILTER_DEFAULTS).map(
+              (chip) => (
+                <span key={chip.key} className="bezent-att-chip">
+                  <span>{chip.label}</span>
+                  <button
+                    type="button"
+                    className="bezent-att-chip__remove"
+                    aria-label={`Remove ${chip.label}`}
+                    onClick={() => {
+                      if (chip.key === 'status') setStatusFilter('all');
+                      else if (chip.key === 'source') setSourceFilter('all');
+                      else if (chip.key === 'department') setDepartmentFilter('all');
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              ),
             )}
-            {sourceFilter !== 'all' && (
-              <span className="bezent-filter-chip">
-                Earned From: {sourceFilter}
-                <button
-                  type="button"
-                  className="bezent-filter-chip__remove"
-                  onClick={() => setSourceFilter('all')}
-                  aria-label="Remove source filter"
-                >
-                  <BezentIcon name="x" size={12} />
-                </button>
-              </span>
-            )}
-            {departmentFilter !== 'all' && (
-              <span className="bezent-filter-chip">
-                Dept: {departmentFilter}
-                <button
-                  type="button"
-                  className="bezent-filter-chip__remove"
-                  onClick={() => setDepartmentFilter('all')}
-                  aria-label="Remove department filter"
-                >
-                  <BezentIcon name="x" size={12} />
-                </button>
-              </span>
-            )}
+            <button
+              type="button"
+              className="bezent-att-chips-clear-all"
+              onClick={handleResetFilters}
+            >
+              Clear all
+            </button>
           </div>
         )}
 
-        {/* ── Content Per Tab ── */}
-        {loading ? (
-          <Card variant="default">
-            <div className="bezent-table-scroll-container">
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell>Employee</TableHeaderCell>
-                    <TableHeaderCell>Earned On</TableHeaderCell>
-                    <TableHeaderCell>Earned From</TableHeaderCell>
-                    <TableHeaderCell>Hours Worked</TableHeaderCell>
-                    <TableHeaderCell>Credit</TableHeaderCell>
-                    <TableHeaderCell>Valid Until</TableHeaderCell>
-                    <TableHeaderCell>Status</TableHeaderCell>
-                    <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                      Actions
-                    </TableHeaderCell>
-                  </TableRow>
-                </TableHead>
-                <TableSkeleton rows={8} columns={8} label="Loading comp-off records..." />
-              </Table>
-            </div>
-          </Card>
-        ) : error ? (
-          <EmptyState
-            title="Could not load comp-off"
-            description="Something went wrong while loading."
-            primaryAction={{
-              label: 'Retry',
-              onClick: loadData,
-            }}
-          />
-        ) : activeTab === 'earnings' ? (
-          /* ── 6. Tab 1: Earnings (Spec Section 6) ── */
-          filteredRequests.length === 0 ? (
-            hasActiveFilters ? (
+        {/* ── Content Per Tab & Right-Side Filter Push Drawer ── */}
+        <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          <div className="bezent-att-table-container">
+            {loading ? (
+              <Card variant="default">
+                <div className="bezent-table-scroll-container">
+                  <Table>
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell>Employee</TableHeaderCell>
+                        <TableHeaderCell>Earned On</TableHeaderCell>
+                        <TableHeaderCell>Earned From</TableHeaderCell>
+                        <TableHeaderCell>Hours Worked</TableHeaderCell>
+                        <TableHeaderCell>Credit</TableHeaderCell>
+                        <TableHeaderCell>Valid Until</TableHeaderCell>
+                        <TableHeaderCell>Status</TableHeaderCell>
+                        <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions bezent-att-col--actions-single">
+                          Actions
+                        </TableHeaderCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableSkeleton rows={8} columns={8} label="Loading comp-off records..." />
+                  </Table>
+                </div>
+              </Card>
+            ) : error ? (
               <EmptyState
-                title="No matching records"
-                description="No records match your filters."
+                title="Could not load comp-off"
+                description="Something went wrong while loading."
                 primaryAction={{
-                  label: 'Reset Filters',
-                  onClick: handleResetFilters,
+                  label: 'Retry',
+                  onClick: loadData,
                 }}
               />
-            ) : (
-              <EmptyState
-                title="No comp-off records"
-                description="No comp-off has been earned yet."
-              />
-            )
-          ) : (
-            <Card padding="none">
-              <div className="bezent-table-scroll-container">
-                <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>Employee</TableHeaderCell>
-                      <TableHeaderCell>Earned On</TableHeaderCell>
-                      <TableHeaderCell>Earned From</TableHeaderCell>
-                      <TableHeaderCell>Hours Worked</TableHeaderCell>
-                      <TableHeaderCell>Credit</TableHeaderCell>
-                      <TableHeaderCell>Valid Until</TableHeaderCell>
-                      <TableHeaderCell>Status</TableHeaderCell>
-                      <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                        Actions
-                      </TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {filteredRequests.map((item) => {
-                      const earnedFrom = mapEarnedFrom(item);
-                      const matchingEntitlement = entitlements.find((e) => e.requestId === item.id);
-                      const statusMeta = getCompOffStatusMeta(
-                        item.status,
-                        matchingEntitlement?.expiresAt,
-                      );
-                      const creditDisplay = formatDays(
-                        item.approvedCreditDays || item.requestedCreditDays || 1.0,
-                      );
+            ) : activeTab === 'earnings' ? (
+              /* ── 6. Tab 1: Earnings (Spec Section 6) ── */
+              filteredRequests.length === 0 ? (
+                hasActiveFilters ? (
+                  <EmptyState
+                    title="No matching records"
+                    description="No records match your filters."
+                    primaryAction={{
+                      label: 'Reset Filters',
+                      onClick: handleResetFilters,
+                    }}
+                  />
+                ) : (
+                  <EmptyState
+                    title="No comp-off records"
+                    description="No comp-off has been earned yet."
+                  />
+                )
+              ) : (
+                <Card padding="none">
+                  <div className="bezent-table-scroll-container">
+                    <Table
+                      compact
+                      hoverable
+                      className="bezent-table--workspace bezent-table--requests"
+                    >
+                      <TableHead>
+                        <TableRow>
+                          <TableHeaderCell>Employee</TableHeaderCell>
+                          <TableHeaderCell>Earned On</TableHeaderCell>
+                          <TableHeaderCell>Earned From</TableHeaderCell>
+                          <TableHeaderCell>Hours Worked</TableHeaderCell>
+                          <TableHeaderCell>Credit</TableHeaderCell>
+                          <TableHeaderCell>Valid Until</TableHeaderCell>
+                          <TableHeaderCell>Status</TableHeaderCell>
+                          <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions bezent-att-col--actions-single">
+                            Actions
+                          </TableHeaderCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {filteredRequests.map((item) => {
+                          const earnedFrom = mapEarnedFrom(item);
+                          const matchingEntitlement = entitlements.find(
+                            (e) => e.requestId === item.id,
+                          );
+                          const statusMeta = getCompOffStatusMeta(
+                            item.status,
+                            matchingEntitlement?.expiresAt,
+                          );
+                          const creditDisplay = formatDays(
+                            item.approvedCreditDays || item.requestedCreditDays || 1.0,
+                          );
 
-                      // Calculate 60 days validity if not directly available
-                      const validUntilDate =
-                        matchingEntitlement?.expiresAt ||
-                        (() => {
-                          const d = new Date(item.workDate);
-                          d.setDate(d.getDate() + 60);
-                          return d.toISOString();
-                        })();
+                          // Calculate 60 days validity if not directly available
+                          const validUntilDate =
+                            matchingEntitlement?.expiresAt ||
+                            (() => {
+                              const d = new Date(item.workDate);
+                              d.setDate(d.getDate() + 60);
+                              return d.toISOString();
+                            })();
 
-                      return (
-                        <TableRow key={item.id}>
-                          {/* 1. Employee */}
-                          <TableCell>
-                            <Inline gap="sm" align="center">
-                              <span className="bezent-avatar bezent-avatar--sm">
-                                {item.employeeName.charAt(0).toUpperCase()}
+                          return (
+                            <TableRow key={item.id}>
+                              {/* 1. Employee */}
+                              <TableCell className="bezent-table-col--employee">
+                                <div className="bezent-table-cell--avatar-meta">
+                                  <Avatar
+                                    initials={
+                                      item.employeeName
+                                        ? item.employeeName.slice(0, 2).toUpperCase()
+                                        : 'EM'
+                                    }
+                                    alt={item.employeeName}
+                                    size="sm"
+                                  />
+                                  <div className="bezent-table-meta-group">
+                                    <span className="bezent-table-meta-title">
+                                      {item.employeeName}
+                                    </span>
+                                    <span className="bezent-table-meta-subtitle">
+                                      {item.employeeCode || item.employeeId}
+                                      {item.departmentName ? ` · ${item.departmentName}` : ''}
+                                    </span>
+                                  </div>
+                                </div>
+                              </TableCell>
+
+                              {/* 2. Earned On */}
+                              <TableCell>
+                                <span className="bezent-table-meta-title">
+                                  {formatDate(item.workDate)}
+                                </span>
+                              </TableCell>
+
+                              {/* 3. Earned From */}
+                              <TableCell>
+                                <span className="bezent-table-meta-title">{earnedFrom}</span>
+                              </TableCell>
+
+                              {/* 4. Hours Worked */}
+                              <TableCell>
+                                <span className="bezent-table-meta-title">
+                                  {formatMinutes(item.actualWorkedMinutes || item.scheduledMinutes)}
+                                </span>
+                              </TableCell>
+
+                              {/* 5. Credit */}
+                              <TableCell>
+                                <span className="bezent-table-meta-title">{creditDisplay}</span>
+                              </TableCell>
+
+                              {/* 6. Valid Until */}
+                              <TableCell>
+                                <span className="bezent-table-meta-title">
+                                  {formatDate(validUntilDate)}
+                                </span>
+                              </TableCell>
+
+                              {/* 7. Status */}
+                              <TableCell>
+                                <span title={statusMeta.tooltip}>
+                                  <Badge variant={statusMeta.variant} size="sm">
+                                    {statusMeta.label}
+                                  </Badge>
+                                </span>
+                              </TableCell>
+
+                              {/* 8. Actions (Sticky Right — Eye View Action) */}
+                              <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions bezent-att-col--actions-single">
+                                <div className="bezent-table-row-actions bezent-att-row-actions">
+                                  <IconButton
+                                    label="View details"
+                                    variant="ghost"
+                                    tooltipDirection="left"
+                                    onClick={() => handleViewDetails(item.id)}
+                                    aria-label={`View comp-off details for ${item.employeeName}`}
+                                  >
+                                    <BezentIcon name="visibility" size={17} />
+                                  </IconButton>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </Card>
+              )
+            ) : activeTab === 'balances' ? (
+              /* ── 7. Tab 2: Balances (Spec Section 7) ── */
+              filteredBalances.length === 0 ? (
+                hasActiveFilters ? (
+                  <EmptyState
+                    title="No matching records"
+                    description="No records match your filters."
+                    primaryAction={{
+                      label: 'Reset Filters',
+                      onClick: handleResetFilters,
+                    }}
+                  />
+                ) : (
+                  <EmptyState
+                    title="No balances to show"
+                    description="No employees have comp-off balance."
+                  />
+                )
+              ) : (
+                <Card padding="none">
+                  <div className="bezent-table-scroll-container">
+                    <Table
+                      compact
+                      hoverable
+                      className="bezent-table--workspace bezent-table--requests"
+                    >
+                      <TableHead>
+                        <TableRow>
+                          <TableHeaderCell>Employee</TableHeaderCell>
+                          <TableHeaderCell>Earned</TableHeaderCell>
+                          <TableHeaderCell>Used</TableHeaderCell>
+                          <TableHeaderCell>Expired</TableHeaderCell>
+                          <TableHeaderCell>Balance</TableHeaderCell>
+                          <TableHeaderCell>Next Expiry</TableHeaderCell>
+                          <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
+                            Actions
+                          </TableHeaderCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {filteredBalances.map((row) => (
+                          <TableRow key={row.employeeId}>
+                            {/* 1. Employee */}
+                            <TableCell className="bezent-table-col--employee">
+                              <div className="bezent-table-cell--avatar-meta">
+                                <Avatar
+                                  initials={
+                                    row.employeeName
+                                      ? row.employeeName.slice(0, 2).toUpperCase()
+                                      : 'EM'
+                                  }
+                                  alt={row.employeeName}
+                                  size="sm"
+                                />
+                                <div className="bezent-table-meta-group">
+                                  <span className="bezent-table-meta-title">
+                                    {row.employeeName}
+                                  </span>
+                                  <span className="bezent-table-meta-subtitle">
+                                    {row.employeeCode} · {row.departmentName}
+                                  </span>
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            {/* 2. Earned Days */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.earnedDays)}
                               </span>
-                              <Stack gap="none">
-                                <span className="bezent-table-primary-text">
-                                  {item.employeeName}
-                                </span>
-                                <span className="bezent-table-meta-subtitle">
-                                  {item.employeeCode || item.employeeId}
-                                </span>
-                              </Stack>
-                            </Inline>
-                          </TableCell>
+                            </TableCell>
 
-                          {/* 2. Earned On */}
-                          <TableCell>
-                            <span className="bezent-table-primary-text">
-                              {formatDate(item.workDate)}
-                            </span>
-                          </TableCell>
+                            {/* 3. Used Days */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.usedDays)}
+                              </span>
+                            </TableCell>
 
-                          {/* 3. Earned From */}
-                          <TableCell>
-                            <span className="bezent-table-primary-text">{earnedFrom}</span>
-                          </TableCell>
+                            {/* 4. Expired Days */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.expiredDays)}
+                              </span>
+                            </TableCell>
 
-                          {/* 4. Hours Worked */}
-                          <TableCell>
-                            <span className="bezent-table-primary-text">
-                              {formatMinutes(item.actualWorkedMinutes || item.scheduledMinutes)}
-                            </span>
-                          </TableCell>
+                            {/* 5. Balance (Bold emphasized days unit) */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.balanceDays)}
+                              </span>
+                            </TableCell>
 
-                          {/* 5. Credit */}
-                          <TableCell>
-                            <span className="bezent-table-primary-text">{creditDisplay}</span>
-                          </TableCell>
+                            {/* 6. Next Expiry */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">
+                                {row.nextExpiry ? formatDate(row.nextExpiry) : '—'}
+                              </span>
+                            </TableCell>
 
-                          {/* 6. Valid Until */}
-                          <TableCell>
-                            <span className="bezent-table-primary-text">
-                              {formatDate(validUntilDate)}
-                            </span>
-                          </TableCell>
-
-                          {/* 7. Status */}
-                          <TableCell>
-                            <span title={statusMeta.tooltip}>
-                              <Badge variant={statusMeta.variant} size="sm">
-                                {statusMeta.label}
-                              </Badge>
-                            </span>
-                          </TableCell>
-
-                          {/* 8. Actions (Sticky Right) */}
-                          <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                            <div className="bezent-action-menu-container">
-                              <button
-                                type="button"
-                                className="bezent-action-trigger-btn"
-                                aria-label={`Actions for ${item.employeeName}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActiveMenuId((prev) => (prev === item.id ? null : item.id));
+                            {/* 7. Actions */}
+                            <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSearch(row.employeeName);
+                                  setActiveTab('earnings');
                                 }}
                               >
-                                <BezentIcon name="more" size={16} />
-                              </button>
-
-                              {activeMenuId === item.id && (
-                                <div
-                                  ref={menuRef}
-                                  className="bezent-action-dropdown-menu"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  {/* View Details (Always) */}
-                                  <button
-                                    type="button"
-                                    className="bezent-action-menu-item"
-                                    onClick={() => handleViewDetails(item.id)}
-                                  >
-                                    <BezentIcon name="info" size={14} />
-                                    <span>View Details</span>
-                                  </button>
-
-                                  {/* Approve (When pending) */}
-                                  {(item.status === 'pending_approval' ||
-                                    item.status === 'submitted') && (
-                                    <button
-                                      type="button"
-                                      className="bezent-action-menu-item"
-                                      onClick={() => handleApprove(item)}
-                                    >
-                                      <BezentIcon name="check" size={14} />
-                                      <span>Approve</span>
-                                    </button>
-                                  )}
-
-                                  {/* Reject (When pending) */}
-                                  {(item.status === 'pending_approval' ||
-                                    item.status === 'submitted') && (
-                                    <button
-                                      type="button"
-                                      className="bezent-action-menu-item bezent-action-menu-item--danger"
-                                      onClick={() => handleOpenReject(item)}
-                                    >
-                                      <BezentIcon name="x" size={14} />
-                                      <span>Reject</span>
-                                    </button>
-                                  )}
-
-                                  {/* Revoke (When approved / matching active entitlement exists) */}
-                                  {matchingEntitlement &&
-                                    matchingEntitlement.status !== 'reversed' && (
-                                      <button
-                                        type="button"
-                                        className="bezent-action-menu-item bezent-action-menu-item--danger"
-                                        onClick={() => handleOpenRevoke(matchingEntitlement)}
-                                      >
-                                        <BezentIcon name="x" size={14} />
-                                        <span>Revoke</span>
-                                      </button>
-                                    )}
-                                </div>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            </Card>
-          )
-        ) : activeTab === 'balances' ? (
-          /* ── 7. Tab 2: Balances (Spec Section 7) ── */
-          filteredBalances.length === 0 ? (
-            hasActiveFilters ? (
-              <EmptyState
-                title="No matching records"
-                description="No records match your filters."
-                primaryAction={{
-                  label: 'Reset Filters',
-                  onClick: handleResetFilters,
-                }}
-              />
+                                View Ledger
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </Card>
+              )
+            ) : /* ── 8. Tab 3: Leave Handoff (Spec Section 8) ── */
+            filteredHandoffs.length === 0 ? (
+              hasActiveFilters ? (
+                <EmptyState
+                  title="No matching records"
+                  description="No records match your filters."
+                  primaryAction={{
+                    label: 'Reset Filters',
+                    onClick: handleResetFilters,
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  title="No comp-off records"
+                  description="No leave handoff records have been processed."
+                />
+              )
             ) : (
-              <EmptyState
-                title="No balances to show"
-                description="No employees have comp-off balance."
-              />
-            )
-          ) : (
-            <Card padding="none">
-              <div className="bezent-table-scroll-container">
-                <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>Employee</TableHeaderCell>
-                      <TableHeaderCell>Earned</TableHeaderCell>
-                      <TableHeaderCell>Used</TableHeaderCell>
-                      <TableHeaderCell>Expired</TableHeaderCell>
-                      <TableHeaderCell>Balance</TableHeaderCell>
-                      <TableHeaderCell>Next Expiry</TableHeaderCell>
-                      <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                        Actions
-                      </TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {filteredBalances.map((row) => (
-                      <TableRow key={row.employeeId}>
-                        {/* 1. Employee */}
-                        <TableCell>
-                          <Inline gap="sm" align="center">
-                            <span className="bezent-avatar bezent-avatar--sm">
-                              {row.employeeName.charAt(0).toUpperCase()}
-                            </span>
-                            <Stack gap="none">
-                              <span className="bezent-table-primary-text">{row.employeeName}</span>
-                              <span className="bezent-table-meta-subtitle">
-                                {row.employeeCode} · {row.departmentName}
-                              </span>
-                            </Stack>
-                          </Inline>
-                        </TableCell>
-
-                        {/* 2. Earned Days */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text">
-                            {formatDays(row.earnedDays)}
-                          </span>
-                        </TableCell>
-
-                        {/* 3. Used Days */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text">
-                            {formatDays(row.usedDays)}
-                          </span>
-                        </TableCell>
-
-                        {/* 4. Expired Days */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text">
-                            {formatDays(row.expiredDays)}
-                          </span>
-                        </TableCell>
-
-                        {/* 5. Balance (Bold emphasized days unit) */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text font-bold">
-                            <strong>{formatDays(row.balanceDays)}</strong>
-                          </span>
-                        </TableCell>
-
-                        {/* 6. Next Expiry */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text">
-                            {row.nextExpiry ? formatDate(row.nextExpiry) : '—'}
-                          </span>
-                        </TableCell>
-
-                        {/* 7. Actions */}
-                        <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setSearch(row.employeeName);
-                              setActiveTab('earnings');
-                            }}
-                          >
-                            View Ledger
-                          </Button>
-                        </TableCell>
+              <Card padding="none">
+                <div className="bezent-table-scroll-container">
+                  <Table
+                    compact
+                    hoverable
+                    className="bezent-table--workspace bezent-table--requests"
+                  >
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell>Employee</TableHeaderCell>
+                        <TableHeaderCell>Date</TableHeaderCell>
+                        <TableHeaderCell>Days Credited</TableHeaderCell>
+                        <TableHeaderCell>Leave Type</TableHeaderCell>
+                        <TableHeaderCell>Sync Status</TableHeaderCell>
+                        <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
+                          Actions
+                        </TableHeaderCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </Card>
-          )
-        ) : /* ── 8. Tab 3: Leave Handoff (Spec Section 8) ── */
-        filteredHandoffs.length === 0 ? (
-          hasActiveFilters ? (
-            <EmptyState
-              title="No matching records"
-              description="No records match your filters."
-              primaryAction={{
-                label: 'Reset Filters',
-                onClick: handleResetFilters,
-              }}
-            />
-          ) : (
-            <EmptyState
-              title="No comp-off records"
-              description="No leave handoff records have been processed."
-            />
-          )
-        ) : (
-          <Card padding="none">
-            <div className="bezent-table-scroll-container">
-              <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell>Employee</TableHeaderCell>
-                    <TableHeaderCell>Date</TableHeaderCell>
-                    <TableHeaderCell>Days Credited</TableHeaderCell>
-                    <TableHeaderCell>Leave Type</TableHeaderCell>
-                    <TableHeaderCell>Sync Status</TableHeaderCell>
-                    <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                      Actions
-                    </TableHeaderCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredHandoffs.map((handoff) => {
-                    const syncStatusLabel =
-                      handoff.status === 'acknowledged' || handoff.status === 'transmitted'
-                        ? 'Synced'
-                        : handoff.status === 'failed'
-                          ? 'Failed'
-                          : 'Pending';
+                    </TableHead>
+                    <TableBody>
+                      {filteredHandoffs.map((handoff) => {
+                        const syncStatusLabel =
+                          handoff.status === 'acknowledged' || handoff.status === 'transmitted'
+                            ? 'Synced'
+                            : handoff.status === 'failed'
+                              ? 'Failed'
+                              : 'Pending';
 
-                    const syncStatusVariant =
-                      syncStatusLabel === 'Synced'
-                        ? 'success'
-                        : syncStatusLabel === 'Failed'
-                          ? 'danger'
-                          : 'warning';
+                        const syncStatusVariant =
+                          syncStatusLabel === 'Synced'
+                            ? 'success'
+                            : syncStatusLabel === 'Failed'
+                              ? 'danger'
+                              : 'warning';
 
-                    return (
-                      <TableRow key={handoff.id}>
-                        {/* 1. Employee */}
-                        <TableCell>
-                          <Inline gap="sm" align="center">
-                            <span className="bezent-avatar bezent-avatar--sm">
-                              {(handoff.employeeName || handoff.employeeId).charAt(0).toUpperCase()}
-                            </span>
-                            <Stack gap="none">
-                              <span className="bezent-table-primary-text">
-                                {handoff.employeeName || handoff.employeeId}
+                        return (
+                          <TableRow key={handoff.id}>
+                            {/* 1. Employee */}
+                            <TableCell className="bezent-table-col--employee">
+                              <div className="bezent-table-cell--avatar-meta">
+                                <Avatar
+                                  initials={(handoff.employeeName || handoff.employeeId)
+                                    .slice(0, 2)
+                                    .toUpperCase()}
+                                  alt={handoff.employeeName || handoff.employeeId}
+                                  size="sm"
+                                />
+                                <div className="bezent-table-meta-group">
+                                  <span className="bezent-table-meta-title">
+                                    {handoff.employeeName || handoff.employeeId}
+                                  </span>
+                                  <span className="bezent-table-meta-subtitle">
+                                    {handoff.employeeCode || handoff.employeeId}
+                                  </span>
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            {/* 2. Date */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">
+                                {formatDate(handoff.validFrom || handoff.createdAt)}
                               </span>
-                              <span className="bezent-table-meta-subtitle">
-                                {handoff.employeeCode || handoff.employeeId}
+                            </TableCell>
+
+                            {/* 3. Days Credited */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">
+                                {formatDays(handoff.creditDays)}
                               </span>
-                            </Stack>
-                          </Inline>
-                        </TableCell>
+                            </TableCell>
 
-                        {/* 2. Date */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text">
-                            {formatDate(handoff.validFrom || handoff.createdAt)}
-                          </span>
-                        </TableCell>
+                            {/* 4. Leave Type */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">Comp-Off</span>
+                            </TableCell>
 
-                        {/* 3. Days Credited */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text">
-                            {formatDays(handoff.creditDays)}
-                          </span>
-                        </TableCell>
+                            {/* 5. Sync Status */}
+                            <TableCell>
+                              <Badge variant={syncStatusVariant} size="sm">
+                                {syncStatusLabel}
+                              </Badge>
+                            </TableCell>
 
-                        {/* 4. Leave Type */}
-                        <TableCell>
-                          <span className="bezent-table-primary-text">Comp-Off</span>
-                        </TableCell>
+                            {/* 6. Actions */}
+                            <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions">
+                              {handoff.status === 'failed' ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleRetryHandoffSync(handoff)}
+                                >
+                                  Retry Sync
+                                </Button>
+                              ) : (
+                                <span className="bezent-table-meta-subtitle">—</span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </Card>
+            )}
+          </div>
 
-                        {/* 5. Sync Status */}
-                        <TableCell>
-                          <Badge variant={syncStatusVariant} size="sm">
-                            {syncStatusLabel}
-                          </Badge>
-                        </TableCell>
-
-                        {/* 6. Actions */}
-                        <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                          {handoff.status === 'failed' ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleRetryHandoffSync(handoff)}
-                            >
-                              Retry Sync
-                            </Button>
-                          ) : (
-                            <span className="bezent-table-meta-subtitle">—</span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          </Card>
-        )}
+          {isFilterPanelOpen && (
+            <RequestFilterPanel
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              title="Filter Comp-Off"
+              fields={filterFields}
+              appliedValues={appliedPanelFilters}
+              defaults={CO_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+        </div>
       </Stack>
 
       {/* ── 9. Reject Modal (Spec Section 9) ── */}
@@ -1776,6 +1687,53 @@ export function AttendanceCompOffPage() {
               </Grid>
             </Card>
             <Inline gap="sm" justify="end">
+              {(() => {
+                const detailEntitlement = entitlements.find(
+                  (e) => e.requestId === detailItem.id && e.status !== 'reversed',
+                );
+                const isPending =
+                  detailItem.status === 'pending_approval' || detailItem.status === 'submitted';
+                return (
+                  <>
+                    {isPending && (
+                      <>
+                        <Button
+                          variant="danger"
+                          size="md"
+                          onClick={() => {
+                            setDetailModalOpen(false);
+                            handleOpenReject(detailItem);
+                          }}
+                        >
+                          Reject
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="md"
+                          onClick={async () => {
+                            await handleApprove(detailItem);
+                            setDetailModalOpen(false);
+                          }}
+                        >
+                          Approve
+                        </Button>
+                      </>
+                    )}
+                    {detailEntitlement && (
+                      <Button
+                        variant="danger"
+                        size="md"
+                        onClick={() => {
+                          setDetailModalOpen(false);
+                          handleOpenRevoke(detailEntitlement);
+                        }}
+                      >
+                        Revoke
+                      </Button>
+                    )}
+                  </>
+                );
+              })()}
               <Button variant="outline" size="md" onClick={() => setDetailModalOpen(false)}>
                 Close
               </Button>

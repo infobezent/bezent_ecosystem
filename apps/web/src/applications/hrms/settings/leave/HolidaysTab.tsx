@@ -25,6 +25,7 @@ import {
   TableRow,
   Textarea,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
 import { holidaysApi } from './api/leaveAdminApi';
@@ -49,11 +50,11 @@ const errorText = (err: unknown, fallback: string) =>
   err instanceof Error ? err.message : fallback;
 
 export function HolidaysTab({ canManage = true, initialCalendars }: HolidaysTabProps = {}) {
+  const toast = useToast();
   const [year, setYear] = useState(THIS_YEAR);
   const [calendars, setCalendars] = useState<HolidayCalendarItem[]>(initialCalendars ?? []);
   const [loading, setLoading] = useState(!initialCalendars);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [locations, setLocations] = useState<Array<{ id: string; name: string }>>([]);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -107,11 +108,6 @@ export function HolidaysTab({ canManage = true, initialCalendars }: HolidaysTabP
         }
       />
 
-      {success && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setSuccess(null)}>
-          {success}
-        </Alert>
-      )}
       {error && (
         <Alert variant="error" title="Error" dismissible onDismiss={() => setError(null)}>
           {error}
@@ -255,7 +251,7 @@ export function HolidaysTab({ canManage = true, initialCalendars }: HolidaysTabP
           onClose={() => setCreateOpen(false)}
           onSaved={(cal) => {
             setCreateOpen(false);
-            setSuccess(`Calendar "${cal.name}" created.`);
+            toast.success(`Calendar "${cal.name}" created.`);
             setSelected(cal);
             void load();
           }}
@@ -271,12 +267,12 @@ export function HolidaysTab({ canManage = true, initialCalendars }: HolidaysTabP
           onClose={() => setSelected(null)}
           onChanged={(cal, message) => {
             setSelected(cal);
-            if (message) setSuccess(message);
+            if (message) toast.success(message);
             void load();
           }}
           onDeleted={() => {
             setSelected(null);
-            setSuccess('Draft calendar deleted.');
+            toast.success('Draft calendar deleted.');
             void load();
           }}
         />

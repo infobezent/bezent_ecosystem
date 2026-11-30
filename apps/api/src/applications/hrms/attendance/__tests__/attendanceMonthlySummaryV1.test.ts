@@ -51,6 +51,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         leaveRequests: [],
         regularizations: [],
         exceptions: [],
+        punches: [],
         schedule: {
           employeeId,
           tenantId,
@@ -216,6 +217,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         ],
         regularizations: [],
         exceptions: [],
+        punches: [],
         schedule: {
           employeeId,
           tenantId,
@@ -283,6 +285,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         leaveRequests: [],
         regularizations: [],
         exceptions: [],
+        punches: [],
         schedule: {
           employeeId,
           tenantId,
@@ -360,6 +363,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         leaveRequests: [],
         regularizations: [],
         exceptions: [],
+        punches: [],
         schedule: {
           employeeId,
           tenantId,
@@ -809,6 +813,274 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
       expect(pdfString).toContain('/Type /Page');
       expect(pdfString).toContain('Alice Developer');
       expect(pdfString).toContain('EMP-001');
+    });
+
+    it('forwards multi-select and threshold filters to listSummaries during export', async () => {
+      let capturedFilter: Record<string, unknown> | undefined;
+      mockRepo.listSummaries = async (_t, _c, filter) => {
+        capturedFilter = filter as unknown as Record<string, unknown>;
+        return { items: [], totalCount: 0 };
+      };
+
+      await summaryService.exportSummaries(
+        tenantId,
+        companyId,
+        {
+          month,
+          format: 'csv',
+          level: 'standard',
+          departmentId: 'dept_1,dept_2',
+          reviewState: 'pending,in_review',
+          locationId: 'loc_1',
+          shiftId: 'shift_1',
+          employmentType: 'full_time,contract',
+          minAbsentDays: 3,
+          minPendingDays: 1,
+          minLateDays: 2,
+          maxAttendancePct: 85,
+          hasMissedPunch: true,
+        },
+        'usr_admin_01',
+      );
+
+      expect(capturedFilter).toMatchObject({
+        month,
+        departmentId: 'dept_1,dept_2',
+        reviewState: 'pending,in_review',
+        locationId: 'loc_1',
+        shiftId: 'shift_1',
+        employmentType: 'full_time,contract',
+        minAbsentDays: 3,
+        minPendingDays: 1,
+        minLateDays: 2,
+        maxAttendancePct: 85,
+        hasMissedPunch: true,
+      });
+    });
+
+    it('supports month-scoped daily breakdown with check-in/out, source, WFH, and missed punch metadata', async () => {
+      const initial = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
+      await mockRepo.upsertSummary!(initial.summaryData);
+      const summaryId = initial.summaryData.id;
+
+      let requestedStartDate = '';
+      mockRepo.getDailySourcesForEmployeeMonth = async (_t, _c, _empId, startDate) => {
+        requestedStartDate = startDate;
+        return {
+          dailyRecords: [
+            {
+              id: 'att_nov_02',
+              tenantId,
+              companyId,
+              employeeId,
+              date: '2026-11-02',
+              checkInTime: '09:12:00',
+              checkOutTime: null,
+              workedMinutes: 0,
+              status: 'absent',
+              lateMinutes: 12,
+              earlyMinutes: 0,
+              workLocation: 'remote',
+              isMissingPunch: true,
+              isLocked: false,
+              notes: 'Work From Home check-in',
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            } as unknown as EmployeeAttendance,
+          ],
+          odWorkdays: [],
+          leaveRequests: [],
+          regularizations: [],
+          exceptions: [],
+          punches: [
+            {
+              id: 'punch_nov_02',
+              tenantId,
+              companyId,
+              employeeId,
+              source: 'biometric',
+              punchType: 'in',
+              punchTime: new Date('2026-11-02T09:12:00Z'),
+              workday: '2026-11-02',
+              notes: 'Lobby scanner · Work From Home',
+            },
+          ],
+          schedule: {
+            employeeId,
+            tenantId,
+            companyId,
+            workingCalendar: 'general',
+            workSchedule: 'General Shift',
+            workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+            startTime: '09:00',
+            endTime: '18:00',
+            breakMinutes: 60,
+            lunchMinutes: 0,
+            timeZone: 'Asia/Kolkata',
+            updatedAt: new Date(),
+          },
+          periods: [],
+        } as unknown as Awaited<
+          ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
+        >;
+      };
+
+      const breakdown = await summaryService.getDailyBreakdown(
+        tenantId,
+        companyId,
+        summaryId,
+        '2026-11',
+      );
+      expect(requestedStartDate).toBe('2026-11-01');
+      const nov02 = breakdown.find((d) => d.date === '2026-11-02');
+      expect(nov02).toBeDefined();
+      expect(nov02?.checkInTime).toBe('09:12:00');
+      expect(nov02?.checkOutTime).toBeNull();
+      expect(nov02?.source).toBe('Biometric');
+      expect(nov02?.isWfh).toBe(true);
+      expect(nov02?.isMissingPunch).toBe(true);
+    });
+
+    it('merges reviews, audits, adjustments, regularizations, leaves, and punches into UTC history & exports CSV/PDF', async () => {
+      const initial = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
+      await mockRepo.upsertSummary!(initial.summaryData);
+      const summaryId = initial.summaryData.id;
+
+      mockRepo.getDailySourcesForEmployeeMonth = async () =>
+        ({
+          dailyRecords: [
+            {
+              id: 'att_adj_01',
+              tenantId,
+              companyId,
+              employeeId,
+              date: '2026-10-06',
+              checkInTime: '09:00:00',
+              checkOutTime: '18:00:00',
+              workedMinutes: 480,
+              status: 'present',
+              lateMinutes: 0,
+              earlyMinutes: 0,
+              isRegularized: true,
+              isLocked: false,
+              calculationMetadata: {
+                correctedByUserId: 'usr_admin_01',
+                correctionReason: 'Verified with manager',
+              },
+              notes: 'Corrected: [PRESENT] Verified with manager',
+              createdAt: new Date('2026-10-07T08:00:00Z'),
+              updatedAt: new Date('2026-10-07T08:00:00Z'),
+            },
+          ],
+          odWorkdays: [],
+          leaveRequests: [
+            {
+              id: 'lv_hist_01',
+              tenantId,
+              companyId,
+              employeeId,
+              leaveTypeId: 'lvt_cl',
+              leaveTypeCode: 'CL',
+              startDate: '2026-10-09',
+              endDate: '2026-10-09',
+              totalDays: '1.00',
+              reason: 'Family event',
+              status: 'approved',
+              createdAt: new Date('2026-10-08T10:00:00Z'),
+              updatedAt: new Date('2026-10-08T10:00:00Z'),
+            },
+          ],
+          regularizations: [
+            {
+              id: 'reg_hist_01',
+              requestNumber: 'REG-101',
+              tenantId,
+              companyId,
+              employeeId,
+              workday: '2026-10-05',
+              requestType: 'missing_out',
+              approvalStatus: 'approved',
+              applicationStatus: 'applied',
+              source: 'web',
+              proposedStatus: 'present',
+              reason: 'Forgot badge at exit',
+              submittedAt: new Date('2026-10-06T09:00:00Z'),
+              decidedAt: new Date('2026-10-06T14:30:00Z'),
+              createdAt: new Date('2026-10-06T09:00:00Z'),
+              updatedAt: new Date('2026-10-06T14:30:00Z'),
+            },
+          ],
+          exceptions: [],
+          punches: [
+            {
+              id: 'punch_bio_01',
+              tenantId,
+              companyId,
+              employeeId,
+              source: 'biometric',
+              punchType: 'in',
+              punchTime: new Date('2026-10-12T09:02:00Z'),
+              workday: '2026-10-12',
+              notes: 'Main gate',
+            },
+          ],
+          schedule: {
+            employeeId,
+            tenantId,
+            companyId,
+            workingCalendar: 'general',
+            workSchedule: 'General Shift',
+            workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+            startTime: '09:00',
+            endTime: '18:00',
+            breakMinutes: 60,
+            lunchMinutes: 0,
+            timeZone: 'Asia/Kolkata',
+            updatedAt: new Date(),
+          },
+          periods: [],
+        }) as unknown as Awaited<
+          ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
+        >;
+
+      await summaryService.markReviewed(
+        tenantId,
+        companyId,
+        summaryId,
+        'Verified with manager',
+        'usr_hr_01',
+      );
+
+      const history = await summaryService.getReviewHistory(tenantId, companyId, summaryId);
+      expect(history.length).toBeGreaterThanOrEqual(5);
+      expect(history.every((item) => item.readOnly === true && Boolean(item.timezone))).toBe(true);
+      expect(
+        history.some((item) => item.category === 'review' && item.eventType === 'approved'),
+      ).toBe(true);
+      expect(history.some((item) => item.category === 'adjust')).toBe(true);
+      expect(history.some((item) => item.category === 'leave')).toBe(true);
+      expect(history.some((item) => item.category === 'punch' && item.source === 'Biometric')).toBe(
+        true,
+      );
+
+      // Verify newest-first descending UTC timestamp sort
+      for (let i = 1; i < history.length; i++) {
+        expect(new Date(history[i - 1]!.createdAt).getTime()).toBeGreaterThanOrEqual(
+          new Date(history[i]!.createdAt).getTime(),
+        );
+      }
+
+      const csvExport = await summaryService.exportHistory(tenantId, companyId, summaryId, 'csv');
+      expect(csvExport.mimeType).toContain('text/csv');
+      expect(String(csvExport.content)).toContain('Timestamp (UTC)');
+      expect(String(csvExport.content)).toContain('Verified with manager');
+
+      const pdfExport = await summaryService.exportHistory(tenantId, companyId, summaryId, 'pdf');
+      expect(pdfExport.mimeType).toBe('application/pdf');
+      expect(Buffer.isBuffer(pdfExport.content)).toBe(true);
+      const pdfText = (pdfExport.content as Buffer).toString('utf-8');
+      expect(pdfText.startsWith('%PDF-1.4')).toBe(true);
+      expect(pdfText).toContain('EMP-001');
     });
   });
 });

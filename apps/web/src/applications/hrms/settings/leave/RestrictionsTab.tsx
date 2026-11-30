@@ -23,6 +23,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
 import { restrictionsApi } from './api/leaveAdminApi';
@@ -67,10 +68,10 @@ const DEFAULT_CONFIG: Record<RestrictionType, Config> = {
 };
 
 export function RestrictionsTab({ canManage = true, initialRules }: RestrictionsTabProps = {}) {
+  const toast = useToast();
   const [rules, setRules] = useState<RestrictionRuleItem[]>(initialRules ?? []);
   const [loading, setLoading] = useState(!initialRules);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [editing, setEditing] = useState<RestrictionRuleItem | 'new' | null>(null);
   const [leaveTypes, setLeaveTypes] = useState<Option[]>([]);
   const [departments, setDepartments] = useState<Option[]>([]);
@@ -130,10 +131,10 @@ export function RestrictionsTab({ canManage = true, initialRules }: Restrictions
   const toggleActive = async (rule: RestrictionRuleItem) => {
     try {
       await restrictionsApi.update(rule.ruleKey, { isActive: !rule.isActive });
-      setSuccess(`Rule "${rule.name}" ${rule.isActive ? 'deactivated' : 'activated'}.`);
+      toast.success(`Rule "${rule.name}" ${rule.isActive ? 'deactivated' : 'activated'}.`);
       await load();
     } catch (err) {
-      setError(errorText(err, 'Failed to update rule'));
+      toast.danger(errorText(err, 'Failed to update rule'));
     }
   };
 
@@ -151,11 +152,6 @@ export function RestrictionsTab({ canManage = true, initialRules }: Restrictions
           ) : undefined
         }
       />
-      {success && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setSuccess(null)}>
-          {success}
-        </Alert>
-      )}
       {error && (
         <Alert variant="error" title="Error" dismissible onDismiss={() => setError(null)}>
           {error}
@@ -274,7 +270,7 @@ export function RestrictionsTab({ canManage = true, initialRules }: Restrictions
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
             setEditing(null);
-            setSuccess(`Rule "${saved.name}" saved.`);
+            toast.success(`Rule "${saved.name}" saved.`);
             void load();
           }}
         />

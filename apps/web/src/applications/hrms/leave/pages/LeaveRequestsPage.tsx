@@ -27,6 +27,7 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useAuthorization } from '../../../../platform/auth';
+import { useToast } from '../../../../platform/toast';
 import { fetchOrganizationMasters } from '../../api/organizationMastersApi';
 import { LeaveStatGrid } from '../../settings/leave/LeaveStatGrid';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
@@ -65,6 +66,7 @@ export interface LeaveRequestsPageProps {
 
 export function LeaveRequestsPage({ initialData }: LeaveRequestsPageProps = {}) {
   const { canAny } = useAuthorization();
+  const toast = useToast();
   const canApplyOnBehalf = canAny(['hrms.leave.apply_on_behalf']);
   const [filters, setFilters] = useState<LeaveRequestQuery>(EMPTY_FILTERS);
   const [search, setSearch] = useState('');
@@ -72,7 +74,6 @@ export function LeaveRequestsPage({ initialData }: LeaveRequestsPageProps = {}) 
   const [data, setData] = useState<LeaveRequestList | null>(initialData ?? null);
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [departments, setDepartments] = useState<Option[]>([]);
   const [locations, setLocations] = useState<Option[]>([]);
   const [openRequest, setOpenRequest] = useState<string | null>(null);
@@ -150,12 +151,6 @@ export function LeaveRequestsPage({ initialData }: LeaveRequestsPageProps = {}) 
       />
 
       <Stack gap="lg">
-        {success && (
-          <Alert variant="success" dismissible onDismiss={() => setSuccess(null)}>
-            {success}
-          </Alert>
-        )}
-
         {counts && (
           <LeaveStatGrid
             stats={[
@@ -386,7 +381,7 @@ export function LeaveRequestsPage({ initialData }: LeaveRequestsPageProps = {}) 
         isOpen={applyOpen}
         onClose={() => setApplyOpen(false)}
         onApplied={(msg) => {
-          setSuccess(msg);
+          toast.success(msg);
           void load();
         }}
         canBackdateOverride={canAny(['hrms.leave.backdated_override'])}

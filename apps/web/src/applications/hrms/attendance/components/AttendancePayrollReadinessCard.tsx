@@ -59,9 +59,6 @@ export const AttendancePayrollReadinessCard: React.FC<AttendancePayrollReadiness
           </div>
           <div>
             <CardTitle className="bezent-att-readiness-title">Payroll Readiness</CardTitle>
-            <p className="bezent-att-readiness-subtitle">
-              Cutoff &amp; supervisor lock status for {monthLabel}
-            </p>
           </div>
         </div>
 

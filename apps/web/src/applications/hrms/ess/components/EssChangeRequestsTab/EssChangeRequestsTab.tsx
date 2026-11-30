@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import {
-  Alert,
   Badge,
   Button,
   EmptyState,
@@ -11,6 +10,7 @@ import {
   type BadgeVariant,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import { essApi, type EssRequest } from '../../api/essApi';
 
 export interface EssChangeRequestsTabProps {
@@ -131,14 +131,11 @@ export function EssChangeRequestsTab({
   onRefresh,
   onRequestNewChange,
 }: EssChangeRequestsTabProps) {
+  const toast = useToast();
   const [activeFilter, setActiveFilter] = useState<FilterStatus>('all');
   const [selectedRequest, setSelectedRequest] = useState<EssRequest | null>(null);
   const [cancellingRequest, setCancellingRequest] = useState<EssRequest | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [actionAlert, setActionAlert] = useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
 
   // Sort newest first
   const sortedRequests = useMemo(() => {
@@ -172,13 +169,9 @@ export function EssChangeRequestsTab({
   const handleConfirmCancel = async () => {
     if (!cancellingRequest) return;
     setIsCancelling(true);
-    setActionAlert(null);
     try {
       await essApi.cancelRequest(cancellingRequest.id);
-      setActionAlert({
-        type: 'success',
-        message: `Change request #${cancellingRequest.id.slice(0, 8)} has been cancelled.`,
-      });
+      toast.success(`Change request #${cancellingRequest.id.slice(0, 8)} has been cancelled.`);
       setCancellingRequest(null);
       if (selectedRequest?.id === cancellingRequest.id) {
         setSelectedRequest(null);
@@ -187,10 +180,7 @@ export function EssChangeRequestsTab({
         await onRefresh();
       }
     } catch (err: unknown) {
-      setActionAlert({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to cancel change request',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to cancel change request');
     } finally {
       setIsCancelling(false);
     }
@@ -227,13 +217,6 @@ export function EssChangeRequestsTab({
             New Request
           </Button>
         </div>
-
-        {/* Action feedback alert */}
-        {actionAlert && (
-          <div className="ess-change-req-alert-wrap">
-            <Alert variant={actionAlert.type}>{actionAlert.message}</Alert>
-          </div>
-        )}
 
         {/* ── Summary Count Cards ─────────────────────────────────── */}
         <div className="ess-change-req-metrics" data-testid="change-requests-metrics">

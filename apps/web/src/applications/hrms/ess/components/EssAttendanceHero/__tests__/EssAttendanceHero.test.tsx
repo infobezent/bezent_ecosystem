@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EssAttendanceHero } from '../EssAttendanceHero';
+import { resolveTimeOfDayPeriod, getGreetingForPeriod } from '../TimeOfDayIcon';
 
 describe('EssAttendanceHero Component', () => {
   const mockEmployee = {
@@ -40,30 +41,30 @@ describe('EssAttendanceHero Component', () => {
     onCheckOut: vi.fn(),
     onStartBreak: vi.fn(),
     onEndBreak: vi.fn(),
+    onViewActionsClick: vi.fn(),
   };
 
-  it('renders employee greeting and profile details', () => {
+  it('renders employee greeting, initials avatar and profile meta', () => {
     const html = renderToStaticMarkup(<EssAttendanceHero {...defaultProps} />);
+    expect(html).toContain('PS');
     expect(html).toContain('Priya');
     expect(html).toContain('EMP-1042');
     expect(html).toContain('Lead Product Designer');
     expect(html).toContain('Design &amp; Experience');
-    expect(html).toContain('Bengaluru');
-    expect(html).toContain('ACTIVE');
   });
 
-  it('renders check in enabled and check out disabled in not checked in state', () => {
+  it('renders Check in primary button, Not started, and hides break/check-out when not checked in', () => {
     const html = renderToStaticMarkup(<EssAttendanceHero {...defaultProps} />);
     expect(html).toContain('id="dashboard-check-in-btn"');
-    expect(html).toContain('id="dashboard-check-out-btn"');
-    expect(html).toContain('disabled=""');
-    expect(html).toContain('title="Check in first to record attendance"');
-    expect(html).toContain('Not Checked In');
+    expect(html).not.toContain('id="dashboard-check-out-btn"');
+    expect(html).not.toContain('id="dashboard-break-btn"');
+    expect(html).toContain('Not started');
+    expect(html).toContain('Not checked in · Office');
   });
 
   it('renders unassigned shift cleanly without fallback hours', () => {
     const html = renderToStaticMarkup(<EssAttendanceHero {...defaultProps} />);
-    expect(html).toContain('Unassigned • No scheduled shift');
+    expect(html).toContain('Unassigned · No scheduled shift');
     expect(html).not.toContain('09:00–18:00');
   });
 
@@ -84,10 +85,12 @@ describe('EssAttendanceHero Component', () => {
       },
     };
     const html = renderToStaticMarkup(<EssAttendanceHero {...props} />);
-    expect(html).toContain('Morning Shift • 08:00–17:00');
+    expect(html).toContain('08:00');
+    expect(html).toContain('Morning Shift');
+    expect(html).toContain('17:00');
   });
 
-  it('renders WORKING state with formatted check-in time and break link', () => {
+  it('renders WORKING state with worked time, Check out, and Start break', () => {
     const props = {
       ...defaultProps,
       attendance: {
@@ -101,16 +104,18 @@ describe('EssAttendanceHero Component', () => {
       },
       canCheckIn: false,
       canCheckOut: true,
-      checkInDisabledReason: 'Already checked in today',
     };
     const html = renderToStaticMarkup(<EssAttendanceHero {...props} />);
     expect(html).toContain('09:15 AM');
-    expect(html).toContain('Working');
+    expect(html).toContain('Working · Office');
+    expect(html).toContain('worked today');
+    expect(html).not.toContain('id="dashboard-check-in-btn"');
+    expect(html).toContain('id="dashboard-check-out-btn"');
     expect(html).toContain('id="dashboard-break-btn"');
-    expect(html).toContain('☕ Start Break');
+    expect(html).toContain('Start break');
   });
 
-  it('renders ON_BREAK state with active break type and End Break button', () => {
+  it('renders ON_BREAK state with End break button, break panel, and hides Check out', () => {
     const props = {
       ...defaultProps,
       attendance: {
@@ -129,12 +134,15 @@ describe('EssAttendanceHero Component', () => {
       checkOutDisabledReason: 'Please end your break before checking out',
     };
     const html = renderToStaticMarkup(<EssAttendanceHero {...props} />);
-    expect(html).toContain('On Break (Lunch)');
-    expect(html).toContain('✓ End Break');
-    expect(html).toContain('title="Please end your break before checking out"');
+    expect(html).toContain('ess-hero-status-panel--break');
+    expect(html).toContain('End break');
+    expect(html).not.toContain('id="dashboard-check-out-btn"');
+    expect(html).toContain('Worked so far');
+    expect(html).toContain('Checked in');
+    expect(html).toContain('15m break');
   });
 
-  it('renders CHECKED_OUT state with check-out time and no break link', () => {
+  it('renders CHECKED_OUT state with Shift complete and hides action buttons', () => {
     const props = {
       ...defaultProps,
       attendance: {
@@ -150,19 +158,21 @@ describe('EssAttendanceHero Component', () => {
       canCheckOut: false,
     };
     const html = renderToStaticMarkup(<EssAttendanceHero {...props} />);
-    expect(html).toContain('06:15 PM');
-    expect(html).toContain('Checked Out');
+    expect(html).toContain('Shift complete');
+    expect(html).toContain('total worked');
+    expect(html).not.toContain('id="dashboard-check-in-btn"');
+    expect(html).not.toContain('id="dashboard-check-out-btn"');
     expect(html).not.toContain('id="dashboard-break-btn"');
   });
 
-  it('renders daily briefing summary and action count', () => {
+  it('renders daily briefing chips and Review all link when items are pending', () => {
     const html = renderToStaticMarkup(<EssAttendanceHero {...defaultProps} />);
-    expect(html).toContain('Daily Briefing');
-    expect(html).toContain('2 actions');
+    expect(html).toContain('2 things need you');
     expect(html).toContain('2 approvals pending your review');
+    expect(html).toContain('Review all');
   });
 
-  it('renders "All clear" when pendingActionsCount is 0', () => {
+  it('renders "You\'re all caught up" and hides chips/link when pendingActionsCount is 0', () => {
     const props = {
       ...defaultProps,
       briefing: {
@@ -171,6 +181,44 @@ describe('EssAttendanceHero Component', () => {
       },
     };
     const html = renderToStaticMarkup(<EssAttendanceHero {...props} />);
-    expect(html).toContain('All clear');
+    expect(html).toContain('all caught up');
+    expect(html).not.toContain('Review all');
+  });
+
+  it('renders matching greeting and 24px aria-hidden TimeOfDayIcon for all 4 periods', () => {
+    expect(resolveTimeOfDayPeriod(5, 0)).toBe('morning');
+    expect(resolveTimeOfDayPeriod(11, 59)).toBe('morning');
+    expect(resolveTimeOfDayPeriod(12, 0)).toBe('afternoon');
+    expect(resolveTimeOfDayPeriod(16, 59)).toBe('afternoon');
+    expect(resolveTimeOfDayPeriod(17, 0)).toBe('evening');
+    expect(resolveTimeOfDayPeriod(19, 29)).toBe('evening');
+    expect(resolveTimeOfDayPeriod(19, 30)).toBe('night');
+    expect(resolveTimeOfDayPeriod(4, 59)).toBe('night');
+    expect(getGreetingForPeriod('night')).toBe('Good evening');
+
+    const morningHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="morning" />,
+    );
+    expect(morningHtml).toContain('Good morning, Priya');
+    expect(morningHtml).toContain('data-period="morning"');
+    expect(morningHtml).toContain('aria-hidden="true"');
+
+    const afternoonHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="afternoon" />,
+    );
+    expect(afternoonHtml).toContain('Good afternoon, Priya');
+    expect(afternoonHtml).toContain('data-period="afternoon"');
+
+    const eveningHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="evening" />,
+    );
+    expect(eveningHtml).toContain('Good evening, Priya');
+    expect(eveningHtml).toContain('data-period="evening"');
+
+    const nightHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="night" />,
+    );
+    expect(nightHtml).toContain('Good evening, Priya');
+    expect(nightHtml).toContain('data-period="night"');
   });
 });

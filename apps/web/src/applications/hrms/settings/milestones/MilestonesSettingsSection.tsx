@@ -22,6 +22,7 @@ import {
   Textarea,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   milestonesApi,
   type MilestoneConfigDto,
@@ -32,8 +33,8 @@ import {
 export function MilestonesSettingsSection() {
   const [activeTab, setActiveTab] = useState<'configs' | 'catalogue' | 'assignments'>('configs');
   const [loading, setLoading] = useState(true);
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   const [configs, setConfigs] = useState<MilestoneConfigDto[]>([]);
   const [catalogue, setCatalogue] = useState<RewardsCatalogueItemDto[]>([]);
@@ -96,7 +97,7 @@ export function MilestonesSettingsSection() {
         badgeLabel: configBadgeLabel.trim() || editingConfig.badgeLabel,
         isActive: editingConfig.isActive,
       });
-      setSuccess('Milestone configuration updated successfully.');
+      toast.success('Milestone configuration updated successfully.');
       setEditingConfig(null);
       await loadData();
     } catch (err) {
@@ -118,7 +119,7 @@ export function MilestonesSettingsSection() {
         category: rewardCategory,
         isActive: true,
       });
-      setSuccess('New reward added to catalogue.');
+      toast.success('New reward added to catalogue.');
       setShowAddReward(false);
       setRewardName('');
       setRewardDesc('');
@@ -138,7 +139,7 @@ export function MilestonesSettingsSection() {
     try {
       setError(null);
       await milestonesApi.updateRewardStatus(assignmentId, newStatus, notes);
-      setSuccess(`Reward assignment status updated to ${newStatus}.`);
+      toast.success(`Reward assignment status updated to ${newStatus}.`);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update reward status');
@@ -150,12 +151,6 @@ export function MilestonesSettingsSection() {
       {error && (
         <Alert variant="error" title="Error">
           {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert variant="success" title="Success">
-          {success}
         </Alert>
       )}
 

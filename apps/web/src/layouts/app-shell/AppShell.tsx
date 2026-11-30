@@ -4,6 +4,7 @@ import { LeftSidebar } from './LeftSidebar';
 import { RightRail } from './RightRail';
 import { BottomBar } from './BottomBar';
 import { MoreLauncher } from './MoreLauncher';
+import { EssMobileShellChrome } from './EssMobileShellChrome';
 import type { ShellLauncher, ShellNavItem, ShellRailItem, WorkspaceVariant } from './types';
 import './AppShell.css';
 
@@ -56,6 +57,8 @@ export interface AppShellProps {
    * - 'flush': edge-to-edge center workspace without card margins, radius, or shadow.
    */
   workspaceVariant?: WorkspaceVariant;
+  /** Enables mobile-first ESS top bar + bottom nav below 640px (desktop unchanged). */
+  mobileEssMode?: boolean;
   /** Main workspace content (the router outlet). */
   children: ReactNode;
 }
@@ -103,6 +106,7 @@ export function AppShell({
   onSettingsClick,
   isSettingsActive: isSettingsActiveProp,
   workspaceVariant = 'default',
+  mobileEssMode = false,
   children,
 }: AppShellProps) {
   const [railOpen, setRailOpen] = useState(true);
@@ -130,10 +134,28 @@ export function AppShell({
         'app-shell',
         railOpen && 'app-shell--rail-open',
         utilityDrawer && 'app-shell--drawer-open',
+        mobileEssMode && 'app-shell--mobile-ess',
       ]
         .filter(Boolean)
         .join(' ')}
     >
+      {mobileEssMode && (
+        <EssMobileShellChrome
+          companyLogo={companyLogo}
+          companyName={companyName}
+          topNavSearch={topNavSearch}
+          navItems={navItems}
+          activeNavId={activeNavId}
+          onNavSelect={onNavSelect}
+          launcher={launcher}
+          userInitials={userInitials}
+          onMyProfile={onMyProfile}
+          notificationCount={notificationCount}
+          onNotificationsToggle={onNotificationsToggle}
+          notificationsOpen={notificationsOpen}
+          notificationsPanel={notificationsPanel}
+        />
+      )}
       <TopNav
         companyLogo={companyLogo}
         companyName={companyName}

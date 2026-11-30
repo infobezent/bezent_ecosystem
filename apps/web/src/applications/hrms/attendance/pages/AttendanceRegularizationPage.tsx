@@ -33,6 +33,7 @@ import { RequestStatStrip } from '../components/RequestStatStrip';
 import { AttendanceDateRangeControl } from '../components/AttendanceDateRangeControl';
 import {
   RegularizationFilterPanel,
+  buildRegularizationFilterChips,
   countActiveRegularizationFilters,
   type RegularizationFilterState,
 } from '../components/RegularizationFilterPanel';
@@ -87,27 +88,6 @@ function formatDate(val?: string | Date | null): string {
     month: 'short',
     day: '2-digit',
     year: 'numeric',
-  });
-}
-
-function formatDayOfWeek(val?: string | null): string {
-  if (!val) return '';
-  const parts = val.split('-').map(Number);
-  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
-    const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-    return d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  }
-  return '';
-}
-
-function formatTime(val?: string | Date | null): string {
-  if (!val) return '';
-  const d = typeof val === 'string' ? new Date(val) : val;
-  if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
   });
 }
 
@@ -416,6 +396,13 @@ export function AttendanceRegularizationPage() {
     submittedTo,
   };
   const totalFilterCount = countActiveRegularizationFilters(appliedPanelFilters);
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+    totalFilterCount > 0 ||
+    assignedQueue !== 'all' ||
+    departmentId !== 'all' ||
+    locationId !== 'all',
+  );
 
   const handleApplyPanelFilters = (next: RegularizationFilterState) => {
     setApprovalStatus(next.approvalStatus);
@@ -592,11 +579,8 @@ export function AttendanceRegularizationPage() {
         if (queue === 'manager_queue') {
           return <Badge variant="warning">Pending Manager</Badge>;
         }
-        if (queue === 'hr_queue') {
-          return <Badge variant="info">Stage 1 Approved (Pending HR)</Badge>;
-        }
-        if (queue === 'hr_unassigned') {
-          return <Badge variant="neutral">Pending HR (Unassigned)</Badge>;
+        if (queue === 'hr_queue' || queue === 'hr_unassigned') {
+          return <Badge variant="info">Pending HR</Badge>;
         }
         return <Badge variant="warning">Pending Review</Badge>;
     }
@@ -622,24 +606,7 @@ export function AttendanceRegularizationPage() {
   return (
     <Page>
       {/* 1. Header & Actions Strip */}
-      <PageHeader
-        eyebrow="Attendance › Requests"
-        title="Requests"
-        subtitle="Submit, review and manage attendance correction requests."
-        actions={
-          <AttendanceDateRangeControl
-            startDate={workdayFrom}
-            endDate={workdayTo}
-            onChange={(r) => {
-              setWorkdayFrom(r.startDate);
-              setWorkdayTo(r.endDate);
-              setPage(1);
-            }}
-          />
-        }
-      />
-
-      <AttendanceSectionTabs group="requests" />
+      <PageHeader title="Requests" actions={<AttendanceSectionTabs group="requests" />} />
 
       <Stack gap="md">
         {/* 2. Summary counters (same KPI cards as Workforce overview) */}
@@ -685,63 +652,80 @@ export function AttendanceRegularizationPage() {
           ]}
         />
 
-        {/* 2.5 Multi-Stage Workspace Queue Switcher Tabs */}
-        <Tabs
-          variant="pills"
-          items={QUEUE_TABS}
-          activeId={assignedQueue}
-          onChange={(tabId) => {
-            setAssignedQueue(tabId);
-            setPage(1);
-          }}
-        />
+        {/* 3. Search, filter, date & queue tabs toolbar */}
+        <div className="bezent-directory-toolbar bezent-att-directory-toolbar bezent-att-directory-toolbar--with-tabs">
+          <div className="bezent-att-toolbar-left">
+            <div className="bezent-att-search">
+              <SearchInput
+                shape="rounded"
+                placeholder="Search by name, employee ID or request ID..."
+                aria-label="Search regularization requests"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
+              />
+            </div>
 
-        {/* 3. Search & filter toolbar (Workforce Directory pattern) */}
-        <div className="bezent-directory-toolbar">
-          <div className="bezent-directory-toolbar__search">
-            <SearchInput
-              shape="rounded"
-              placeholder="Search by name, employee ID or request ID..."
-              aria-label="Search regularization requests"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch('')}
-            />
-          </div>
-
-          <div className="bezent-directory-toolbar__actions">
             <div className="bezent-filter-anchor">
               <Button
                 variant={showAdvancedFilters || totalFilterCount > 0 ? 'secondary' : 'outline'}
                 size="md"
                 shape="rounded"
                 className={totalFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                leftIcon={<BezentIcon name="filter" size={16} />}
                 onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                aria-expanded={showAdvancedFilters}
+                aria-label={
+                  totalFilterCount > 0 ? `Filters (${totalFilterCount} active)` : 'Filters'
+                }
+                title={totalFilterCount > 0 ? `Filters (${totalFilterCount} active)` : 'Filters'}
               >
-                Filters
+                <BezentIcon name="filter" size={16} />
                 {totalFilterCount > 0 && (
-                  <span className="bezent-btn__filter-count">{totalFilterCount}</span>
+                  <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
+                    {totalFilterCount}
+                  </span>
                 )}
               </Button>
-
-              <RegularizationFilterPanel
-                isOpen={showAdvancedFilters}
-                onClose={() => setShowAdvancedFilters(false)}
-                appliedFilters={appliedPanelFilters}
-                onApply={handleApplyPanelFilters}
-              />
             </div>
 
             <Button
               variant="outline"
               size="md"
               shape="rounded"
-              leftIcon={<BezentIcon name="reset" size={16} />}
               onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              aria-label="Reset all active filters"
+              title="Reset all active filters"
             >
-              Reset
+              <BezentIcon name="reset" size={16} />
             </Button>
+
+            <div className="bezent-att-toolbar-date">
+              <AttendanceDateRangeControl
+                startDate={workdayFrom}
+                endDate={workdayTo}
+                onChange={(r) => {
+                  setWorkdayFrom(r.startDate);
+                  setWorkdayTo(r.endDate);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="bezent-att-toolbar-tabs">
+            <Tabs
+              variant="pills"
+              items={QUEUE_TABS}
+              activeId={assignedQueue}
+              onChange={(tabId) => {
+                setAssignedQueue(tabId);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
             <span className="bezent-records-badge">{totalCount} Records</span>
 
             <IconButton
@@ -766,6 +750,57 @@ export function AttendanceRegularizationPage() {
             </IconButton>
           </div>
         </div>
+
+        {/* Active Filter Chips Strip */}
+        {(search.trim() || totalFilterCount > 0) && (
+          <div className="bezent-att-active-chips-bar" aria-label="Active filters">
+            {search.trim() && (
+              <span className="bezent-att-chip">
+                <span>Search: &quot;{search.trim()}&quot;</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label="Remove search filter"
+                  onClick={() => setSearch('')}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {buildRegularizationFilterChips(appliedPanelFilters).map((chip) => (
+              <span key={chip.key} className="bezent-att-chip">
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label={`Remove ${chip.label}`}
+                  onClick={() => {
+                    if (chip.key === 'approvalStatus') setApprovalStatus('all');
+                    else if (chip.key === 'requestType') setRequestType('all');
+                    else if (chip.key === 'applicationStatus') setApplicationStatus('all');
+                    else if (chip.key === 'source') setSource('all');
+                    else if (chip.key === 'assignedTo') setAssignedTo('all');
+                    else if (chip.key === 'relatedException') setRelatedException('all');
+                    else if (chip.key === 'submittedDate') {
+                      setSubmittedFrom('');
+                      setSubmittedTo('');
+                    }
+                    setPage(1);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              className="bezent-att-chips-clear-all"
+              onClick={handleResetFilters}
+            >
+              Clear all
+            </button>
+          </div>
+        )}
 
         {/* 4. Contextual Bulk Action Bar */}
         {selectedIds.size > 0 && (
@@ -858,238 +893,236 @@ export function AttendanceRegularizationPage() {
           </Card>
         )}
 
-        {/* 5. Ten-Column Data Table with Explicit Minimum Widths and Horizontal Scroll */}
-        {loading ? (
-          <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell className="bezent-table-col--select">
-                  <Checkbox disabled />
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--employee">Employee</TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--workday">Workday</TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--type">Request Type</TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--change">
-                  Requested Change
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--submitted">
-                  Submitted At
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--assigned">
-                  Assigned To
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--approval">
-                  Approval Status
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--application">
-                  Application Status
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--exception">
-                  Related Exception
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                  Actions
-                </TableHeaderCell>
-              </TableRow>
-            </TableHead>
-            <TableSkeleton rows={8} columns={11} label="Loading regularization workspace..." />
-          </Table>
-        ) : error ? (
-          <Alert variant="danger" title="Error Loading Requests">
-            {error}
-            <Button variant="secondary" onClick={loadData}>
-              Retry
-            </Button>
-          </Alert>
-        ) : items.length === 0 ? (
-          <EmptyState
-            variant="attendance"
-            title="No Regularization Requests Found"
-            description="There are currently no attendance correction requests matching the specified filters."
-          />
-        ) : (
-          <Card padding="none">
-            <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell className="bezent-table-col--select">
-                    <Checkbox checked={isAllSelected} onChange={toggleSelectAll} />
-                  </TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--employee">Employee</TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--workday">Workday</TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--change">Request</TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--submitted">
-                    Submitted
-                  </TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--assigned">
-                    Assigned To
-                  </TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--approval">Status</TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                    Actions
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {items.map((req) => (
-                  <TableRow key={req.id}>
-                    <TableCell className="bezent-table-col--select">
-                      <Checkbox
-                        checked={selectedIds.has(req.id)}
-                        onChange={() => toggleSelectOne(req.id)}
-                      />
-                    </TableCell>
-
-                    {/* Employee */}
-                    <TableCell className="bezent-table-col--employee">
-                      <div className="bezent-table-cell--avatar-meta">
-                        <Avatar
-                          initials={
-                            req.employeeName ? req.employeeName.slice(0, 2).toUpperCase() : 'EM'
-                          }
-                          alt={req.employeeName}
-                          size="sm"
-                        />
-                        <div className="bezent-table-meta-group">
-                          <span className="bezent-table-meta-title" title={req.employeeName}>
-                            {req.employeeName}
-                          </span>
-                          <span className="bezent-table-meta-subtitle">
-                            {req.employeeCode}
-                            {req.departmentName ? ` · ${req.departmentName}` : ''}
-                          </span>
-                        </div>
-                      </div>
-                    </TableCell>
-
-                    {/* Workday */}
-                    <TableCell className="bezent-table-col--workday">
-                      <div className="bezent-table-meta-group">
-                        <span className="bezent-table-meta-title">{formatDate(req.workday)}</span>
-                        <span className="bezent-table-meta-subtitle">
-                          {formatDayOfWeek(req.workday)}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    {/* Request: type + what changes (+ linked exception) */}
-                    <TableCell className="bezent-table-col--change">
-                      <div className="bezent-table-meta-group">
-                        <span
-                          className="bezent-table-meta-title"
-                          title={REQUEST_TYPE_LABELS[req.requestType] ?? req.requestType}
-                        >
-                          {REQUEST_TYPE_LABELS[req.requestType] ?? req.requestType}
-                        </span>
-                        <span className="bezent-table-meta-subtitle" title={req.requestedChange}>
-                          {req.requestedChange}
-                          {req.relatedExceptionId ? ` · ${req.relatedExceptionId}` : ''}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    {/* Submitted */}
-                    <TableCell className="bezent-table-col--submitted">
-                      <div className="bezent-table-meta-group">
-                        <span className="bezent-table-meta-title">
-                          {formatDate(req.submittedAt)}
-                        </span>
-                        <span className="bezent-table-meta-subtitle">
-                          {formatTime(req.submittedAt)}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    {/* Assigned To */}
-                    <TableCell className="bezent-table-col--assigned">
-                      {req.assignedToName ? (
-                        <div className="bezent-table-cell--avatar-meta">
-                          <Avatar
-                            initials={req.assignedToName.slice(0, 2).toUpperCase()}
-                            alt={req.assignedToName}
-                            size="sm"
-                          />
-                          <span className="bezent-table-cell--nowrap">{req.assignedToName}</span>
-                        </div>
-                      ) : (
-                        <span className="bezent-table-meta-subtitle">Unassigned</span>
-                      )}
-                    </TableCell>
-
-                    {/* Status: approval, plus whether the correction was applied once approved */}
-                    <TableCell className="bezent-table-col--approval">
-                      <div className="bezent-table-meta-group">
-                        <span>{renderApprovalBadge(req.approvalStatus, req.assignedQueue)}</span>
-                        {req.approvalStatus === 'approved' && (
-                          <span className="bezent-table-meta-subtitle">
-                            {renderApplicationBadge(req.applicationStatus)}
-                          </span>
-                        )}
-                      </div>
-                    </TableCell>
-
-                    {/* Actions (sticky right) */}
-                    <TableCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                      <IconButton
-                        label="View details and review"
-                        onClick={() => handleOpenDrawer(req.id)}
-                      >
-                        <BezentIcon name="more" size={16} />
-                      </IconButton>
-                    </TableCell>
+        {/* 5. Table & Right-Side Filter Push Drawer */}
+        <div
+          className={`bezent-att-workspace-layout ${showAdvancedFilters ? 'is-filter-open' : ''}`}
+        >
+          <div className="bezent-att-table-container">
+            {loading ? (
+              <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell className="bezent-table-col--select">
+                      <Checkbox disabled />
+                    </TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--employee">
+                      Employee
+                    </TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--workday">Workday</TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--change">Request</TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--submitted">
+                      Submitted
+                    </TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--assigned">
+                      Assigned To
+                    </TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--approval">Status</TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                      Actions
+                    </TableHeaderCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
-        )}
+                </TableHead>
+                <TableSkeleton rows={8} columns={8} label="Loading regularization workspace..." />
+              </Table>
+            ) : error ? (
+              <Alert variant="danger" title="Error Loading Requests">
+                {error}
+                <Button variant="secondary" onClick={loadData}>
+                  Retry
+                </Button>
+              </Alert>
+            ) : items.length === 0 ? (
+              <EmptyState
+                variant="attendance"
+                title="No Regularization Requests Found"
+                description="There are currently no attendance correction requests matching the specified filters."
+              />
+            ) : (
+              <Card padding="none">
+                <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell className="bezent-table-col--select">
+                        <Checkbox checked={isAllSelected} onChange={toggleSelectAll} />
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--employee">
+                        Employee
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--workday">
+                        Workday
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--change">
+                        Request
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--submitted">
+                        Submitted
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--assigned">
+                        Assigned To
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--approval">
+                        Status
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                        Actions
+                      </TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {items.map((req) => (
+                      <TableRow key={req.id}>
+                        <TableCell className="bezent-table-col--select">
+                          <Checkbox
+                            checked={selectedIds.has(req.id)}
+                            onChange={() => toggleSelectOne(req.id)}
+                          />
+                        </TableCell>
 
-        {/* 6. Pagination Bar */}
-        <Inline justify="between" align="center">
-          <span className="bezent-card__desc">
-            Showing {items.length > 0 ? (page - 1) * pageSize + 1 : 0} –{' '}
-            {Math.min(page * pageSize, totalCount)} of {totalCount} requests
-          </span>
+                        {/* Employee */}
+                        <TableCell className="bezent-table-col--employee">
+                          <div className="bezent-table-cell--avatar-meta">
+                            <Avatar
+                              initials={
+                                req.employeeName ? req.employeeName.slice(0, 2).toUpperCase() : 'EM'
+                              }
+                              alt={req.employeeName}
+                              size="sm"
+                            />
+                            <div className="bezent-table-meta-group">
+                              <span className="bezent-table-meta-title" title={req.employeeName}>
+                                {req.employeeName}
+                              </span>
+                              <span className="bezent-table-meta-subtitle">
+                                {req.employeeCode}
+                                {req.departmentName ? ` · ${req.departmentName}` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </TableCell>
 
-          <Inline gap="sm" align="center">
-            <Inline gap="xs" align="center">
-              <span className="bezent-card__desc">Rows per page:</span>
-              <Select
-                value={String(pageSize)}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-              >
-                <option value="20">20</option>
-                <option value="50">50</option>
-                <option value="100">100</option>
-              </Select>
-            </Inline>
+                        {/* Workday */}
+                        <TableCell className="bezent-table-col--workday">
+                          <span className="bezent-table-meta-title">{formatDate(req.workday)}</span>
+                        </TableCell>
 
-            <Inline gap="xs" align="center">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
-              >
-                <BezentIcon name="chevron_left" size={16} />
-              </Button>
-              <span className="bezent-table-meta-title">
-                {page} / {totalPages}
+                        {/* Request */}
+                        <TableCell className="bezent-table-col--change">
+                          <span
+                            className="bezent-table-meta-title"
+                            title={
+                              req.relatedExceptionId
+                                ? `${req.requestedChange} · ${req.relatedExceptionId}`
+                                : req.requestedChange
+                            }
+                          >
+                            {REQUEST_TYPE_LABELS[req.requestType] ?? req.requestType}
+                          </span>
+                        </TableCell>
+
+                        {/* Submitted */}
+                        <TableCell className="bezent-table-col--submitted">
+                          <span
+                            className="bezent-table-meta-title"
+                            title={formatDateTime(req.submittedAt)}
+                          >
+                            {formatDate(req.submittedAt)}
+                          </span>
+                        </TableCell>
+
+                        {/* Assigned To */}
+                        <TableCell className="bezent-table-col--assigned">
+                          {req.assignedToName ? (
+                            <span className="bezent-table-meta-title bezent-table-cell--nowrap">
+                              {req.assignedToName}
+                            </span>
+                          ) : (
+                            <span className="bezent-table-meta-subtitle">Unassigned</span>
+                          )}
+                        </TableCell>
+
+                        {/* Status */}
+                        <TableCell className="bezent-table-col--approval">
+                          {renderApprovalBadge(req.approvalStatus, req.assignedQueue)}
+                        </TableCell>
+
+                        {/* Actions (sticky right) */}
+                        <TableCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                          <div className="bezent-table-row-actions bezent-att-row-actions">
+                            <IconButton
+                              label="View details and review"
+                              variant="ghost"
+                              tooltipDirection="left"
+                              onClick={() => handleOpenDrawer(req.id)}
+                              aria-label={`View details and review for ${req.employeeName}`}
+                            >
+                              <BezentIcon name="visibility" size={17} />
+                            </IconButton>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
+
+            {/* 6. Pagination Bar */}
+            <Inline justify="between" align="center">
+              <span className="bezent-card__desc">
+                Showing {items.length > 0 ? (page - 1) * pageSize + 1 : 0} –{' '}
+                {Math.min(page * pageSize, totalCount)} of {totalCount} requests
               </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => setPage(page + 1)}
-              >
-                <BezentIcon name="chevron_right" size={16} />
-              </Button>
+
+              <Inline gap="sm" align="center">
+                <Inline gap="xs" align="center">
+                  <span className="bezent-card__desc">Rows per page:</span>
+                  <Select
+                    value={String(pageSize)}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                  >
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                  </Select>
+                </Inline>
+
+                <Inline gap="xs" align="center">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    <BezentIcon name="chevron_left" size={16} />
+                  </Button>
+                  <span className="bezent-table-meta-title">
+                    {page} / {totalPages}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    <BezentIcon name="chevron_right" size={16} />
+                  </Button>
+                </Inline>
+              </Inline>
             </Inline>
-          </Inline>
-        </Inline>
+          </div>
+
+          {showAdvancedFilters && (
+            <RegularizationFilterPanel
+              isOpen={showAdvancedFilters}
+              onClose={() => setShowAdvancedFilters(false)}
+              appliedFilters={appliedPanelFilters}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+        </div>
       </Stack>
 
       {/* 7. Four-Tab Review Drawer (Regularization Details) */}

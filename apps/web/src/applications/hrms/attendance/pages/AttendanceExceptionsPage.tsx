@@ -41,6 +41,7 @@ import {
 import { RequestStatStrip } from '../components/RequestStatStrip';
 import {
   RequestFilterPanel,
+  buildRequestFilterChips,
   countActiveRequestFilters,
   type RequestFilterField,
   type RequestFilterValues,
@@ -78,6 +79,17 @@ function getStartOfMonthString(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 }
 
+function formatDate(val?: string | Date | null): string {
+  if (!val) return '—';
+  const d = typeof val === 'string' ? new Date(val) : val;
+  if (isNaN(d.getTime())) return String(val);
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+  });
+}
+
 function formatDateTime(val?: string | Date | null): string {
   if (!val) return '—';
   const d = typeof val === 'string' ? new Date(val) : val;
@@ -91,6 +103,18 @@ function formatDateTime(val?: string | Date | null): string {
     hour12: true,
   });
 }
+
+const EXCEPTION_SOURCE_LABELS: Record<string, string> = {
+  engine: 'Engine',
+  biometric: 'Biometric',
+  web: 'Web',
+  mobile: 'Mobile',
+  kiosk: 'Kiosk',
+  import: 'Import',
+  leave_system: 'Leave',
+  od_system: 'On-Duty',
+  regularization_system: 'Regularization',
+};
 
 function formatTimeOnly(timeStr?: string | null): string {
   if (!timeStr) return '—';
@@ -132,6 +156,7 @@ const EXCEPTION_FILTER_FIELDS: RequestFilterField[] = [
   {
     key: 'status',
     label: 'Status',
+    hint: 'Lifecycle',
     options: [
       { value: 'active', label: 'Active cases' },
       { value: 'open', label: 'Open' },
@@ -146,6 +171,7 @@ const EXCEPTION_FILTER_FIELDS: RequestFilterField[] = [
   {
     key: 'severity',
     label: 'Severity',
+    hint: 'Priority',
     options: [
       { value: 'all', label: 'All severities' },
       { value: 'critical', label: 'Critical' },
@@ -157,6 +183,7 @@ const EXCEPTION_FILTER_FIELDS: RequestFilterField[] = [
   {
     key: 'type',
     label: 'Exception Type',
+    hint: 'Classification',
     options: [
       { value: 'all', label: 'All types' },
       ...Object.entries(EXCEPTION_TYPE_LABELS).map(([value, label]) => ({ value, label })),
@@ -165,6 +192,7 @@ const EXCEPTION_FILTER_FIELDS: RequestFilterField[] = [
   {
     key: 'source',
     label: 'Source',
+    hint: 'Capture Channel',
     options: [
       { value: 'all', label: 'All sources' },
       { value: 'engine', label: 'Attendance engine' },
@@ -181,6 +209,7 @@ const EXCEPTION_FILTER_FIELDS: RequestFilterField[] = [
   {
     key: 'assignment',
     label: 'Assignment',
+    hint: 'Ownership',
     options: [
       { value: 'all', label: 'All assignments' },
       { value: 'unassigned', label: 'Unassigned only' },
@@ -190,6 +219,7 @@ const EXCEPTION_FILTER_FIELDS: RequestFilterField[] = [
   {
     key: 'pendingReason',
     label: 'Pending Reason',
+    hint: 'Blocker',
     options: [
       { value: 'all', label: 'All reasons' },
       { value: 'Awaiting employee regularization', label: 'Awaiting regularization' },
@@ -201,6 +231,7 @@ const EXCEPTION_FILTER_FIELDS: RequestFilterField[] = [
   {
     key: 'interpretation',
     label: 'Date Basis',
+    hint: 'Axis',
     options: [
       { value: 'workday', label: 'Attendance workday' },
       { value: 'detected_at', label: 'Detection timestamp' },
@@ -464,6 +495,9 @@ export function AttendanceExceptionsPage() {
     appliedPanelFilters,
     EXCEPTION_FILTER_DEFAULTS,
   );
+  const hasActiveFilters = Boolean(
+    search.trim() || activeFilterCount > 0 || departmentFilter || datePreset !== 'this_month',
+  );
 
   const handleApplyPanelFilters = (v: RequestFilterValues) => {
     setStatusFilter(v.status ?? 'active');
@@ -481,6 +515,7 @@ export function AttendanceExceptionsPage() {
     handleDatePresetChange('this_month');
     setDateInterpretation('workday');
     setSearch('');
+    setDebouncedSearch('');
     setStatusFilter('active');
     setSeverityFilter('all');
     setTypeFilter('all');
@@ -711,30 +746,30 @@ export function AttendanceExceptionsPage() {
   const renderSeverityBadge = (sev: ExceptionSeverity) => {
     switch (sev) {
       case 'critical':
-        return <Badge variant="danger">CRITICAL</Badge>;
+        return <Badge variant="danger">Critical</Badge>;
       case 'high':
-        return <Badge variant="warning">HIGH</Badge>;
+        return <Badge variant="warning">High</Badge>;
       case 'medium':
-        return <Badge variant="info">MEDIUM</Badge>;
+        return <Badge variant="info">Medium</Badge>;
       case 'low':
-        return <Badge variant="neutral">LOW</Badge>;
+        return <Badge variant="neutral">Low</Badge>;
     }
   };
 
   const renderStatusBadge = (st: ExceptionStatus) => {
     switch (st) {
       case 'open':
-        return <Badge variant="warning">OPEN</Badge>;
+        return <Badge variant="warning">Open</Badge>;
       case 'assigned':
-        return <Badge variant="info">ASSIGNED</Badge>;
+        return <Badge variant="info">Assigned</Badge>;
       case 'in_review':
-        return <Badge variant="info">IN REVIEW</Badge>;
+        return <Badge variant="info">In Review</Badge>;
       case 'pending_action':
-        return <Badge variant="warning">PENDING ACTION</Badge>;
+        return <Badge variant="warning">Pending Action</Badge>;
       case 'resolved':
-        return <Badge variant="success">RESOLVED</Badge>;
+        return <Badge variant="success">Resolved</Badge>;
       case 'closed':
-        return <Badge variant="neutral">CLOSED</Badge>;
+        return <Badge variant="neutral">Closed</Badge>;
     }
   };
 
@@ -752,23 +787,7 @@ export function AttendanceExceptionsPage() {
   return (
     <Page>
       {/* ── Compact Header ── */}
-      <PageHeader
-        eyebrow="Attendance › Exceptions"
-        title="Exceptions"
-        subtitle="Review, assign and resolve attendance exceptions."
-        actions={
-          <AttendanceDateRangeControl
-            startDate={dateFrom}
-            endDate={dateTo}
-            onChange={(r) => {
-              setDatePreset('custom');
-              setDateFrom(r.startDate);
-              setDateTo(r.endDate);
-              setPage(1);
-            }}
-          />
-        }
-      />
+      <PageHeader title="Exceptions" />
 
       <Stack gap="md">
         <RequestStatStrip
@@ -819,51 +838,69 @@ export function AttendanceExceptionsPage() {
           ]}
         />
 
-        {/* ── Filter toolbar ── */}
-        <div className="bezent-directory-toolbar">
-          <div className="bezent-directory-toolbar__search">
-            <SearchInput
-              placeholder="Search employee, ID or case"
-              aria-label="Search employee, ID or case"
-              shape="rounded"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch('')}
-            />
-          </div>
+        {/* ── Filter toolbar (Attendance Records / Requests pattern) ── */}
+        <div className="bezent-directory-toolbar bezent-att-directory-toolbar">
+          <div className="bezent-att-toolbar-left">
+            <div className="bezent-att-search">
+              <SearchInput
+                placeholder="Search employee, ID or case"
+                aria-label="Search employee, ID or case"
+                shape="rounded"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
+              />
+            </div>
 
-          <div className="bezent-directory-toolbar__actions">
             <div className="bezent-filter-anchor">
               <Button
                 variant={activeFilterCount > 0 || isFilterPanelOpen ? 'secondary' : 'outline'}
                 size="md"
                 shape="rounded"
                 className={activeFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                leftIcon={<BezentIcon name="filter" size={16} />}
                 onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+                aria-expanded={isFilterPanelOpen}
+                aria-label={
+                  activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
+                }
+                title={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'}
               >
-                Filters
+                <BezentIcon name="filter" size={16} />
                 {activeFilterCount > 0 && (
-                  <span className="bezent-btn__filter-count">{activeFilterCount}</span>
+                  <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
+                    {activeFilterCount}
+                  </span>
                 )}
               </Button>
-
-              <RequestFilterPanel
-                isOpen={isFilterPanelOpen}
-                onClose={() => setIsFilterPanelOpen(false)}
-                title="Filter Exceptions"
-                fields={EXCEPTION_FILTER_FIELDS}
-                appliedValues={appliedPanelFilters}
-                defaults={EXCEPTION_FILTER_DEFAULTS}
-                onApply={handleApplyPanelFilters}
-              />
             </div>
 
-            {(activeFilterCount > 0 || search) && (
-              <Button variant="ghost" size="md" shape="rounded" onClick={handleResetFilters}>
-                Reset Filters
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="md"
+              shape="rounded"
+              onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              aria-label="Reset all active filters"
+              title="Reset all active filters"
+            >
+              <BezentIcon name="reset" size={16} />
+            </Button>
+
+            <div className="bezent-att-toolbar-date">
+              <AttendanceDateRangeControl
+                startDate={dateFrom}
+                endDate={dateTo}
+                onChange={(r) => {
+                  setDatePreset('custom');
+                  setDateFrom(r.startDate);
+                  setDateTo(r.endDate);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
             <span className="bezent-records-badge">{totalCount} Cases</span>
 
             <IconButton
@@ -876,6 +913,77 @@ export function AttendanceExceptionsPage() {
             </IconButton>
           </div>
         </div>
+
+        {/* Active Filter Chips Strip */}
+        {(search.trim() || activeFilterCount > 0 || Boolean(departmentFilter)) && (
+          <div className="bezent-att-active-chips-bar" aria-label="Active filters">
+            {search.trim() && (
+              <span className="bezent-att-chip">
+                <span>Search: &quot;{search.trim()}&quot;</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label="Remove search filter"
+                  onClick={() => {
+                    setSearch('');
+                    setDebouncedSearch('');
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {departmentFilter && (
+              <span className="bezent-att-chip">
+                <span>Department: {departmentFilter}</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label="Remove department filter"
+                  onClick={() => {
+                    setDepartmentFilter('');
+                    setPage(1);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {buildRequestFilterChips(
+              EXCEPTION_FILTER_FIELDS,
+              appliedPanelFilters,
+              EXCEPTION_FILTER_DEFAULTS,
+            ).map((chip) => (
+              <span key={chip.key} className="bezent-att-chip">
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label={`Remove ${chip.label}`}
+                  onClick={() => {
+                    if (chip.key === 'status') setStatusFilter('active');
+                    else if (chip.key === 'severity') setSeverityFilter('all');
+                    else if (chip.key === 'type') setTypeFilter('all');
+                    else if (chip.key === 'source') setSourceFilter('all');
+                    else if (chip.key === 'assignment') setAssignmentFilter('all');
+                    else if (chip.key === 'pendingReason') setPendingActionReasonFilter('all');
+                    else if (chip.key === 'interpretation') setDateInterpretation('workday');
+                    setPage(1);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              className="bezent-att-chips-clear-all"
+              onClick={handleResetFilters}
+            >
+              Clear all
+            </button>
+          </div>
+        )}
 
         {/* ── Contextual Bulk Operations Bar ── */}
         {selectedIds.size > 0 && (
@@ -919,171 +1027,220 @@ export function AttendanceExceptionsPage() {
           </Card>
         )}
 
-        {/* ── Exceptions Table: Exactly 10 Data Columns ── */}
-        <Card padding="none">
-          {loading ? (
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>
-                    <Checkbox disabled aria-label="Select all cases on visible page" />
-                  </TableHeaderCell>
-                  <TableHeaderCell>Employee</TableHeaderCell>
-                  <TableHeaderCell>Workday</TableHeaderCell>
-                  <TableHeaderCell>Exception</TableHeaderCell>
-                  <TableHeaderCell>Severity</TableHeaderCell>
-                  <TableHeaderCell>Source</TableHeaderCell>
-                  <TableHeaderCell>Assigned To</TableHeaderCell>
-                  <TableHeaderCell>Detected At</TableHeaderCell>
-                  <TableHeaderCell>Status</TableHeaderCell>
-                  <TableHeaderCell>Related Record</TableHeaderCell>
-                  <TableHeaderCell>Actions</TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableSkeleton rows={8} columns={11} label="Loading exception cases..." />
-            </Table>
-          ) : error ? (
-            <Alert variant="danger">{error}</Alert>
-          ) : items.length === 0 ? (
-            <EmptyState
-              variant="attendance"
-              title="No Exception Cases Found"
-              description="There are currently no attendance anomalies or exceptions matching your filter criteria."
-              primaryAction={{
-                label: 'Clear Filters',
-                onClick: handleResetFilters,
-              }}
-            />
-          ) : (
-            <Table>
-              <TableHead>
-                <TableRow>
-                  {/* Row Selection Checkbox */}
-                  <TableHeaderCell>
-                    <Checkbox
-                      checked={selectedIds.size === items.length && items.length > 0}
-                      onChange={handleSelectAllVisible}
-                      aria-label="Select all cases on visible page"
-                    />
-                  </TableHeaderCell>
-                  <TableHeaderCell>Employee</TableHeaderCell>
-                  <TableHeaderCell>Workday</TableHeaderCell>
-                  <TableHeaderCell>Exception</TableHeaderCell>
-                  <TableHeaderCell>Severity</TableHeaderCell>
-                  <TableHeaderCell>Source</TableHeaderCell>
-                  <TableHeaderCell>Assigned To</TableHeaderCell>
-                  <TableHeaderCell>Detected At</TableHeaderCell>
-                  <TableHeaderCell>Status</TableHeaderCell>
-                  <TableHeaderCell>Related Record</TableHeaderCell>
-                  <TableHeaderCell>Actions</TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {items.map((item) => {
-                  const isSelected = selectedIds.has(item.id);
-                  return (
-                    <TableRow key={item.id} onClick={() => openDrawer(item.id)}>
-                      {/* Checkbox */}
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          checked={isSelected}
-                          onChange={() => handleToggleSelectRow(item.id)}
-                          aria-label={`Select exception case ${item.id}`}
-                        />
-                      </TableCell>
-
-                      {/* 1. Employee */}
-                      <TableCell>
-                        <div className="bezent-table-cell--avatar-meta">
-                          <Avatar
-                            initials={
-                              item.employeeName ? item.employeeName.slice(0, 2).toUpperCase() : '?'
-                            }
-                            alt={item.employeeName || 'Unmatched'}
-                            size="sm"
-                          />
-                          <div className="bezent-table-meta-group">
-                            <span className="bezent-table-meta-title">{item.employeeName}</span>
-                            <span className="bezent-table-meta-subtitle">{item.employeeCode}</span>
-                          </div>
-                        </div>
-                      </TableCell>
-
-                      {/* 2. Workday */}
-                      <TableCell>
-                        <span className="bezent-table-meta-title">{item.workday || '—'}</span>
-                      </TableCell>
-
-                      {/* 3. Exception */}
-                      <TableCell>
-                        <Stack gap="none">
-                          <span className="bezent-table-meta-title">
-                            {EXCEPTION_TYPE_LABELS[item.exceptionType] || item.exceptionType}
-                          </span>
-                          <span
-                            className="bezent-table-meta-subtitle"
-                            title={item.description || item.title}
-                          >
-                            {item.title}
-                          </span>
-                        </Stack>
-                      </TableCell>
-
-                      {/* 4. Severity */}
-                      <TableCell>{renderSeverityBadge(item.severity)}</TableCell>
-
-                      {/* 5. Source */}
-                      <TableCell>
-                        <Badge variant="neutral">{item.source.toUpperCase()}</Badge>
-                      </TableCell>
-
-                      {/* 6. Assigned To */}
-                      <TableCell>
-                        <span className="bezent-table-meta-title">
-                          {item.assignedToName || item.assignedTo || 'Unassigned'}
-                        </span>
-                      </TableCell>
-
-                      {/* 7. Detected At */}
-                      <TableCell>
-                        <span className="bezent-table-meta-subtitle">
-                          {formatDateTime(item.detectedAt)}
-                        </span>
-                      </TableCell>
-
-                      {/* 8. Status */}
-                      <TableCell>{renderStatusBadge(item.status)}</TableCell>
-
-                      {/* 9. Related Record */}
-                      <TableCell>
-                        {item.relatedRecordSummary ? (
-                          <Badge variant="info">{item.relatedRecordSummary.label}</Badge>
-                        ) : (
-                          <span className="bezent-table-meta-subtitle">—</span>
-                        )}
-                      </TableCell>
-
-                      {/* 10. Actions (Contextual Menu) */}
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <IconButton
-                          label="Case actions"
-                          aria-label="Case actions"
-                          onClick={() => openDrawer(item.id)}
-                          variant="ghost"
-                        >
-                          <BezentIcon name="more_horiz" size={18} />
-                        </IconButton>
-                      </TableCell>
+        {/* ── Exceptions Table & Right-Side Filter Push Drawer ── */}
+        <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          <div className="bezent-att-table-container">
+            {loading ? (
+              <Card padding="none">
+                <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell className="bezent-table-col--select">
+                        <Checkbox disabled aria-label="Select all cases on visible page" />
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--employee">
+                        Employee
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--workday">
+                        Workday
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--change">
+                        Exception
+                      </TableHeaderCell>
+                      <TableHeaderCell>Severity</TableHeaderCell>
+                      <TableHeaderCell>Source</TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--assigned">
+                        Assigned To
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--submitted">
+                        Detected
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--approval">
+                        Status
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                        Actions
+                      </TableHeaderCell>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+                  </TableHead>
+                  <TableSkeleton rows={8} columns={10} label="Loading exception cases..." />
+                </Table>
+              </Card>
+            ) : error ? (
+              <Alert variant="danger">{error}</Alert>
+            ) : items.length === 0 ? (
+              <EmptyState
+                variant="attendance"
+                title="No Exception Cases Found"
+                description="There are currently no attendance anomalies or exceptions matching your filter criteria."
+                primaryAction={{
+                  label: 'Clear Filters',
+                  onClick: handleResetFilters,
+                }}
+              />
+            ) : (
+              <Card padding="none">
+                <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
+                  <TableHead>
+                    <TableRow>
+                      {/* Row Selection Checkbox */}
+                      <TableHeaderCell className="bezent-table-col--select">
+                        <Checkbox
+                          checked={selectedIds.size === items.length && items.length > 0}
+                          onChange={handleSelectAllVisible}
+                          aria-label="Select all cases on visible page"
+                        />
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--employee">
+                        Employee
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--workday">
+                        Workday
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--change">
+                        Exception
+                      </TableHeaderCell>
+                      <TableHeaderCell>Severity</TableHeaderCell>
+                      <TableHeaderCell>Source</TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--assigned">
+                        Assigned To
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--submitted">
+                        Detected
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--approval">
+                        Status
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                        Actions
+                      </TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {items.map((item) => {
+                      const isSelected = selectedIds.has(item.id);
+                      const assigneeName = item.assignedToName || item.assignedTo;
+                      return (
+                        <TableRow key={item.id} onClick={() => openDrawer(item.id)}>
+                          {/* Checkbox */}
+                          <TableCell
+                            className="bezent-table-col--select"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Checkbox
+                              checked={isSelected}
+                              onChange={() => handleToggleSelectRow(item.id)}
+                              aria-label={`Select exception case ${item.id}`}
+                            />
+                          </TableCell>
 
-          {/* Pagination Controls */}
-          {totalCount > 0 && (
-            <Card padding="sm">
+                          {/* 1. Employee */}
+                          <TableCell className="bezent-table-col--employee">
+                            <div className="bezent-table-cell--avatar-meta">
+                              <Avatar
+                                initials={
+                                  item.employeeName
+                                    ? item.employeeName.slice(0, 2).toUpperCase()
+                                    : '?'
+                                }
+                                alt={item.employeeName || 'Unmatched'}
+                                size="sm"
+                              />
+                              <div className="bezent-table-meta-group">
+                                <span
+                                  className="bezent-table-meta-title bezent-table-cell--nowrap"
+                                  title={item.employeeName}
+                                >
+                                  {item.employeeName}
+                                </span>
+                                <span className="bezent-table-meta-subtitle">
+                                  {item.employeeCode}
+                                  {item.departmentName ? ` · ${item.departmentName}` : ''}
+                                </span>
+                              </div>
+                            </div>
+                          </TableCell>
+
+                          {/* 2. Workday */}
+                          <TableCell className="bezent-table-col--workday">
+                            <span className="bezent-table-meta-title">
+                              {item.workday ? formatDate(item.workday) : '—'}
+                            </span>
+                          </TableCell>
+
+                          {/* 3. Exception */}
+                          <TableCell className="bezent-table-col--change">
+                            <span
+                              className="bezent-table-meta-title"
+                              title={item.description || item.title}
+                            >
+                              {EXCEPTION_TYPE_LABELS[item.exceptionType] || item.exceptionType}
+                            </span>
+                          </TableCell>
+
+                          {/* 4. Severity */}
+                          <TableCell>{renderSeverityBadge(item.severity)}</TableCell>
+
+                          {/* 5. Source */}
+                          <TableCell>
+                            <Badge variant="neutral">
+                              {EXCEPTION_SOURCE_LABELS[item.source] ?? item.source}
+                            </Badge>
+                          </TableCell>
+
+                          {/* 6. Assigned To */}
+                          <TableCell className="bezent-table-col--assigned">
+                            {assigneeName ? (
+                              <span className="bezent-table-meta-title bezent-table-cell--nowrap">
+                                {assigneeName}
+                              </span>
+                            ) : (
+                              <span className="bezent-table-meta-subtitle">Unassigned</span>
+                            )}
+                          </TableCell>
+
+                          {/* 7. Detected */}
+                          <TableCell className="bezent-table-col--submitted">
+                            <span
+                              className="bezent-table-meta-title"
+                              title={formatDateTime(item.detectedAt)}
+                            >
+                              {formatDate(item.detectedAt)}
+                            </span>
+                          </TableCell>
+
+                          {/* 8. Status */}
+                          <TableCell className="bezent-table-col--approval">
+                            {renderStatusBadge(item.status)}
+                          </TableCell>
+
+                          {/* 9. Actions (Sticky Right — Eye Details Action) */}
+                          <TableCell
+                            className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="bezent-table-row-actions bezent-att-row-actions">
+                              <IconButton
+                                label="View exception details"
+                                variant="ghost"
+                                tooltipDirection="left"
+                                onClick={() => openDrawer(item.id)}
+                                aria-label={`View exception details for ${item.employeeName || item.id}`}
+                              >
+                                <BezentIcon name="visibility" size={17} />
+                              </IconButton>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
+
+            {/* Pagination Controls */}
+            {totalCount > 0 && (
               <Inline justify="between" align="center">
                 <span className="bezent-card__desc">
                   Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of{' '}
@@ -1092,6 +1249,7 @@ export function AttendanceExceptionsPage() {
                 <Inline gap="xs" align="center">
                   <Button
                     variant="secondary"
+                    size="sm"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
@@ -1099,6 +1257,7 @@ export function AttendanceExceptionsPage() {
                   </Button>
                   <Button
                     variant="secondary"
+                    size="sm"
                     disabled={page * pageSize >= totalCount}
                     onClick={() => setPage((p) => p + 1)}
                   >
@@ -1106,9 +1265,21 @@ export function AttendanceExceptionsPage() {
                   </Button>
                 </Inline>
               </Inline>
-            </Card>
+            )}
+          </div>
+
+          {isFilterPanelOpen && (
+            <RequestFilterPanel
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              title="Filter Exceptions"
+              fields={EXCEPTION_FILTER_FIELDS}
+              appliedValues={appliedPanelFilters}
+              defaults={EXCEPTION_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
           )}
-        </Card>
+        </div>
 
         {/* ── Case Details Drawer (Right-side Modal/Drawer) ── */}
         <Modal
@@ -1177,6 +1348,12 @@ export function AttendanceExceptionsPage() {
                         <span className="bezent-card__desc">Detected At:</span>
                         <span>{formatDateTime(drawerDetail.detectedAt)}</span>
                       </Inline>
+                      {drawerDetail.relatedRecordSummary && (
+                        <Inline justify="between">
+                          <span className="bezent-card__desc">Related Record:</span>
+                          <Badge variant="info">{drawerDetail.relatedRecordSummary.label}</Badge>
+                        </Inline>
+                      )}
                     </Stack>
                   </Card>
 

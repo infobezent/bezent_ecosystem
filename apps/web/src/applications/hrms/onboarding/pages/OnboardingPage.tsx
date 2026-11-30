@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../../../platform/toast';
 import {
   Actions,
   Alert,
@@ -56,12 +57,12 @@ interface OnboardingPageProps {
 
 export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: OnboardingPageProps) {
   const navigate = useNavigate();
+  const toast = useToast();
   const [masters, setMasters] = useState<OrganizationMasters | null>(null);
   const [stageConfigs, setStageConfigs] = useState<OnboardingStageConfig[]>([]);
   const [cases, setCases] = useState<OnboardingCaseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Transition Modal State
   const [transitioningCase, setTransitioningCase] = useState<OnboardingCaseItem | null>(null);
@@ -229,7 +230,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
         notes: transitionNotes.trim() || undefined,
         version: transitioningCase.version ?? 1,
       });
-      setSuccessMessage(`Stage transition succeeded for ${transitioningCase.fullName}.`);
+      toast.success(`Stage transition succeeded for ${transitioningCase.fullName}.`);
       closeTransitionModal();
       await loadData();
     } catch (err) {
@@ -475,13 +476,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           <span className="sr-only" hidden>
             Manage new hires from pre-joining through employee creation.
           </span>
-
-          {/* Feedback alerts */}
-          {successMessage && (
-            <Alert variant="success" dismissible onDismiss={() => setSuccessMessage(null)}>
-              {successMessage}
-            </Alert>
-          )}
 
           {error && (
             <Alert variant="danger" dismissible onDismiss={() => setError(null)}>

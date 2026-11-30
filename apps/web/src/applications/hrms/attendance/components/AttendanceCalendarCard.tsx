@@ -17,6 +17,11 @@ interface CalendarDayAttendance {
   isFuture: boolean;
   presentPct: number;
   absentPct: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  totalCount: number;
+  status: 'high' | 'mid' | 'low' | 'today' | 'future' | 'weekend';
 }
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -84,7 +89,7 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
   // Precompute attendance metrics for each calendar date box
   const daysData = useMemo<CalendarDayAttendance[]>(() => {
     const list: CalendarDayAttendance[] = [];
-    const baseRate = Math.min(100, Math.max(0, Math.round(overviewData?.attendanceRate ?? 88)));
+    const totalEligible = overviewData?.expectedCount ?? 0;
     const now = new Date();
     const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
@@ -105,6 +110,11 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
           isFuture,
           presentPct: 0,
           absentPct: 0,
+          presentCount: 0,
+          absentCount: 0,
+          lateCount: 0,
+          totalCount: 0,
+          status: 'weekend',
         });
         continue;
       }
@@ -118,21 +128,66 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
           isFuture: true,
           presentPct: 0,
           absentPct: 0,
+          presentCount: 0,
+          absentCount: 0,
+          lateCount: 0,
+          totalCount: totalEligible,
+          status: 'future',
         });
         continue;
       }
 
-      // Check if in recent trends
-      const trend = overviewData?.recentTrends?.find((t) => t.date === dateIso);
-      let pres = baseRate;
-      if (trend && trend.present + trend.absent > 0) {
-        const total = trend.present + trend.absent;
-        pres = Math.min(100, Math.max(0, Math.round((trend.present / total) * 100)));
+      // Check if day has data in trends.items or recentTrends
+      const trendItem = overviewData?.trends?.items?.find((t) => t.date === dateIso);
+      const recentItem = overviewData?.recentTrends?.find((t) => t.date === dateIso);
+      let pres = 0;
+      let presentCount = 0;
+      let absentCount = 0;
+      let lateCount = 0;
+      const dayTotal = totalEligible;
+
+      if (isToday) {
+        presentCount = overviewData?.presentCount ?? 0;
+        absentCount = overviewData?.absentCount ?? Math.max(0, dayTotal - presentCount);
+        lateCount = overviewData?.lateCount ?? 0;
+        pres = dayTotal > 0 ? Math.round((presentCount / dayTotal) * 100) : 0;
+      } else if (trendItem) {
+        const scheduled =
+          trendItem.scheduledHeadcount ?? trendItem.scheduledDayEquivalents ?? dayTotal;
+        presentCount = Math.round(
+          trendItem.presentHeadcount ?? trendItem.presentEquivalentDays ?? 0,
+        );
+        absentCount = Math.round(
+          trendItem.absentEquivalentDays ?? Math.max(0, scheduled - presentCount),
+        );
+        lateCount = Math.round(trendItem.lateOccurrences ?? 0);
+        pres =
+          trendItem.attendanceRate !== null && trendItem.attendanceRate !== undefined
+            ? Math.round(trendItem.attendanceRate)
+            : scheduled > 0
+              ? Math.round((presentCount / scheduled) * 100)
+              : 0;
+      } else if (recentItem && recentItem.present + recentItem.absent > 0) {
+        const total = recentItem.present + recentItem.absent;
+        pres = Math.min(100, Math.max(0, Math.round((recentItem.present / total) * 100)));
+        presentCount = recentItem.present;
+        absentCount = recentItem.absent;
+        lateCount = recentItem.late ?? 0;
       } else {
-        // Natural deterministic variance around base rate
-        const variance = ((i * 7 + 13) % 9) - 4;
-        pres = Math.min(98, Math.max(72, Math.round(baseRate + variance)));
+        // Truthful: No records logged for this past workday
+        presentCount = 0;
+        absentCount = 0;
+        lateCount = 0;
+        pres = 0;
       }
+
+      const status: CalendarDayAttendance['status'] = isToday
+        ? 'today'
+        : pres >= 90
+          ? 'high'
+          : pres >= 75
+            ? 'mid'
+            : 'low';
 
       list.push({
         dayNum: i,
@@ -142,6 +197,11 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
         isFuture: false,
         presentPct: pres,
         absentPct: Math.max(0, 100 - pres),
+        presentCount,
+        absentCount,
+        lateCount,
+        totalCount: dayTotal,
+        status,
       });
     }
 
@@ -149,7 +209,7 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
   }, [daysInMonth, firstDayIndex, year, month, isCurrentMonth, todayDateNum, overviewData]);
 
   // Selected date presence and absence rates
-  const selectedDayData = useMemo(() => {
+  const selectedDayData = useMemo<CalendarDayAttendance>(() => {
     return (
       daysData[selectedDay - 1] ?? {
         dayNum: selectedDay,
@@ -157,8 +217,19 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
         isWeekend: isSelectedWeekend,
         isToday: isCurrentMonth && selectedDay === todayDateNum,
         isFuture: false,
-        presentPct: Math.round(overviewData?.attendanceRate ?? 88),
-        absentPct: Math.max(0, 100 - Math.round(overviewData?.attendanceRate ?? 88)),
+        presentPct: Math.round(overviewData?.attendanceRate ?? 0),
+        absentPct: Math.max(0, 100 - Math.round(overviewData?.attendanceRate ?? 0)),
+        presentCount: overviewData?.presentCount ?? 0,
+        absentCount: overviewData?.absentCount ?? 0,
+        lateCount: overviewData?.lateCount ?? 0,
+        totalCount: overviewData?.expectedCount ?? 0,
+        status: isSelectedWeekend
+          ? 'weekend'
+          : isCurrentMonth && selectedDay === todayDateNum
+            ? 'today'
+            : (overviewData?.attendanceRate ?? 0) >= 90
+              ? 'high'
+              : 'low',
       }
     );
   }, [
@@ -174,7 +245,6 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
 
   const presentPercent = selectedDayData.presentPct;
   const absentPercent = selectedDayData.absentPct;
-  const presentBarWidth = Math.round((presentPercent / 100) * 140);
 
   return (
     <Card className="bezent-att-cal-card">
@@ -185,9 +255,6 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
           </div>
           <div>
             <CardTitle className="bezent-att-cal-title">Attendance Calendar</CardTitle>
-            <p className="bezent-att-cal-subtitle">
-              Monthly workforce presence density, working days, and schedule milestones
-            </p>
           </div>
         </div>
 
@@ -241,7 +308,7 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
                 const isWeekendCol = i === 0 || i === 6;
                 return (
                   <div
-                    key={i}
+                    key={name}
                     className={`bezent-att-cal-weekday ${isWeekendCol ? 'is-weekend-col' : ''}`}
                     role="columnheader"
                   >
@@ -265,9 +332,9 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
                     type="button"
                     role="gridcell"
                     aria-selected={isSelected}
-                    className={`bezent-att-cal-day ${day.isWeekend ? 'is-weekend' : ''} ${
-                      day.isToday ? 'is-today' : ''
-                    } ${isSelected ? 'is-selected' : ''}`}
+                    className={`bezent-att-cal-day is-status-${day.status} ${
+                      day.isWeekend ? 'is-weekend' : ''
+                    } ${day.isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}`}
                     onClick={() => setSelectedDay(day.dayNum)}
                     title={`Day ${day.dayNum}: ${
                       day.isWeekend
@@ -277,67 +344,134 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
                           : `${day.presentPct}% Present · ${day.absentPct}% Absent`
                     }`}
                   >
-                    {/* Hover Tooltip: Displays percentage metrics ONLY on hovering */}
-                    {!day.isWeekend && !day.isFuture && (
-                      <div
-                        className="bezent-att-cal-day-hover-tooltip"
-                        role="tooltip"
-                        aria-hidden="true"
-                      >
-                        <span className="bezent-att-cal-hover-present">
-                          <span className="bezent-att-cal-hover-dot is-present" />
-                          {day.presentPct}% Present
-                        </span>
-                        <span className="bezent-att-cal-hover-divider">·</span>
-                        <span className="bezent-att-cal-hover-absent">
-                          <span className="bezent-att-cal-hover-dot is-absent" />
-                          {day.absentPct}% Absent
-                        </span>
+                    {/* Hover Tooltip: Detailed Breakdown on hover */}
+                    <div
+                      className="bezent-att-cal-day-hover-tooltip"
+                      role="tooltip"
+                      aria-hidden="true"
+                    >
+                      <div className="bezent-att-cal-tooltip-header">
+                        {new Date(year, month, day.dayNum).toLocaleDateString('en-US', {
+                          weekday: 'short',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
                       </div>
-                    )}
-
-                    {/* Top: Date Number and Today Tag */}
-                    <div className="bezent-att-cal-day-top">
-                      <span className="bezent-att-cal-day-num">{day.dayNum}</span>
-                      {day.isToday && (
-                        <span className="bezent-att-cal-day-today-dot" title="Today" />
+                      {day.isWeekend ? (
+                        <div className="bezent-att-cal-tooltip-off">
+                          Weekly Off / Non-Working Day
+                        </div>
+                      ) : day.isFuture ? (
+                        <div className="bezent-att-cal-tooltip-plan">
+                          <span>{day.totalCount} Employees Scheduled</span>
+                          <span>Shift Plan Rostered</span>
+                        </div>
+                      ) : (
+                        <div className="bezent-att-cal-tooltip-stats">
+                          {day.presentCount === 0 && day.absentCount === 0 ? (
+                            <div className="bezent-att-cal-tooltip-plan">
+                              <span>No attendance activity recorded</span>
+                              <span>0 check-ins logged</span>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="bezent-att-cal-tooltip-row">
+                                <span className="bezent-att-cal-tooltip-dot is-present" />
+                                <span className="bezent-att-cal-tooltip-key">Present:</span>
+                                <strong className="bezent-att-cal-tooltip-val is-present">
+                                  {day.presentCount} ({day.presentPct}%)
+                                </strong>
+                              </div>
+                              <div className="bezent-att-cal-tooltip-row">
+                                <span className="bezent-att-cal-tooltip-dot is-absent" />
+                                <span className="bezent-att-cal-tooltip-key">Absent:</span>
+                                <strong className="bezent-att-cal-tooltip-val is-absent">
+                                  {day.absentCount} ({day.absentPct}%)
+                                </strong>
+                              </div>
+                              {day.lateCount > 0 && (
+                                <div className="bezent-att-cal-tooltip-row">
+                                  <span className="bezent-att-cal-tooltip-dot is-late" />
+                                  <span className="bezent-att-cal-tooltip-key">Late:</span>
+                                  <strong className="bezent-att-cal-tooltip-val is-late">
+                                    {day.lateCount}
+                                  </strong>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
                       )}
                     </div>
 
-                    {/* Content: Weekend / Plan or Small Pastel Bar Graph */}
-                    {day.isWeekend ? (
-                      <div className="bezent-att-cal-day-chip is-weekend">Off</div>
-                    ) : day.isFuture ? (
-                      <div className="bezent-att-cal-day-chip is-future">Plan</div>
-                    ) : (
-                      /* Very simple pastel mini progress bar graph */
-                      <div className="bezent-att-cal-day-graph" aria-hidden="true">
-                        <svg
-                          viewBox="0 0 100 4"
-                          className="bezent-att-cal-day-bar-svg"
-                          preserveAspectRatio="none"
-                        >
-                          <rect
-                            x="0"
-                            y="0"
-                            width="100"
-                            height="4"
-                            rx="2"
-                            className="bezent-att-cal-day-bar-absent"
+                    {/* Top row: Date Number and Today Tag */}
+                    <div className="bezent-att-cal-day-top">
+                      <span className="bezent-att-cal-day-num">{day.dayNum}</span>
+                      {day.isToday && <span className="bezent-att-cal-day-today-tag">Today</span>}
+                    </div>
+
+                    {/* Radial Donut Progress Ring */}
+                    <div className="bezent-att-cal-ring-wrap" aria-hidden="true">
+                      <svg viewBox="0 0 36 36" className="bezent-att-cal-ring-svg">
+                        {/* Background track circle */}
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15.9155"
+                          fill="none"
+                          className="bezent-att-cal-ring-track"
+                          strokeWidth="3.2"
+                        />
+                        {/* Progress ring or dashed future ring */}
+                        {day.isWeekend ? null : day.isFuture ? (
+                          <circle
+                            cx="18"
+                            cy="18"
+                            r="15.9155"
+                            fill="none"
+                            className="bezent-att-cal-ring-future"
+                            strokeWidth="2.5"
+                            strokeDasharray="4, 4"
+                            transform="rotate(-90 18 18)"
                           />
-                          {day.presentPct > 0 && (
-                            <rect
-                              x="0"
-                              y="0"
-                              width={day.presentPct}
-                              height="4"
-                              rx="2"
-                              className="bezent-att-cal-day-bar-present"
-                            />
-                          )}
-                        </svg>
-                      </div>
-                    )}
+                        ) : (
+                          <circle
+                            cx="18"
+                            cy="18"
+                            r="15.9155"
+                            fill="none"
+                            className={`bezent-att-cal-ring-fill is-${day.status}`}
+                            strokeWidth="3.4"
+                            strokeDasharray={`${Math.min(100, Math.max(0, day.presentPct))}, 100`}
+                            strokeDashoffset="0"
+                            strokeLinecap="round"
+                            transform="rotate(-90 18 18)"
+                          />
+                        )}
+                      </svg>
+                      <span className={`bezent-att-cal-ring-label is-${day.status}`}>
+                        {day.isWeekend
+                          ? 'Off'
+                          : day.isFuture
+                            ? 'Plan'
+                            : day.isToday
+                              ? 'Live'
+                              : `${day.presentPct}%`}
+                      </span>
+                    </div>
+
+                    {/* Micro Subtitle Label */}
+                    <span className={`bezent-att-cal-sublabel is-${day.status}`}>
+                      {day.isWeekend
+                        ? 'Weekend'
+                        : day.isFuture
+                          ? 'Scheduled'
+                          : day.isToday
+                            ? `${day.presentCount} In Now`
+                            : day.presentCount === 0 && day.absentCount === 0
+                              ? 'No Data'
+                              : `${day.presentCount} Present`}
+                    </span>
                   </button>
                 );
               })}
@@ -346,95 +480,92 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
             {/* Selected Date Summary Banner */}
             <div className="bezent-att-cal-selected-strip">
               <div className="bezent-att-cal-selected-left">
-                <span className="bezent-att-cal-selected-date">
-                  {viewDate.toLocaleDateString('en-US', { month: 'short' })} {selectedDay}, {year}
-                </span>
+                <div className="bezent-att-cal-selected-date-wrap">
+                  <span className="bezent-att-cal-selected-date">
+                    {viewDate.toLocaleDateString('en-US', { month: 'short' })} {selectedDay}, {year}
+                  </span>
+                  {selectedDayData.isToday && (
+                    <span className="bezent-att-cal-selected-today-badge">Today</span>
+                  )}
+                </div>
                 <span className="bezent-att-cal-selected-tag">
-                  {isSelectedWeekend ? 'Weekend / Weekly Off' : 'Scheduled Workday · Shift Active'}
+                  {isSelectedWeekend
+                    ? 'Weekend / Weekly Off'
+                    : selectedDayData.isFuture
+                      ? 'Scheduled Workday · Shift Plan'
+                      : 'Scheduled Workday · Shift Active'}
                 </span>
               </div>
+
               <div className="bezent-att-cal-selected-right">
                 {isSelectedWeekend ? (
                   <span className="bezent-att-cal-rate-pill is-weekend">Off-Duty / Weekend</span>
+                ) : selectedDayData.isFuture ? (
+                  <span className="bezent-att-cal-rate-pill is-future">
+                    {selectedDayData.totalCount} Rostered
+                  </span>
                 ) : (
                   <div
-                    className="bezent-att-cal-graph"
+                    className="bezent-att-cal-selected-metrics"
                     role="group"
                     aria-label={`Attendance rates: ${presentPercent}% Present, ${absentPercent}% Absent`}
                   >
-                    {/* Numbers: Present % & Absent % */}
-                    <div className="bezent-att-cal-graph-meta">
+                    {/* Micro Radial Ring for Selected Date */}
+                    <div className="bezent-att-cal-selected-ring" aria-hidden="true">
+                      <svg viewBox="0 0 36 36" className="bezent-att-cal-ring-svg">
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15.9155"
+                          fill="none"
+                          className="bezent-att-cal-ring-track"
+                          strokeWidth="3.5"
+                        />
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r="15.9155"
+                          fill="none"
+                          className={`bezent-att-cal-ring-fill is-${selectedDayData.status}`}
+                          strokeWidth="3.8"
+                          strokeDasharray={`${Math.min(100, Math.max(0, presentPercent))}, 100`}
+                          strokeDashoffset="0"
+                          strokeLinecap="round"
+                          transform="rotate(-90 18 18)"
+                        />
+                      </svg>
                       <span
-                        className="bezent-att-cal-graph-badge is-present"
-                        title={`${presentPercent}% Present workforce`}
+                        className={`bezent-att-cal-selected-ring-pct is-${selectedDayData.status}`}
                       >
-                        <span className="bezent-att-cal-graph-dot is-present" />
-                        {presentPercent}% Present
-                      </span>
-                      <span
-                        className="bezent-att-cal-graph-badge is-absent"
-                        title={`${absentPercent}% Absent workforce`}
-                      >
-                        <span className="bezent-att-cal-graph-dot is-absent" />
-                        {absentPercent}% Absent
+                        {presentPercent}%
                       </span>
                     </div>
 
-                    {/* Small Graph: Two-Segment Linear Progress Bar */}
-                    <div
-                      className="bezent-att-cal-graph-track"
-                      title={`Day ${selectedDay}: ${presentPercent}% Present · ${absentPercent}% Absent`}
-                    >
-                      <svg
-                        viewBox="0 0 140 7"
-                        className="bezent-att-cal-graph-bar-svg"
-                        aria-hidden="true"
+                    {/* Metrics Badges: Present (Green), Absent (Red), Late (Blue) */}
+                    <div className="bezent-att-cal-selected-badges">
+                      <span
+                        className="bezent-att-cal-graph-badge is-present"
+                        title={`${selectedDayData.presentCount} Present workforce`}
                       >
-                        <defs>
-                          <linearGradient
-                            id="bezent-att-cal-grad-present"
-                            x1="0"
-                            y1="0"
-                            x2="1"
-                            y2="0"
-                          >
-                            <stop offset="0%" stopColor="#10b981" />
-                            <stop offset="100%" stopColor="#059669" />
-                          </linearGradient>
-                          <linearGradient
-                            id="bezent-att-cal-grad-absent"
-                            x1="0"
-                            y1="0"
-                            x2="1"
-                            y2="0"
-                          >
-                            <stop offset="0%" stopColor="#fb7185" />
-                            <stop offset="100%" stopColor="#e11d48" />
-                          </linearGradient>
-                        </defs>
-                        {/* Background track (Absent fill) */}
-                        <rect
-                          x="0"
-                          y="0"
-                          width="140"
-                          height="7"
-                          rx="3.5"
-                          fill="url(#bezent-att-cal-grad-absent)"
-                          className="bezent-att-cal-bar-absent"
-                        />
-                        {/* Present segment overlay */}
-                        {presentPercent > 0 && (
-                          <rect
-                            x="0"
-                            y="0"
-                            width={Math.max(6, presentBarWidth)}
-                            height="7"
-                            rx="3.5"
-                            fill="url(#bezent-att-cal-grad-present)"
-                            className="bezent-att-cal-bar-present"
-                          />
-                        )}
-                      </svg>
+                        <span className="bezent-att-cal-graph-dot is-present" />
+                        <strong>{selectedDayData.presentCount}</strong> Present ({presentPercent}%)
+                      </span>
+                      <span
+                        className="bezent-att-cal-graph-badge is-absent"
+                        title={`${selectedDayData.absentCount} Absent workforce`}
+                      >
+                        <span className="bezent-att-cal-graph-dot is-absent" />
+                        <strong>{selectedDayData.absentCount}</strong> Absent ({absentPercent}%)
+                      </span>
+                      {selectedDayData.lateCount > 0 && (
+                        <span
+                          className="bezent-att-cal-graph-badge is-late"
+                          title={`${selectedDayData.lateCount} Late arrivals`}
+                        >
+                          <span className="bezent-att-cal-graph-dot is-late" />
+                          <strong>{selectedDayData.lateCount}</strong> Late
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
@@ -444,20 +575,28 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
             {/* Legend */}
             <div className="bezent-att-cal-legend">
               <div className="bezent-att-cal-legend-item">
-                <span className="bezent-att-cal-legend-dot is-present" />
-                <span>Present Workforce</span>
+                <span className="bezent-att-cal-legend-ring is-high" />
+                <span>≥90% High</span>
               </div>
               <div className="bezent-att-cal-legend-item">
-                <span className="bezent-att-cal-legend-dot is-absent" />
-                <span>Absent Workforce</span>
+                <span className="bezent-att-cal-legend-ring is-mid" />
+                <span>75–89% Moderate</span>
               </div>
               <div className="bezent-att-cal-legend-item">
-                <span className="bezent-att-cal-legend-dot is-weekend" />
-                <span>Weekend / Off</span>
+                <span className="bezent-att-cal-legend-ring is-low" />
+                <span>&lt;75% Low</span>
               </div>
               <div className="bezent-att-cal-legend-item">
-                <span className="bezent-att-cal-legend-dot is-future" />
+                <span className="bezent-att-cal-legend-ring is-today" />
+                <span>Live Today</span>
+              </div>
+              <div className="bezent-att-cal-legend-item">
+                <span className="bezent-att-cal-legend-ring is-future" />
                 <span>Scheduled Shift</span>
+              </div>
+              <div className="bezent-att-cal-legend-item">
+                <span className="bezent-att-cal-legend-ring is-weekend" />
+                <span>Weekend Off</span>
               </div>
             </div>
           </>

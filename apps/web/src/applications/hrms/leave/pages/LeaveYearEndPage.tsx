@@ -26,6 +26,7 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useAuthorization } from '../../../../platform/auth';
+import { useToast } from '../../../../platform/toast';
 import { LeaveStatGrid } from '../../settings/leave/LeaveStatGrid';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { YearEndView } from '../types/leaveOperations.types';
@@ -40,13 +41,13 @@ export interface LeaveYearEndPageProps {
 
 export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
   const { canAny } = useAuthorization();
+  const toast = useToast();
   const canClose = canAny(['hrms.leave.year_end_process']);
   const [which, setWhich] = useState<'current' | 'previous'>('current');
   const [currentStart, setCurrentStart] = useState<string | null>(initialData?.cycle.start ?? null);
   const [data, setData] = useState<YearEndView | null>(initialData ?? null);
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -84,16 +85,15 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
   const closeYear = async () => {
     if (!data) return;
     setClosing(true);
-    setError(null);
     try {
       const res = await leaveOperationsApi.closeYear(data.cycle.start);
-      setSuccess(
+      toast.success(
         `Leave year ${data.cycle.label} closed: ${res.carriedForward} day(s) carried forward, ${res.lapsed} lapsed, ${res.encashed} encashed.`,
       );
       setConfirmOpen(false);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to close the leave year');
+      toast.danger(err instanceof Error ? err.message : 'Failed to close the leave year');
     } finally {
       setClosing(false);
     }
@@ -131,11 +131,6 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
       />
 
       <Stack gap="lg">
-        {success && (
-          <Alert variant="success" dismissible onDismiss={() => setSuccess(null)}>
-            {success}
-          </Alert>
-        )}
         {error && (
           <Alert variant="error" dismissible onDismiss={() => setError(null)}>
             {error}

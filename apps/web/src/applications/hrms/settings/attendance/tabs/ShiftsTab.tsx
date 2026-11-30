@@ -30,6 +30,7 @@ import type {
   CompanyShiftTemplate,
   ShiftRosterSettings,
 } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -43,10 +44,10 @@ const MATCHING_WINDOW_OPTIONS = [
 ];
 
 export function ShiftsTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Shift Settings State
   const [shifts, setShifts] = useState<CompanyShiftTemplate[]>([]);
@@ -181,7 +182,7 @@ export function ShiftsTab() {
           isActive,
           description: description.trim(),
         });
-        setSuccess(`Shift '${shiftName}' updated successfully`);
+        toast.success(`Shift '${shiftName}' updated successfully`);
       } else {
         await createCompanyShift({
           name: shiftName.trim(),
@@ -196,7 +197,7 @@ export function ShiftsTab() {
           isActive,
           description: description.trim(),
         });
-        setSuccess(`Shift '${shiftName}' created successfully`);
+        toast.success(`Shift '${shiftName}' created successfully`);
       }
       setIsModalOpen(false);
       await loadSettings();
@@ -212,7 +213,7 @@ export function ShiftsTab() {
     setDeleting(true);
     try {
       await deleteCompanyShift(deleteTargetId);
-      setSuccess('Shift template deleted successfully');
+      toast.success('Shift template deleted successfully');
       setDeleteTargetId(null);
       await loadSettings();
     } catch (err: unknown) {
@@ -225,7 +226,6 @@ export function ShiftsTab() {
   const handleSaveGlobalRosterRules = async () => {
     setSaving(true);
     setError(null);
-    setSuccess(null);
     try {
       await updateShiftRosterSettings({
         shifts,
@@ -241,7 +241,7 @@ export function ShiftsTab() {
           requireManagerApproval,
         },
       });
-      setSuccess('Shift allocation and roster rules updated successfully');
+      toast.success('Shift allocation and roster rules updated successfully');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save roster rules');
     } finally {
@@ -270,11 +270,6 @@ export function ShiftsTab() {
       {error && (
         <Alert variant="danger" dismissible onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert variant="success" dismissible onDismiss={() => setSuccess(null)}>
-          {success}
         </Alert>
       )}
 

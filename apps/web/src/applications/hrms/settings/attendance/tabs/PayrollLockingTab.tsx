@@ -36,12 +36,13 @@ import type {
   AttendancePayrollHandoverBatch,
   PeriodLockReadiness,
 } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 export function PayrollLockingTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Settings
   const [cycleType, setCycleType] = useState<'calendar_month' | 'custom_cutoff'>('calendar_month');
@@ -110,8 +111,7 @@ export function PayrollLockingTab() {
         autoLockOnCutoff,
         blockingSeverity,
       });
-      setSuccess('Attendance payroll & locking rules saved.');
-      setTimeout(() => setSuccess(null), 4000);
+      toast.success('Attendance payroll & locking rules saved.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
@@ -139,10 +139,9 @@ export function PayrollLockingTab() {
     setError(null);
     try {
       await lockAttendancePeriod(periodCode);
-      setSuccess(`Period ${periodCode} locked successfully.`);
+      toast.success(`Period ${periodCode} locked successfully.`);
       setReadinessModalOpen(false);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to lock period');
     } finally {
@@ -165,10 +164,9 @@ export function PayrollLockingTab() {
     setError(null);
     try {
       await unlockAttendancePeriod(selectedPeriodCode, unlockReason);
-      setSuccess(`Period ${selectedPeriodCode} reopened for adjustment.`);
+      toast.success(`Period ${selectedPeriodCode} reopened for adjustment.`);
       setUnlockModalOpen(false);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to unlock period');
     } finally {
@@ -195,9 +193,8 @@ export function PayrollLockingTab() {
       a.remove();
       window.URL.revokeObjectURL(url);
 
-      setSuccess(`Payroll handover batch ${res.batch.batchNumber} generated and downloaded.`);
+      toast.success(`Payroll handover batch ${res.batch.batchNumber} generated and downloaded.`);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to generate payroll handover');
     } finally {
@@ -208,7 +205,6 @@ export function PayrollLockingTab() {
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && <Alert variant="success">{success}</Alert>}
 
       {/* Cycle Rules */}
       <Card variant="flat" padding="lg">

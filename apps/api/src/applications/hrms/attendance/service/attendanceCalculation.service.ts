@@ -1,6 +1,7 @@
 import type {
   CalculationInput,
   CalculationResult,
+  ClassificationRulesConfig,
   ShiftSchedule,
   OnDutyRulesConfig,
   AttendanceStatus,
@@ -216,14 +217,45 @@ export class AttendanceCalculationService {
             ? checkOutMinutes - checkInMinutes
             : 1440 - checkInMinutes + checkOutMinutes;
 
-        // Break deduction based on breakDeductionMethod
+        // Break deduction based on breakDeductionMethod & autoBreakConfig
+        const autoBreak = (policy.classificationRules as ClassificationRulesConfig | null)
+          ?.autoBreakConfig;
         let breakDeduction = 0;
-        if (policy.breakDeductionMethod === 'none') {
+        if (policy.breakDeductionMethod === 'none' && !autoBreak?.enableAutoDeduction) {
           breakDeduction = 0;
         } else if (policy.breakDeductionMethod === 'actual') {
-          breakDeduction =
-            schedule.lunchMinutes ||
-            (grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0);
+          if ((input.actualBreakMinutes ?? 0) > 0) {
+            breakDeduction = Math.min(grossMinutes, input.actualBreakMinutes!);
+          } else if (autoBreak?.enableAutoDeduction) {
+            const minMins = Math.round((autoBreak.minWorkHoursForAutoDeduction ?? 5) * 60);
+            const deductMins =
+              autoBreak.autoDeductionMinutes && autoBreak.autoDeductionMinutes > 0
+                ? autoBreak.autoDeductionMinutes
+                : (schedule.breakMinutes ?? 0);
+            breakDeduction = grossMinutes >= minMins ? Math.min(grossMinutes, deductMins) : 0;
+          } else {
+            breakDeduction =
+              schedule.lunchMinutes ||
+              (grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0);
+          }
+        } else if (autoBreak?.enableScheduledWindows && autoBreak.scheduledWindows?.length) {
+          const windowSum = autoBreak.scheduledWindows.reduce((sum, win) => {
+            const wStart = timeToMinutes(win.startTime);
+            const wEnd = timeToMinutes(win.endTime);
+            const overlaps =
+              checkOutMinutes >= checkInMinutes
+                ? checkInMinutes <= wStart && checkOutMinutes >= wEnd
+                : grossMinutes >= 240;
+            return overlaps ? sum + Math.max(0, Number(win.durationMinutes) || 0) : sum;
+          }, 0);
+          breakDeduction = Math.min(grossMinutes, windowSum);
+        } else if (autoBreak?.enableAutoDeduction) {
+          const minMins = Math.round((autoBreak.minWorkHoursForAutoDeduction ?? 4) * 60);
+          const deductMins =
+            autoBreak.autoDeductionMinutes && autoBreak.autoDeductionMinutes > 0
+              ? autoBreak.autoDeductionMinutes
+              : (schedule.breakMinutes ?? 0);
+          breakDeduction = grossMinutes >= minMins ? Math.min(grossMinutes, deductMins) : 0;
         } else {
           // 'scheduled'
           breakDeduction = grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0;
@@ -245,6 +277,22 @@ export class AttendanceCalculationService {
     // 6. Status determination based on thresholds
     let halfDayThresholdHours = Number(policy.halfDayThresholdHours ?? 4.0);
     let fullDayThresholdHours = Number(policy.fullDayThresholdHours ?? 8.0);
+
+    // Safeguard: Clamp thresholds so full-day requirement never exceeds scheduled shift net hours.
+    // E.g., if a 9:00-18:00 shift has 1h lunch (8.0h net work), requiring 8.5h for full-day is physically impossible.
+    const shiftGrossMinutes = isOvernightShift
+      ? endMinutes + 1440 - startMinutes
+      : endMinutes - startMinutes;
+    const scheduledNetMinutes = Math.max(0, shiftGrossMinutes - (schedule.breakMinutes ?? 0));
+    const scheduledNetHours = scheduledNetMinutes / 60;
+    if (scheduledNetHours > 0) {
+      if (fullDayThresholdHours > scheduledNetHours) {
+        fullDayThresholdHours = scheduledNetHours;
+      }
+      if (halfDayThresholdHours > fullDayThresholdHours) {
+        halfDayThresholdHours = Math.max(1.0, fullDayThresholdHours / 2);
+      }
+    }
 
     const classificationRules = policy.classificationRules as Record<string, unknown> | null;
     if (classificationRules?.thresholdMode === 'percentage_of_shift') {

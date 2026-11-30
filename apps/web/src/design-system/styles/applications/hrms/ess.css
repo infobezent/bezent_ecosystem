@@ -1,5 +1,5 @@
-/* ==========================================================================
-   HRMS module: ESS — Employee Self-Service (attendance hero & workspace, profile, change requests, privacy, timesheets, dashboard)
+﻿/* ==========================================================================
+   HRMS module: ESS â€” Employee Self-Service (attendance hero & workspace, profile, change requests, privacy, timesheets, dashboard)
    ========================================================================== */
 
 /* ==========================================================================
@@ -11,203 +11,318 @@
    ========================================================================== */
 
 .ess-attendance-hero {
-  position: relative;
+  --accent: var(--color-primary-base, #4f46e5);
+  --accent-text: var(--blue-700, #4338ca);
+  --ink: var(--text-primary, #111827);
+  --muted: var(--text-secondary, #6b7280);
+  --border: var(--border-subtle, #e5e7eb);
+  --surface: var(--bg-surface, #ffffff);
+  --surface-subtle: var(--bg-subtle, #fafafb);
+
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
   width: 100%;
-  border-radius: 18px;
-  overflow: hidden;
-  background: linear-gradient(120deg, #f0f5ff 0%, #f2eeff 55%, #e6f8f0 100%);
-  border: 1px solid var(--border-default, #e5eaf2);
-  box-shadow: 0 4px 18px rgba(31, 45, 75, 0.045);
-  transition:
-    background 0.3s ease,
-    border-color 0.3s ease,
-    box-shadow 0.3s ease;
-  font-family: inherit;
-  color: var(--text-primary, #202938);
+  padding: 20px 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 8px);
+  box-shadow:
+    0 1px 2px rgba(17, 24, 39, 0.04),
+    0 12px 32px rgba(17, 24, 39, 0.05);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  color: var(--ink);
+  box-sizing: border-box;
 }
 
-/* ── Decorative Background Vector Atmosphere ───────────────────────────── */
-.ess-hero-backdrop {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 240px;
-  pointer-events: none;
-  z-index: 1;
-  overflow: hidden;
-}
-
-.ess-hero-backdrop-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-/* ── Top Header Section: Identity, Quote, Attendance Buttons ──────────── */
+/* ── Row 1: Header ── */
 .ess-hero-top {
   position: relative;
-  z-index: 2;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-start;
-  padding: 28px 32px 20px 32px;
   gap: 20px;
-  flex-wrap: wrap;
+  margin: -20px -28px 0;
+  padding: 20px 28px 18px;
+  border-radius: var(--radius-card, 8px) var(--radius-card, 8px) 0 0;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(224, 242, 254, 0.72) 0%,
+    rgba(254, 243, 199, 0.35) 62%,
+    var(--surface, #ffffff) 100%
+  );
 }
 
-/* Left: Employee Identity */
+.ess-hero-top--morning {
+  background: linear-gradient(
+    180deg,
+    rgba(224, 242, 254, 0.78) 0%,
+    rgba(240, 249, 255, 0.45) 62%,
+    var(--surface, #ffffff) 100%
+  );
+}
+
+.ess-hero-top--afternoon {
+  background: linear-gradient(
+    180deg,
+    rgba(224, 242, 254, 0.72) 0%,
+    rgba(254, 243, 199, 0.35) 62%,
+    var(--surface, #ffffff) 100%
+  );
+}
+
+.ess-hero-top--evening {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 237, 213, 0.75) 0%,
+    rgba(250, 232, 255, 0.35) 62%,
+    var(--surface, #ffffff) 100%
+  );
+}
+
+.ess-hero-top--night {
+  background: linear-gradient(180deg, #1e1b4b 0%, #312e81 68%, var(--surface, #ffffff) 100%);
+}
+
+.ess-hero-top--night .ess-hero-date-badge,
+.ess-hero-top--night .ess-hero-meta-row {
+  color: #c7d2fe;
+}
+
+.ess-hero-top--night .ess-hero-greeting-heading {
+  color: #f8fafc;
+}
+
+.ess-hero-top--night .ess-hero-profile-link {
+  color: #a5b4fc;
+}
+
+[data-theme='dark'] .ess-hero-top {
+  background: linear-gradient(
+    180deg,
+    rgba(30, 41, 59, 0.85) 0%,
+    rgba(15, 23, 42, 0.45) 68%,
+    var(--surface) 100%
+  );
+}
+
+.ess-mobile-skyline {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 44px;
+  color: #0284c7;
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+.ess-hero-top--evening .ess-mobile-skyline {
+  color: #ea580c;
+}
+
+.ess-hero-top--night .ess-mobile-skyline,
+[data-theme='dark'] .ess-mobile-skyline {
+  color: #818cf8;
+  opacity: 0.2;
+}
+
+.ess-hero-identity,
+.ess-hero-actions {
+  position: relative;
+  z-index: 1;
+}
+
 .ess-hero-identity {
   display: flex;
   align-items: center;
-  gap: 20px;
-  flex: 1 1 420px;
-  min-width: 320px;
+  gap: 16px;
+  min-width: 0;
 }
 
-.ess-hero-avatar-wrapper {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.ess-hero-avatar-ring {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+.ess-hero-avatar {
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+  background: #eef0ff;
+  color: var(--accent-text);
+  font-size: 18px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  padding: 0;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 3px var(--surface),
+    0 0 0 4px var(--border);
 }
 
-.ess-hero-avatar-ring:hover {
-  transform: scale(1.03);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+button.ess-hero-avatar {
+  cursor: pointer;
+}
+
+.ess-hero-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .ess-hero-identity-details {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .ess-hero-date-badge {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #5f6368;
-  margin-bottom: 2px;
+  color: var(--muted);
 }
 
 .ess-hero-greeting-heading {
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: #202124;
   margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ess-hero-sun-icon {
   display: inline-flex;
   align-items: center;
-  font-size: 22px;
-  animation: essHeroGlow 3s ease-in-out infinite alternate;
-}
-
-@keyframes essHeroGlow {
-  0% {
-    transform: scale(1);
-    filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.2));
-  }
-  100% {
-    transform: scale(1.06);
-    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.5));
-  }
-}
-
-.ess-hero-designation-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #3c4043;
-}
-
-.ess-hero-designation-title {
+  gap: 10px;
+  font-size: 24px;
+  line-height: 30px;
   font-weight: 600;
-  color: #202124;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* ── Time-of-Day Animated Icon (24px) ── */
+.ess-tod-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.ess-tod-icon--morning,
+.ess-tod-icon--afternoon {
+  color: #f59e0b;
+}
+
+.ess-tod-icon--evening {
+  color: #f97316;
+}
+
+.ess-tod-icon--night {
+  color: #6366f1;
+}
+
+[data-theme='dark'] .ess-tod-icon--night {
+  color: #a5b4fc;
+}
+
+.ess-tod-rays {
+  transform-origin: 12px 12px;
+  animation: essTodRaysSpin 20s linear infinite;
+}
+
+.ess-tod-icon--afternoon {
+  animation: essTodAfternoonGlow 3s ease-in-out infinite;
+}
+
+.ess-tod-horizon-sun {
+  animation: essTodHorizonFloat 4s ease-in-out infinite;
+}
+
+.ess-tod-star--1 {
+  animation: essTodStarTwinkle 2.5s ease-in-out infinite;
+}
+
+.ess-tod-star--2 {
+  animation: essTodStarTwinkle 2.5s ease-in-out 1.25s infinite;
+}
+
+@keyframes essTodRaysSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes essTodAfternoonGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1px rgba(245, 158, 11, 0.25));
+  }
+  50% {
+    filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.55));
+  }
+}
+
+@keyframes essTodHorizonFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes essTodStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ess-tod-rays,
+  .ess-tod-icon--afternoon,
+  .ess-tod-horizon-sun,
+  .ess-tod-star--1,
+  .ess-tod-star--2 {
+    animation: none;
+  }
 }
 
 .ess-hero-meta-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  color: #5f6368;
-  margin-top: 3px;
   flex-wrap: wrap;
-}
-
-.ess-hero-emp-id strong {
-  color: #202124;
-  font-weight: 600;
-}
-
-.ess-hero-status-pill {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
-  border-radius: 9999px;
-  background-color: #e6f4ea;
-  color: #137333;
-  text-transform: uppercase;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .ess-hero-profile-link {
-  color: var(--blue-interactive);
-  font-size: 12.5px;
-  font-weight: 500;
-  text-decoration: none;
-  background: none;
   border: none;
+  background: transparent;
   padding: 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--accent-text);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: color 0.15s ease;
 }
 
 .ess-hero-profile-link:hover {
-  color: #1557b0;
   text-decoration: underline;
 }
 
-/* Center: Motivational Message */
-.ess-hero-quote-area {
-  flex: 0 1 240px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 12px;
-}
-
-.ess-hero-quote-text {
-  font-size: 13.5px;
-  font-weight: 500;
-  font-style: italic;
-  color: #374151;
-  text-align: center;
-  line-height: 1.4;
-  margin: 0;
-  letter-spacing: 0.01em;
-}
-
-/* Right: Horizontal Attendance Action Buttons */
 .ess-hero-actions {
   display: flex;
   align-items: center;
@@ -217,633 +332,993 @@
 
 .ess-hero-btn {
   height: 44px;
-  min-width: 136px;
-  border-radius: 9999px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-md, 8px);
+  font: inherit;
   font-size: 14px;
-  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 22px;
   cursor: pointer;
-  border: none;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  user-select: none;
-  outline: none;
   white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease;
 }
 
-.ess-hero-btn:focus-visible {
-  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.35);
-}
-
-/* Primary Check In Pill Button */
-.ess-hero-btn-checkin {
-  background-color: var(--action-blue);
+.ess-hero-btn-primary {
+  background: var(--ink);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(57, 120, 246, 0.25);
+  border: 1px solid var(--ink);
+  font-weight: 600;
 }
 
-.ess-hero-btn-checkin:hover:not(:disabled) {
-  background-color: #2864db;
-  box-shadow: 0 4px 14px rgba(57, 120, 246, 0.35);
-  transform: translateY(-1px);
+.ess-hero-btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
 }
 
-.ess-hero-btn-checkin:active:not(:disabled) {
-  transform: translateY(0);
-  background-color: #1e52b8;
+.ess-hero-btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid #d1d5db;
+  font-weight: 500;
 }
 
-/* Secondary Check Out Pill Button */
-.ess-hero-btn-checkout {
-  background-color: #ffffff;
-  color: var(--action-blue);
-  border: 1.5px solid #dcebff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.ess-hero-btn-checkout:hover:not(:disabled) {
-  background-color: #f0f5ff;
-  border-color: var(--action-blue);
-  color: #2864db;
-  transform: translateY(-1px);
-}
-
-.ess-hero-btn-checkout:active:not(:disabled) {
-  transform: translateY(0);
-  background-color: #dcebff;
+.ess-hero-btn-secondary:hover:not(:disabled) {
+  background: var(--surface-subtle);
 }
 
 .ess-hero-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
 }
 
-/* ── Middle: Frosted Glass Attendance Information Panel ─────────────────── */
-.ess-hero-glass-panel {
-  position: relative;
-  z-index: 2;
-  margin: 8px 32px 18px 32px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid #e5eaf2;
-  border-radius: 14px;
-  box-shadow: 0 4px 18px rgba(31, 45, 75, 0.035);
-  display: grid;
-  grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr 1.35fr;
-  align-items: center;
-  padding: 14px 18px;
-  gap: 8px;
-  transition: all 0.3s ease;
-}
-
-/* Individual Metric Column */
-.ess-glass-col {
+/* ── Row 2: Status Panel ── */
+.ess-hero-status-panel {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 2px 14px;
-  border-right: 1px solid #e5eaf2;
-  min-width: 0;
-}
-
-.ess-glass-col:last-child {
-  border-right: none;
-  padding-right: 4px;
-}
-
-/* Circular Metric Icon Badge */
-.ess-glass-icon-badge {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.ess-glass-icon-badge:hover {
-  transform: scale(1.05);
-}
-
-.ess-glass-icon-blue {
-  background-color: #dcebff;
-  color: var(--action-blue);
-}
-
-.ess-glass-icon-green {
-  background-color: #ddf7e9;
-  color: #159a68;
-}
-
-.ess-glass-icon-coral {
-  background-color: #ffe5ea;
-  color: #e45163;
-}
-
-.ess-glass-icon-purple {
-  background-color: #eee7ff;
-  color: #8b72e8;
-}
-
-.ess-glass-icon-peach {
-  background-color: #ffe8dc;
-  color: #f07865;
-}
-
-.ess-glass-icon-amber {
-  background-color: #ffe8dc;
-  color: #f07865;
-}
-
-/* Metric Text Stack */
-.ess-glass-content {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ess-glass-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #5f6368;
-  text-transform: capitalize;
-  white-space: nowrap;
-}
-
-.ess-glass-val {
-  font-size: 18px;
-  font-weight: 700;
-  color: #202124;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.ess-glass-clock-val {
-  font-size: 19px;
-  font-weight: 700;
-  color: #202124;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.ess-glass-sub {
-  font-size: 11.5px;
-  color: #5f6368;
-  white-space: nowrap;
+  background: var(--surface-subtle);
+  border: 1px solid #eef0f3;
+  border-radius: var(--radius-sm, 6px);
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-/* Status Column Details */
-.ess-glass-status-col {
+.ess-hero-status-left {
+  flex: 1.3;
+  padding: 14px 22px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding-left: 14px;
+  gap: 8px;
+  border-right: 1px solid #eef0f3;
+  min-width: 0;
 }
 
-.ess-status-badge {
+.ess-hero-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ess-hero-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ess-hero-dot--idle {
+  background: #9ca3af;
+}
+
+.ess-hero-dot--working,
+.ess-hero-dot--complete {
+  background: #10b981;
+}
+
+.ess-hero-dot--working {
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
+  animation: essWorkingDotPulse 2.4s ease-out infinite;
+}
+
+@keyframes essWorkingDotPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.ess-hero-worked-remaining {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+}
+
+.ess-hero-next-break-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+[data-theme='dark'] .ess-hero-next-break-pill {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+}
+
+.ess-hero-dot--break {
+  background: #f59e0b;
+}
+
+.ess-hero-status-text {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ess-hero-status-text--idle {
+  color: var(--muted);
+}
+
+.ess-hero-status-text--working,
+.ess-hero-status-text--complete {
+  color: #047857;
+}
+
+.ess-hero-status-text--break {
+  color: #b45309;
+}
+
+.ess-hero-worked-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ess-hero-worked-value {
+  font-size: 32px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ess-hero-worked-label {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.ess-hero-shift-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ess-hero-progress-bar .bezent-progress-bar__track {
+  height: 6px;
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.ess-hero-progress-bar .bezent-progress-bar__fill {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.ess-hero-shift-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ess-hero-status-right {
+  flex: 1;
+  padding: 14px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ess-hero-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.ess-hero-kv-label {
+  color: var(--muted);
+}
+
+.ess-hero-kv-value {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Row 3: Daily Briefing ── */
+.ess-hero-briefing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+}
+
+.ess-hero-briefing-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ess-hero-briefing-count {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ess-hero-briefing-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ess-hero-briefing-chip {
+  font-size: 12.5px;
+  color: #374151;
+  background: #f3f4f6;
+  border-radius: 999px;
+  padding: 4px 10px;
+  line-height: 1.2;
+}
+
+.ess-hero-briefing-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.ess-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.ess-status-badge-checked-out {
-  background-color: #e8eaed;
-  color: #3c4043;
-}
-.ess-status-badge-checked-out .ess-status-dot {
-  background-color: #5f6368;
-}
-
-.ess-status-badge-working {
-  background-color: #e6f4ea;
-  color: #137333;
-}
-.ess-status-badge-working .ess-status-dot {
-  background-color: #188038;
-  animation: essDotPulse 2s infinite;
-}
-
-.ess-status-badge-break {
-  background-color: #fef7e0;
-  color: #b06000;
-}
-.ess-status-badge-break .ess-status-dot {
-  background-color: #e37400;
-  animation: essDotPulse 2s infinite;
-}
-
-.ess-status-badge-neutral {
-  background-color: #f1f3f4;
-  color: #5f6368;
-}
-.ess-status-badge-neutral .ess-status-dot {
-  background-color: #9aa0a6;
-}
-
-@keyframes essDotPulse {
-  0% {
-    transform: scale(0.95);
-    opacity: 0.8;
-  }
-  50% {
-    transform: scale(1.3);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(0.95);
-    opacity: 0.8;
-  }
-}
-
-.ess-glass-shift-info {
-  font-size: 12px;
-  color: #3c4043;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.ess-glass-location-info {
-  font-size: 11.5px;
-  color: #5f6368;
-  white-space: nowrap;
-}
-
-/* Break Toggle Link in Glass Panel */
-.ess-glass-break-link {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--blue-interactive);
-  cursor: pointer;
-  background: none;
   border: none;
-  padding: 0;
-  margin-top: 2px;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  background: transparent;
+  padding: 4px;
+  min-height: 32px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-text);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-.ess-glass-break-link:hover {
+
+.ess-hero-briefing-link:hover {
   text-decoration: underline;
 }
 
-/* ── Bottom Section: Daily Briefing Strip ───────────────────────────────── */
-.ess-hero-briefing {
+.ess-hero-briefing-caught-up {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* ── Dark Mode ── */
+[data-theme='dark'] .ess-attendance-hero {
+  --accent: #6366f1;
+  --accent-text: #a5b4fc;
+  --ink: #f9fafb;
+  --muted: #9ca3af;
+  --border: #1f2937;
+  --surface: #111827;
+  --surface-subtle: #0f172a;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme='dark'] .ess-hero-avatar {
+  background: rgba(99, 102, 241, 0.2);
+}
+
+[data-theme='dark'] .ess-hero-btn-primary {
+  background: #f9fafb;
+  color: #111827;
+  border-color: #f9fafb;
+}
+
+[data-theme='dark'] .ess-hero-btn-secondary {
+  border-color: #374151;
+}
+
+[data-theme='dark'] .ess-hero-status-panel,
+[data-theme='dark'] .ess-hero-status-left {
+  border-color: #1f2937;
+}
+
+[data-theme='dark'] .ess-hero-status-text--working,
+[data-theme='dark'] .ess-hero-status-text--complete {
+  color: #34d399;
+}
+
+[data-theme='dark'] .ess-hero-status-text--break {
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .ess-hero-briefing-chip {
+  background: #1f2937;
+  color: #e5e7eb;
+}
+
+/* ── Break State Panel, Tips & Overtime ── */
+.ess-hero-status-panel--break {
+  background: #fffbf5;
+  border-color: #fde9c8;
+}
+
+.ess-hero-status-panel--break .ess-hero-status-left {
+  border-right-color: #f3e3c7;
+}
+
+.ess-hero-worked-value--overtime {
+  color: #b91c1c;
+}
+
+.ess-hero-progress-bar--break .bezent-progress-bar__track {
+  background: #f3e3c7;
+}
+
+.ess-hero-progress-bar--break .bezent-progress-bar__fill {
+  background: #f59e0b;
+}
+
+.ess-hero-progress-bar--overtime .bezent-progress-bar__fill {
+  background: #b91c1c;
+}
+
+.ess-hero-break-tips {
   position: relative;
-  z-index: 2;
-  margin: 0 32px 20px 32px;
-  background: #f0f5ff;
-  border: 1px solid #dcebff;
-  border-radius: 12px;
-  padding: 10px 18px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  transition: all 0.3s ease;
+  height: 36px;
+  overflow: hidden;
 }
 
-.ess-briefing-left {
+.ess-hero-break-tip,
+.ess-hero-break-tip-static {
   display: flex;
   align-items: center;
-  gap: 14px;
-  flex: 1;
-  min-width: 0;
+  gap: 12px;
+  height: 36px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: #92400e;
 }
 
-.ess-briefing-icon-wrapper {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: #dcebff;
-  color: var(--action-blue);
-  display: flex;
+.ess-hero-break-tip-tile {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background: #fde9c8;
+  border: 1px solid rgba(180, 83, 9, 0.16);
+  box-shadow: 0 1px 2px rgba(146, 64, 14, 0.08);
+  color: #78350f;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.ess-briefing-content {
+.ess-hero-break-tip-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.ess-hero-break-tip-icon--bob {
+  animation: essBreakTipBob 2.4s ease-in-out infinite;
+}
+
+.ess-hero-break-tip-icon--blink {
+  transform-origin: center;
+  animation: essBreakTipBlink 2s ease-in-out infinite;
+}
+
+@keyframes essBreakTipBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes essBreakTipBlink {
+  0%,
+  40%,
+  70%,
+  100% {
+    transform: scaleY(1);
+  }
+  52%,
+  58% {
+    transform: scaleY(0.08);
+  }
+}
+
+.ess-hero-break-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  animation: essBreakTipCycle 9s ease-in-out infinite;
+}
+
+.ess-hero-break-tip--0 {
+  animation-delay: 0s;
+}
+
+.ess-hero-break-tip--1 {
+  animation-delay: 3s;
+}
+
+.ess-hero-break-tip--2 {
+  animation-delay: 6s;
+}
+
+@keyframes essBreakTipCycle {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  6%,
+  28% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  34%,
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ess-hero-break-tip,
+  .ess-hero-break-tip-icon--bob,
+  .ess-hero-break-tip-icon--blink,
+  .ess-hero-dot--working {
+    animation: none;
+  }
+  .ess-hero-break-tip {
+    position: static;
+  }
+  .ess-hero-break-tip--0 {
+    opacity: 1;
+  }
+  .ess-hero-break-tip--1,
+  .ess-hero-break-tip--2 {
+    display: none;
+  }
+}
+
+[data-theme='dark'] .ess-hero-status-panel--break {
+  background: rgba(120, 53, 15, 0.18);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+[data-theme='dark'] .ess-hero-status-panel--break .ess-hero-status-left {
+  border-color: rgba(245, 158, 11, 0.25);
+}
+
+[data-theme='dark'] .ess-hero-break-tip,
+[data-theme='dark'] .ess-hero-break-tip-static {
+  color: #fcd34d;
+}
+
+[data-theme='dark'] .ess-hero-break-tip-tile {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+[data-theme='dark'] .ess-hero-worked-value--overtime {
+  color: #f87171;
+}
+
+[data-theme='dark'] .ess-hero-progress-bar--break .bezent-progress-bar__track {
+  background: rgba(245, 158, 11, 0.25);
+}
+
+/* ── Responsive (< 900px) ── */
+@media (max-width: 900px) {
+  .ess-attendance-hero {
+    padding: 24px 20px;
+  }
+
+  .ess-hero-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ess-hero-actions {
+    width: 100%;
+  }
+
+  .ess-hero-actions .ess-hero-btn {
+    flex: 1;
+  }
+
+  .ess-hero-status-panel {
+    flex-direction: column;
+  }
+
+  .ess-hero-status-left {
+    border-right: none;
+    border-bottom: 1px solid #eef0f3;
+  }
+
+  [data-theme='dark'] .ess-hero-status-left {
+    border-bottom-color: #1f2937;
+  }
+
+  .ess-hero-briefing {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Mobile-only elements hidden on desktop */
+.ess-mobile-checked-in-inline,
+.ess-mobile-shift-break,
+.ess-mobile-status-actions,
+.ess-mobile-break-meta,
+.ess-mobile-briefing-summary,
+.ess-mobile-briefing-grid {
+  display: none;
+}
+
+.ess-hero-worked-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 14px;
+}
+
+.ess-mobile-shift-ring {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink, #0f172a);
+}
+
+.ess-mobile-shift-ring-pct {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-text, #4f46e5);
+}
+
+.ess-hero-worked-text-group {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
 }
 
-.ess-briefing-header {
+.ess-hero-status-line-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.ess-briefing-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #202938;
-}
-
-.ess-briefing-badge {
-  font-size: 11px;
-  font-weight: 600;
-  background-color: #ffe8dc;
-  color: #7c2d12;
-  border: 1px solid #ffd2ae;
-  padding: 1px 7px;
-  border-radius: 9999px;
-  letter-spacing: 0.02em;
-}
-
-.ess-briefing-badge-clear {
-  background-color: #ddf7e9;
-  color: #159a68;
-  border: 1px solid #bce8cb;
-}
-
-.ess-briefing-summary {
-  font-size: 12.5px;
-  color: #68758a;
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ess-briefing-action-btn {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--action-blue);
-  text-decoration: none;
-  background: none;
-  border: none;
-  padding: 4px 8px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border-radius: 6px;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.ess-briefing-action-btn:hover {
-  background-color: #dcebff;
-  color: #1e3a8a;
-}
-
-/* ==========================================================================
-   DYNAMIC TIME-BASED THEMES (APPLIES STRICTLY TO HERO CONTAINER ONLY)
-   ========================================================================== */
-
-/* ── 1. Morning Theme (05:00 - 11:59) ─────────────────────────────────── */
-.ess-attendance-hero[data-time-period='morning'] {
-  border-color: #e5eaf2;
-}
-.ess-attendance-hero[data-time-period='morning'] .ess-hero-greeting-heading {
-  color: #202938;
-}
-
-/* ── 2. Afternoon Theme (12:00 - 16:59) ───────────────────────────────── */
-.ess-attendance-hero[data-time-period='afternoon'] {
-  border-color: #e5eaf2;
-}
-.ess-attendance-hero[data-time-period='afternoon'] .ess-hero-greeting-heading {
-  color: #202938;
-}
-
-/* ── 3. Evening Theme (17:00 - 20:59) ─────────────────────────────────── */
-.ess-attendance-hero[data-time-period='evening'] {
-  border-color: #e5eaf2;
-}
-.ess-attendance-hero[data-time-period='evening'] .ess-hero-greeting-heading {
-  color: #312e81;
-}
-.ess-attendance-hero[data-time-period='evening'] .ess-hero-quote-text {
-  color: #4338ca;
-}
-
-/* ── 4. Night Theme (21:00 - 04:59) ───────────────────────────────────── */
-.ess-attendance-hero[data-time-period='night'] {
-  background: #0f172a;
-  border-color: rgba(99, 102, 241, 0.4);
-  box-shadow: 0 4px 28px -2px rgba(15, 23, 42, 0.4);
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-date-badge {
-  color: #94a3b8;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-greeting-heading {
-  color: #f8fafc;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-designation-row {
-  color: #cbd5e1;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-designation-title {
-  color: #f1f5f9;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-meta-row {
-  color: #94a3b8;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-emp-id strong {
-  color: #f8fafc;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-profile-link {
-  color: #60a5fa;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-quote-text {
-  color: #e2e8f0;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-btn-checkout {
-  background-color: rgba(30, 41, 59, 0.8);
-  color: #60a5fa;
-  border-color: #3b82f6;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-btn-checkout:hover:not(:disabled) {
-  background-color: rgba(30, 41, 59, 1);
-  color: #93c5fd;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-glass-panel {
-  background: rgba(15, 23, 42, 0.78);
-  border-color: rgba(51, 65, 85, 0.65);
-}
-.ess-attendance-hero[data-time-period='night'] .ess-glass-col {
-  border-right-color: rgba(51, 65, 85, 0.7);
-}
-.ess-attendance-hero[data-time-period='night'] .ess-glass-label {
-  color: #94a3b8;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-glass-val,
-.ess-attendance-hero[data-time-period='night'] .ess-glass-clock-val {
-  color: #f8fafc;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-glass-sub {
-  color: #94a3b8;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-glass-shift-info {
-  color: #cbd5e1;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-glass-location-info {
-  color: #94a3b8;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-hero-briefing {
-  background: rgba(30, 41, 59, 0.75);
-  border-color: rgba(51, 65, 85, 0.8);
-}
-.ess-attendance-hero[data-time-period='night'] .ess-briefing-title {
-  color: #f8fafc;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-briefing-summary {
-  color: #cbd5e1;
-}
-.ess-attendance-hero[data-time-period='night'] .ess-briefing-action-btn {
-  color: #60a5fa;
-}
-
-/* ==========================================================================
-   RESPONSIVE LAYOUTS
-   ========================================================================== */
-
-/* Tablet (max-width: 1080px) */
-@media (max-width: 1080px) {
-  .ess-hero-top {
-    padding: 24px 24px 16px 24px;
+@media (max-width: 639px) {
+  .ess-dashboard-content {
+    padding: 4px 16px 88px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  .ess-hero-quote-area {
+
+  .ess-attendance-hero {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    gap: 12px;
+  }
+
+  .ess-hero-top {
+    margin: 0;
+    border-radius: var(--radius-card);
+    padding: 14px 16px 16px;
+    background: linear-gradient(180deg, #e0f2fe 0%, #fef3c7 100%);
+    border: 1px solid rgba(14, 165, 233, 0.16);
+  }
+
+  .ess-hero-top--morning {
+    background: linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 100%);
+  }
+
+  .ess-hero-top--afternoon {
+    background: linear-gradient(180deg, #e0f2fe 0%, #fef3c7 100%);
+  }
+
+  .ess-hero-top--evening {
+    background: linear-gradient(180deg, #ffedd5 0%, #fae8ff 100%);
+    border-color: rgba(249, 115, 22, 0.18);
+  }
+
+  .ess-hero-top--night {
+    background: linear-gradient(180deg, #1e1b4b 0%, #312e81 100%);
+    border-color: rgba(129, 140, 248, 0.25);
+  }
+
+  .ess-mobile-skyline {
+    opacity: 0.16;
+  }
+
+  .ess-hero-top--morning {
+    background: linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 100%);
+  }
+
+  .ess-hero-top--afternoon {
+    background: linear-gradient(180deg, #e0f2fe 0%, #fef3c7 100%);
+  }
+
+  .ess-hero-top--evening {
+    background: linear-gradient(180deg, #ffedd5 0%, #fae8ff 100%);
+    border-color: rgba(249, 115, 22, 0.18);
+  }
+
+  .ess-hero-top--night {
+    background: linear-gradient(180deg, #1e1b4b 0%, #312e81 100%);
+    border-color: rgba(129, 140, 248, 0.25);
+  }
+
+  .ess-hero-top--night .ess-hero-date-badge,
+  .ess-hero-top--night .ess-hero-meta-row {
+    color: #c7d2fe;
+  }
+
+  .ess-hero-top--night .ess-hero-greeting-heading {
+    color: #f8fafc;
+  }
+
+  [data-theme='dark'] .ess-hero-top {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%);
+    border-color: rgba(148, 163, 184, 0.16);
+  }
+
+  .ess-mobile-skyline {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 44px;
+    color: #0284c7;
+    opacity: 0.16;
+    pointer-events: none;
+  }
+
+  .ess-hero-top--evening .ess-mobile-skyline {
+    color: #ea580c;
+  }
+
+  .ess-hero-top--night .ess-mobile-skyline,
+  [data-theme='dark'] .ess-mobile-skyline {
+    color: #818cf8;
+    opacity: 0.2;
+  }
+
+  .ess-hero-identity {
+    position: relative;
+    z-index: 1;
+  }
+
+  .ess-hero-avatar,
+  .ess-hero-actions,
+  .ess-hero-profile-link,
+  .ess-hero-emp-id-inline,
+  .ess-hero-status-right,
+  .ess-hero-briefing-chips,
+  .ess-hero-briefing-link-text {
     display: none;
   }
-  .ess-hero-glass-panel {
-    margin: 8px 24px 16px 24px;
-    grid-template-columns: repeat(3, 1fr);
-    row-gap: 16px;
-    padding: 16px;
-  }
-  .ess-glass-col:nth-child(3) {
-    border-right: none;
-  }
-  .ess-glass-col:nth-child(4) {
-    border-top: 1px solid rgba(226, 232, 240, 0.8);
-    padding-top: 12px;
-  }
-  .ess-glass-col:nth-child(5) {
-    border-top: 1px solid rgba(226, 232, 240, 0.8);
-    padding-top: 12px;
-  }
-  .ess-glass-col:nth-child(6) {
-    border-top: 1px solid rgba(226, 232, 240, 0.8);
-    padding-top: 12px;
-    border-right: none;
-  }
-  .ess-attendance-hero[data-time-period='night'] .ess-glass-col:nth-child(4),
-  .ess-attendance-hero[data-time-period='night'] .ess-glass-col:nth-child(5),
-  .ess-attendance-hero[data-time-period='night'] .ess-glass-col:nth-child(6) {
-    border-top-color: rgba(51, 65, 85, 0.7);
-  }
-  .ess-hero-briefing {
-    margin: 0 24px 20px 24px;
-  }
-}
 
-/* Mobile (max-width: 768px) */
-@media (max-width: 768px) {
-  .ess-hero-top {
-    flex-direction: column;
-    padding: 20px 16px 14px 16px;
-    gap: 16px;
+  .ess-hero-date-badge {
+    font-size: 11px;
   }
-  .ess-hero-identity {
-    flex-direction: row;
-    gap: 14px;
-    min-width: 0;
-  }
+
   .ess-hero-greeting-heading {
-    font-size: 20px;
+    font-size: 24px;
+    line-height: 30px;
+    gap: 8px;
   }
-  .ess-hero-actions {
-    width: 100%;
+
+  .ess-tod-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .ess-hero-meta-row {
+    display: block;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ess-hero-status-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  .ess-hero-status-left {
+    padding: 18px;
+    gap: 12px;
+    border-right: none;
+    border-bottom: none;
+  }
+
+  .ess-mobile-checked-in-inline {
+    display: inline;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .ess-hero-worked-row {
     display: flex;
-    gap: 10px;
+    align-items: center;
+    gap: 14px;
   }
-  .ess-hero-btn {
-    flex: 1;
-    min-width: 0;
-    padding: 0 12px;
-    font-size: 13.5px;
+
+  .ess-mobile-shift-ring {
+    position: relative;
+    width: 58px;
+    height: 58px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink, #0f172a);
   }
-  .ess-hero-glass-panel {
-    margin: 6px 16px 14px 16px;
-    grid-template-columns: repeat(2, 1fr);
-    padding: 12px;
-    row-gap: 14px;
+
+  .ess-mobile-shift-ring-pct {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-text, #4f46e5);
   }
-  .ess-glass-col:nth-child(2) {
-    border-right: none;
-  }
-  .ess-glass-col:nth-child(3) {
-    border-top: 1px solid rgba(226, 232, 240, 0.8);
-    padding-top: 10px;
-  }
-  .ess-glass-col:nth-child(4) {
-    border-top: 1px solid rgba(226, 232, 240, 0.8);
-    padding-top: 10px;
-    border-right: none;
-  }
-  .ess-glass-col:nth-child(5) {
-    border-top: 1px solid rgba(226, 232, 240, 0.8);
-    padding-top: 10px;
-  }
-  .ess-glass-col:nth-child(6) {
-    border-top: 1px solid rgba(226, 232, 240, 0.8);
-    padding-top: 10px;
-    border-right: none;
-  }
-  .ess-attendance-hero[data-time-period='night'] .ess-glass-col:nth-child(3),
-  .ess-attendance-hero[data-time-period='night'] .ess-glass-col:nth-child(4),
-  .ess-attendance-hero[data-time-period='night'] .ess-glass-col:nth-child(5),
-  .ess-attendance-hero[data-time-period='night'] .ess-glass-col:nth-child(6) {
-    border-top-color: rgba(51, 65, 85, 0.7);
-  }
-  .ess-hero-briefing {
-    margin: 0 16px 16px 16px;
+
+  .ess-hero-worked-text-group {
+    display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 12px 14px;
+    gap: 2px;
+    min-width: 0;
   }
-  .ess-briefing-action-btn {
-    align-self: flex-end;
+
+  .ess-hero-worked-value {
+    font-size: 28px;
+    line-height: 32px;
+  }
+
+  .ess-hero-worked-label {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .ess-hero-worked-remaining {
+    font-size: 12px;
+  }
+
+  .ess-mobile-shift-break {
+    display: inline;
+  }
+
+  .ess-mobile-status-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .ess-mobile-break-meta {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    padding-top: 8px;
+    border-top: 1px solid #f3e3c7;
+  }
+
+  [data-theme='dark'] .ess-mobile-break-meta {
+    border-top-color: rgba(245, 158, 11, 0.25);
+  }
+
+  .ess-mobile-break-meta-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+  }
+
+  .ess-mobile-status-actions .ess-hero-btn {
+    height: 48px;
+    width: 100%;
+    padding: 0 12px;
+  }
+
+  .ess-mobile-btn-span {
+    grid-column: 1 / -1;
+  }
+
+  .ess-hero-briefing {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    position: relative;
+  }
+
+  .ess-hero-briefing--empty {
+    display: none;
+  }
+
+  .ess-hero-briefing-left {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .ess-mobile-briefing-summary {
+    display: none;
+  }
+
+  .ess-mobile-briefing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    width: 100%;
+  }
+
+  .ess-mobile-briefing-tile {
+    background: var(--bg-app, #f8fafc);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 10px;
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .ess-mobile-briefing-tile-num {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink, #0f172a);
+    line-height: 1.2;
+  }
+
+  .ess-mobile-briefing-tile-label {
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--muted, #64748b);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .ess-hero-briefing-link {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+  }
+
+  .ess-section-block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ess-section-header .ess-section-subtitle {
+    display: none;
+  }
+
+  .ess-section-title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .ess-quick-actions-card {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .ess-quick-actions-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .ess-quick-action-tile {
+    height: 74px;
+    min-height: 74px;
+    border-radius: var(--radius-card);
+    padding: 10px 6px;
+    gap: 6px;
+    transition: transform 0.12s ease;
+  }
+
+  .ess-quick-action-tile:active {
+    transform: scale(0.98);
+  }
+
+  .ess-quick-action-tile:nth-child(n + 7) {
+    display: none;
+  }
+
+  .ess-quick-action-icon-wrap {
+    width: 26px;
+    height: 26px;
+  }
+
+  .ess-quick-action-icon-wrap svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 2;
+  }
+
+  .ess-quick-action-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.2;
   }
 }
 
 /* ==========================================================================
-   ESS ATTENDANCE — OPTION B: MODERN WORKSPACE
+   ESS ATTENDANCE â€” OPTION B: MODERN WORKSPACE
    ========================================================================== */
 
-/* ── 1. Compact Today Attendance Workspace Panel ── */
+/* â”€â”€ 1. Compact Today Attendance Workspace Panel â”€â”€ */
 .ess-attendance-today-card {
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-default, #e4e9f2);
@@ -1092,7 +1567,7 @@
   color: var(--text-secondary, #94a3b8);
 }
 
-/* ── 2. Monthly Summary Metrics Strip (Full Width) ── */
+/* â”€â”€ 2. Monthly Summary Metrics Strip (Full Width) â”€â”€ */
 .bezent-attendance-summary-strip {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -1114,7 +1589,7 @@
   }
 }
 
-/* ── 3. Main Workspace: Two-Column Layout (~65% Calendar / ~35% Details) ── */
+/* â”€â”€ 3. Main Workspace: Two-Column Layout (~65% Calendar / ~35% Details) â”€â”€ */
 .ess-attendance-workspace-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
@@ -1455,7 +1930,7 @@
   display: none;
 }
 
-/* Option A — Expanded Sections Container */
+/* Option A â€” Expanded Sections Container */
 .ess-profile-sections-stack {
   display: flex;
   flex-direction: column;
@@ -1675,7 +2150,7 @@
   border-top-color: var(--border-default, #2a313d);
 }
 
-/* ── Professional Tab Styles ────────────────────────────────────────── */
+/* â”€â”€ Professional Tab Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-profile-doc-list {
   display: flex;
   flex-direction: column;
@@ -1816,7 +2291,7 @@
   color: var(--text-tertiary, #94a3b8);
 }
 
-/* ── Internal Career History Timeline ───────────────────────────── */
+/* â”€â”€ Internal Career History Timeline â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-profile-timeline {
   display: flex;
   flex-direction: column;
@@ -2508,7 +2983,7 @@
 }
 
 /* ==========================================================================
-   ESS TIMESHEETS WORKSPACE STYLES (Option B — Modern Timesheets)
+   ESS TIMESHEETS WORKSPACE STYLES (Option B â€” Modern Timesheets)
    ========================================================================== */
 
 .ess-timesheets-week-bar {
@@ -2951,10 +3426,10 @@
 }
 
 /* ==========================================================================
-   11. BEZENT ESS DASHBOARD — PREMIUM PASTEL ENTERPRISE REDESIGN
+   11. BEZENT ESS DASHBOARD â€” PREMIUM PASTEL ENTERPRISE REDESIGN
    ========================================================================== */
 
-/* ── Dashboard Base Layout & Content Container ──────────────────────────── */
+/* â”€â”€ Dashboard Base Layout & Content Container â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-dashboard-content {
   display: flex;
   flex-direction: column;
@@ -2994,7 +3469,7 @@
   margin: 0;
 }
 
-/* ── Dashboard Base Layout & Two-Column Grid ────────────────────────────── */
+/* â”€â”€ Dashboard Base Layout & Two-Column Grid â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-dashboard-row-2col {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3010,7 +3485,7 @@
   }
 }
 
-/* ── Premium Enterprise Panel Card ──────────────────────────────────────── */
+/* â”€â”€ Premium Enterprise Panel Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-panel-card {
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-default, #e5eaf2);
@@ -3101,11 +3576,11 @@
   color: #1e3a8a;
 }
 
-/* ── 3. Quick Actions ───────────────────────────────────────────────────── */
+/* â”€â”€ 3. Quick Actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-quick-actions-card {
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-default, #e5eaf2);
-  border-radius: 16px;
+  border-radius: var(--radius-card, 8px);
   box-shadow: 0 4px 18px rgba(31, 45, 75, 0.045);
   padding: 20px 24px;
   box-sizing: border-box;
@@ -3130,16 +3605,32 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 639px) {
+  .ess-quick-actions-card {
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+
   .ess-quick-actions-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .ess-quick-action-tile {
+    height: 74px;
+    min-height: 74px;
+    border-radius: var(--radius-card);
+    padding: 10px 6px;
+    gap: 6px;
   }
 }
 
 .ess-quick-action-tile {
   background: #ffffff;
   border: 1px solid var(--border-default, #e5eaf2);
-  border-radius: 14px;
+  border-radius: var(--radius-sm, 6px);
   padding: 16px 12px;
   display: flex;
   flex-direction: column;
@@ -3443,7 +3934,7 @@
   color: #f4f4f5;
 }
 
-/* ── 5. My Action Center ────────────────────────────────────────────────── */
+/* â”€â”€ 5. My Action Center â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-action-center-badge {
   font-size: 11.5px;
   font-weight: 600;
@@ -3568,7 +4059,7 @@
   color: #1e3a8a;
 }
 
-/* ── 6. My Leave ────────────────────────────────────────────────────────── */
+/* â”€â”€ 6. My Leave â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-leave-quotas-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -3701,7 +4192,7 @@
   transform: translateY(-1px);
 }
 
-/* ── 7. Latest Payslip & Compensation ───────────────────────────────────── */
+/* â”€â”€ 7. Latest Payslip & Compensation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-payslip-panel {
   padding: 20px 24px;
 }
@@ -3837,7 +4328,7 @@
   transform: translateY(-1px);
 }
 
-/* ── 8. Company Feed — Employee Connect ─────────────────────────────────── */
+/* â”€â”€ 8. Company Feed â€” Employee Connect â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-feed-filter-bar {
   display: flex;
   align-items: center;
@@ -4002,7 +4493,7 @@
   border-color: #f6c2c8;
 }
 
-/* ── 9. Scheduled Events ────────────────────────────────────────────────── */
+/* â”€â”€ 9. Scheduled Events â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-events-list {
   display: flex;
   flex-direction: column;
@@ -4081,7 +4572,7 @@
   color: var(--text-secondary, #68758a);
 }
 
-/* ── 10. Learning & Goals ───────────────────────────────────────────────── */
+/* â”€â”€ 10. Learning & Goals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-learning-card {
   background: #f8fafc;
   border: 1px solid var(--border-default, #e5eaf2);
@@ -4167,7 +4658,7 @@
   color: var(--text-secondary, #68758a);
 }
 
-/* ── 11. My Team ────────────────────────────────────────────────────────── */
+/* â”€â”€ 11. My Team â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-team-count-badge {
   font-size: 11.5px;
   font-weight: 600;
@@ -4303,7 +4794,7 @@
   background-color: #8b96a8;
 }
 
-/* ── 12. My Profile Snapshot ────────────────────────────────────────────── */
+/* â”€â”€ 12. My Profile Snapshot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-profile-completeness-card {
   background: #f8fafc;
   border: 1px solid var(--border-default, #e5eaf2);

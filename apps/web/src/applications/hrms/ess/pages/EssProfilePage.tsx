@@ -19,10 +19,11 @@ import {
   Checkbox,
   ProgressBar,
   Tabs,
-  EmployeeCartoonAvatar,
+  Avatar,
   type TabItem,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   essApi,
   type EssFullProfile,
@@ -207,6 +208,7 @@ function calculateProfileCompleteness(profile: EssFullProfile): {
 }
 
 export function EssProfilePage() {
+  const toast = useToast();
   const [profile, setProfile] = useState<EssFullProfile | null>(null);
   const [changeRequests, setChangeRequests] = useState<EssRequest[]>([]);
   const [documents, setDocuments] = useState<EssDocument[]>([]);
@@ -216,13 +218,6 @@ export function EssProfilePage() {
   // Active Tab
   const [activeTab, setActiveTab] = useState<string>('personal');
   const [showMissingTray, setShowMissingTray] = useState(false);
-
-  // Status Alerts
-  const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error' | 'info';
-    title: string;
-    description: string;
-  } | null>(null);
 
   // ── Contact Details Edit State ──────────────────────────────────────
   const [isEditingContact, setIsEditingContact] = useState(false);
@@ -414,12 +409,10 @@ export function EssProfilePage() {
       const updated = await essApi.updateContactDetails(contactForm);
       setProfile(updated);
       setIsEditingContact(false);
-      setStatusMessage({
-        type: 'success',
-        title: 'Contact Details Updated',
-        description:
-          'Your contact telephone numbers and residential addresses have been saved successfully.',
-      });
+      toast.success(
+        'Your contact telephone numbers and residential addresses have been saved successfully.',
+        'Contact Details Updated',
+      );
     } catch (err: unknown) {
       setContactError(err instanceof Error ? err.message : 'Failed to update contact details');
     } finally {
@@ -506,11 +499,10 @@ export function EssProfilePage() {
       const updated = await essApi.updateEmergencyContacts(nextList);
       setProfile(updated);
       setEmergencyModalOpen(false);
-      setStatusMessage({
-        type: 'success',
-        title: 'Emergency Contacts Updated',
-        description: 'Emergency contacts hierarchy has been persisted to your employee record.',
-      });
+      toast.success(
+        'Emergency contacts hierarchy has been persisted to your employee record.',
+        'Emergency Contacts Updated',
+      );
     } catch (err: unknown) {
       setEmergencyError(err instanceof Error ? err.message : 'Failed to save emergency contact');
     } finally {
@@ -527,17 +519,15 @@ export function EssProfilePage() {
       }));
       const updated = await essApi.updateEmergencyContacts(nextList);
       setProfile(updated);
-      setStatusMessage({
-        type: 'success',
-        title: 'Primary Emergency Contact Updated',
-        description: `${nextList[index]?.name} is now designated as your primary emergency contact.`,
-      });
+      toast.success(
+        `${nextList[index]?.name} is now designated as your primary emergency contact.`,
+        'Primary Emergency Contact Updated',
+      );
     } catch (err: unknown) {
-      setStatusMessage({
-        type: 'error',
-        title: 'Action Failed',
-        description: err instanceof Error ? err.message : 'Failed to set primary emergency contact',
-      });
+      toast.danger(
+        err instanceof Error ? err.message : 'Failed to set primary emergency contact',
+        'Action Failed',
+      );
     }
   };
 
@@ -551,17 +541,15 @@ export function EssProfilePage() {
       }
       const updated = await essApi.updateEmergencyContacts(nextList);
       setProfile(updated);
-      setStatusMessage({
-        type: 'info',
-        title: 'Emergency Contact Removed',
-        description: 'The selected contact has been removed from your profile.',
-      });
+      toast.info(
+        'The selected contact has been removed from your profile.',
+        'Emergency Contact Removed',
+      );
     } catch (err: unknown) {
-      setStatusMessage({
-        type: 'error',
-        title: 'Action Failed',
-        description: err instanceof Error ? err.message : 'Failed to remove contact',
-      });
+      toast.danger(
+        err instanceof Error ? err.message : 'Failed to remove contact',
+        'Action Failed',
+      );
     }
   };
 
@@ -623,11 +611,10 @@ export function EssProfilePage() {
       const updated = await essApi.updateFamilyMembers(nextList);
       setProfile(updated);
       setFamilyModalOpen(false);
-      setStatusMessage({
-        type: 'success',
-        title: 'Family Members Updated',
-        description: 'Dependent record has been saved to your workforce file.',
-      });
+      toast.success(
+        'Dependent record has been saved to your workforce file.',
+        'Family Members Updated',
+      );
     } catch (err: unknown) {
       setFamilyError(err instanceof Error ? err.message : 'Failed to save family member');
     } finally {
@@ -641,17 +628,12 @@ export function EssProfilePage() {
       const nextList = profile.familyMembers.filter((_, idx) => idx !== index);
       const updated = await essApi.updateFamilyMembers(nextList);
       setProfile(updated);
-      setStatusMessage({
-        type: 'info',
-        title: 'Family Member Removed',
-        description: 'The selected dependent has been removed from your profile.',
-      });
+      toast.info(
+        'The selected dependent has been removed from your profile.',
+        'Family Member Removed',
+      );
     } catch (err: unknown) {
-      setStatusMessage({
-        type: 'error',
-        title: 'Action Failed',
-        description: err instanceof Error ? err.message : 'Failed to remove member',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to remove member', 'Action Failed');
     }
   };
 
@@ -724,11 +706,10 @@ export function EssProfilePage() {
 
       setChangeRequests((prev) => [newReq, ...prev]);
       setChangeModalOpen(false);
-      setStatusMessage({
-        type: 'success',
-        title: 'Change Request Submitted (#HR-REQ)',
-        description: `Your request to update ${fieldLabel} has been logged for HR & Payroll review. Tracking ID: ${newReq.id}.`,
-      });
+      toast.success(
+        `Your request to update ${fieldLabel} has been logged for HR & Payroll review. Tracking ID: ${newReq.id}.`,
+        'Change Request Submitted (#HR-REQ)',
+      );
     } catch (err: unknown) {
       setChangeError(err instanceof Error ? err.message : 'Failed to submit change request');
     } finally {
@@ -786,17 +767,6 @@ export function EssProfilePage() {
         }
       />
 
-      {/* ── Status Notification Alert ─────────────────────────────── */}
-      {statusMessage && (
-        <Alert
-          variant={statusMessage.type}
-          title={statusMessage.title}
-          onDismiss={() => setStatusMessage(null)}
-        >
-          {statusMessage.description}
-        </Alert>
-      )}
-
       {/* ── Pending HR Approval Notice ────────────────────────────── */}
       {pendingRequests.length > 0 && (
         <Card variant="tint-amber" padding="sm">
@@ -822,11 +792,13 @@ export function EssProfilePage() {
         <Inline gap="lg" align="center" justify="between" wrap>
           <div className="ess-profile-header-identity">
             <div className="ess-profile-header-avatar">
-              <EmployeeCartoonAvatar
+              <Avatar
                 size="lg"
-                gender={pd?.gender || emp.gender}
-                avatarPreference={emp.avatarPreference}
-                employeeName={`${emp.firstName} ${emp.lastName ?? ''}`}
+                initials={
+                  `${emp.firstName?.charAt(0) ?? ''}${emp.lastName?.charAt(0) ?? ''}`.toUpperCase() ||
+                  'E'
+                }
+                alt={`${emp.firstName} ${emp.lastName ?? ''}`.trim()}
               />
             </div>
             <div className="ess-profile-header-meta">

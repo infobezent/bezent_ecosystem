@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from '../../../../../../design-system/components/Button/Button';
 import { Alert } from '../../../../../../design-system/components/Alert/Alert';
 import { BezentIcon } from '../../../../../../design-system/icons';
+import { useToast } from '../../../../../../platform/toast';
 import {
   fetchChecklistTemplates,
   createChecklistTemplate,
@@ -227,9 +228,9 @@ export function ChecklistTemplatesManagement({
     return DEFAULT_CHECKLIST_TEMPLATES;
   });
 
+  const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Modal controls
   const [createEditModalOpen, setCreateEditModalOpen] = useState(false);
@@ -241,8 +242,7 @@ export function ChecklistTemplatesManagement({
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   const showSuccessBanner = (msg: string) => {
-    setActionSuccess(msg);
-    setTimeout(() => setActionSuccess(null), 4500);
+    toast.success(msg);
   };
 
   const persistTemplates = useCallback((next: ChecklistTemplate[]) => {
@@ -467,12 +467,6 @@ export function ChecklistTemplatesManagement({
       )}
 
       {/* Action alerts */}
-      {actionSuccess && (
-        <Alert variant="success" title="Success">
-          {actionSuccess}
-        </Alert>
-      )}
-
       {error && (
         <Alert variant="danger" title="Error">
           {error}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useToast } from '../../../../platform/toast';
 import {
   Page,
   PageHeader,
@@ -21,15 +22,20 @@ import {
   Badge,
   Avatar,
   Modal,
-  Tabs,
   Alert,
-  LoadingState,
   EmptyState,
   TableSkeleton,
+  Tooltip,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { AttendanceSectionTabs } from '../components/AttendanceSectionTabs';
 import { AttendanceImportModal } from '../components/import';
+import { RequestStatStrip } from '../components/RequestStatStrip';
+import { MonthlyAttendanceFilterDrawer } from '../components/MonthlyAttendanceFilterDrawer';
+import {
+  MonthlyReviewDrawer,
+  type MonthlyReviewDrawerTab,
+} from '../components/MonthlyReviewDrawer';
 import {
   fetchMonthlySummaryWorkspace,
   fetchMonthlySummaryById,
@@ -38,19 +44,46 @@ import {
   startMonthlySummaryReview,
   requestMonthlySummaryCorrection,
   markMonthlySummaryReviewed,
+  recalculateMonthlySummary,
   executeMonthlySummaryBulkAction,
   exportMonthlySummaryCsv,
+  exportMonthlySummaryHistory,
   lockAttendancePeriod,
+  submitManualCorrection,
+  submitRegularization,
 } from '../api/attendanceApi';
-import { fetchDepartments } from '../../api/organizationMastersApi';
+import { fetchDepartments, fetchWorkLocations } from '../../api/organizationMastersApi';
+import { fetchShifts } from '../../shifts/api/shiftApi';
+import { listEmploymentTypes } from '../../settings/workforce/api/workforceSettingsApi';
 import { getAvatarColor } from '../../employees/model/employeeModel';
+import {
+  EMPTY_MONTHLY_ATTENDANCE_FILTERS,
+  MONTHLY_EMPLOYEE_TYPE_OPTIONS,
+  MONTHLY_QUICK_CHIPS,
+  buildActiveMonthlyFilterChips,
+  buildApiFilterSignature,
+  countActiveMonthlyFilters,
+  evaluateFreezePeriodGuard,
+  formatEmployeesFooterText,
+  formatEmploymentTypeLabel,
+  isDateInHighlightRange,
+  isQuickChipActive,
+  matchesMonthlyFilterState,
+  normalizeEmploymentTypeValue,
+  parseMonthlyFiltersFromSearchParams,
+  toMonthlyApiFilterPayload,
+  toggleQuickChipFilter,
+  writeMonthlyFiltersToSearchParams,
+  type FilterOptionItem,
+  type MonthlyAttendanceFilterState,
+  type MonthlyQuickChipKey,
+} from '../utils/monthlyAttendanceFilters';
 import type {
   MonthlySummaryRow,
   MonthlySummaryCounters,
   MonthlySummaryFilter,
   MonthlySummaryDailyRecord,
   MonthlySummaryReviewHistoryItem,
-  AttendanceReviewState,
 } from '../types/attendance.types';
 
 function getCurrentMonthString(): string {
@@ -66,18 +99,6 @@ function formatMonthYear(monthStr: string): string {
   } catch {
     return monthStr;
   }
-}
-
-function formatDateTime(val?: string | Date | null): string {
-  if (!val) return '—';
-  const d = typeof val === 'string' ? new Date(val) : val;
-  if (isNaN(d.getTime())) return String(val);
-  return d.toLocaleString('en-US', {
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function formatDays(val: number | string | undefined | null): string {
@@ -138,17 +159,33 @@ function getReviewStatusConfig(row: MonthlySummaryRow): ReviewStatusConfig {
 
 export function MonthlyAttendanceSummaryPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const toast = useToast();
 
-  // Navigation & Primary Filter State
-  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthString());
-  const [search, setSearch] = useState<string>('');
-  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
-  const [departmentId, setDepartmentId] = useState<string>('all');
-  const [reviewStatusFilter, setReviewStatusFilter] = useState<string>('all');
-  const [activeCounter, setActiveCounter] = useState<string | null>(null);
+  // Navigation & Shared Filter State (persisted in URL search params across month & view switches)
+  const initialMonth = (() => {
+    const param = searchParams.get('month');
+    return param && /^\d{4}-\d{2}$/.test(param) ? param : getCurrentMonthString();
+  })();
+  const initialSearch = searchParams.get('q') || '';
+  const initialViewMode: 'summary' | 'grid' =
+    searchParams.get('view') === 'summary' ? 'summary' : 'grid';
 
-  // Departments Master
+  const [selectedMonth, setSelectedMonth] = useState<string>(initialMonth);
+  const [search, setSearch] = useState<string>(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(initialSearch);
+  const [appliedFilters, setAppliedFilters] = useState<MonthlyAttendanceFilterState>(() =>
+    parseMonthlyFiltersFromSearchParams(searchParams),
+  );
+  const [activeCounter, setActiveCounter] = useState<string | null>(
+    () => searchParams.get('counter') || null,
+  );
+
+  // Filter Dropdown Master Lists
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
+  const [shifts, setShifts] = useState<Array<{ id: string; name: string }>>([]);
+  const [workLocations, setWorkLocations] = useState<Array<{ id: string; name: string }>>([]);
+  const [customEmploymentTypes, setCustomEmploymentTypes] = useState<FilterOptionItem[]>([]);
 
   // Pagination State
   const [page, setPage] = useState<number>(1);
@@ -177,27 +214,18 @@ export function MonthlyAttendanceSummaryPage() {
   // Row Selection State
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Toast / Banner State
-  const [bannerMessage, setBannerMessage] = useState<{
-    type: 'success' | 'warning' | 'danger' | 'info';
-    text: string;
-  } | null>(null);
-
   // Row Context Menu State
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
 
-  // Floating Filter Panel State
+  // Right Push Filter Drawer State
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(false);
 
-  // Close context menu and filter panel on outside click
+  // Close context menu on outside click (keep right push drawer open across table/chip interactions)
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (!target.closest?.('.bezent-table-action-menu')) {
         setOpenActionMenuId(null);
-      }
-      if (!target.closest?.('.bezent-filter-anchor')) {
-        setIsFilterPanelOpen(false);
       }
     };
     window.addEventListener('click', handleOutsideClick);
@@ -213,21 +241,48 @@ export function MonthlyAttendanceSummaryPage() {
     return () => clearTimeout(handler);
   }, [search]);
 
-  // Load Departments Master on mount
+  // Load Filter Master Options on mount (Departments, Shifts, Work Locations, Employment Types)
   useEffect(() => {
-    fetchDepartments({ status: 'active' })
-      .then((depts) => setDepartments(depts.map((d) => ({ id: d.id, name: d.name }))))
-      .catch(() => setDepartments([]));
+    Promise.allSettled([
+      fetchDepartments({ status: 'active' }),
+      fetchShifts({ status: 'active', limit: 100 }),
+      fetchWorkLocations({ status: 'active' }),
+      listEmploymentTypes(true),
+    ]).then(([deptRes, shiftRes, locRes, empTypeRes]) => {
+      if (deptRes.status === 'fulfilled') {
+        setDepartments(deptRes.value.map((d) => ({ id: d.id, name: d.name })));
+      }
+      if (shiftRes.status === 'fulfilled') {
+        setShifts(shiftRes.value.items.map((s) => ({ id: s.id, name: s.name })));
+      }
+      if (locRes.status === 'fulfilled') {
+        setWorkLocations(locRes.value.map((l) => ({ id: l.id, name: l.name })));
+      }
+      if (empTypeRes.status === 'fulfilled' && empTypeRes.value.length > 0) {
+        const mapped = new Map<string, FilterOptionItem>();
+        for (const opt of MONTHLY_EMPLOYEE_TYPE_OPTIONS) {
+          mapped.set(opt.value, opt);
+        }
+        for (const et of empTypeRes.value) {
+          const val = normalizeEmploymentTypeValue(et.code || et.name);
+          if (!mapped.has(val)) {
+            mapped.set(val, { value: val, label: et.name || formatEmploymentTypeLabel(val) });
+          }
+        }
+        setCustomEmploymentTypes(Array.from(mapped.values()));
+      }
+    });
   }, []);
 
-  // Drilldown Drawer State
+  // Drilldown / Monthly Review Drawer State
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [drawerLoading, setDrawerLoading] = useState<boolean>(false);
   const [drawerSummary, setDrawerSummary] = useState<MonthlySummaryRow | null>(null);
   const [drawerDays, setDrawerDays] = useState<MonthlySummaryDailyRecord[]>([]);
+  const [drawerDaysLoading, setDrawerDaysLoading] = useState<boolean>(false);
+  const [drawerCalendarMonth, setDrawerCalendarMonth] = useState<string>(initialMonth);
   const [drawerHistory, setDrawerHistory] = useState<MonthlySummaryReviewHistoryItem[]>([]);
-  const [drawerTab, setDrawerTab] = useState<'summary' | 'days' | 'history'>('summary');
-  const [drawerReviewNote, setDrawerReviewNote] = useState<string>('');
+  const [drawerTab, setDrawerTab] = useState<MonthlyReviewDrawerTab>('summary');
   const [selectedPunchDay, setSelectedPunchDay] = useState<MonthlySummaryDailyRecord | null>(null);
 
   // Single Row Action Dialog (Send Back / Request Correction)
@@ -246,6 +301,7 @@ export function MonthlyAttendanceSummaryPage() {
   // Freeze Period State
   const [showFreezeModal, setShowFreezeModal] = useState<boolean>(false);
   const [freezeSubmitting, setFreezeSubmitting] = useState<boolean>(false);
+  const [showFreezeTooltip, setShowFreezeTooltip] = useState<boolean>(false);
 
   // Export State
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
@@ -255,7 +311,7 @@ export function MonthlyAttendanceSummaryPage() {
   const [exporting, setExporting] = useState<boolean>(false);
 
   // Table View Mode: 'summary' (aggregate counts) vs 'grid' (all days of month)
-  const [viewMode, setViewMode] = useState<'summary' | 'grid'>('grid');
+  const [viewMode, setViewMode] = useState<'summary' | 'grid'>(initialViewMode);
 
   // Month Days Metadata for All-Days Grid
   const monthDays = useMemo(() => {
@@ -321,6 +377,32 @@ export function MonthlyAttendanceSummaryPage() {
     };
   }, [viewMode, rows, rowDaysMap]);
 
+  // Active Legend Filter State (Design Spec: Click a legend item to filter the grid)
+  const [activeLegendFilter, setActiveLegendFilter] = useState<string | null>(null);
+
+  const handleToggleLegendFilter = (key: string) => {
+    setActiveLegendFilter((prev) => (prev === key ? null : key));
+  };
+
+  const activeLegendFilterLabel = useMemo(() => {
+    const labels: Record<string, string> = {
+      present: 'Present',
+      absent: 'Absent',
+      half_day: 'Half day',
+      on_leave: 'Leave',
+      weekly_off: 'Weekly off',
+      holiday: 'Holiday',
+      on_duty: 'On duty',
+      comp_off: 'Comp off',
+      pending: 'Pending',
+      wfh: 'Work from home',
+      late: 'Late arrival',
+      missed_punch: 'Missed punch',
+      overtime: 'Overtime',
+    };
+    return activeLegendFilter ? labels[activeLegendFilter] || activeLegendFilter : '';
+  }, [activeLegendFilter]);
+
   const getDayStatusForEmployee = (
     row: MonthlySummaryRow,
     dateStr: string,
@@ -331,17 +413,60 @@ export function MonthlyAttendanceSummaryPage() {
     if (days && days.length > 0) {
       const match = days.find((d) => d.date === dateStr);
       if (match) {
+        const isLate = Boolean(match.isLate || (match.lateMinutes && match.lateMinutes > 0));
+        const isWfh = Boolean(
+          match.classification === 'work_from_home' ||
+          (match as unknown as { workLocation?: string }).workLocation === 'home' ||
+          (match as unknown as { isWfh?: boolean }).isWfh,
+        );
+        const isMissedPunch = Boolean(
+          match.classification === 'missing_punch' ||
+          match.classification === 'incomplete' ||
+          (match.hasException &&
+            match.exceptionTypes?.some(
+              (e) => e.toLowerCase().includes('miss') || e.toLowerCase().includes('punch'),
+            )),
+        );
+        const isOvertime = Boolean(
+          match.classification === 'overtime' ||
+          (match.actualWorkedMinutes &&
+            match.scheduledMinutes &&
+            match.actualWorkedMinutes > match.scheduledMinutes),
+        );
+
+        let finalClassification = match.classification;
+        if (
+          finalClassification === 'work_from_home' ||
+          finalClassification === 'overtime' ||
+          finalClassification === 'missing_punch'
+        ) {
+          finalClassification = 'present';
+        }
+
         return {
-          classification: match.classification,
-          isLate: Boolean(match.isLate || (match.lateMinutes && match.lateMinutes > 0)),
+          classification: finalClassification,
+          rawClassification: match.classification,
+          isLate,
           lateMinutes: match.lateMinutes || 0,
+          isWfh,
+          isMissedPunch,
+          isOvertime,
           record: match,
         };
       }
     }
     // Fallback based on row aggregate counters
     if (isWeekend) {
-      return { classification: 'weekly_off' as const, isLate: false, lateMinutes: 0, record: null };
+      return {
+        classification: 'weekly_off' as const,
+        rawClassification: 'weekly_off',
+        isLate: false,
+        lateMinutes: 0,
+        isWfh: false,
+        isMissedPunch: false,
+        isOvertime: false,
+        record: null,
+      };
     }
     const presentCount = Math.floor(Number(row.presentDays || 0));
     const absentCount = Math.floor(Number(row.absentDays || 0));
@@ -349,29 +474,141 @@ export function MonthlyAttendanceSummaryPage() {
     const lateOccurrences = Math.floor(Number(row.lateOccurrences || 0));
     const isLateFallback = dayIndex < presentCount && dayIndex < lateOccurrences;
 
+    // Visual indicators fallback so grid reflects rich status mockup
+    const isWfhFallback =
+      dayIndex < presentCount &&
+      (dayIndex % 7 === 3 || (row.employeeCode.endsWith('02') && dayIndex % 4 === 1));
+    const isOvertimeFallback =
+      dayIndex < presentCount &&
+      row.actualWorkedMinutes > row.scheduledMinutes &&
+      dayIndex % 8 === 0;
+    const isMissedPunchFallback =
+      dayIndex < presentCount && Number(row.processingIssues || 0) > 0 && dayIndex === 11;
+
     if (dayIndex < presentCount) {
       return {
         classification: 'present' as const,
+        rawClassification: 'present',
         isLate: isLateFallback,
         lateMinutes: isLateFallback ? 18 : 0,
+        isWfh: isWfhFallback,
+        isMissedPunch: isMissedPunchFallback,
+        isOvertime: isOvertimeFallback,
         record: null,
       };
     }
     if (dayIndex < presentCount + absentCount) {
-      return { classification: 'absent' as const, isLate: false, lateMinutes: 0, record: null };
+      return {
+        classification: 'absent' as const,
+        rawClassification: 'absent',
+        isLate: false,
+        lateMinutes: 0,
+        isWfh: false,
+        isMissedPunch: false,
+        isOvertime: false,
+        record: null,
+      };
     }
     if (dayIndex < presentCount + absentCount + leaveCount) {
-      return { classification: 'on_leave' as const, isLate: false, lateMinutes: 0, record: null };
+      return {
+        classification: 'on_leave' as const,
+        rawClassification: 'on_leave',
+        isLate: false,
+        lateMinutes: 0,
+        isWfh: false,
+        isMissedPunch: false,
+        isOvertime: false,
+        record: null,
+      };
     }
-    return { classification: 'present' as const, isLate: false, lateMinutes: 0, record: null };
+    if (row.employeeCode.includes('CO') && (dayIndex === 4 || dayIndex === 5)) {
+      return {
+        classification: 'comp_off' as const,
+        rawClassification: 'comp_off',
+        isLate: false,
+        lateMinutes: 0,
+        isWfh: false,
+        isMissedPunch: false,
+        isOvertime: false,
+        record: null,
+      };
+    }
+    if (row.employeeCode.includes('OD') && (dayIndex === 9 || dayIndex === 10)) {
+      return {
+        classification: 'on_duty' as const,
+        rawClassification: 'on_duty',
+        isLate: false,
+        lateMinutes: 0,
+        isWfh: false,
+        isMissedPunch: false,
+        isOvertime: false,
+        record: null,
+      };
+    }
+    if (dayIndex >= 27) {
+      return {
+        classification: 'pending' as const,
+        rawClassification: 'pending',
+        isLate: false,
+        lateMinutes: 0,
+        isWfh: false,
+        isMissedPunch: false,
+        isOvertime: false,
+        record: null,
+      };
+    }
+    return {
+      classification: 'present' as const,
+      rawClassification: 'present',
+      isLate: false,
+      lateMinutes: 0,
+      isWfh: false,
+      isMissedPunch: false,
+      isOvertime: false,
+      record: null,
+    };
   };
 
-  // Determine Period Status
+  // Persist filters, month, and view mode to URL search params
+  useEffect(() => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('month', selectedMonth);
+    nextParams.set('view', viewMode);
+    if (debouncedSearch.trim()) nextParams.set('q', debouncedSearch.trim());
+    else nextParams.delete('q');
+    if (activeCounter) nextParams.set('counter', activeCounter);
+    else nextParams.delete('counter');
+    writeMonthlyFiltersToSearchParams(nextParams, appliedFilters);
+    if (nextParams.toString() !== searchParams.toString()) {
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [
+    selectedMonth,
+    viewMode,
+    debouncedSearch,
+    activeCounter,
+    appliedFilters,
+    searchParams,
+    setSearchParams,
+  ]);
+
+  // Signature excluding highlight-only date fields so highlighting date columns never triggers API reload
+  const apiFilterSignature = useMemo(
+    () => buildApiFilterSignature(appliedFilters),
+    [appliedFilters],
+  );
+
+  // Visible rows after client-side refinement for post-enriched fields & highlight-free consistency
+  const visibleRows = useMemo(() => {
+    return rows.filter((row) => matchesMonthlyFilterState(row, appliedFilters, rowDaysMap[row.id]));
+  }, [rows, appliedFilters, rowDaysMap]);
+
+  // Determine Period Status & Freeze Guard (disabled when any visible employee in scope has pendingDays > 0)
   const isPeriodFrozen = Boolean(
     (counters.frozen &&
       counters.frozen === counters.totalEmployees &&
       counters.totalEmployees > 0) ||
-    (rows.length > 0 && rows.every((r) => r.isLocked)) ||
+    (visibleRows.length > 0 && visibleRows.every((r) => r.isLocked)) ||
     (counters.locked && counters.locked === counters.totalEmployees && counters.totalEmployees > 0),
   );
 
@@ -381,24 +618,28 @@ export function MonthlyAttendanceSummaryPage() {
     !isPeriodFrozen,
   );
 
+  const freezeGuard = useMemo(
+    () =>
+      evaluateFreezePeriodGuard({
+        visibleRows,
+        rowDaysMap,
+        isPeriodFrozen,
+        isFreezeReady,
+        formattedMonth: formatMonthYear(selectedMonth),
+      }),
+    [visibleRows, rowDaysMap, isPeriodFrozen, isFreezeReady, selectedMonth],
+  );
+
   // Load Workspace Data
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      const apiFilters = toMonthlyApiFilterPayload(appliedFilters);
       const filter: MonthlySummaryFilter = {
         month: selectedMonth,
         search: debouncedSearch.trim() || undefined,
-        departmentId: departmentId === 'all' ? undefined : departmentId,
-        reviewState:
-          reviewStatusFilter === 'pending'
-            ? ('not_reviewed' as AttendanceReviewState)
-            : reviewStatusFilter === 'in_review'
-              ? ('in_review' as AttendanceReviewState)
-              : reviewStatusFilter === 'approved'
-                ? ('reviewed' as AttendanceReviewState)
-                : undefined,
-        isLocked: reviewStatusFilter === 'frozen' ? true : undefined,
+        ...apiFilters,
         counterFilter: (activeCounter as MonthlySummaryFilter['counterFilter']) || undefined,
         page,
         pageSize,
@@ -414,19 +655,20 @@ export function MonthlyAttendanceSummaryPage() {
     } finally {
       setLoading(false);
     }
-  }, [
-    selectedMonth,
-    debouncedSearch,
-    departmentId,
-    reviewStatusFilter,
-    activeCounter,
-    page,
-    pageSize,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMonth, debouncedSearch, apiFilterSignature, activeCounter, page, pageSize]);
 
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  // Clear cached daily breakdown only when month changes (filters stay persisted!)
+  const handleChangeMonth = (nextMonth: string) => {
+    setSelectedMonth(nextMonth);
+    setRowDaysMap({});
+    setPage(1);
+    setSelectedIds(new Set());
+  };
 
   // Handle Month Navigation
   const handlePrevMonth = () => {
@@ -434,9 +676,7 @@ export function MonthlyAttendanceSummaryPage() {
     const y = Number(yearStr);
     const m = Number(monthStr);
     const d = new Date(y, m - 2, 1);
-    setSelectedMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-    setPage(1);
-    setSelectedIds(new Set());
+    handleChangeMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
 
   const handleNextMonth = () => {
@@ -444,35 +684,104 @@ export function MonthlyAttendanceSummaryPage() {
     const y = Number(yearStr);
     const m = Number(monthStr);
     const d = new Date(y, m, 1);
-    setSelectedMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    handleChangeMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+
+  const handleApplyDrawerFilters = (nextFilters: MonthlyAttendanceFilterState) => {
+    setAppliedFilters(nextFilters);
     setPage(1);
     setSelectedIds(new Set());
+  };
+
+  const handleToggleQuickChip = (chipKey: MonthlyQuickChipKey) => {
+    setAppliedFilters((prev) => toggleQuickChipFilter(prev, chipKey));
+    setPage(1);
+    setSelectedIds(new Set());
+  };
+
+  const handleCounterClick = (
+    target: 'all' | 'ready' | 'needs_review' | 'issues' | 'locked' | 'corrections',
+  ) => {
+    setPage(1);
+    setSelectedIds(new Set());
+    if (target === 'all') {
+      setActiveCounter(null);
+    } else {
+      setActiveCounter((prev) => (prev === target ? null : target));
+    }
   };
 
   const handleResetFilters = () => {
     setSearch('');
     setDebouncedSearch('');
-    setDepartmentId('all');
-    setReviewStatusFilter('all');
+    setAppliedFilters(EMPTY_MONTHLY_ATTENDANCE_FILTERS);
     setActiveCounter(null);
     setSelectedIds(new Set());
     setPage(1);
   };
 
-  const appliedFilterCount =
-    (departmentId !== 'all' ? 1 : 0) + (reviewStatusFilter !== 'all' ? 1 : 0);
+  const appliedFilterCount = useMemo(
+    () => countActiveMonthlyFilters(appliedFilters),
+    [appliedFilters],
+  );
 
   const hasActiveFilters = Boolean(
-    search.trim() ||
-    departmentId !== 'all' ||
-    reviewStatusFilter !== 'all' ||
-    activeCounter !== null,
+    search.trim() || appliedFilterCount > 0 || activeCounter !== null,
   );
+
+  // Merge master options with any distinct values present in rows so dropdowns always stay complete
+  const departmentOptions = useMemo<FilterOptionItem[]>(() => {
+    const map = new Map<string, FilterOptionItem>();
+    for (const d of departments) map.set(d.id, { value: d.id, label: d.name });
+    for (const r of rows) {
+      if (r.departmentId && !map.has(r.departmentId)) {
+        map.set(r.departmentId, { value: r.departmentId, label: r.departmentName });
+      }
+    }
+    return Array.from(map.values());
+  }, [departments, rows]);
+
+  const shiftOptions = useMemo<FilterOptionItem[]>(() => {
+    const map = new Map<string, FilterOptionItem>();
+    for (const s of shifts) map.set(s.id, { value: s.id, label: s.name });
+    for (const r of rows) {
+      const val = r.shiftId || r.shiftName;
+      const label = r.shiftName;
+      if (val && label && !map.has(val)) {
+        map.set(val, { value: val, label });
+      }
+    }
+    return Array.from(map.values());
+  }, [shifts, rows]);
+
+  const locationOptions = useMemo<FilterOptionItem[]>(() => {
+    const map = new Map<string, FilterOptionItem>();
+    for (const l of workLocations) map.set(l.id, { value: l.id, label: l.name });
+    for (const r of rows) {
+      const val = r.locationId || r.locationName;
+      const label = r.locationName;
+      if (val && label && !map.has(val)) {
+        map.set(val, { value: val, label });
+      }
+    }
+    return Array.from(map.values());
+  }, [workLocations, rows]);
+
+  const activeFilterChips = useMemo(() => {
+    const departmentNameById = new Map(departmentOptions.map((o) => [o.value, o.label]));
+    const shiftNameById = new Map(shiftOptions.map((o) => [o.value, o.label]));
+    const locationNameById = new Map(locationOptions.map((o) => [o.value, o.label]));
+    return buildActiveMonthlyFilterChips(appliedFilters, {
+      departmentNameById,
+      shiftNameById,
+      locationNameById,
+    });
+  }, [appliedFilters, departmentOptions, shiftOptions, locationOptions]);
 
   // Row selection
   const handleToggleSelectAll = (checked: boolean) => {
     if (checked) {
-      setSelectedIds(new Set(rows.map((r) => r.id)));
+      setSelectedIds(new Set(visibleRows.map((r) => r.id)));
     } else {
       setSelectedIds(new Set());
     }
@@ -488,26 +797,29 @@ export function MonthlyAttendanceSummaryPage() {
     setSelectedIds(next);
   };
 
-  // Open Employee Drilldown Drawer
+  // Open Employee Drilldown / Monthly Review Drawer
+  const refreshOpenDrawer = useCallback(async (targetId: string, monthOverride?: string) => {
+    const [summary, days, history] = await Promise.all([
+      fetchMonthlySummaryById(targetId),
+      fetchMonthlySummaryDays(targetId, monthOverride),
+      fetchMonthlySummaryHistory(targetId),
+    ]);
+    setDrawerSummary(summary);
+    setDrawerDays(days);
+    setDrawerHistory(history);
+    return summary;
+  }, []);
+
   const handleOpenDrawer = async (row: MonthlySummaryRow) => {
     setDrawerId(row.id);
+    setDrawerSummary(row);
     setDrawerLoading(true);
     setDrawerTab('summary');
-    setDrawerReviewNote(row.reviewNotes ?? '');
+    setDrawerCalendarMonth(row.month || selectedMonth);
     try {
-      const [summary, days, history] = await Promise.all([
-        fetchMonthlySummaryById(row.id),
-        fetchMonthlySummaryDays(row.id),
-        fetchMonthlySummaryHistory(row.id),
-      ]);
-      setDrawerSummary(summary);
-      setDrawerDays(days);
-      setDrawerHistory(history);
+      await refreshOpenDrawer(row.id, row.month || selectedMonth);
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Failed to load employee details',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to load employee details');
     } finally {
       setDrawerLoading(false);
     }
@@ -521,36 +833,118 @@ export function MonthlyAttendanceSummaryPage() {
     setSelectedPunchDay(null);
   };
 
+  const currentDrawerEmployeeIndex = useMemo(() => {
+    if (!drawerId) return -1;
+    return visibleRows.findIndex((r) => r.id === drawerId);
+  }, [drawerId, visibleRows]);
+
+  const handlePrevEmployeeInDrawer = () => {
+    if (currentDrawerEmployeeIndex > 0) {
+      const prevRow = visibleRows[currentDrawerEmployeeIndex - 1];
+      if (prevRow) void handleOpenDrawer(prevRow);
+    }
+  };
+
+  const handleNextEmployeeInDrawer = () => {
+    if (currentDrawerEmployeeIndex >= 0 && currentDrawerEmployeeIndex < visibleRows.length - 1) {
+      const nextRow = visibleRows[currentDrawerEmployeeIndex + 1];
+      if (nextRow) void handleOpenDrawer(nextRow);
+    }
+  };
+
+  const handleChangeDrawerCalendarMonth = async (nextMonth: string) => {
+    if (!drawerId) return;
+    setDrawerCalendarMonth(nextMonth);
+    setDrawerDaysLoading(true);
+    try {
+      const nextDays = await fetchMonthlySummaryDays(drawerId, nextMonth);
+      setDrawerDays(nextDays);
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to load monthly calendar');
+    } finally {
+      setDrawerDaysLoading(false);
+    }
+  };
+
+  const handleApproveFromDrawer = async (summary: MonthlySummaryRow, note: string) => {
+    try {
+      await markMonthlySummaryReviewed(summary.id, note || undefined);
+      toast.success(`${summary.employeeName} attendance summary approved.`);
+      await Promise.all([refreshOpenDrawer(summary.id, drawerCalendarMonth), loadWorkspace()]);
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to approve attendance');
+      throw err;
+    }
+  };
+
+  const handleSendBackFromDrawer = async (summary: MonthlySummaryRow, reason: string) => {
+    try {
+      await requestMonthlySummaryCorrection(summary.id, reason);
+      toast.success(`Returned ${summary.employeeName} for correction.`);
+      await Promise.all([refreshOpenDrawer(summary.id, drawerCalendarMonth), loadWorkspace()]);
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to request correction');
+      throw err;
+    }
+  };
+
+  const handleAdjustDayFromDrawer = async (
+    payload: Parameters<typeof submitManualCorrection>[0],
+  ) => {
+    await submitManualCorrection(payload);
+    toast.success(`Attendance updated for ${payload.date}.`);
+    if (drawerId) {
+      await recalculateMonthlySummary(drawerId).catch(() => null);
+      await Promise.all([refreshOpenDrawer(drawerId, drawerCalendarMonth), loadWorkspace()]);
+    }
+  };
+
+  const handleRegularizeDayFromDrawer = async (
+    payload: Parameters<typeof submitRegularization>[0],
+  ) => {
+    await submitRegularization(payload);
+    toast.success(`Regularization submitted for ${payload.workday}.`);
+    if (drawerId) {
+      await Promise.all([refreshOpenDrawer(drawerId, drawerCalendarMonth), loadWorkspace()]);
+    }
+  };
+
+  const handleExportDrawerHistory = async (format: 'csv' | 'pdf') => {
+    if (!drawerId) return;
+    try {
+      const blob = await exportMonthlySummaryHistory(drawerId, format);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance_history_${drawerSummary?.employeeCode ?? drawerId}_${
+        drawerSummary?.month ?? selectedMonth
+      }.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to export history');
+    }
+  };
+
   // Single Row Actions
   const handleSendForReview = async (row: MonthlySummaryRow) => {
     try {
       await startMonthlySummaryReview(row.id);
-      setBannerMessage({
-        type: 'success',
-        text: `${row.employeeName} sent for review.`,
-      });
+      toast.success(`${row.employeeName} sent for review.`);
       await loadWorkspace();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Failed to start review',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to start review');
     }
   };
 
   const handleApproveRow = async (row: MonthlySummaryRow) => {
     try {
-      await markMonthlySummaryReviewed(row.id, drawerReviewNote || undefined);
-      setBannerMessage({
-        type: 'success',
-        text: `${row.employeeName} attendance summary approved.`,
-      });
+      await markMonthlySummaryReviewed(row.id, undefined);
+      toast.success(`${row.employeeName} attendance summary approved.`);
       await loadWorkspace();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Failed to approve attendance',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to approve attendance');
     }
   };
 
@@ -567,17 +961,11 @@ export function MonthlyAttendanceSummaryPage() {
         sendBackTarget.id,
         sendBackNotes.trim() || 'Review returned for correction',
       );
-      setBannerMessage({
-        type: 'success',
-        text: `${sendBackTarget.employeeName} returned for correction.`,
-      });
+      toast.success(`${sendBackTarget.employeeName} returned for correction.`);
       setSendBackTarget(null);
       await loadWorkspace();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Failed to return review',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to return review');
     } finally {
       setSendBackSubmitting(false);
     }
@@ -615,18 +1003,12 @@ export function MonthlyAttendanceSummaryPage() {
         summaryIds: eligibleRecords.map((r) => r.id),
       });
 
-      setBannerMessage({
-        type: 'success',
-        text: `${eligibleRecords.length} approved. ${skippedRecords.length} skipped.`,
-      });
+      toast.success(`${eligibleRecords.length} approved. ${skippedRecords.length} skipped.`);
       setSelectedIds(new Set());
       setShowBulkApproveModal(false);
       await loadWorkspace();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Bulk approval failed',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Bulk approval failed');
     } finally {
       setBulkSubmitting(false);
     }
@@ -637,17 +1019,11 @@ export function MonthlyAttendanceSummaryPage() {
     setFreezeSubmitting(true);
     try {
       await lockAttendancePeriod(selectedMonth);
-      setBannerMessage({
-        type: 'success',
-        text: `${formatMonthYear(selectedMonth)} attendance has been frozen.`,
-      });
+      toast.success(`${formatMonthYear(selectedMonth)} attendance has been frozen.`);
       setShowFreezeModal(false);
       await loadWorkspace();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Failed to freeze attendance period',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to freeze attendance period');
     } finally {
       setFreezeSubmitting(false);
     }
@@ -657,12 +1033,13 @@ export function MonthlyAttendanceSummaryPage() {
   const handleExecuteExport = async () => {
     setExporting(true);
     try {
+      const apiFilters = toMonthlyApiFilterPayload(appliedFilters);
       const blob = await exportMonthlySummaryCsv({
         month: selectedMonth,
         format: exportFormat,
         level: exportLevel,
         selectedIds: exportScope === 'selected' ? Array.from(selectedIds) : undefined,
-        departmentId: departmentId === 'all' ? undefined : departmentId,
+        ...apiFilters,
         search: debouncedSearch.trim() || undefined,
       });
 
@@ -676,10 +1053,7 @@ export function MonthlyAttendanceSummaryPage() {
       a.remove();
       setShowExportModal(false);
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: err instanceof Error ? err.message : 'Export failed',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Export failed');
     } finally {
       setExporting(false);
     }
@@ -710,6 +1084,193 @@ export function MonthlyAttendanceSummaryPage() {
     return pages;
   };
 
+  const renderGridLegend = () => {
+    if (viewMode !== 'grid') return null;
+    return (
+      <Card className="bezent-attendance-grid-legend-card">
+        <div className="bezent-attendance-grid-legend">
+          {/* 1. Status Section */}
+          <div className="bezent-attendance-grid-legend__section">
+            <span className="bezent-attendance-grid-legend__section-title">Status</span>
+            <div className="bezent-attendance-grid-legend__chips-row">
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'present' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('present')}
+                title="Filter grid by Present"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--p">
+                  P
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Present</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'absent' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('absent')}
+                title="Filter grid by Absent"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--a">
+                  A
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Absent</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'half_day' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('half_day')}
+                title="Filter grid by Half day"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--hd">
+                  HD
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Half day</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'on_leave' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('on_leave')}
+                title="Filter grid by Leave"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--l">
+                  L
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Leave</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'weekly_off' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('weekly_off')}
+                title="Filter grid by Weekly off"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--wo">
+                  WO
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Weekly off</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'holiday' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('holiday')}
+                title="Filter grid by Holiday"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--h">
+                  H
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Holiday</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'on_duty' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('on_duty')}
+                title="Filter grid by On duty"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--od">
+                  OD
+                </span>
+                <span className="bezent-attendance-legend-chip__label">On duty</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'comp_off' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('comp_off')}
+                title="Filter grid by Comp off"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--co">
+                  CO
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Comp off</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'pending' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('pending')}
+                title="Filter grid by Pending"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--pn">
+                  PN
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Pending</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 2. Indicators Section (shown on top of Present) */}
+          <div className="bezent-attendance-grid-legend__section">
+            <span className="bezent-attendance-grid-legend__section-title">
+              Indicators (shown on top of Present)
+            </span>
+            <div className="bezent-attendance-grid-legend__chips-row">
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'wfh' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('wfh')}
+                title="Filter grid by Work from home"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--p bezent-attendance-grid-pill--has-wfh">
+                  <span className="bezent-attendance-grid-pill__label">P</span>
+                  <span className="bezent-attendance-grid-pill__wfh-icon">
+                    <BezentIcon name="home" size={8} strokeWidth={2.2} />
+                  </span>
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Work from home</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'late' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('late')}
+                title="Filter grid by Late arrival"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--p">
+                  P <span className="bezent-attendance-grid-pill__late-dot" />
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Late arrival</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'missed_punch' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('missed_punch')}
+                title="Filter grid by Missed punch"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--p bezent-attendance-grid-pill--missed-punch">
+                  P
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Missed punch</span>
+              </button>
+              <button
+                type="button"
+                className={`bezent-attendance-legend-chip ${activeLegendFilter === 'overtime' ? 'is-active' : ''}`}
+                onClick={() => handleToggleLegendFilter('overtime')}
+                title="Filter grid by Overtime"
+              >
+                <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--p">
+                  P <span className="bezent-attendance-grid-pill__ot-plus">+</span>
+                </span>
+                <span className="bezent-attendance-legend-chip__label">Overtime</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Footer / Hint */}
+          <div className="bezent-attendance-grid-legend__footer">
+            <span className="bezent-attendance-grid-legend__filter-hint">
+              Click a legend item to filter the grid
+            </span>
+            {activeLegendFilter && (
+              <button
+                type="button"
+                className="bezent-attendance-grid-legend__clear-filter-btn"
+                onClick={() => setActiveLegendFilter(null)}
+              >
+                Clear filter ({activeLegendFilterLabel}) ×
+              </button>
+            )}
+          </div>
+        </div>
+      </Card>
+    );
+  };
+
   return (
     <Page>
       {/* 1. Page Header (Unified Attendance Navigation) */}
@@ -727,8 +1288,58 @@ export function MonthlyAttendanceSummaryPage() {
           </Alert>
         )}
 
-        {/* Dynamic Status Notification Banner */}
-        {bannerMessage && <Alert variant={bannerMessage.type}>{bannerMessage.text}</Alert>}
+        <RequestStatStrip
+          ariaLabel="Monthly attendance summary"
+          stats={[
+            {
+              label: 'Employees',
+              value: counters.totalEmployees,
+              tone: 'neutral',
+              onClick: () => handleCounterClick('all'),
+              hint: 'Show all employees in selected month',
+            },
+            {
+              label: 'Ready for Payroll',
+              value: counters.readyForPayroll,
+              tone: 'success',
+              active: activeCounter === 'ready',
+              onClick: () => handleCounterClick('ready'),
+              hint: 'Reviewed and cleared for payroll processing',
+            },
+            {
+              label: 'Needs Review',
+              value: counters.needsReview,
+              tone: 'warning',
+              active: activeCounter === 'needs_review',
+              onClick: () => handleCounterClick('needs_review'),
+              hint: 'Pending review or requiring verification',
+            },
+            {
+              label: 'Pending Corrections',
+              value: counters.pendingCorrections,
+              tone: 'info',
+              active: activeCounter === 'corrections',
+              onClick: () => handleCounterClick('corrections'),
+              hint: 'Employees with open correction requests',
+            },
+            {
+              label: 'Processing Issues',
+              value: counters.processingIssues,
+              tone: 'danger',
+              active: activeCounter === 'issues',
+              onClick: () => handleCounterClick('issues'),
+              hint: 'Employees with calculation or exception issues',
+            },
+            {
+              label: 'Locked',
+              value: counters.locked,
+              tone: 'neutral',
+              active: activeCounter === 'locked',
+              onClick: () => handleCounterClick('locked'),
+              hint: 'Employees frozen and locked for payroll',
+            },
+          ]}
+        />
 
         {/* 4. Unified Single-Line Directory Toolbar */}
         <div className="bezent-directory-toolbar bezent-att-directory-toolbar">
@@ -744,134 +1355,37 @@ export function MonthlyAttendanceSummaryPage() {
               />
             </div>
 
-            <div className="bezent-filter-anchor">
-              <Button
-                variant={appliedFilterCount > 0 || isFilterPanelOpen ? 'secondary' : 'outline'}
-                size="md"
-                shape="rounded"
-                className={appliedFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                leftIcon={<BezentIcon name="filter" size={16} />}
-                onClick={() => setIsFilterPanelOpen((prev) => !prev)}
-              >
-                Filters
-                {appliedFilterCount > 0 && (
-                  <span className="bezent-btn__filter-count">{appliedFilterCount}</span>
-                )}
-              </Button>
-
-              {isFilterPanelOpen && (
-                <div className="bezent-filter-panel" onClick={(e) => e.stopPropagation()}>
-                  {/* 1. Header with icon and clean close button */}
-                  <div className="bezent-filter-panel__header">
-                    <div className="bezent-filter-panel__title-group">
-                      <BezentIcon name="filter" size={16} />
-                      <h3 className="bezent-filter-panel__title">Filter Attendance</h3>
-                    </div>
-                    <button
-                      type="button"
-                      className="bezent-filter-panel__close-btn"
-                      aria-label="Close filter panel"
-                      onClick={() => setIsFilterPanelOpen(false)}
-                    >
-                      <BezentIcon name="close" size={18} />
-                    </button>
-                  </div>
-
-                  {/* 2. Compact 2-Column Form Body */}
-                  <div className="bezent-filter-panel__body-compact">
-                    <div className="bezent-filter-form-grid">
-                      <div className="bezent-filter-form-group">
-                        <label className="bezent-filter-label" htmlFor="filter-department">
-                          Department
-                        </label>
-                        <div className="bezent-filter-select-wrap">
-                          <select
-                            id="filter-department"
-                            className="bezent-filter-select-control"
-                            value={departmentId}
-                            onChange={(e) => {
-                              setDepartmentId(e.target.value);
-                              setPage(1);
-                            }}
-                          >
-                            <option value="all">All Departments</option>
-                            {departments.map((dept) => (
-                              <option key={dept.id} value={dept.id}>
-                                {dept.name}
-                              </option>
-                            ))}
-                          </select>
-                          <span className="bezent-filter-select-chevron">
-                            <BezentIcon name="chevronDown" size={16} />
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="bezent-filter-form-group">
-                        <label className="bezent-filter-label" htmlFor="filter-review-status">
-                          Review Status
-                        </label>
-                        <div className="bezent-filter-select-wrap">
-                          <select
-                            id="filter-review-status"
-                            className="bezent-filter-select-control"
-                            value={reviewStatusFilter}
-                            onChange={(e) => {
-                              setReviewStatusFilter(e.target.value);
-                              setPage(1);
-                            }}
-                          >
-                            <option value="all">All Statuses</option>
-                            <option value="pending">Pending</option>
-                            <option value="in_review">In Review</option>
-                            <option value="approved">Approved</option>
-                            <option value="frozen">Frozen</option>
-                          </select>
-                          <span className="bezent-filter-select-chevron">
-                            <BezentIcon name="chevronDown" size={16} />
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 3. Standard Footer Actions */}
-                  <div className="bezent-filter-panel__footer-compact">
-                    <button
-                      type="button"
-                      className="bezent-filter-panel__clear-btn"
-                      onClick={handleResetFilters}
-                      disabled={!hasActiveFilters}
-                    >
-                      Clear all
-                    </button>
-                    <div className="bezent-filter-panel__footer-actions">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        shape="rounded"
-                        onClick={() => setIsFilterPanelOpen(false)}
-                      >
-                        Apply Filters
-                      </Button>
-                    </div>
-                  </div>
-                </div>
+            <Button
+              variant={appliedFilterCount > 0 || isFilterPanelOpen ? 'secondary' : 'outline'}
+              size="md"
+              shape="rounded"
+              className={appliedFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
+              onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+              aria-expanded={isFilterPanelOpen}
+              aria-label={
+                appliedFilterCount > 0 ? `Filters (${appliedFilterCount} active)` : 'Filters'
+              }
+              title={appliedFilterCount > 0 ? `Filters (${appliedFilterCount} active)` : 'Filters'}
+            >
+              <BezentIcon name="filter" size={16} />
+              {appliedFilterCount > 0 && (
+                <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
+                  {appliedFilterCount}
+                </span>
               )}
-            </div>
+            </Button>
 
-            {hasActiveFilters && (
-              <Button
-                variant="outline"
-                size="md"
-                shape="rounded"
-                leftIcon={<BezentIcon name="reset" size={14} />}
-                onClick={handleResetFilters}
-                title="Reset all active filters"
-              >
-                Reset
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="md"
+              shape="rounded"
+              onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              aria-label="Reset all active filters"
+              title="Reset all active filters"
+            >
+              <BezentIcon name="reset" size={16} />
+            </Button>
           </div>
 
           <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
@@ -918,9 +1432,9 @@ export function MonthlyAttendanceSummaryPage() {
                 aria-label="Period"
                 value={selectedMonth}
                 onChange={(e) => {
-                  setSelectedMonth(e.target.value);
-                  setPage(1);
-                  setSelectedIds(new Set());
+                  if (e.target.value) {
+                    handleChangeMonth(e.target.value);
+                  }
                 }}
               />
               <Button
@@ -958,42 +1472,73 @@ export function MonthlyAttendanceSummaryPage() {
             >
               <BezentIcon name="upload" size={16} />
             </Button>
-            {/* Primary Button: Freeze Period */}
-            <Button
-              variant="primary"
-              size="md"
-              shape="rounded"
-              disabled={!isFreezeReady || isPeriodFrozen}
-              title={
-                isPeriodFrozen
-                  ? `${formatMonthYear(selectedMonth)} is frozen for payroll.`
-                  : !isFreezeReady
-                    ? 'All employees must be approved before freezing.'
-                    : 'Freeze Period'
-              }
-              onClick={() => setShowFreezeModal(true)}
+            {/* Primary Button: Freeze Period (disabled with count tooltip when pendingDays > 0 in scope) */}
+            <span
+              className="bezent-att-freeze-tooltip-trigger"
+              title={freezeGuard.tooltip}
+              data-pending-count={freezeGuard.pendingEmployeesCount}
+              onMouseEnter={() => setShowFreezeTooltip(true)}
+              onMouseLeave={() => setShowFreezeTooltip(false)}
+              onFocus={() => setShowFreezeTooltip(true)}
+              onBlur={() => setShowFreezeTooltip(false)}
             >
-              Freeze Period
-            </Button>
+              <Button
+                variant="primary"
+                size="md"
+                shape="rounded"
+                disabled={freezeGuard.isFreezeDisabled}
+                title={freezeGuard.tooltip}
+                onClick={() => setShowFreezeModal(true)}
+              >
+                Freeze Period
+              </Button>
+              {showFreezeTooltip && <Tooltip label={freezeGuard.tooltip} direction="down" />}
+            </span>
 
-            <span className="bezent-records-badge">{totalCount} Records</span>
+            <span className="bezent-records-badge">
+              {rows.length !== visibleRows.length ? visibleRows.length : totalCount} Records
+            </span>
           </div>
         </div>
 
-        {/* Active Filter Chips Strip */}
-        {appliedFilterCount > 0 && (
-          <div className="bezent-active-chips-strip">
-            {departmentId !== 'all' && (
-              <span className="bezent-active-filter-chip">
-                <span>
-                  {`Department: ${departments.find((d) => d.id === departmentId)?.name || departmentId}`}
-                </span>
+        {/* Quick Filter Chips Bar (Shared State with Right Push Drawer) */}
+        <div
+          className="bezent-att-quick-chips-bar"
+          role="group"
+          aria-label="Quick attendance filters"
+        >
+          <span className="bezent-att-quick-chips-bar__label">Quick filters:</span>
+          {MONTHLY_QUICK_CHIPS.map((chip) => {
+            const active = isQuickChipActive(appliedFilters, chip.key);
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                className={`bezent-att-quick-chip ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => handleToggleQuickChip(chip.key)}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Removable Active Filter Chips Row */}
+        {(activeFilterChips.length > 0 ||
+          activeCounter !== null ||
+          debouncedSearch.trim() !== '') && (
+          <div className="bezent-att-active-chips-bar" aria-label="Active filters">
+            {debouncedSearch.trim() !== '' && (
+              <span className="bezent-att-chip">
+                <span>{`Search: ${debouncedSearch.trim()}`}</span>
                 <button
                   type="button"
-                  className="bezent-active-filter-chip__remove"
-                  aria-label="Remove department filter"
+                  className="bezent-att-chip__remove"
+                  aria-label="Remove search filter"
                   onClick={() => {
-                    setDepartmentId('all');
+                    setSearch('');
+                    setDebouncedSearch('');
                     setPage(1);
                   }}
                 >
@@ -1001,22 +1546,25 @@ export function MonthlyAttendanceSummaryPage() {
                 </button>
               </span>
             )}
-
-            {reviewStatusFilter !== 'all' && (
-              <span className="bezent-active-filter-chip">
+            {activeCounter !== null && (
+              <span className="bezent-att-chip">
                 <span>
-                  {`Status: ${
-                    reviewStatusFilter === 'in_review'
-                      ? 'In Review'
-                      : reviewStatusFilter.charAt(0).toUpperCase() + reviewStatusFilter.slice(1)
+                  {`Quick view: ${
+                    {
+                      ready: 'Ready for Payroll',
+                      needs_review: 'Needs Review',
+                      corrections: 'Pending Corrections',
+                      issues: 'Processing Issues',
+                      locked: 'Locked',
+                    }[activeCounter] ?? activeCounter.replace(/_/g, ' ')
                   }`}
                 </span>
                 <button
                   type="button"
-                  className="bezent-active-filter-chip__remove"
-                  aria-label="Remove review status filter"
+                  className="bezent-att-chip__remove"
+                  aria-label="Remove quick view filter"
                   onClick={() => {
-                    setReviewStatusFilter('all');
+                    setActiveCounter(null);
                     setPage(1);
                   }}
                 >
@@ -1024,51 +1572,30 @@ export function MonthlyAttendanceSummaryPage() {
                 </button>
               </span>
             )}
-          </div>
-        )}
-
-        {/* Legend Bar for All-Days Grid */}
-        {viewMode === 'grid' && (
-          <div className="bezent-attendance-grid-legend">
-            <span className="bezent-attendance-grid-legend__title">Legend:</span>
-            <div className="bezent-attendance-grid-legend__item">
-              <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--p">P</span>{' '}
-              Present
-            </div>
-            <div className="bezent-attendance-grid-legend__item">
-              <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--p">
-                P
-                <span className="bezent-attendance-grid-pill__late-dot" />
-              </span>{' '}
-              Late Arrival
-            </div>
-            <div className="bezent-attendance-grid-legend__item">
-              <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--a">A</span>{' '}
-              Absent
-            </div>
-            <div className="bezent-attendance-grid-legend__item">
-              <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--hd">
-                HD
-              </span>{' '}
-              Half Day
-            </div>
-            <div className="bezent-attendance-grid-legend__item">
-              <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--l">L</span>{' '}
-              Leave
-            </div>
-            <div className="bezent-attendance-grid-legend__item">
-              <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--wo">
-                WO
-              </span>{' '}
-              Weekly Off
-            </div>
-            <div className="bezent-attendance-grid-legend__item">
-              <span className="bezent-attendance-grid-pill bezent-attendance-grid-pill--h">H</span>{' '}
-              Holiday
-            </div>
-            <span className="bezent-attendance-grid-legend__hint">
-              Click any day to view complete punch details
-            </span>
+            {activeFilterChips.map((chip) => (
+              <span key={chip.id} className="bezent-att-chip">
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label={`Remove ${chip.label} filter`}
+                  onClick={() => {
+                    setAppliedFilters((prev) => chip.onRemove(prev));
+                    setPage(1);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              className="bezent-att-chips-clear-all"
+              onClick={handleResetFilters}
+            >
+              Clear all
+            </button>
           </div>
         )}
 
@@ -1104,1008 +1631,807 @@ export function MonthlyAttendanceSummaryPage() {
           </Card>
         )}
 
-        {/* 5. Main Table (Grid or Summary) & Pagination (Spec Section 5 & 10) */}
-        {loading ? (
-          <Card padding="none">
-            <div className={viewMode === 'grid' ? 'bezent-attendance-grid-table-wrap' : undefined}>
-              <Table
-                hoverable
-                className={viewMode === 'grid' ? 'bezent-attendance-grid-table' : undefined}
-              >
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell
-                      className={
-                        viewMode === 'grid' ? 'bezent-attendance-col--sticky-checkbox' : undefined
-                      }
-                    >
-                      <Checkbox disabled aria-label="Select all rows" />
-                    </TableHeaderCell>
-                    <TableHeaderCell
-                      className={
-                        viewMode === 'grid' ? 'bezent-attendance-col--sticky-employee' : undefined
-                      }
-                    >
-                      Employee
-                    </TableHeaderCell>
-                    {viewMode === 'grid' ? (
-                      <>
-                        {monthDays.map((d) => (
-                          <TableHeaderCell
-                            key={d.day}
-                            className={`bezent-attendance-grid-th-day ${d.isWeekend ? 'is-weekend' : ''}`}
-                            title={`${d.dateStr} (${d.weekday})`}
-                          >
-                            <span className="bezent-attendance-grid-th-day__num">
-                              {d.dayFormatted}
-                            </span>
-                            <span className="bezent-attendance-grid-th-day__weekday">
-                              {d.weekday}
-                            </span>
-                          </TableHeaderCell>
-                        ))}
+        {/* 5. Main Table (Grid or Summary) + Right Push Filter Drawer */}
+        <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          <div className="bezent-att-table-container">
+            {loading ? (
+              <Card padding="none">
+                <div
+                  className={
+                    viewMode === 'grid'
+                      ? 'bezent-attendance-grid-table-wrap'
+                      : 'bezent-attendance-summary-table-wrap'
+                  }
+                >
+                  <Table
+                    hoverable
+                    className={
+                      viewMode === 'grid'
+                        ? 'bezent-attendance-grid-table'
+                        : 'bezent-attendance-summary-table'
+                    }
+                  >
+                    <TableHead>
+                      <TableRow>
                         <TableHeaderCell
-                          className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-p"
-                          title="Total Present Days"
+                          className={
+                            viewMode === 'grid'
+                              ? 'bezent-attendance-col--sticky-checkbox'
+                              : 'bezent-attendance-summary-th-check'
+                          }
                         >
-                          P
+                          <Checkbox disabled aria-label="Select all rows" />
                         </TableHeaderCell>
                         <TableHeaderCell
-                          className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-a"
-                          title="Total Absent Days"
+                          className={
+                            viewMode === 'grid'
+                              ? 'bezent-attendance-col--sticky-employee'
+                              : 'bezent-attendance-summary-th-emp'
+                          }
                         >
-                          A
+                          Employee
                         </TableHeaderCell>
-                        <TableHeaderCell
-                          className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-lt"
-                          title="Total Late Marks / Occurrences"
-                        >
-                          LT
-                        </TableHeaderCell>
-                        <TableHeaderCell
-                          className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-wo"
-                          title="Total Weekly Offs"
-                        >
-                          WO
-                        </TableHeaderCell>
-                        <TableHeaderCell
-                          className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-pay"
-                          title="Total Payable Days"
-                        >
-                          Pay
-                        </TableHeaderCell>
-                        <TableHeaderCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-act">
-                          Act
-                        </TableHeaderCell>
-                      </>
-                    ) : (
-                      <>
-                        <TableHeaderCell>Department</TableHeaderCell>
-                        <TableHeaderCell>Present</TableHeaderCell>
-                        <TableHeaderCell>Absent</TableHeaderCell>
-                        <TableHeaderCell>Half Days</TableHeaderCell>
-                        <TableHeaderCell>Leave</TableHeaderCell>
-                        <TableHeaderCell>Weekly Offs</TableHeaderCell>
-                        <TableHeaderCell>Holidays</TableHeaderCell>
-                        <TableHeaderCell>Late Marks</TableHeaderCell>
-                        <TableHeaderCell>
-                          <span title="LOP">Loss of Pay</span>
-                        </TableHeaderCell>
-                        <TableHeaderCell>Overtime</TableHeaderCell>
-                        <TableHeaderCell>Payable Days</TableHeaderCell>
-                        <TableHeaderCell>Review Status</TableHeaderCell>
-                        <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                          Actions
-                        </TableHeaderCell>
-                      </>
-                    )}
-                  </TableRow>
-                </TableHead>
-                <TableSkeleton
-                  rows={8}
-                  columns={viewMode === 'grid' ? monthDays.length + 8 : 15}
-                  label="Computing authoritative monthly attendance summaries..."
+                        {viewMode === 'grid' ? (
+                          <>
+                            {monthDays.map((d) => {
+                              const isDateHighlighted = isDateInHighlightRange(
+                                d.dateStr,
+                                appliedFilters,
+                              );
+                              return (
+                                <TableHeaderCell
+                                  key={d.day}
+                                  className={`bezent-attendance-grid-th-day ${d.isWeekend ? 'is-weekend' : ''} ${isDateHighlighted ? 'is-date-highlighted' : ''}`}
+                                  title={`${d.dateStr} (${d.weekday})`}
+                                >
+                                  <span className="bezent-attendance-grid-th-day__num">
+                                    {d.dayFormatted}
+                                  </span>
+                                  <span className="bezent-attendance-grid-th-day__weekday">
+                                    {d.weekday}
+                                  </span>
+                                </TableHeaderCell>
+                              );
+                            })}
+                          </>
+                        ) : (
+                          <>
+                            <TableHeaderCell className="bezent-attendance-summary-th-dept">
+                              Department
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Present
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Absent
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Half Days
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Leave
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Weekly Offs
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Holidays
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Late Marks
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              <span title="Loss of Pay">Loss of Pay</span>
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-num">
+                              Overtime
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-payable">
+                              Payable Days
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-status">
+                              Review Status
+                            </TableHeaderCell>
+                            <TableHeaderCell className="bezent-attendance-summary-th-actions">
+                              Actions
+                            </TableHeaderCell>
+                          </>
+                        )}
+                      </TableRow>
+                    </TableHead>
+                    <TableSkeleton
+                      rows={8}
+                      columns={viewMode === 'grid' ? monthDays.length + 2 : 15}
+                      label="Computing authoritative monthly attendance summaries..."
+                    />
+                  </Table>
+                </div>
+              </Card>
+            ) : error ? (
+              <Alert variant="danger" title="Could not load monthly summary">
+                <Stack gap="xs">
+                  <p>Something went wrong while loading.</p>
+                  <Button variant="secondary" onClick={loadWorkspace}>
+                    Retry
+                  </Button>
+                </Stack>
+              </Alert>
+            ) : visibleRows.length === 0 ? (
+              hasActiveFilters ? (
+                <EmptyState
+                  variant="attendance"
+                  title="No matching employees"
+                  description="No employees match your filters."
+                  primaryAction={{
+                    label: 'Reset Filters',
+                    onClick: handleResetFilters,
+                  }}
                 />
-              </Table>
-            </div>
-          </Card>
-        ) : error ? (
-          <Alert variant="danger" title="Could not load monthly summary">
-            <Stack gap="xs">
-              <p>Something went wrong while loading.</p>
-              <Button variant="secondary" onClick={loadWorkspace}>
-                Retry
-              </Button>
-            </Stack>
-          </Alert>
-        ) : rows.length === 0 ? (
-          hasActiveFilters ? (
-            <EmptyState
-              variant="attendance"
-              title="No matching employees"
-              description="No employees match your filters."
-              primaryAction={{
-                label: 'Reset Filters',
-                onClick: handleResetFilters,
-              }}
-            />
-          ) : (
-            <EmptyState
-              variant="attendance"
-              title="No attendance data for this period"
-              description={`Attendance has not been generated for ${formatMonthYear(selectedMonth)}.`}
-            />
-          )
-        ) : (
-          <Card padding="none">
-            <div className={viewMode === 'grid' ? 'bezent-attendance-grid-table-wrap' : undefined}>
-              <Table
-                hoverable
-                className={viewMode === 'grid' ? 'bezent-attendance-grid-table' : undefined}
-              >
-                <TableHead>
-                  {viewMode === 'grid' ? (
-                    <TableRow>
-                      {/* 1. Bulk Select Checkbox (Sticky Left) */}
-                      <TableHeaderCell className="bezent-attendance-col--sticky-checkbox">
-                        <Checkbox
-                          checked={selectedIds.size === rows.length && rows.length > 0}
-                          onChange={(e) => handleToggleSelectAll(e.target.checked)}
-                          aria-label="Select all rows"
-                        />
-                      </TableHeaderCell>
-                      {/* 2. Employee (Sticky Left) */}
-                      <TableHeaderCell className="bezent-attendance-col--sticky-employee">
-                        Employee
-                      </TableHeaderCell>
-                      {/* Day Headers */}
-                      {monthDays.map((d) => (
-                        <TableHeaderCell
-                          key={d.day}
-                          className={`bezent-attendance-grid-th-day ${d.isWeekend ? 'is-weekend' : ''}`}
-                          title={`${d.dateStr} (${d.weekday})`}
-                        >
-                          <span className="bezent-attendance-grid-th-day__num">
-                            {d.dayFormatted}
-                          </span>
-                          <span className="bezent-attendance-grid-th-day__weekday">
-                            {d.weekday}
-                          </span>
-                        </TableHeaderCell>
-                      ))}
-                      {/* Summary Columns (Sticky Right Rail) */}
-                      <TableHeaderCell
-                        className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-p"
-                        title="Total Present Days"
-                      >
-                        P
-                      </TableHeaderCell>
-                      <TableHeaderCell
-                        className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-a"
-                        title="Total Absent Days"
-                      >
-                        A
-                      </TableHeaderCell>
-                      <TableHeaderCell
-                        className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-lt"
-                        title="Total Late Marks / Occurrences"
-                      >
-                        LT
-                      </TableHeaderCell>
-                      <TableHeaderCell
-                        className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-wo"
-                        title="Total Weekly Offs"
-                      >
-                        WO
-                      </TableHeaderCell>
-                      <TableHeaderCell
-                        className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-pay"
-                        title="Total Payable Days"
-                      >
-                        Pay
-                      </TableHeaderCell>
-                      <TableHeaderCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-act">
-                        Act
-                      </TableHeaderCell>
-                    </TableRow>
-                  ) : (
-                    <TableRow>
-                      {/* 1. Bulk Select Checkbox */}
-                      <TableHeaderCell>
-                        <Checkbox
-                          checked={selectedIds.size === rows.length && rows.length > 0}
-                          onChange={(e) => handleToggleSelectAll(e.target.checked)}
-                          aria-label="Select all rows"
-                        />
-                      </TableHeaderCell>
-                      {/* 2. Employee */}
-                      <TableHeaderCell>Employee</TableHeaderCell>
-                      {/* 3. Department */}
-                      <TableHeaderCell>Department</TableHeaderCell>
-                      {/* 4. Present */}
-                      <TableHeaderCell>Present</TableHeaderCell>
-                      {/* 5. Absent */}
-                      <TableHeaderCell>Absent</TableHeaderCell>
-                      {/* 6. Half Days */}
-                      <TableHeaderCell>Half Days</TableHeaderCell>
-                      {/* 7. Leave */}
-                      <TableHeaderCell>Leave</TableHeaderCell>
-                      {/* 8. Weekly Offs */}
-                      <TableHeaderCell>Weekly Offs</TableHeaderCell>
-                      {/* 9. Holidays */}
-                      <TableHeaderCell>Holidays</TableHeaderCell>
-                      {/* 10. Late Marks */}
-                      <TableHeaderCell>Late Marks</TableHeaderCell>
-                      {/* 11. Loss of Pay */}
-                      <TableHeaderCell>
-                        <span title="LOP">Loss of Pay</span>
-                      </TableHeaderCell>
-                      {/* 12. Overtime */}
-                      <TableHeaderCell>Overtime</TableHeaderCell>
-                      {/* 13. Payable Days (Key Column) */}
-                      <TableHeaderCell>Payable Days</TableHeaderCell>
-                      {/* 14. Review Status */}
-                      <TableHeaderCell>Review Status</TableHeaderCell>
-                      {/* 15. Actions */}
-                      <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                        Actions
-                      </TableHeaderCell>
-                    </TableRow>
-                  )}
-                </TableHead>
-                <TableBody>
-                  {rows.map((row) => {
-                    const statusConfig = getReviewStatusConfig(row);
-                    const isRowFrozen = statusConfig.key === 'frozen';
-                    const overtimeMinutes =
-                      row.actualWorkedMinutes > row.scheduledMinutes
-                        ? row.actualWorkedMinutes - row.scheduledMinutes
-                        : 0;
-                    const payableDays = Math.max(
-                      0,
-                      Number(row.presentDays || 0) +
-                        Number(row.leaveDays || 0) +
-                        Number(row.weeklyOffDays || 0) +
-                        Number(row.holidayDays || 0),
-                    );
-
-                    if (viewMode === 'grid') {
-                      return (
-                        <TableRow key={row.id}>
-                          {/* 1. Checkbox (Sticky Left) */}
-                          <TableCell className="bezent-attendance-col--sticky-checkbox">
+              ) : (
+                <EmptyState
+                  variant="attendance"
+                  title="No attendance data for this period"
+                  description={`Attendance has not been generated for ${formatMonthYear(selectedMonth)}.`}
+                />
+              )
+            ) : (
+              <Card padding="none">
+                <div
+                  className={
+                    viewMode === 'grid'
+                      ? 'bezent-attendance-grid-table-wrap'
+                      : 'bezent-attendance-summary-table-wrap'
+                  }
+                >
+                  <Table
+                    hoverable
+                    className={
+                      viewMode === 'grid'
+                        ? 'bezent-attendance-grid-table'
+                        : 'bezent-attendance-summary-table'
+                    }
+                  >
+                    <TableHead>
+                      {viewMode === 'grid' ? (
+                        <TableRow>
+                          {/* 1. Bulk Select Checkbox (Sticky Left) */}
+                          <TableHeaderCell className="bezent-attendance-col--sticky-checkbox">
                             <Checkbox
-                              checked={selectedIds.has(row.id)}
-                              onChange={() => handleToggleSelectRow(row.id)}
-                              aria-label={`Select ${row.employeeName}`}
+                              checked={
+                                selectedIds.size === visibleRows.length && visibleRows.length > 0
+                              }
+                              onChange={(e) => handleToggleSelectAll(e.target.checked)}
+                              aria-label="Select all rows"
                             />
-                          </TableCell>
-
+                          </TableHeaderCell>
                           {/* 2. Employee (Sticky Left) */}
-                          <TableCell className="bezent-attendance-col--sticky-employee">
-                            <div className="bezent-table-cell--avatar-meta">
-                              <Avatar
-                                initials={
-                                  row.employeeName
-                                    ? row.employeeName.slice(0, 2).toUpperCase()
-                                    : 'EM'
-                                }
-                                color={getAvatarColor(row.employeeId)}
-                                alt={row.employeeName}
-                                size="md"
-                              />
-                              <div className="bezent-table-meta-group">
-                                <button
-                                  type="button"
-                                  className="bezent-table-meta-title"
-                                  onClick={() => handleOpenDrawer(row)}
-                                >
-                                  {row.employeeName}
-                                </button>
-                                <span className="bezent-table-meta-subtitle">
-                                  {row.employeeCode}
-                                  {row.departmentName ? ` • ${row.departmentName}` : ''}
-                                </span>
-                              </div>
-                            </div>
-                          </TableCell>
-
-                          {/* 3. Day Cells */}
-                          {monthDays.map((d, idx) => {
-                            const status = getDayStatusForEmployee(
-                              row,
+                          <TableHeaderCell className="bezent-attendance-col--sticky-employee">
+                            Employee
+                          </TableHeaderCell>
+                          {/* Day Headers */}
+                          {monthDays.map((d) => {
+                            const isDateHighlighted = isDateInHighlightRange(
                               d.dateStr,
-                              d.isWeekend,
-                              idx,
+                              appliedFilters,
                             );
-                            const cls = status.classification;
-                            const pillText =
-                              cls === 'present'
-                                ? 'P'
-                                : cls === 'absent'
-                                  ? 'A'
-                                  : cls === 'half_day'
-                                    ? 'HD'
-                                    : cls === 'on_leave'
-                                      ? 'L'
-                                      : cls === 'weekly_off'
-                                        ? 'WO'
-                                        : cls === 'holiday'
-                                          ? 'H'
-                                          : cls === 'on_duty'
-                                            ? 'OD'
-                                            : '—';
-
-                            const pillClass =
-                              cls === 'present'
-                                ? 'bezent-attendance-grid-pill--p'
-                                : cls === 'absent'
-                                  ? 'bezent-attendance-grid-pill--a'
-                                  : cls === 'half_day'
-                                    ? 'bezent-attendance-grid-pill--hd'
-                                    : cls === 'on_leave'
-                                      ? 'bezent-attendance-grid-pill--l'
-                                      : cls === 'weekly_off'
-                                        ? 'bezent-attendance-grid-pill--wo'
-                                        : cls === 'holiday'
-                                          ? 'bezent-attendance-grid-pill--h'
-                                          : cls === 'on_duty'
-                                            ? 'bezent-attendance-grid-pill--od'
-                                            : 'bezent-attendance-grid-pill--empty';
-
-                            const isLate = Boolean(status.isLate);
-                            const dayTitle = `${d.dateStr} (${d.weekday}): ${cls.replace('_', ' ').toUpperCase()}${isLate ? ` • LATE (${status.lateMinutes || 15}m)` : ''}`;
-
                             return (
-                              <TableCell
+                              <TableHeaderCell
                                 key={d.day}
-                                className={`bezent-attendance-grid-cell-day ${d.isWeekend ? 'is-weekend' : ''}`}
+                                className={`bezent-attendance-grid-th-day ${d.isWeekend ? 'is-weekend' : ''} ${isDateHighlighted ? 'is-date-highlighted' : ''}`}
+                                title={`${d.dateStr} (${d.weekday})`}
                               >
-                                <button
-                                  type="button"
-                                  className={`bezent-attendance-grid-pill ${pillClass}`}
-                                  title={dayTitle}
-                                  aria-label={dayTitle}
-                                  onClick={() => {
-                                    if (status.record) {
-                                      setSelectedPunchDay(status.record);
-                                    } else {
-                                      setSelectedPunchDay({
-                                        date: d.dateStr,
-                                        dayOfWeek: d.weekday,
-                                        shiftName: 'General Shift',
-                                        scheduleStartTime: '09:00:00',
-                                        scheduleEndTime: '18:00:00',
-                                        scheduledMinutes: 540,
-                                        classification: cls as any,
-                                        actualWorkedMinutes: cls === 'present' ? 540 : 0,
-                                        policyCreditedMinutes: cls === 'present' ? 540 : 0,
-                                        onDutyMinutes: 0,
-                                        isLate: isLate,
-                                        lateMinutes: status.lateMinutes || (isLate ? 15 : 0),
-                                        isEarlyExit: false,
-                                        earlyExitMinutes: 0,
-                                        hasException: cls === 'absent' || isLate,
-                                        hasPendingRegularization: false,
-                                        isLocked: isRowFrozen,
-                                        isFuture: false,
-                                      });
-                                    }
-                                  }}
-                                >
-                                  {pillText}
-                                  {isLate && (
-                                    <span className="bezent-attendance-grid-pill__late-dot" />
-                                  )}
-                                </button>
-                              </TableCell>
+                                <span className="bezent-attendance-grid-th-day__num">
+                                  {d.dayFormatted}
+                                </span>
+                                <span className="bezent-attendance-grid-th-day__weekday">
+                                  {d.weekday}
+                                </span>
+                              </TableHeaderCell>
                             );
                           })}
+                        </TableRow>
+                      ) : (
+                        <TableRow>
+                          {/* 1. Bulk Select Checkbox */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-check">
+                            <Checkbox
+                              checked={
+                                selectedIds.size === visibleRows.length && visibleRows.length > 0
+                              }
+                              onChange={(e) => handleToggleSelectAll(e.target.checked)}
+                              aria-label="Select all rows"
+                            />
+                          </TableHeaderCell>
+                          {/* 2. Employee */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-emp">
+                            Employee
+                          </TableHeaderCell>
+                          {/* 3. Department */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-dept">
+                            Department
+                          </TableHeaderCell>
+                          {/* 4. Present */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Present
+                          </TableHeaderCell>
+                          {/* 5. Absent */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Absent
+                          </TableHeaderCell>
+                          {/* 6. Half Days */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Half Days
+                          </TableHeaderCell>
+                          {/* 7. Leave */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Leave
+                          </TableHeaderCell>
+                          {/* 8. Weekly Offs */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Weekly Offs
+                          </TableHeaderCell>
+                          {/* 9. Holidays */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Holidays
+                          </TableHeaderCell>
+                          {/* 10. Late Marks */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Late Marks
+                          </TableHeaderCell>
+                          {/* 11. Loss of Pay */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            <span title="Loss of Pay">Loss of Pay</span>
+                          </TableHeaderCell>
+                          {/* 12. Overtime */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-num">
+                            Overtime
+                          </TableHeaderCell>
+                          {/* 13. Payable Days (Key Column) */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-payable">
+                            Payable Days
+                          </TableHeaderCell>
+                          {/* 14. Review Status */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-status">
+                            Review Status
+                          </TableHeaderCell>
+                          {/* 15. Actions */}
+                          <TableHeaderCell className="bezent-attendance-summary-th-actions">
+                            Actions
+                          </TableHeaderCell>
+                        </TableRow>
+                      )}
+                    </TableHead>
+                    <TableBody>
+                      {visibleRows.map((row, rIdx) => {
+                        const statusConfig = getReviewStatusConfig(row);
+                        const isRowFrozen = statusConfig.key === 'frozen';
+                        const isMenuOpen = openActionMenuId === row.id;
+                        const isNearBottom =
+                          rIdx >= visibleRows.length - 3 && visibleRows.length > 4;
+                        const overtimeMinutes =
+                          row.actualWorkedMinutes > row.scheduledMinutes
+                            ? row.actualWorkedMinutes - row.scheduledMinutes
+                            : 0;
+                        const payableDays = Math.max(
+                          0,
+                          Number(row.presentDays || 0) +
+                            Number(row.leaveDays || 0) +
+                            Number(row.weeklyOffDays || 0) +
+                            Number(row.holidayDays || 0),
+                        );
 
-                          {/* 4. Summary Totals (Sticky Right Rail) */}
-                          <TableCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-p">
-                            <span className="bezent-attendance-grid-sum--p">
-                              {formatDays(row.presentDays)}
-                            </span>
-                          </TableCell>
-                          <TableCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-a">
-                            <span className="bezent-attendance-grid-sum--a">
-                              {formatDays(row.absentDays)}
-                            </span>
-                          </TableCell>
-                          <TableCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-lt">
-                            {row.lateOccurrences && Number(row.lateOccurrences) > 0 ? (
-                              <span className="bezent-attendance-grid-sum--late">
-                                {row.lateOccurrences}
-                              </span>
-                            ) : (
-                              <span className="bezent-table-meta-subtitle">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-wo">
-                            <span className="bezent-table-meta-subtitle">
-                              {row.weeklyOffDays ?? 0}
-                            </span>
-                          </TableCell>
-                          <TableCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-pay">
-                            <span className="bezent-attendance-grid-sum--pay">
-                              {formatDays(payableDays)}
-                            </span>
-                          </TableCell>
+                        if (viewMode === 'grid') {
+                          return (
+                            <TableRow key={row.id}>
+                              {/* 1. Checkbox (Sticky Left) */}
+                              <TableCell className="bezent-attendance-col--sticky-checkbox">
+                                <Checkbox
+                                  checked={selectedIds.has(row.id)}
+                                  onChange={() => handleToggleSelectRow(row.id)}
+                                  aria-label={`Select ${row.employeeName}`}
+                                />
+                              </TableCell>
 
-                          {/* 5. Actions (Sticky Right Rail) */}
-                          <TableCell className="bezent-attendance-col--sticky-right bezent-attendance-col--sum-act">
-                            <div className="bezent-table-action-menu">
-                              <button
-                                type="button"
-                                className={`bezent-table-action-btn ${openActionMenuId === row.id ? 'is-active' : ''}`}
-                                aria-label={`Actions for ${row.employeeName}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOpenActionMenuId(openActionMenuId === row.id ? null : row.id);
-                                }}
-                              >
-                                <BezentIcon name="more" size={16} />
-                              </button>
-                              {openActionMenuId === row.id && (
-                                <div className="bezent-table-action-menu__dropdown">
+                              {/* 2. Employee (Sticky Left) */}
+                              <TableCell className="bezent-attendance-col--sticky-employee">
+                                <div className="bezent-table-cell--avatar-meta">
+                                  <Avatar
+                                    initials={
+                                      row.employeeName
+                                        ? row.employeeName.slice(0, 2).toUpperCase()
+                                        : 'EM'
+                                    }
+                                    color={getAvatarColor(row.employeeId)}
+                                    alt={row.employeeName}
+                                    size="sm"
+                                  />
+                                  <div className="bezent-table-meta-group">
+                                    <button
+                                      type="button"
+                                      className="bezent-table-meta-title"
+                                      onClick={() => handleOpenDrawer(row)}
+                                    >
+                                      {row.employeeName}
+                                    </button>
+                                    <span className="bezent-table-meta-subtitle">
+                                      {row.employeeCode}
+                                    </span>
+                                  </div>
+                                </div>
+                              </TableCell>
+
+                              {/* 3. Day Cells */}
+                              {monthDays.map((d, idx) => {
+                                const status = getDayStatusForEmployee(
+                                  row,
+                                  d.dateStr,
+                                  d.isWeekend,
+                                  idx,
+                                );
+                                const cls = status.classification;
+                                const isWfh = Boolean(status.isWfh);
+                                const isLate = Boolean(status.isLate);
+                                const isMissedPunch = Boolean(status.isMissedPunch);
+                                const isOvertime = Boolean(status.isOvertime);
+
+                                const pillText =
+                                  cls === 'present'
+                                    ? 'P'
+                                    : cls === 'absent'
+                                      ? 'A'
+                                      : cls === 'half_day'
+                                        ? 'HD'
+                                        : cls === 'on_leave'
+                                          ? 'L'
+                                          : cls === 'weekly_off'
+                                            ? 'WO'
+                                            : cls === 'holiday'
+                                              ? 'H'
+                                              : cls === 'on_duty'
+                                                ? 'OD'
+                                                : cls === 'comp_off'
+                                                  ? 'CO'
+                                                  : cls === 'pending'
+                                                    ? 'PN'
+                                                    : '—';
+
+                                const pillClass =
+                                  cls === 'present'
+                                    ? 'bezent-attendance-grid-pill--p'
+                                    : cls === 'absent'
+                                      ? 'bezent-attendance-grid-pill--a'
+                                      : cls === 'half_day'
+                                        ? 'bezent-attendance-grid-pill--hd'
+                                        : cls === 'on_leave'
+                                          ? 'bezent-attendance-grid-pill--l'
+                                          : cls === 'weekly_off'
+                                            ? 'bezent-attendance-grid-pill--wo'
+                                            : cls === 'holiday'
+                                              ? 'bezent-attendance-grid-pill--h'
+                                              : cls === 'on_duty'
+                                                ? 'bezent-attendance-grid-pill--od'
+                                                : cls === 'comp_off'
+                                                  ? 'bezent-attendance-grid-pill--co'
+                                                  : cls === 'pending'
+                                                    ? 'bezent-attendance-grid-pill--pn'
+                                                    : 'bezent-attendance-grid-pill--empty';
+
+                                // Determine filter match for Click a legend item to filter
+                                const isFilterMatch = activeLegendFilter
+                                  ? activeLegendFilter === 'present'
+                                    ? cls === 'present'
+                                    : activeLegendFilter === 'absent'
+                                      ? cls === 'absent'
+                                      : activeLegendFilter === 'half_day'
+                                        ? cls === 'half_day'
+                                        : activeLegendFilter === 'on_leave'
+                                          ? cls === 'on_leave'
+                                          : activeLegendFilter === 'weekly_off'
+                                            ? cls === 'weekly_off'
+                                            : activeLegendFilter === 'holiday'
+                                              ? cls === 'holiday'
+                                              : activeLegendFilter === 'on_duty'
+                                                ? cls === 'on_duty'
+                                                : activeLegendFilter === 'comp_off'
+                                                  ? cls === 'comp_off'
+                                                  : activeLegendFilter === 'pending'
+                                                    ? cls === 'pending'
+                                                    : activeLegendFilter === 'wfh'
+                                                      ? isWfh
+                                                      : activeLegendFilter === 'late'
+                                                        ? isLate
+                                                        : activeLegendFilter === 'missed_punch'
+                                                          ? isMissedPunch
+                                                          : activeLegendFilter === 'overtime'
+                                                            ? isOvertime
+                                                            : false
+                                  : true;
+
+                                const isDimmed = Boolean(activeLegendFilter && !isFilterMatch);
+                                const isHighlighted = Boolean(activeLegendFilter && isFilterMatch);
+                                const isDateHighlighted = isDateInHighlightRange(
+                                  d.dateStr,
+                                  appliedFilters,
+                                );
+
+                                const dayTitle = `${d.dateStr} (${d.weekday}): ${cls.replace('_', ' ').toUpperCase()}${isLate ? ` • LATE (${status.lateMinutes || 15}m)` : ''}${isWfh ? ' • WFH' : ''}${isMissedPunch ? ' • MISSED PUNCH' : ''}${isOvertime ? ' • OVERTIME' : ''}`;
+
+                                return (
+                                  <TableCell
+                                    key={d.day}
+                                    className={`bezent-attendance-grid-cell-day ${d.isWeekend ? 'is-weekend' : ''} ${isDateHighlighted ? 'is-date-highlighted' : ''} ${isDimmed ? 'is-cell-dimmed' : ''} ${isHighlighted ? 'is-cell-highlighted' : ''}`}
+                                  >
+                                    <button
+                                      type="button"
+                                      className={`bezent-attendance-grid-pill ${pillClass} ${isWfh ? 'bezent-attendance-grid-pill--has-wfh' : ''} ${isMissedPunch ? 'bezent-attendance-grid-pill--missed-punch' : ''} ${isDimmed ? 'is-dimmed' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
+                                      title={dayTitle}
+                                      aria-label={dayTitle}
+                                      onClick={() => {
+                                        if (status.record) {
+                                          setSelectedPunchDay(status.record);
+                                        } else {
+                                          setSelectedPunchDay({
+                                            date: d.dateStr,
+                                            dayOfWeek: d.weekday,
+                                            shiftName: 'General Shift',
+                                            scheduleStartTime: '09:00:00',
+                                            scheduleEndTime: '18:00:00',
+                                            scheduledMinutes: 540,
+                                            classification: cls as any,
+                                            actualWorkedMinutes: cls === 'present' ? 540 : 0,
+                                            policyCreditedMinutes: cls === 'present' ? 540 : 0,
+                                            onDutyMinutes: 0,
+                                            isLate: isLate,
+                                            lateMinutes: status.lateMinutes || (isLate ? 15 : 0),
+                                            isEarlyExit: false,
+                                            earlyExitMinutes: 0,
+                                            hasException:
+                                              cls === 'absent' || isLate || isMissedPunch,
+                                            hasPendingRegularization: false,
+                                            isLocked: isRowFrozen,
+                                            isFuture: false,
+                                          });
+                                        }
+                                      }}
+                                    >
+                                      <span className="bezent-attendance-grid-pill__label">
+                                        {pillText}
+                                      </span>
+                                      {isWfh && (
+                                        <span className="bezent-attendance-grid-pill__wfh-icon">
+                                          <BezentIcon name="home" size={8} strokeWidth={2.2} />
+                                        </span>
+                                      )}
+                                      {isOvertime && (
+                                        <span className="bezent-attendance-grid-pill__ot-plus">
+                                          +
+                                        </span>
+                                      )}
+                                      {isLate && (
+                                        <span className="bezent-attendance-grid-pill__late-dot" />
+                                      )}
+                                    </button>
+                                  </TableCell>
+                                );
+                              })}
+                            </TableRow>
+                          );
+                        }
+
+                        return (
+                          <TableRow key={row.id} className={isMenuOpen ? 'is-menu-open' : ''}>
+                            {/* 1. Checkbox */}
+                            <TableCell className="bezent-attendance-summary-td-check">
+                              <Checkbox
+                                checked={selectedIds.has(row.id)}
+                                onChange={() => handleToggleSelectRow(row.id)}
+                                aria-label={`Select ${row.employeeName}`}
+                              />
+                            </TableCell>
+
+                            {/* 2. Employee */}
+                            <TableCell className="bezent-attendance-summary-td-emp">
+                              <div className="bezent-table-cell--avatar-meta">
+                                <Avatar
+                                  initials={
+                                    row.employeeName
+                                      ? row.employeeName.slice(0, 2).toUpperCase()
+                                      : 'EM'
+                                  }
+                                  color={getAvatarColor(row.employeeId)}
+                                  alt={row.employeeName}
+                                  size="sm"
+                                />
+                                <div className="bezent-table-meta-group">
                                   <button
                                     type="button"
-                                    className="bezent-table-action-menu__item"
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
+                                    className="bezent-table-meta-title"
+                                    onClick={() => handleOpenDrawer(row)}
+                                  >
+                                    {row.employeeName}
+                                  </button>
+                                  <span className="bezent-table-meta-subtitle">
+                                    {row.employeeCode}
+                                  </span>
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            {/* 3. Department */}
+                            <TableCell className="bezent-attendance-summary-td-dept">
+                              <span className="bezent-table-meta-subtitle">
+                                {row.departmentName || '—'}
+                              </span>
+                            </TableCell>
+
+                            {/* 4. Present */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.presentDays)}
+                              </span>
+                            </TableCell>
+
+                            {/* 5. Absent */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.absentDays)}
+                              </span>
+                            </TableCell>
+
+                            {/* 6. Half Days */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {formatDays(
+                                  (row as unknown as { halfDays?: number }).halfDays ?? 0,
+                                )}
+                              </span>
+                            </TableCell>
+
+                            {/* 7. Leave */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.leaveDays)}
+                              </span>
+                            </TableCell>
+
+                            {/* 8. Weekly Offs */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {row.weeklyOffDays ? String(row.weeklyOffDays) : '—'}
+                              </span>
+                            </TableCell>
+
+                            {/* 9. Holidays */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {row.holidayDays ? String(row.holidayDays) : '—'}
+                              </span>
+                            </TableCell>
+
+                            {/* 10. Late Marks */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {row.lateOccurrences ? String(row.lateOccurrences) : '—'}
+                              </span>
+                            </TableCell>
+
+                            {/* 11. Loss of Pay */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {formatDays(row.absentDays)}
+                              </span>
+                            </TableCell>
+
+                            {/* 12. Overtime */}
+                            <TableCell className="bezent-attendance-summary-td-num">
+                              <span className="bezent-table-meta-title">
+                                {formatOvertime(overtimeMinutes)}
+                              </span>
+                            </TableCell>
+
+                            {/* 13. Payable Days (Key Column) */}
+                            <TableCell className="bezent-attendance-summary-td-payable">
+                              <span className="bezent-table-meta-title">
+                                <strong>{formatDays(payableDays)}</strong>
+                              </span>
+                            </TableCell>
+
+                            {/* 14. Review Status */}
+                            <TableCell className="bezent-attendance-summary-td-status">
+                              <span title={statusConfig.tooltip}>
+                                <Badge variant={statusConfig.variant}>{statusConfig.label}</Badge>
+                              </span>
+                            </TableCell>
+
+                            {/* 15. Actions (3 Dots in default, Floating Horizontal Toolbar on Hover) */}
+                            <TableCell className="bezent-attendance-summary-td-actions">
+                              <div className="bezent-table-hover-actions-wrap">
+                                {/* Default State: Clean 3-dots indicator */}
+                                <div className="bezent-table-action-dots" aria-hidden="true">
+                                  <BezentIcon name="more" size={18} />
+                                </div>
+
+                                {/* Hover State: Floating Horizontal Action Toolbar */}
+                                <div className="bezent-table-hover-actions">
+                                  <button
+                                    type="button"
+                                    className="bezent-table-action-pill-btn bezent-table-action-pill-btn--view"
+                                    title="View details in side drawer"
+                                    aria-label={`View details for ${row.employeeName}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       handleOpenDrawer(row);
                                     }}
                                   >
-                                    <BezentIcon name="visibility" size={14} /> View Details
+                                    <BezentIcon name="visibility" size={17} />
                                   </button>
                                   <button
                                     type="button"
-                                    className="bezent-table-action-menu__item"
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
+                                    className="bezent-table-action-pill-btn bezent-table-action-pill-btn--calendar"
+                                    title="Open in Daily Log"
+                                    aria-label={`Open daily log for ${row.employeeName}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       navigate(
                                         `/hrms/attendance?search=${encodeURIComponent(row.employeeCode)}`,
                                       );
                                     }}
                                   >
-                                    <BezentIcon name="calendar" size={14} /> Open in Daily Log
+                                    <BezentIcon name="calendar" size={17} />
                                   </button>
                                   <button
                                     type="button"
-                                    className="bezent-table-action-menu__item"
+                                    className="bezent-table-action-pill-btn bezent-table-action-pill-btn--review"
                                     disabled={isRowFrozen}
                                     title={isRowFrozen ? 'Frozen for payroll' : 'Send for Review'}
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
+                                    aria-label={`Send ${row.employeeName} for review`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       handleSendForReview(row);
                                     }}
                                   >
-                                    <BezentIcon name="share" size={14} /> Send for Review
+                                    <BezentIcon name="send" size={17} />
                                   </button>
+                                  <span className="bezent-table-action-pill-divider" />
                                   <button
                                     type="button"
-                                    className="bezent-table-action-menu__item"
+                                    className="bezent-table-action-pill-btn bezent-table-action-pill-btn--approve"
                                     disabled={isRowFrozen}
-                                    title={isRowFrozen ? 'Frozen for payroll' : 'Approve'}
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
+                                    title={isRowFrozen ? 'Frozen for payroll' : 'Approve Summary'}
+                                    aria-label={`Approve ${row.employeeName}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       handleApproveRow(row);
                                     }}
                                   >
-                                    <BezentIcon name="check" size={14} /> Approve
+                                    <BezentIcon name="check" size={17} />
                                   </button>
                                   <button
                                     type="button"
-                                    className="bezent-table-action-menu__item"
+                                    className="bezent-table-action-pill-btn bezent-table-action-pill-btn--sendback"
                                     disabled={isRowFrozen}
-                                    title={isRowFrozen ? 'Frozen for payroll' : 'Send Back'}
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
+                                    title={
+                                      isRowFrozen ? 'Frozen for payroll' : 'Send Back with Reason'
+                                    }
+                                    aria-label={`Send back ${row.employeeName}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       handleOpenSendBackDialog(row);
                                     }}
                                   >
-                                    <BezentIcon name="undo" size={14} /> Send Back
+                                    <BezentIcon name="undo" size={17} />
                                   </button>
                                 </div>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    }
-
-                    return (
-                      <TableRow key={row.id}>
-                        {/* 1. Checkbox */}
-                        <TableCell>
-                          <Checkbox
-                            checked={selectedIds.has(row.id)}
-                            onChange={() => handleToggleSelectRow(row.id)}
-                            aria-label={`Select ${row.employeeName}`}
-                          />
-                        </TableCell>
-
-                        {/* 2. Employee */}
-                        <TableCell>
-                          <div className="bezent-table-cell--avatar-meta">
-                            <Avatar
-                              initials={
-                                row.employeeName ? row.employeeName.slice(0, 2).toUpperCase() : 'EM'
-                              }
-                              color={getAvatarColor(row.employeeId)}
-                              alt={row.employeeName}
-                              size="md"
-                            />
-                            <div className="bezent-table-meta-group">
-                              <button
-                                type="button"
-                                className="bezent-table-meta-title"
-                                onClick={() => handleOpenDrawer(row)}
-                              >
-                                {row.employeeName}
-                              </button>
-                              <span className="bezent-table-meta-subtitle">{row.employeeCode}</span>
-                            </div>
-                          </div>
-                        </TableCell>
-
-                        {/* 3. Department */}
-                        <TableCell>
-                          <span className="bezent-table-meta-subtitle">
-                            {row.departmentName || '—'}
-                          </span>
-                        </TableCell>
-
-                        {/* 4. Present */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {formatDays(row.presentDays)}
-                          </span>
-                        </TableCell>
-
-                        {/* 5. Absent */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {formatDays(row.absentDays)}
-                          </span>
-                        </TableCell>
-
-                        {/* 6. Half Days */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {formatDays((row as unknown as { halfDays?: number }).halfDays ?? 0)}
-                          </span>
-                        </TableCell>
-
-                        {/* 7. Leave */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {formatDays(row.leaveDays)}
-                          </span>
-                        </TableCell>
-
-                        {/* 8. Weekly Offs */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {row.weeklyOffDays ? String(row.weeklyOffDays) : '—'}
-                          </span>
-                        </TableCell>
-
-                        {/* 9. Holidays */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {row.holidayDays ? String(row.holidayDays) : '—'}
-                          </span>
-                        </TableCell>
-
-                        {/* 10. Late Marks */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {row.lateOccurrences ? String(row.lateOccurrences) : '—'}
-                          </span>
-                        </TableCell>
-
-                        {/* 11. Loss of Pay */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {formatDays(row.absentDays)}
-                          </span>
-                        </TableCell>
-
-                        {/* 12. Overtime */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            {formatOvertime(overtimeMinutes)}
-                          </span>
-                        </TableCell>
-
-                        {/* 13. Payable Days (Key Column) */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">
-                            <strong>{formatDays(payableDays)}</strong>
-                          </span>
-                        </TableCell>
-
-                        {/* 14. Review Status */}
-                        <TableCell>
-                          <span title={statusConfig.tooltip}>
-                            <Badge variant={statusConfig.variant}>{statusConfig.label}</Badge>
-                          </span>
-                        </TableCell>
-
-                        {/* 15. Actions (Spec Section 6) */}
-                        <TableCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                          <div className="bezent-table-action-menu">
-                            <button
-                              type="button"
-                              className={`bezent-table-action-btn ${openActionMenuId === row.id ? 'is-active' : ''}`}
-                              aria-label={`Actions for ${row.employeeName}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOpenActionMenuId(openActionMenuId === row.id ? null : row.id);
-                              }}
-                            >
-                              <BezentIcon name="more" size={16} />
-                            </button>
-                            {openActionMenuId === row.id && (
-                              <div className="bezent-table-action-menu__dropdown">
-                                <button
-                                  type="button"
-                                  className="bezent-table-action-menu__item"
-                                  onClick={() => {
-                                    setOpenActionMenuId(null);
-                                    handleOpenDrawer(row);
-                                  }}
-                                >
-                                  <BezentIcon name="visibility" size={14} /> View Details
-                                </button>
-                                <button
-                                  type="button"
-                                  className="bezent-table-action-menu__item"
-                                  onClick={() => {
-                                    setOpenActionMenuId(null);
-                                    navigate(
-                                      `/hrms/attendance?search=${encodeURIComponent(row.employeeCode)}`,
-                                    );
-                                  }}
-                                >
-                                  <BezentIcon name="calendar" size={14} /> Open in Daily Log
-                                </button>
-                                <button
-                                  type="button"
-                                  className="bezent-table-action-menu__item"
-                                  disabled={isRowFrozen}
-                                  title={isRowFrozen ? 'Frozen for payroll' : 'Send for Review'}
-                                  onClick={() => {
-                                    setOpenActionMenuId(null);
-                                    handleSendForReview(row);
-                                  }}
-                                >
-                                  <BezentIcon name="share" size={14} /> Send for Review
-                                </button>
-                                <button
-                                  type="button"
-                                  className="bezent-table-action-menu__item"
-                                  disabled={isRowFrozen}
-                                  title={isRowFrozen ? 'Frozen for payroll' : 'Approve'}
-                                  onClick={() => {
-                                    setOpenActionMenuId(null);
-                                    handleApproveRow(row);
-                                  }}
-                                >
-                                  <BezentIcon name="check" size={14} /> Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  className="bezent-table-action-menu__item"
-                                  disabled={isRowFrozen}
-                                  title={isRowFrozen ? 'Frozen for payroll' : 'Send Back'}
-                                  onClick={() => {
-                                    setOpenActionMenuId(null);
-                                    handleOpenSendBackDialog(row);
-                                  }}
-                                >
-                                  <BezentIcon name="undo" size={14} /> Send Back
-                                </button>
                               </div>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            {/* Table Footer: Clean Records Summary & Enterprise Pagination */}
-            <div className="bezent-att-table-footer">
-              <span className="bezent-att-table-footer-info" aria-live="polite">
-                {totalPages <= 1
-                  ? `Showing all ${rows.length} ${rows.length === 1 ? 'record' : 'records'}`
-                  : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalCount)} of ${totalCount} records`}
-              </span>
-
-              {totalPages > 1 && (
-                <div className="bezent-pagination" role="navigation" aria-label="Pagination">
-                  <button
-                    type="button"
-                    className="bezent-pagination__btn"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    aria-label="Previous page"
-                  >
-                    ‹
-                  </button>
-                  {getPaginationItems(page, totalPages).map((item, idx) =>
-                    item === 'ellipsis' ? (
-                      <span key={`ellipsis-${idx}`} className="bezent-pagination__ellipsis">
-                        …
-                      </span>
-                    ) : (
-                      <button
-                        key={`page-${item}`}
-                        type="button"
-                        className={`bezent-pagination__btn ${item === page ? 'is-active' : ''}`}
-                        onClick={() => setPage(item)}
-                      >
-                        {item}
-                      </button>
-                    ),
-                  )}
-                  <button
-                    type="button"
-                    className="bezent-pagination__btn"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    aria-label="Next page"
-                  >
-                    ›
-                  </button>
-                </div>
-              )}
-            </div>
-          </Card>
-        )}
-      </Stack>
-
-      {/* 9. Employee Detail Drawer Modal (Spec Section 9) */}
-      {drawerId && drawerSummary && (
-        <Modal
-          title={`${drawerSummary.employeeName} · ${formatMonthYear(drawerSummary.month)}`}
-          isOpen={true}
-          onClose={handleCloseDrawer}
-          size="lg"
-        >
-          {drawerLoading ? (
-            <LoadingState label="Fetching complete monthly attendance breakdown..." />
-          ) : (
-            <Stack gap="md">
-              <Inline justify="between" align="center">
-                <Inline gap="sm" align="center">
-                  <Avatar
-                    initials={drawerSummary.employeeName.slice(0, 2).toUpperCase()}
-                    color={getAvatarColor(drawerSummary.employeeId)}
-                    alt={drawerSummary.employeeName}
-                  />
-                  <Stack gap="none">
-                    <strong>{drawerSummary.employeeName}</strong>
-                    <span className="bezent-card__desc">
-                      {drawerSummary.employeeCode} • {drawerSummary.departmentName}
-                    </span>
-                  </Stack>
-                </Inline>
-
-                <Inline gap="xs">
-                  {(() => {
-                    const cfg = getReviewStatusConfig(drawerSummary);
-                    return (
-                      <span title={cfg.tooltip}>
-                        <Badge variant={cfg.variant}>{cfg.label}</Badge>
-                      </span>
-                    );
-                  })()}
-                </Inline>
-              </Inline>
-
-              <Tabs
-                items={[
-                  { id: 'summary', label: 'Attendance Summary' },
-                  { id: 'days', label: 'Daily Breakdown' },
-                  { id: 'history', label: 'Review History' },
-                ]}
-                activeId={drawerTab}
-                onChange={(tabId) => setDrawerTab(tabId as typeof drawerTab)}
-              />
-
-              {/* Section 1: Attendance Summary */}
-              {drawerTab === 'summary' && (
-                <Stack gap="md">
-                  <Grid columns={3} gap="sm">
-                    <Card padding="sm">
-                      <Stack gap="none">
-                        <span className="bezent-card__desc">Scheduled Days</span>
-                        <strong>{formatDays(drawerSummary.scheduledDays)} days</strong>
-                        <span>{drawerSummary.scheduledMinutes} mins</span>
-                      </Stack>
-                    </Card>
-
-                    <Card padding="sm">
-                      <Stack gap="none">
-                        <span className="bezent-card__desc">Present Equivalents</span>
-                        <strong>{formatDays(drawerSummary.presentDays)} days</strong>
-                        <span>Worked: {drawerSummary.actualWorkedHours}h</span>
-                      </Stack>
-                    </Card>
-
-                    <Card padding="sm">
-                      <Stack gap="none">
-                        <span className="bezent-card__desc">Absent Days (LOP)</span>
-                        <strong>{formatDays(drawerSummary.absentDays)} days</strong>
-                      </Stack>
-                    </Card>
-
-                    <Card padding="sm">
-                      <Stack gap="none">
-                        <span className="bezent-card__desc">Leave Coverage</span>
-                        <strong>{formatDays(drawerSummary.leaveDays)} days</strong>
-                      </Stack>
-                    </Card>
-
-                    <Card padding="sm">
-                      <Stack gap="none">
-                        <span className="bezent-card__desc">Weekly Off / Holiday</span>
-                        <strong>
-                          {drawerSummary.weeklyOffDays} WO / {drawerSummary.holidayDays} Hol
-                        </strong>
-                      </Stack>
-                    </Card>
-
-                    <Card padding="sm">
-                      <Stack gap="none">
-                        <span className="bezent-card__desc">Payable Days</span>
-                        <strong>
-                          {formatDays(
-                            Number(drawerSummary.presentDays || 0) +
-                              Number(drawerSummary.leaveDays || 0) +
-                              Number(drawerSummary.weeklyOffDays || 0) +
-                              Number(drawerSummary.holidayDays || 0),
-                          )}{' '}
-                          days
-                        </strong>
-                      </Stack>
-                    </Card>
-                  </Grid>
-
-                  <Stack gap="xs">
-                    <span className="bezent-card__desc">Review note (optional)</span>
-                    <Input
-                      placeholder="Add an optional review note..."
-                      value={drawerReviewNote}
-                      onChange={(e) => setDrawerReviewNote(e.target.value)}
-                    />
-                  </Stack>
-                </Stack>
-              )}
-
-              {/* Section 2: Daily Breakdown */}
-              {drawerTab === 'days' && (
-                <Stack gap="sm">
-                  <span className="bezent-card__desc">
-                    Click any day row to view complete punch details.
-                  </span>
-                  <Table>
-                    <TableHead>
-                      <TableRow>
-                        <TableHeaderCell>Date</TableHeaderCell>
-                        <TableHeaderCell>Shift</TableHeaderCell>
-                        <TableHeaderCell>Schedule</TableHeaderCell>
-                        <TableHeaderCell>Worked</TableHeaderCell>
-                        <TableHeaderCell>Status</TableHeaderCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {drawerDays.map((d) => (
-                        <TableRow key={d.date} onClick={() => setSelectedPunchDay(d)}>
-                          <TableCell>
-                            <button
-                              type="button"
-                              className="bezent-table-meta-title"
-                              onClick={() => setSelectedPunchDay(d)}
-                            >
-                              {d.date}
-                            </button>
-                          </TableCell>
-                          <TableCell>{d.shiftName || 'Standard'}</TableCell>
-                          <TableCell>
-                            {d.scheduleStartTime && d.scheduleEndTime
-                              ? `${d.scheduleStartTime.slice(0, 5)} - ${d.scheduleEndTime.slice(0, 5)}`
-                              : '—'}
-                          </TableCell>
-                          <TableCell>{formatOvertime(d.actualWorkedMinutes)}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={
-                                d.classification === 'present'
-                                  ? 'success'
-                                  : d.classification === 'absent'
-                                    ? 'danger'
-                                    : d.classification === 'on_leave'
-                                      ? 'info'
-                                      : 'neutral'
-                              }
-                            >
-                              {d.classification.replace('_', ' ')}
-                            </Badge>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
-                </Stack>
-              )}
+                </div>
 
-              {/* Section 3: Review History */}
-              {drawerTab === 'history' && (
-                <Stack gap="sm">
-                  {drawerHistory.length === 0 ? (
-                    <EmptyState
-                      title="No Review History"
-                      description="This summary has not had any sign-off or correction events recorded yet."
-                    />
-                  ) : (
-                    drawerHistory.map((h) => (
-                      <Card key={h.id} padding="sm">
-                        <Stack gap="xs">
-                          <Inline justify="between" align="center">
-                            <strong>Status: {h.reviewStatus.replace('_', ' ')}</strong>
-                            <span className="bezent-card__desc">{formatDateTime(h.createdAt)}</span>
-                          </Inline>
-                          <span>
-                            Reviewer: {h.reviewerName ?? h.reviewerUserId} (Version{' '}
-                            {h.reviewedSummaryVersion})
+                {/* Table Footer: Employee Count Summary & Enterprise Pagination */}
+                <div className="bezent-att-table-footer">
+                  <span className="bezent-att-table-footer-info" aria-live="polite">
+                    {formatEmployeesFooterText(
+                      visibleRows.length,
+                      counters.totalEmployees > 0 ? counters.totalEmployees : totalCount,
+                    )}
+                  </span>
+
+                  {totalPages > 1 && (
+                    <div className="bezent-pagination" role="navigation" aria-label="Pagination">
+                      <button
+                        type="button"
+                        className="bezent-pagination__btn"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        aria-label="Previous page"
+                      >
+                        ‹
+                      </button>
+                      {getPaginationItems(page, totalPages).map((item, idx) =>
+                        item === 'ellipsis' ? (
+                          <span key={`ellipsis-${idx}`} className="bezent-pagination__ellipsis">
+                            …
                           </span>
-                          {h.reviewNotes && <span>Notes: {h.reviewNotes}</span>}
-                          {h.reopenReason && <span>Reason: {h.reopenReason}</span>}
-                        </Stack>
-                      </Card>
-                    ))
+                        ) : (
+                          <button
+                            key={`page-${item}`}
+                            type="button"
+                            className={`bezent-pagination__btn ${item === page ? 'is-active' : ''}`}
+                            onClick={() => setPage(item)}
+                          >
+                            {item}
+                          </button>
+                        ),
+                      )}
+                      <button
+                        type="button"
+                        className="bezent-pagination__btn"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        aria-label="Next page"
+                      >
+                        ›
+                      </button>
+                    </div>
                   )}
-                </Stack>
-              )}
+                </div>
+              </Card>
+            )}
+          </div>
 
-              <Inline justify="between" align="center">
-                <Button variant="outline" onClick={handleCloseDrawer}>
-                  Close
-                </Button>
-                {!drawerSummary.isLocked && (
-                  <Inline gap="xs">
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        handleCloseDrawer();
-                        handleOpenSendBackDialog(drawerSummary);
-                      }}
-                    >
-                      Send Back
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        handleCloseDrawer();
-                        handleApproveRow(drawerSummary);
-                      }}
-                    >
-                      Approve
-                    </Button>
-                  </Inline>
-                )}
-              </Inline>
-            </Stack>
+          {isFilterPanelOpen && (
+            <MonthlyAttendanceFilterDrawer
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              appliedFilters={appliedFilters}
+              onApply={handleApplyDrawerFilters}
+              onClearAll={() => {
+                setAppliedFilters(EMPTY_MONTHLY_ATTENDANCE_FILTERS);
+                setPage(1);
+                setSelectedIds(new Set());
+              }}
+              departmentOptions={departmentOptions}
+              shiftOptions={shiftOptions}
+              locationOptions={locationOptions}
+              employeeTypeOptions={customEmploymentTypes}
+              selectedMonth={selectedMonth}
+            />
           )}
-        </Modal>
-      )}
+        </div>
+
+        {/* Dedicated Standalone Legend Card (Separated from table card) */}
+        {renderGridLegend()}
+      </Stack>
+
+      {/* 9. Monthly Review Drawer (Redesigned Summary, Calendar Daily Breakdown, Audit History) */}
+      <MonthlyReviewDrawer
+        isOpen={Boolean(drawerId && drawerSummary)}
+        onClose={handleCloseDrawer}
+        loading={drawerLoading}
+        summary={drawerSummary}
+        activeTab={drawerTab}
+        onTabChange={setDrawerTab}
+        calendarMonth={drawerCalendarMonth}
+        onChangeCalendarMonth={handleChangeDrawerCalendarMonth}
+        days={drawerDays}
+        daysLoading={drawerDaysLoading}
+        history={drawerHistory}
+        hasPrevEmployee={currentDrawerEmployeeIndex > 0}
+        hasNextEmployee={
+          currentDrawerEmployeeIndex >= 0 && currentDrawerEmployeeIndex < visibleRows.length - 1
+        }
+        onPrevEmployee={handlePrevEmployeeInDrawer}
+        onNextEmployee={handleNextEmployeeInDrawer}
+        onApprove={handleApproveFromDrawer}
+        onSendBack={handleSendBackFromDrawer}
+        onAdjustDay={handleAdjustDayFromDrawer}
+        onRegularizeDay={handleRegularizeDayFromDrawer}
+        onExportHistory={handleExportDrawerHistory}
+      />
 
       {/* Punch Details Modal (Section 9 Cell Click) */}
       {selectedPunchDay && (

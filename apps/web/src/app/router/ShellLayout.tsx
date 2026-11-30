@@ -301,6 +301,7 @@ export function ShellLayout() {
       <TopProgressBar active={isNavigating} />
       <AppShell
         workspaceVariant={resolvedWorkspaceVariant}
+        mobileEssMode={pathname.startsWith('/ess')}
         companyLogo={activeCompany?.logoUrl || undefined}
         companyName="Bezent"
         isSettingsActive={activeId === 'settings' || pathname.includes('/settings')}

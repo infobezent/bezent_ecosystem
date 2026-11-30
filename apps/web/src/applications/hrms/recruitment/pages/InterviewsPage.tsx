@@ -11,6 +11,7 @@ import {
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type {
   InterviewFeedback,
   InterviewSchedule,
@@ -51,6 +52,7 @@ export function InterviewsPage({
   initialCandidates,
   initialJobs,
 }: InterviewsPageProps = {}) {
+  const toast = useToast();
   const today = '2026-10-30';
 
   // State
@@ -68,7 +70,6 @@ export function InterviewsPage({
   const [jobFilter, setJobFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | InterviewType>('all');
   const [showFilters, setShowFilters] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   // Modal states
   const [selectedInterview, setSelectedInterview] = useState<InterviewSchedule | null>(null);
@@ -241,12 +242,12 @@ export function InterviewsPage({
           i.id === interviewId ? { ...i, status: 'completed', scorecard: feedback } : i,
         ),
       );
-      setBannerNotice(
+      toast.success(
         `Successfully logged scorecard for ${selectedInterview?.candidateName}! Recommendation: ${feedback.recommendation.toUpperCase()}`,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to record feedback';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -295,10 +296,10 @@ export function InterviewsPage({
             : i,
         ),
       );
-      setBannerNotice(`Interview rescheduled to ${newDate} at ${newStart}.`);
+      toast.success(`Interview rescheduled to ${newDate} at ${newStart}.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to reschedule interview';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -311,10 +312,10 @@ export function InterviewsPage({
           i.id === interviewId ? { ...i, status: 'cancelled', cancellationReason: reason } : i,
         ),
       );
-      setBannerNotice('Interview round has been cancelled.');
+      toast.info('Interview round has been cancelled.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to cancel interview';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -348,12 +349,12 @@ export function InterviewsPage({
       });
 
       setInterviews((prev) => [adapted, ...prev]);
-      setBannerNotice(
+      toast.success(
         `Interview booked for ${adapted.candidateName} on ${adapted.scheduledDate} at ${adapted.startTime}.`,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to schedule interview';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -362,12 +363,6 @@ export function InterviewsPage({
       <PageHeader title="Interviews" />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center">
