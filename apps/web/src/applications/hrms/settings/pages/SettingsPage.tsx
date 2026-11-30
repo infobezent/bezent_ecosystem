@@ -142,6 +142,9 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
         activeModule === 'hr-settings' ? (
         /* View 2: Unified Workforce Settings Workspace (ADR-019) */
         <WorkforceSettingsSection onBack={() => setActiveModule('overview')} />
+      ) : activeModule === 'attendance' ? (
+        /* View 2b: Attendance Settings Workspace on SettingsShell */
+        <AttendanceSettingsSection onBack={() => setActiveModule('overview')} />
       ) : (
         /* View 3: Other Module Configuration Workspaces */
         <Stack gap="lg">
@@ -164,7 +167,6 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
           <div>
             {activeModule === 'dashboard' && <DashboardSettingsSection />}
             {activeModule === 'leave' && <LeaveSettingsSection />}
-            {activeModule === 'attendance' && <AttendanceSettingsSection />}
             {activeModule === 'timesheets' && <TimesheetsSettingsSection />}
             {activeModule === 'performance' && <PerformanceSettingsSection />}
             {activeModule === 'milestones' && <MilestonesSettingsSection />}
