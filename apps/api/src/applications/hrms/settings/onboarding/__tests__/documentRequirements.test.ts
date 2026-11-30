@@ -24,6 +24,16 @@ describe('HRMS Required Documents Configuration & Candidate Workflow API', () =>
     hrmsB = request.agent(app).set(await hrmsTestHeaders(companyB, tenantB));
   });
 
+  // Regression: the real frontend only ever sends X-Company-Id (never
+  // X-Tenant-Id — see apps/web/src/platform/auth/session.ts), so tenant/company
+  // resolution must come from the authenticated session (req.companyContext),
+  // not a header the browser never sends.
+  it('resolves tenant/company from the authenticated session without an X-Tenant-Id header', async () => {
+    const res = await hrmsA.get('/api/v1/hrms/settings/onboarding/document-categories');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.data)).toBe(true);
+  });
+
   // ==================== 1. Document Categories ====================
   describe('1. Document Categories Management', () => {
     it('returns seeded default document categories for Company A', async () => {

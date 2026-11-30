@@ -13,7 +13,10 @@ import { BezentIcon, type BezentIconName } from '../../../../design-system/icons
 import { resolveProfileIdentity, useAuth } from '../../../../platform/auth';
 import { SETTINGS_MODULE_CARDS, type SettingsModuleId } from '../types/settingsCenter';
 import { DashboardSettingsSection } from '../general';
-import { WorkforceSettingsSection } from '../workforce/WorkforceSettingsSection';
+import {
+  WorkforceSettingsSection,
+  WORKFORCE_SETTINGS_GROUPS,
+} from '../workforce/WorkforceSettingsSection';
 import { LeaveSettingsSection } from '../leave';
 import { AttendanceSettingsSection } from '../attendance';
 import { TimesheetsSettingsSection } from '../timesheets';
@@ -175,24 +178,38 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
   );
 }
 
-function RoutedSettingsPage() {
-  const location = useLocation();
-  const searchParams = new URLSearchParams(location.search);
-  const isWorkflowSettings = location.pathname.includes('onboarding/workflow-settings');
+const WORKFORCE_CATEGORY_IDS = new Set<string>(
+  WORKFORCE_SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => item.id)),
+);
+
+/**
+ * Pure URL→module resolver for the Settings landing page, so a deep link
+ * (bookmarked or shared) reopens the right module even without `?module=`.
+ * Exported for unit testing; not meant for use outside RoutedSettingsPage.
+ */
+export function resolveInitialSettingsModule(pathname: string, search: string): SettingsModuleId {
+  const searchParams = new URLSearchParams(search);
+  const isWorkflowSettings = pathname.includes('onboarding/workflow-settings');
   const isWorkforceSettings =
     searchParams.get('module') === 'workforce' ||
     searchParams.get('module') === 'onboarding' ||
     searchParams.get('module') === 'employees' ||
     searchParams.get('module') === 'hr-settings' ||
     searchParams.get('tab') === 'onboarding' ||
+    WORKFORCE_CATEGORY_IDS.has(searchParams.get('tab') ?? '') ||
     searchParams.has('sub');
   const isTemplatesSettings = searchParams.get('module') === 'templates';
   const requestedModule = SETTINGS_MODULE_CARDS.find((m) => m.id === searchParams.get('module'));
-  const initialModule: SettingsModuleId = isTemplatesSettings
+  return isTemplatesSettings
     ? 'templates'
     : isWorkflowSettings || isWorkforceSettings
       ? 'workforce'
       : (requestedModule?.id ?? 'overview');
+}
+
+function RoutedSettingsPage() {
+  const location = useLocation();
+  const initialModule = resolveInitialSettingsModule(location.pathname, location.search);
   return <SettingsPageInner initialModule={initialModule} />;
 }
 
