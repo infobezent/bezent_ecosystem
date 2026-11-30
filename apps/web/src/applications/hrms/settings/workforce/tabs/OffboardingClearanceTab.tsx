@@ -27,6 +27,7 @@ import {
   Toolbar,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import type {
   WorkforceOffboardingPolicy,
   WorkforceClearanceChecklistTemplate,
@@ -61,11 +62,8 @@ export function OffboardingClearanceTab({
     initialPolicy.resignationWithdrawalWindowDays,
   );
 
+  const toast = useToast();
   const [savingPolicy, setSavingPolicy] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
   // Clearance templates state
   const [deptFilter, setDeptFilter] = useState<'all' | 'it' | 'admin' | 'finance' | 'hr'>('all');
@@ -81,7 +79,6 @@ export function OffboardingClearanceTab({
   const handleSavePolicy = async () => {
     try {
       setSavingPolicy(true);
-      setStatusMessage(null);
       await updateOffboardingPolicy({
         probationNoticeDays,
         confirmedNoticeDays,
@@ -90,16 +87,10 @@ export function OffboardingClearanceTab({
         allowLeaveOffset,
         resignationWithdrawalWindowDays,
       });
-      setStatusMessage({
-        type: 'success',
-        text: 'Offboarding & notice policy updated successfully.',
-      });
+      toast.success('Offboarding & notice policy updated successfully.');
       onReload();
     } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save offboarding policy',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to save offboarding policy');
     } finally {
       setSavingPolicy(false);
     }
@@ -153,12 +144,6 @@ export function OffboardingClearanceTab({
 
   return (
     <div className="bezent-lifecycle-feed">
-      {statusMessage && (
-        <Alert variant={statusMessage.type === 'success' ? 'success' : 'error'}>
-          {statusMessage.text}
-        </Alert>
-      )}
-
       {/* Card 1: Notice Period Governance Matrix */}
       <div className="bezent-lifecycle-card">
         <div className="bezent-lifecycle-card__header">

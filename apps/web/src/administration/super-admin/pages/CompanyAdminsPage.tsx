@@ -22,6 +22,7 @@ import {
   Toolbar,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import {
   superAdminApi,
   type CompanyAdminAssignment,
@@ -30,6 +31,7 @@ import {
 } from '../api/superAdminApi';
 
 export function CompanyAdminsPage() {
+  const toast = useToast();
   const [admins, setAdmins] = useState<CompanyAdminAssignment[]>([]);
   const [tenants, setTenants] = useState<TenantRecord[]>([]);
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -49,7 +51,6 @@ export function CompanyAdminsPage() {
   const [newEmail, setNewEmail] = useState<string>('');
   const [newFirstName, setNewFirstName] = useState<string>('');
   const [newLastName, setNewLastName] = useState<string>('');
-  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchAdmins = useCallback(async () => {
     setLoading(true);
@@ -122,7 +123,7 @@ export function CompanyAdminsPage() {
       setNewFirstName('');
       setNewLastName('');
       setModalCompanyId('');
-      setNotice(result.invitationDelivery.message);
+      toast.success(result.invitationDelivery.message);
       await fetchAdmins();
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : 'Failed to assign administrator');
@@ -142,7 +143,7 @@ export function CompanyAdminsPage() {
     }
     try {
       await superAdminApi.revokeCompanyAdmin(admin.membershipId);
-      setNotice(`Company Admin access revoked for ${admin.email}.`);
+      toast.success(`Company Admin access revoked for ${admin.email}.`);
       await fetchAdmins();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to revoke administrator');
@@ -152,7 +153,7 @@ export function CompanyAdminsPage() {
   const handleResendInvitation = async (admin: CompanyAdminAssignment) => {
     try {
       const res = await superAdminApi.resendCompanyAdminInvitation(admin.membershipId);
-      setNotice(res.invitationDelivery.message);
+      toast.success(res.invitationDelivery.message);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to resend invitation email');
     }
@@ -181,12 +182,6 @@ export function CompanyAdminsPage() {
       {error && (
         <Alert variant="error" title="Action Error" onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-
-      {notice && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setNotice(null)}>
-          {notice}
         </Alert>
       )}
 

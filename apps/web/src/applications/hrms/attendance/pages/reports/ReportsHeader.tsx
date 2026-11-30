@@ -7,10 +7,6 @@ export interface ReportsHeaderProps {
   subtitle?: string;
 }
 
-export function ReportsHeader({
-  eyebrow = 'Attendance › Reports',
-  title = 'Reports',
-  subtitle = 'Generate attendance reports and export them for payroll, audit and review.',
-}: ReportsHeaderProps) {
+export function ReportsHeader({ eyebrow, title = 'Reports', subtitle }: ReportsHeaderProps) {
   return <PageHeader eyebrow={eyebrow} title={title} subtitle={subtitle} />;
 }

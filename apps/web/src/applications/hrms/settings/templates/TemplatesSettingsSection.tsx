@@ -1,14 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, useInRouterContext } from 'react-router-dom';
-import {
-  Alert,
-  Button,
-  Inline,
-  PageHeader,
-  Stack,
-  Toolbar,
-} from '../../../../design-system/components';
+import { Button, Inline, PageHeader, Stack, Toolbar } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type {
   FormTemplateItem,
   EmailTemplateItem,
@@ -55,11 +49,10 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
   const [activeLetter, setActiveLetter] = useState<LetterFormatItem | null>(null);
   const [createCategory, setCreateCategory] = useState<TemplateCategory | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
+  const toast = useToast();
 
   const showNotice = (msg: string) => {
-    setFeedbackNotice(msg);
-    setTimeout(() => setFeedbackNotice(null), 3000);
+    toast.success(msg);
   };
 
   const q = searchQuery.trim().toLowerCase();
@@ -147,12 +140,6 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
           </Inline>
         }
       />
-
-      {feedbackNotice && (
-        <Alert variant="success" title="Success">
-          {feedbackNotice}
-        </Alert>
-      )}
 
       {/* Header with Title and Search */}
       <div className="bezent-templates-hub-header">

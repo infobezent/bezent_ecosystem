@@ -31,12 +31,13 @@ import {
   fetchHrmsWorkLocations,
   type WorkLocationRecord,
 } from '../../../api/organizationMastersApi';
+import { useToast } from '../../../../../platform/toast';
 
 export function LocationSecurityTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
 
   const [enableGps, setEnableGps] = useState(true);
   const [geofences, setGeofences] = useState<GeofenceConfigItem[]>([]);
@@ -126,7 +127,6 @@ export function LocationSecurityTab() {
   const handleSave = async () => {
     setSaving(true);
     setError(null);
-    setSuccess(false);
     try {
       const ipList = ipAllowlist
         .split(',')
@@ -149,8 +149,7 @@ export function LocationSecurityTab() {
         requireSelfiePunch,
         allowPunchOutsideGeofence,
       });
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 4000);
+      toast.success('Location & Security settings updated successfully.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save security settings');
     } finally {
@@ -161,9 +160,6 @@ export function LocationSecurityTab() {
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && (
-        <Alert variant="success">Location & Security settings updated successfully.</Alert>
-      )}
 
       {/* Self-Service (ESS) Remote & Mobile Punch Controls */}
       <Card variant="flat" padding="lg">

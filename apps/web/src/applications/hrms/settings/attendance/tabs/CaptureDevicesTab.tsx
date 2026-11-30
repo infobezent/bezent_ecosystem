@@ -34,13 +34,14 @@ import type {
   DeviceInput,
   DeviceTestResult,
 } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 export function CaptureDevicesTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
   const [importBatches, setImportBatches] = useState<AttendanceImportBatch[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Device Modal
   const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
@@ -98,13 +99,12 @@ export function CaptureDevicesTab() {
         port: port || null,
         serialNumber: serialNumber || null,
       });
-      setSuccess(`Device "${deviceName}" registered successfully.`);
+      toast.success(`Device "${deviceName}" registered successfully.`);
       setIsDeviceModalOpen(false);
       setDeviceName('');
       setDeviceCode('');
       setIpAddress('');
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to register device');
     } finally {
@@ -154,13 +154,12 @@ export function CaptureDevicesTab() {
         fileName,
         rows,
       });
-      setSuccess(
+      toast.success(
         `Import batch processed: ${batch.successRows} imported, ${batch.duplicateRows} duplicates skipped, ${batch.failedRows} rejected.`,
       );
       setIsImportModalOpen(false);
       setCsvContent('');
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Import failed');
     } finally {
@@ -173,9 +172,8 @@ export function CaptureDevicesTab() {
     setError(null);
     try {
       await rollbackImportBatch(batchId);
-      setSuccess('Import batch successfully reversed.');
+      toast.success('Import batch successfully reversed.');
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to rollback batch');
     }
@@ -184,7 +182,6 @@ export function CaptureDevicesTab() {
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && <Alert variant="success">{success}</Alert>}
 
       {/* Hardware Terminals */}
       <Card variant="flat">

@@ -123,7 +123,7 @@ export function PersonalDetailsInlineForm({ profile, onCancel, onSaved }: Inline
     <Stack gap="md">
       {saveError && <Alert variant="error">{saveError}</Alert>}
 
-      <FormGrid columns={2}>
+      <FormGrid columns={3} gap="md">
         <Input
           label="First Name"
           value={firstName}
@@ -132,16 +132,16 @@ export function PersonalDetailsInlineForm({ profile, onCancel, onSaved }: Inline
           required
         />
         <Input
-          label="Last Name"
-          value={lastName}
-          onChange={(e) => setLastName(e.target.value)}
-          placeholder="Last Name"
-        />
-        <Input
           label="Middle Name"
           value={middleName}
           onChange={(e) => setMiddleName(e.target.value)}
           placeholder="Middle Name"
+        />
+        <Input
+          label="Last Name"
+          value={lastName}
+          onChange={(e) => setLastName(e.target.value)}
+          placeholder="Last Name"
         />
         <Input
           label="Preferred Name"
@@ -303,7 +303,7 @@ export function ContactDetailsInlineForm({ profile, onCancel, onSaved }: InlineF
     <Stack gap="md">
       {saveError && <Alert variant="error">{saveError}</Alert>}
 
-      <FormGrid columns={2}>
+      <FormGrid columns={3} gap="md">
         <Input
           label="Work Phone / Mobile"
           value={workPhone}
@@ -332,7 +332,7 @@ export function ContactDetailsInlineForm({ profile, onCancel, onSaved }: InlineF
       </FormGrid>
 
       <div className="font-semibold text-sm pt-2">Current Address</div>
-      <FormGrid columns={2}>
+      <FormGrid columns={3} gap="md">
         <Input
           label="Street Address"
           value={addressStreet}
@@ -674,7 +674,7 @@ export function BankAccountInlineForm({ profile, onCancel, onSaved }: InlineForm
     <Stack gap="md">
       {saveError && <Alert variant="error">{saveError}</Alert>}
 
-      <FormGrid columns={2}>
+      <FormGrid columns={3} gap="md">
         <Input
           label="Account Holder Name"
           value={accountHolderName}

@@ -203,9 +203,11 @@ export class AttendanceController {
           typeof req.query.validationStatus === 'string' ? req.query.validationStatus : undefined,
         processingState:
           typeof req.query.processingState === 'string' ? req.query.processingState : undefined,
+        result: typeof req.query.result === 'string' ? req.query.result : undefined,
         departmentId:
           typeof req.query.departmentId === 'string' ? req.query.departmentId : undefined,
         locationId: typeof req.query.locationId === 'string' ? req.query.locationId : undefined,
+        device: typeof req.query.device === 'string' ? req.query.device : undefined,
         search: typeof req.query.search === 'string' ? req.query.search : undefined,
         page: req.query.page ? Number(req.query.page) : 1,
         limit: req.query.limit ? Number(req.query.limit) : 30,
@@ -302,9 +304,11 @@ export class AttendanceController {
             typeof req.query.validationStatus === 'string' ? req.query.validationStatus : undefined,
           processingState:
             typeof req.query.processingState === 'string' ? req.query.processingState : undefined,
+          result: typeof req.query.result === 'string' ? req.query.result : undefined,
           departmentId:
             typeof req.query.departmentId === 'string' ? req.query.departmentId : undefined,
           locationId: typeof req.query.locationId === 'string' ? req.query.locationId : undefined,
+          device: typeof req.query.device === 'string' ? req.query.device : undefined,
           search: typeof req.query.search === 'string' ? req.query.search : undefined,
         },
         selectedIds,

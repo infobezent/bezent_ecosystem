@@ -103,6 +103,10 @@ attendanceRouter.get(
   '/hrms/attendance/monthly-summary/:id/history',
   attendanceMonthlySummaryController.getHistory,
 );
+attendanceRouter.get(
+  '/hrms/attendance/monthly-summary/:id/history/export',
+  attendanceMonthlySummaryController.exportHistory,
+);
 attendanceRouter.post(
   '/hrms/attendance/monthly-summary/:id/assign',
   attendanceMonthlySummaryController.assignReviewer,

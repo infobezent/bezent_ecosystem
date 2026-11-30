@@ -1,4 +1,5 @@
 import { useState, useEffect, type FormEvent } from 'react';
+import { useToast } from '../../../../../platform/toast';
 import {
   Button,
   Card,
@@ -33,9 +34,8 @@ export function ConversionSection({ initialData, onSave, saving }: ConversionSec
   const [defaultEmploymentStatus, setDefaultEmploymentStatus] = useState(
     initialData?.defaultEmploymentStatus || 'probation',
   );
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
-    null,
-  );
+  const toast = useToast();
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialData) {
@@ -49,21 +49,15 @@ export function ConversionSection({ initialData, onSave, saving }: ConversionSec
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setFeedback(null);
+    setErrorMessage(null);
 
     if (!employeeIdPrefix.trim() || employeeIdPrefix.trim().length > 20) {
-      setFeedback({
-        type: 'error',
-        message: 'Employee ID prefix is required and must not exceed 20 characters',
-      });
+      setErrorMessage('Employee ID prefix is required and must not exceed 20 characters');
       return;
     }
 
     if (!defaultEmploymentStatus.trim() || defaultEmploymentStatus.trim().length > 50) {
-      setFeedback({
-        type: 'error',
-        message: 'Default employment status is required and must not exceed 50 characters',
-      });
+      setErrorMessage('Default employment status is required and must not exceed 50 characters');
       return;
     }
 
@@ -75,15 +69,9 @@ export function ConversionSection({ initialData, onSave, saving }: ConversionSec
         employeeIdPrefix: employeeIdPrefix.trim(),
         defaultEmploymentStatus: defaultEmploymentStatus.trim(),
       });
-      setFeedback({
-        type: 'success',
-        message: 'Employee conversion rules saved successfully.',
-      });
+      toast.success('Employee conversion rules saved successfully.');
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to save conversion settings',
-      });
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to save conversion settings');
     }
   };
 
@@ -98,11 +86,7 @@ export function ConversionSection({ initialData, onSave, saving }: ConversionSec
           </p>
         </div>
 
-        {feedback && (
-          <Alert variant={feedback.type === 'success' ? 'success' : 'danger'}>
-            {feedback.message}
-          </Alert>
-        )}
+        {errorMessage && <Alert variant="danger">{errorMessage}</Alert>}
 
         <form onSubmit={handleSubmit}>
           <Stack gap="lg">

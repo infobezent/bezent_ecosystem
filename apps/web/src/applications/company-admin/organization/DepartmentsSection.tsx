@@ -28,6 +28,7 @@ import {
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
 import { useAuthorization } from '../../../platform/auth';
+import { useToast } from '../../../platform/toast';
 import {
   fetchDepartments,
   createDepartment,
@@ -56,6 +57,7 @@ export function DepartmentsSection({
   onNavigateToProfile: _onNavigateToProfile,
 }: DepartmentsSectionProps) {
   const { canAny } = useAuthorization();
+  const toast = useToast();
 
   const canManage = canAny([
     'organization.departments.manage',
@@ -70,7 +72,6 @@ export function DepartmentsSection({
   const [heads, setHeads] = useState<EligibleHead[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
 
   // Filters
@@ -238,7 +239,7 @@ export function DepartmentsSection({
           status: formStatus,
         };
         await updateDepartment(editingDepartment.id, payload);
-        setActionSuccess(`Department "${formName.trim()}" updated successfully.`);
+        toast.success(`Department "${formName.trim()}" updated successfully.`);
       } else {
         const payload: CreateDepartmentPayload = {
           name: formName.trim(),
@@ -251,7 +252,7 @@ export function DepartmentsSection({
           status: formStatus,
         };
         await createDepartment(payload);
-        setActionSuccess(`Department "${formName.trim()}" created successfully.`);
+        toast.success(`Department "${formName.trim()}" created successfully.`);
       }
 
       closeModal();
@@ -275,7 +276,7 @@ export function DepartmentsSection({
       setActionLoading(true);
       setError(null);
       await deactivateDepartment(dept.id);
-      setActionSuccess(`Department "${dept.name}" deactivated.`);
+      toast.success(`Department "${dept.name}" deactivated.`);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to deactivate department');
@@ -289,7 +290,7 @@ export function DepartmentsSection({
       setActionLoading(true);
       setError(null);
       await reactivateDepartment(dept.id);
-      setActionSuccess(`Department "${dept.name}" reactivated.`);
+      toast.success(`Department "${dept.name}" reactivated.`);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reactivate department');
@@ -361,17 +362,6 @@ export function DepartmentsSection({
             <Inline justify="between" align="center">
               <span>{error}</span>
               <Button variant="secondary" size="sm" onClick={() => setError(null)}>
-                Dismiss
-              </Button>
-            </Inline>
-          </Alert>
-        )}
-
-        {actionSuccess && (
-          <Alert variant="success">
-            <Inline justify="between" align="center">
-              <span>{actionSuccess}</span>
-              <Button variant="secondary" size="sm" onClick={() => setActionSuccess(null)}>
                 Dismiss
               </Button>
             </Inline>

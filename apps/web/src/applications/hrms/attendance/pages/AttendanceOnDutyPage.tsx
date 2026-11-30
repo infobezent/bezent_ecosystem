@@ -34,6 +34,7 @@ import { RequestStatStrip } from '../components/RequestStatStrip';
 import { AttendanceDateRangeControl } from '../components/AttendanceDateRangeControl';
 import {
   RequestFilterPanel,
+  buildRequestFilterChips,
   countActiveRequestFilters,
   type RequestFilterDateRange,
   type RequestFilterField,
@@ -93,16 +94,6 @@ function formatDate(val?: string | Date | null): string {
     day: '2-digit',
     year: 'numeric',
   });
-}
-
-function formatDayOfWeek(val?: string | null): string {
-  if (!val) return '';
-  const parts = val.split('-').map(Number);
-  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
-    const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-    return d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  }
-  return '';
 }
 
 function formatDateTime(val?: string | Date | null): string {
@@ -530,6 +521,14 @@ export function AttendanceOnDutyPage() {
     OD_FILTER_DEFAULTS,
     OD_SUBMITTED_RANGE,
   );
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+    totalFilterCount > 0 ||
+    departmentId !== 'all' ||
+    locationId !== 'all' ||
+    startDate !== getStartOfMonthString() ||
+    endDate !== getEndOfMonthString(),
+  );
 
   const handleApplyPanelFilters = (v: RequestFilterValues) => {
     setApprovalStatus(v.approvalStatus ?? 'all');
@@ -765,24 +764,7 @@ export function AttendanceOnDutyPage() {
   return (
     <Page>
       {/* 1. Header & Actions Strip */}
-      <PageHeader
-        eyebrow="Attendance › Requests"
-        title="Requests"
-        subtitle="Review client visits, field duties and other official external work."
-        actions={
-          <AttendanceDateRangeControl
-            startDate={startDate}
-            endDate={endDate}
-            onChange={(r) => {
-              setStartDate(r.startDate);
-              setEndDate(r.endDate);
-              setPage(1);
-            }}
-          />
-        }
-      />
-
-      <AttendanceSectionTabs group="requests" />
+      <PageHeader title="Requests" actions={<AttendanceSectionTabs group="requests" />} />
 
       <Stack gap="md">
         {/* 2. Summary counters (same KPI cards as Workforce overview) */}
@@ -828,56 +810,68 @@ export function AttendanceOnDutyPage() {
           ]}
         />
 
-        {/* 3. Search & filter toolbar (Workforce Directory pattern) */}
-        <div className="bezent-directory-toolbar">
-          <div className="bezent-directory-toolbar__search">
-            <SearchInput
-              shape="rounded"
-              placeholder="Search by name, employee ID, request # or site..."
-              aria-label="Search on-duty requests"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch('')}
-            />
-          </div>
+        {/* 3. Search & filter toolbar (Attendance Records pattern) */}
+        <div className="bezent-directory-toolbar bezent-att-directory-toolbar">
+          <div className="bezent-att-toolbar-left">
+            <div className="bezent-att-search">
+              <SearchInput
+                shape="rounded"
+                placeholder="Search by name, employee ID, request # or site..."
+                aria-label="Search on-duty requests"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
+              />
+            </div>
 
-          <div className="bezent-directory-toolbar__actions">
             <div className="bezent-filter-anchor">
               <Button
                 variant={showAdvancedFilters || totalFilterCount > 0 ? 'secondary' : 'outline'}
                 size="md"
                 shape="rounded"
                 className={totalFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                leftIcon={<BezentIcon name="filter" size={16} />}
                 onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                aria-expanded={showAdvancedFilters}
+                aria-label={
+                  totalFilterCount > 0 ? `Filters (${totalFilterCount} active)` : 'Filters'
+                }
+                title={totalFilterCount > 0 ? `Filters (${totalFilterCount} active)` : 'Filters'}
               >
-                Filters
+                <BezentIcon name="filter" size={16} />
                 {totalFilterCount > 0 && (
-                  <span className="bezent-btn__filter-count">{totalFilterCount}</span>
+                  <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
+                    {totalFilterCount}
+                  </span>
                 )}
               </Button>
-
-              <RequestFilterPanel
-                isOpen={showAdvancedFilters}
-                onClose={() => setShowAdvancedFilters(false)}
-                title="Filter Requests"
-                fields={filterFields}
-                dateRange={OD_SUBMITTED_RANGE}
-                appliedValues={appliedPanelFilters}
-                defaults={OD_FILTER_DEFAULTS}
-                onApply={handleApplyPanelFilters}
-              />
             </div>
 
             <Button
               variant="outline"
               size="md"
               shape="rounded"
-              leftIcon={<BezentIcon name="reset" size={16} />}
               onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              aria-label="Reset all active filters"
+              title="Reset all active filters"
             >
-              Reset
+              <BezentIcon name="reset" size={16} />
             </Button>
+
+            <div className="bezent-att-toolbar-date">
+              <AttendanceDateRangeControl
+                startDate={startDate}
+                endDate={endDate}
+                onChange={(r) => {
+                  setStartDate(r.startDate);
+                  setEndDate(r.endDate);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
             <span className="bezent-records-badge">{totalCount} Records</span>
 
             <IconButton
@@ -907,6 +901,64 @@ export function AttendanceOnDutyPage() {
             </IconButton>
           </div>
         </div>
+
+        {/* Active Filter Chips Strip */}
+        {(search.trim() || totalFilterCount > 0) && (
+          <div className="bezent-att-active-chips-bar" aria-label="Active filters">
+            {search.trim() && (
+              <span className="bezent-att-chip">
+                <span>Search: &quot;{search.trim()}&quot;</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label="Remove search filter"
+                  onClick={() => {
+                    setSearch('');
+                    setDebouncedSearch('');
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {buildRequestFilterChips(
+              filterFields,
+              appliedPanelFilters,
+              OD_FILTER_DEFAULTS,
+              OD_SUBMITTED_RANGE,
+            ).map((chip) => (
+              <span key={chip.key} className="bezent-att-chip">
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  className="bezent-att-chip__remove"
+                  aria-label={`Remove ${chip.label}`}
+                  onClick={() => {
+                    if (chip.isDateRange) {
+                      setSubmittedFrom('');
+                      setSubmittedTo('');
+                    } else if (chip.key === 'approvalStatus') setApprovalStatus('all');
+                    else if (chip.key === 'odTypeId') setOdTypeId('all');
+                    else if (chip.key === 'processingStatus') setProcessingStatus('all');
+                    else if (chip.key === 'durationType') setDurationType('all');
+                    else if (chip.key === 'assignedTo') setAssignedTo('all');
+                    else if (chip.key === 'conflictStatus') setConflictStatus('all');
+                    setPage(1);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              className="bezent-att-chips-clear-all"
+              onClick={handleResetFilters}
+            >
+              Clear all
+            </button>
+          </div>
+        )}
 
         {/* 4. Contextual Bulk Action Bar */}
         {selectedIds.size > 0 && (
@@ -989,217 +1041,211 @@ export function AttendanceOnDutyPage() {
           </Card>
         )}
 
-        {/* 5. Data table */}
-        {loading ? (
-          <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell className="bezent-table-col--select">
-                  <Checkbox disabled />
-                </TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--employee">Employee</TableHeaderCell>
-                <TableHeaderCell>Duty Period</TableHeaderCell>
-                <TableHeaderCell>OD Type</TableHeaderCell>
-                <TableHeaderCell>Duration</TableHeaderCell>
-                <TableHeaderCell>Location / Purpose</TableHeaderCell>
-                <TableHeaderCell>Submitted At</TableHeaderCell>
-                <TableHeaderCell>Assigned To</TableHeaderCell>
-                <TableHeaderCell>Approval Status</TableHeaderCell>
-                <TableHeaderCell>Processing Status</TableHeaderCell>
-                <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                  Actions
-                </TableHeaderCell>
-              </TableRow>
-            </TableHead>
-            <TableSkeleton rows={8} columns={11} label="Loading On-Duty workspace..." />
-          </Table>
-        ) : error ? (
-          <Alert variant="danger" title="Error Loading Requests">
-            {error}
-            <Button variant="secondary" onClick={loadData}>
-              Retry
-            </Button>
-          </Alert>
-        ) : items.length === 0 ? (
-          <EmptyState
-            variant="attendance"
-            title="No On-Duty Requests Found"
-            description="There are currently no On-Duty requests matching the specified date range and filters."
-          />
-        ) : (
-          <Card padding="none">
-            <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell className="bezent-table-col--select">
-                    <Checkbox checked={isAllSelected} onChange={toggleSelectAll} />
-                  </TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--employee">Employee</TableHeaderCell>
-                  <TableHeaderCell>Duty Period</TableHeaderCell>
-                  <TableHeaderCell>Duty</TableHeaderCell>
-                  <TableHeaderCell>Submitted</TableHeaderCell>
-                  <TableHeaderCell>Assigned To</TableHeaderCell>
-                  <TableHeaderCell>Status</TableHeaderCell>
-                  <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                    Actions
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {items.map((req) => (
-                  <TableRow key={req.id}>
-                    <TableCell className="bezent-table-col--select">
-                      <Checkbox
-                        checked={selectedIds.has(req.id)}
-                        onChange={() => toggleSelectOne(req.id)}
-                      />
-                    </TableCell>
-
-                    {/* Employee */}
-                    <TableCell className="bezent-table-col--employee">
-                      <div className="bezent-table-cell--avatar-meta">
-                        <Avatar
-                          initials={
-                            req.employeeName ? req.employeeName.slice(0, 2).toUpperCase() : 'EM'
-                          }
-                          alt={req.employeeName}
-                          size="sm"
-                        />
-                        <div className="bezent-table-meta-group">
-                          <span className="bezent-table-meta-title" title={req.employeeName}>
-                            {req.employeeName}
-                          </span>
-                          <span className="bezent-table-meta-subtitle">
-                            {req.employeeCode}
-                            {req.departmentName ? ` · ${req.departmentName}` : ''}
-                          </span>
-                        </div>
-                      </div>
-                    </TableCell>
-
-                    {/* Duty Period: dates + duration */}
-                    <TableCell>
-                      <div className="bezent-table-meta-group">
-                        <span className="bezent-table-meta-title">
-                          {formatDate(req.startDate)}
-                          {req.startDate !== req.endDate ? ` – ${formatDate(req.endDate)}` : ''}
-                        </span>
-                        <span className="bezent-table-meta-subtitle">
-                          {DURATION_TYPE_LABELS[req.durationType] ?? req.durationType}
-                          {req.durationType === 'half_day' && req.halfDaySession
-                            ? ` · ${req.halfDaySession === 'first_half' ? '1st Half' : '2nd Half'}`
-                            : ''}
-                          {req.startDate === req.endDate && req.durationType !== 'half_day'
-                            ? ` · ${formatDayOfWeek(req.startDate)}`
-                            : ''}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    {/* Duty: type + location / purpose */}
-                    <TableCell>
-                      <div className="bezent-table-meta-group">
-                        <span
-                          className="bezent-table-meta-title"
-                          title={OD_TYPE_LABELS[req.odTypeId] ?? req.odTypeName ?? req.odTypeId}
-                        >
-                          {OD_TYPE_LABELS[req.odTypeId] ?? req.odTypeName ?? req.odTypeId}
-                        </span>
-                        <span className="bezent-table-meta-subtitle" title={req.purpose}>
-                          {req.locationOrSite || 'On-Site / External'}
-                          {req.projectReference ? ` · ${req.projectReference}` : ''}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    {/* Submitted */}
-                    <TableCell>
-                      <div className="bezent-table-meta-group">
-                        <span className="bezent-table-meta-title">
-                          {formatDate(req.submittedAt)}
-                        </span>
-                        <span className="bezent-table-meta-subtitle">
-                          {req.submittedAt
-                            ? new Date(req.submittedAt).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })
-                            : '—'}
-                        </span>
-                      </div>
-                    </TableCell>
-
-                    {/* Assigned To */}
-                    <TableCell>
-                      {req.assignedToName ? (
-                        <div className="bezent-table-cell--avatar-meta">
-                          <Avatar
-                            initials={req.assignedToName.slice(0, 2).toUpperCase()}
-                            alt={req.assignedToName}
-                            size="sm"
-                          />
-                          <span className="bezent-table-cell--nowrap">{req.assignedToName}</span>
-                        </div>
-                      ) : (
-                        <span className="bezent-table-meta-subtitle">Unassigned</span>
-                      )}
-                    </TableCell>
-
-                    {/* Status: approval, plus processing once approved */}
-                    <TableCell>
-                      <div className="bezent-table-meta-group">
-                        <span>{renderApprovalBadge(req.approvalStatus)}</span>
-                        {req.approvalStatus === 'approved' && (
-                          <span className="bezent-table-meta-subtitle">
-                            {renderProcessingBadge(req.processingStatus)}
-                          </span>
-                        )}
-                      </div>
-                    </TableCell>
-
-                    {/* Actions (sticky right) */}
-                    <TableCell className="bezent-table-col--actions bezent-table-col--sticky-right">
-                      <IconButton
-                        label="View details and review"
-                        onClick={() => handleOpenDrawer(req.id)}
-                      >
-                        <BezentIcon name="more" size={16} />
-                      </IconButton>
-                    </TableCell>
+        {/* 5. Table & Right-Side Filter Push Drawer */}
+        <div
+          className={`bezent-att-workspace-layout ${showAdvancedFilters ? 'is-filter-open' : ''}`}
+        >
+          <div className="bezent-att-table-container">
+            {loading ? (
+              <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell className="bezent-table-col--select">
+                      <Checkbox disabled />
+                    </TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--employee">
+                      Employee
+                    </TableHeaderCell>
+                    <TableHeaderCell>Duty Period</TableHeaderCell>
+                    <TableHeaderCell>Duty</TableHeaderCell>
+                    <TableHeaderCell>Submitted</TableHeaderCell>
+                    <TableHeaderCell>Assigned To</TableHeaderCell>
+                    <TableHeaderCell>Status</TableHeaderCell>
+                    <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                      Actions
+                    </TableHeaderCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
-        )}
+                </TableHead>
+                <TableSkeleton rows={8} columns={8} label="Loading On-Duty workspace..." />
+              </Table>
+            ) : error ? (
+              <Alert variant="danger" title="Error Loading Requests">
+                {error}
+                <Button variant="secondary" onClick={loadData}>
+                  Retry
+                </Button>
+              </Alert>
+            ) : items.length === 0 ? (
+              <EmptyState
+                variant="attendance"
+                title="No On-Duty Requests Found"
+                description="There are currently no On-Duty requests matching the specified date range and filters."
+              />
+            ) : (
+              <Card padding="none">
+                <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell className="bezent-table-col--select">
+                        <Checkbox checked={isAllSelected} onChange={toggleSelectAll} />
+                      </TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--employee">
+                        Employee
+                      </TableHeaderCell>
+                      <TableHeaderCell>Duty Period</TableHeaderCell>
+                      <TableHeaderCell>Duty</TableHeaderCell>
+                      <TableHeaderCell>Submitted</TableHeaderCell>
+                      <TableHeaderCell>Assigned To</TableHeaderCell>
+                      <TableHeaderCell>Status</TableHeaderCell>
+                      <TableHeaderCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                        Actions
+                      </TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {items.map((req) => (
+                      <TableRow key={req.id}>
+                        <TableCell className="bezent-table-col--select">
+                          <Checkbox
+                            checked={selectedIds.has(req.id)}
+                            onChange={() => toggleSelectOne(req.id)}
+                          />
+                        </TableCell>
 
-        {/* Pagination Strip */}
-        {totalPages > 1 && (
-          <Inline justify="between" align="center">
-            <span className="bezent-card__desc">
-              Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of{' '}
-              {totalCount} requests
-            </span>
-            <Inline gap="xs">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </Button>
-            </Inline>
-          </Inline>
-        )}
+                        {/* Employee */}
+                        <TableCell className="bezent-table-col--employee">
+                          <div className="bezent-table-cell--avatar-meta">
+                            <Avatar
+                              initials={
+                                req.employeeName ? req.employeeName.slice(0, 2).toUpperCase() : 'EM'
+                              }
+                              alt={req.employeeName}
+                              size="sm"
+                            />
+                            <div className="bezent-table-meta-group">
+                              <span className="bezent-table-meta-title" title={req.employeeName}>
+                                {req.employeeName}
+                              </span>
+                              <span className="bezent-table-meta-subtitle">
+                                {req.employeeCode}
+                                {req.departmentName ? ` · ${req.departmentName}` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </TableCell>
+
+                        {/* Duty Period */}
+                        <TableCell>
+                          <span
+                            className="bezent-table-meta-title"
+                            title={DURATION_TYPE_LABELS[req.durationType] ?? req.durationType}
+                          >
+                            {formatDate(req.startDate)}
+                            {req.startDate !== req.endDate ? ` – ${formatDate(req.endDate)}` : ''}
+                          </span>
+                        </TableCell>
+
+                        {/* Duty */}
+                        <TableCell>
+                          <span
+                            className="bezent-table-meta-title"
+                            title={
+                              req.locationOrSite
+                                ? `${req.locationOrSite} — ${req.purpose}`
+                                : req.purpose
+                            }
+                          >
+                            {OD_TYPE_LABELS[req.odTypeId] ?? req.odTypeName ?? req.odTypeId}
+                          </span>
+                        </TableCell>
+
+                        {/* Submitted */}
+                        <TableCell>
+                          <span
+                            className="bezent-table-meta-title"
+                            title={formatDateTime(req.submittedAt)}
+                          >
+                            {formatDate(req.submittedAt)}
+                          </span>
+                        </TableCell>
+
+                        {/* Assigned To */}
+                        <TableCell>
+                          {req.assignedToName ? (
+                            <span className="bezent-table-meta-title bezent-table-cell--nowrap">
+                              {req.assignedToName}
+                            </span>
+                          ) : (
+                            <span className="bezent-table-meta-subtitle">Unassigned</span>
+                          )}
+                        </TableCell>
+
+                        {/* Status */}
+                        <TableCell>{renderApprovalBadge(req.approvalStatus)}</TableCell>
+
+                        {/* Actions (sticky right) */}
+                        <TableCell className="bezent-table-col--actions bezent-table-col--sticky-right bezent-att-col--actions-single">
+                          <div className="bezent-table-row-actions bezent-att-row-actions">
+                            <IconButton
+                              label="View details and review"
+                              variant="ghost"
+                              tooltipDirection="left"
+                              onClick={() => handleOpenDrawer(req.id)}
+                              aria-label={`View details and review for ${req.employeeName}`}
+                            >
+                              <BezentIcon name="visibility" size={17} />
+                            </IconButton>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
+
+            {/* Pagination Strip */}
+            {totalPages > 1 && (
+              <Inline justify="between" align="center">
+                <span className="bezent-card__desc">
+                  Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of{' '}
+                  {totalCount} requests
+                </span>
+                <Inline gap="xs">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    Next
+                  </Button>
+                </Inline>
+              </Inline>
+            )}
+          </div>
+
+          {showAdvancedFilters && (
+            <RequestFilterPanel
+              isOpen={showAdvancedFilters}
+              onClose={() => setShowAdvancedFilters(false)}
+              title="Filter Requests"
+              fields={filterFields}
+              dateRange={OD_SUBMITTED_RANGE}
+              appliedValues={appliedPanelFilters}
+              defaults={OD_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+        </div>
       </Stack>
 
       {/* 6. Four-Tab Review Drawer (Modal size="lg") */}

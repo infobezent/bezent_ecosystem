@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Alert,
   Button,
   Inline,
   Page,
@@ -11,6 +10,7 @@ import {
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   INITIAL_HIRING_KPIS,
   INITIAL_RECRUITER_WORKLOAD,
@@ -23,13 +23,13 @@ import { StageConversionFunnel } from '../components/StageConversionFunnel';
 import { RecruiterWorkloadTable } from '../components/RecruiterWorkloadTable';
 
 export function HiringReportsPage() {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<'all' | 'sources' | 'funnel' | 'workload'>('all');
   const [period, setPeriod] = useState('q4_fy26');
   const [deptFilter, setDeptFilter] = useState('all');
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const handleExport = () => {
-    setBannerNotice(
+    toast.success(
       'Export generated! Hiring Analytics Report (Q4-FY26-Executive-Summary.csv) ready for download.',
     );
   };
@@ -52,12 +52,6 @@ export function HiringReportsPage() {
       />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {/* 1. Executive KPIs */}
         <HiringKpiCards kpis={INITIAL_HIRING_KPIS} />
 

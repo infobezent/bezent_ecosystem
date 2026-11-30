@@ -64,4 +64,25 @@ describe('HRMS Attendance — Daily Attendance V1.0 Frontend Tests', () => {
     // Initial load will show Loading state or Table
     expect(html).toBeDefined();
   });
+
+  it('renders RequestStatStrip summary counters above the Daily toolbar and highlights active status', () => {
+    const html = renderToStaticMarkup(
+      <AuthContext.Provider value={mockAuthContext}>
+        <MemoryRouter initialEntries={['/hrms/attendance/daily-log?status=absent']}>
+          <DailyAttendanceLogPage />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(html).toContain('bezent-req-stats');
+    expect(html).toContain('Daily attendance summary');
+    expect(html).toContain('Scheduled');
+    expect(html).toContain('Present');
+    expect(html).toContain('Absent');
+    expect(html).toContain('On Leave');
+    expect(html).toContain('On Duty');
+    expect(html).toContain('Pending Review');
+    expect(html).toContain('bezent-req-stats__item--active');
+    expect(html).toContain('Status: Absent');
+  });
 });

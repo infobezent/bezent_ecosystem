@@ -6,6 +6,14 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    watch: {
+      // Wait for atomic/truncated writes (e.g. Prettier on Windows) to finish
+      // before Vite transforms changed modules, avoiding 0-byte cached transforms.
+      awaitWriteFinish: {
+        stabilityThreshold: 120,
+        pollInterval: 30,
+      },
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:4000',

@@ -528,49 +528,131 @@ export class AttendanceRepository {
 
     // Filter conditions
     const filterConditions = [...baseConditions, ...dateConditions];
+    const splitCsv = (raw?: string): string[] =>
+      raw && raw !== 'all'
+        ? raw
+            .split(',')
+            .map((v) => v.trim())
+            .filter((v) => v.length > 0 && v !== 'all')
+        : [];
 
     if (filter.employeeId) {
       filterConditions.push(eq(attendancePunches.employeeId, filter.employeeId));
     }
-    if (filter.source && filter.source !== 'all') {
+    const sourceVals = splitCsv(filter.source);
+    if (sourceVals.length > 0) {
+      const typedSources = sourceVals as Array<
+        'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk' | 'import'
+      >;
       filterConditions.push(
-        eq(
-          attendancePunches.source,
-          filter.source as 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk' | 'import',
-        ),
+        typedSources.length === 1
+          ? eq(attendancePunches.source, typedSources[0]!)
+          : inArray(attendancePunches.source, typedSources),
       );
     }
-    if (filter.punchType && filter.punchType !== 'all') {
+
+    const punchTypeVals = splitCsv(filter.punchType);
+    if (punchTypeVals.length > 0) {
+      const typedDirs = punchTypeVals as Array<
+        'in' | 'out' | 'break_in' | 'break_out' | 'auto' | 'unknown'
+      >;
       filterConditions.push(
-        eq(
-          attendancePunches.punchType,
-          filter.punchType as 'in' | 'out' | 'break_in' | 'break_out' | 'auto' | 'unknown',
-        ),
+        typedDirs.length === 1
+          ? eq(attendancePunches.punchType, typedDirs[0]!)
+          : inArray(attendancePunches.punchType, typedDirs),
       );
     }
-    if (filter.validationStatus && filter.validationStatus !== 'all') {
+    const validationVals = splitCsv(filter.validationStatus);
+    if (validationVals.length > 0) {
+      const typedVals = validationVals as Array<
+        'pending' | 'valid' | 'duplicate' | 'invalid' | 'needs_review' | 'unmatched'
+      >;
       filterConditions.push(
-        eq(
-          attendancePunches.validationStatus,
-          filter.validationStatus as
-            'pending' | 'valid' | 'duplicate' | 'invalid' | 'needs_review' | 'unmatched',
-        ),
+        typedVals.length === 1
+          ? eq(attendancePunches.validationStatus, typedVals[0]!)
+          : inArray(attendancePunches.validationStatus, typedVals),
       );
     }
-    if (filter.processingState && filter.processingState !== 'all') {
+
+    const processingVals = splitCsv(filter.processingState);
+    if (processingVals.length > 0) {
+      const typedProc = processingVals as Array<
+        'received' | 'processing' | 'processed' | 'failed' | 'retry_pending'
+      >;
       filterConditions.push(
-        eq(
-          attendancePunches.processingState,
-          filter.processingState as
-            'received' | 'processing' | 'processed' | 'failed' | 'retry_pending',
-        ),
+        typedProc.length === 1
+          ? eq(attendancePunches.processingState, typedProc[0]!)
+          : inArray(attendancePunches.processingState, typedProc),
       );
     }
-    if (filter.departmentId && filter.departmentId !== 'all') {
-      filterConditions.push(eq(employees.departmentId, filter.departmentId));
+
+    const resultVals = splitCsv(filter.result);
+    if (resultVals.length > 0) {
+      const resultOrs: SQL[] = [];
+      for (const r of resultVals) {
+        if (r === 'accepted') {
+          resultOrs.push(
+            and(
+              eq(attendancePunches.validationStatus, 'valid'),
+              ne(attendancePunches.processingState, 'failed'),
+            )!,
+          );
+        } else if (r === 'flagged') {
+          resultOrs.push(
+            or(
+              eq(attendancePunches.validationStatus, 'needs_review'),
+              inArray(attendancePunches.investigationStatus, ['open', 'assigned', 'in_review']),
+            )!,
+          );
+        } else if (r === 'rejected') {
+          resultOrs.push(eq(attendancePunches.validationStatus, 'invalid'));
+        } else if (r === 'duplicate') {
+          resultOrs.push(
+            or(
+              eq(attendancePunches.validationStatus, 'duplicate'),
+              eq(attendancePunches.isDuplicate, true),
+            )!,
+          );
+        } else if (r === 'unmatched') {
+          resultOrs.push(
+            or(
+              eq(attendancePunches.validationStatus, 'unmatched'),
+              isNull(attendancePunches.employeeId),
+            )!,
+          );
+        } else if (r === 'failed') {
+          resultOrs.push(eq(attendancePunches.processingState, 'failed'));
+        }
+      }
+      if (resultOrs.length === 1) {
+        filterConditions.push(resultOrs[0]!);
+      } else if (resultOrs.length > 1) {
+        filterConditions.push(or(...resultOrs)!);
+      }
     }
-    if (filter.locationId && filter.locationId !== 'all') {
-      filterConditions.push(eq(employees.locationId, filter.locationId));
+    const deptVals = splitCsv(filter.departmentId);
+    if (deptVals.length > 0) {
+      filterConditions.push(
+        deptVals.length === 1
+          ? eq(employees.departmentId, deptVals[0]!)
+          : inArray(employees.departmentId, deptVals),
+      );
+    }
+
+    const locVals = splitCsv(filter.locationId);
+    if (locVals.length > 0) {
+      filterConditions.push(
+        locVals.length === 1
+          ? eq(employees.locationId, locVals[0]!)
+          : inArray(employees.locationId, locVals),
+      );
+    }
+
+    if (filter.device && filter.device !== 'all') {
+      const devPattern = `%${filter.device.toLowerCase().trim()}%`;
+      filterConditions.push(
+        sql`LOWER(CAST(${attendancePunches.deviceMetadata} AS CHAR)) LIKE ${devPattern}`,
+      );
     }
     if (filter.search) {
       const s = `%${filter.search.toLowerCase()}%`;
@@ -1057,11 +1139,27 @@ export class AttendanceRepository {
     if (filter.reportingManagerEmployeeId) {
       conditions.push(eq(employees.reportingManagerId, filter.reportingManagerEmployeeId));
     }
-    if (filter.departmentId) {
-      conditions.push(eq(employees.departmentId, filter.departmentId));
+    if (filter.departmentId && filter.departmentId !== 'all') {
+      const depts = filter.departmentId
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean);
+      if (depts.length === 1 && depts[0]) {
+        conditions.push(eq(employees.departmentId, depts[0]));
+      } else if (depts.length > 1) {
+        conditions.push(inArray(employees.departmentId, depts));
+      }
     }
-    if (filter.locationId) {
-      conditions.push(eq(employees.locationId, filter.locationId));
+    if (filter.locationId && filter.locationId !== 'all') {
+      const locs = filter.locationId
+        .split(',')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (locs.length === 1 && locs[0]) {
+        conditions.push(eq(employees.locationId, locs[0]));
+      } else if (locs.length > 1) {
+        conditions.push(inArray(employees.locationId, locs));
+      }
     }
 
     const empList = await db
@@ -1151,13 +1249,15 @@ export class AttendanceRepository {
       odMap.set(od.employeeId, od.odId);
     }
 
-    // Fetch punches on this date to extract punch source per employee
+    // Fetch punches on this date to extract punch source and break duration per employee
     const dayStart = new Date(`${filter.date}T00:00:00.000Z`);
     const dayEnd = new Date(`${filter.date}T23:59:59.999Z`);
     const punchRows = await db
       .select({
         employeeId: attendancePunches.employeeId,
         source: attendancePunches.source,
+        punchType: attendancePunches.punchType,
+        punchTime: attendancePunches.punchTime,
       })
       .from(attendancePunches)
       .where(
@@ -1167,11 +1267,25 @@ export class AttendanceRepository {
           gte(attendancePunches.punchTime, dayStart),
           lte(attendancePunches.punchTime, dayEnd),
         ),
-      );
+      )
+      .orderBy(asc(attendancePunches.punchTime));
     const punchSourceMap = new Map<string, string>();
+    const breakMinutesMap = new Map<string, number>();
+    const openBreakStartMap = new Map<string, Date>();
     for (const p of punchRows) {
-      if (p.employeeId && !punchSourceMap.has(p.employeeId)) {
+      if (!p.employeeId) continue;
+      if (!punchSourceMap.has(p.employeeId)) {
         punchSourceMap.set(p.employeeId, p.source);
+      }
+      if (p.punchType === 'break_out') {
+        openBreakStartMap.set(p.employeeId, p.punchTime);
+      } else if (p.punchType === 'break_in') {
+        const start = openBreakStartMap.get(p.employeeId);
+        if (start) {
+          const mins = Math.max(0, Math.round((p.punchTime.getTime() - start.getTime()) / 60000));
+          breakMinutesMap.set(p.employeeId, (breakMinutesMap.get(p.employeeId) ?? 0) + mins);
+          openBreakStartMap.delete(p.employeeId);
+        }
       }
     }
 
@@ -1272,6 +1386,7 @@ export class AttendanceRepository {
         processingState,
         workLocation: att?.workLocation ?? emp.locationName ?? 'office',
         workedMinutes,
+        breakMinutes: breakMinutesMap.get(emp.employeeId) ?? 0,
         lateMinutes,
         earlyMinutes,
         isLate,
@@ -1333,26 +1448,29 @@ export class AttendanceRepository {
     let filtered = allItems;
 
     if (filter.status && filter.status !== 'all') {
-      if (filter.status === 'scheduled') {
-        filtered = filtered.filter((r) => r.isScheduledDay);
-      } else if (filter.status === 'present') {
-        filtered = filtered.filter((r) => r.status === 'present' || r.status === 'half_day');
-      } else if (filter.status === 'pending_review') {
-        filtered = filtered.filter(
-          (r) =>
-            r.processingState === 'pending_review' ||
-            r.processingState === 'provisional' ||
-            r.status === 'not_checked_in' ||
-            r.status === 'incomplete' ||
-            r.isMissingPunch,
-        );
-      } else if (filter.status === 'not_checked_in') {
-        filtered = filtered.filter(
-          (r) => r.status === 'not_checked_in' || r.processingState === 'provisional',
-        );
-      } else {
-        filtered = filtered.filter((r) => r.status === filter.status);
-      }
+      const statuses = filter.status
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      filtered = filtered.filter((r) => {
+        return statuses.some((st) => {
+          if (st === 'scheduled') return r.isScheduledDay;
+          if (st === 'present') return r.status === 'present' || r.status === 'half_day';
+          if (st === 'pending_review') {
+            return (
+              r.processingState === 'pending_review' ||
+              r.processingState === 'provisional' ||
+              r.status === 'not_checked_in' ||
+              r.status === 'incomplete' ||
+              r.isMissingPunch
+            );
+          }
+          if (st === 'not_checked_in') {
+            return r.status === 'not_checked_in' || r.processingState === 'provisional';
+          }
+          return r.status?.toLowerCase() === st;
+        });
+      });
     }
 
     if (filter.processingState && filter.processingState !== 'all') {
@@ -1374,14 +1492,19 @@ export class AttendanceRepository {
     }
 
     if (filter.shiftRef && filter.shiftRef !== 'all') {
-      const q = filter.shiftRef.trim().toLowerCase();
-      filtered = filtered.filter(
-        (r) =>
-          r.shiftScheduleRef?.toLowerCase() === q ||
-          r.shiftName?.toLowerCase() === q ||
-          r.shiftScheduleRef?.toLowerCase().startsWith(q) ||
-          r.shiftName?.toLowerCase().startsWith(q),
-      );
+      const shifts = filter.shiftRef
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      filtered = filtered.filter((r) => {
+        return shifts.some(
+          (q) =>
+            r.shiftScheduleRef?.toLowerCase() === q ||
+            r.shiftName?.toLowerCase() === q ||
+            r.shiftScheduleRef?.toLowerCase().startsWith(q) ||
+            r.shiftName?.toLowerCase().startsWith(q),
+        );
+      });
     }
 
     if (filter.indicator && filter.indicator !== 'all') {

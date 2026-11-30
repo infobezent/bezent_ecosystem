@@ -1,6 +1,12 @@
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
 
+export interface PunchImportOptions {
+  importBasedOn?: 'auto' | 'employee_id' | 'device_id';
+  skipDuplicates?: boolean;
+  reconcileAttendance?: boolean;
+}
+
 export interface PunchImportRowItem {
   rowNumber: number;
   employeeId: string;
@@ -44,22 +50,27 @@ export class AttendanceImportApiError extends Error {
 }
 
 /**
- * Download sample CSV punch template pre-formatted with valid columns and example rows.
+ * Download sample punch template pre-formatted with valid columns and example rows.
  */
-export function downloadPunchTemplate(): Blob {
+export function downloadPunchTemplate(format: 'csv' | 'xlsx' = 'csv'): Blob {
   const csvContent = [
-    'employee_id,punch_time,punch_type',
-    'EMP-0001,2026-11-16 09:00:00,IN',
-    'EMP-0001,2026-11-16 13:00:00,OUT',
-    'EMP-0001,2026-11-16 14:00:00,IN',
-    'EMP-0001,2026-11-16 18:00:00,OUT',
-    'EMP-0002,2026-11-16 09:15:00,IN',
-    'EMP-0002,2026-11-16 18:30:00,OUT',
-    'EMP-0003,2026-11-16 08:50:00,IN',
-    'EMP-0003,2026-11-16 17:45:00,OUT',
+    'employee_id,punch_time,punch_type,device_id',
+    'EMP-0001,2026-11-16 09:00:00,IN,MAIN-GATE-01',
+    'EMP-0001,2026-11-16 13:00:00,OUT,MAIN-GATE-01',
+    'EMP-0001,2026-11-16 14:00:00,IN,MAIN-GATE-01',
+    'EMP-0001,2026-11-16 18:00:00,OUT,MAIN-GATE-01',
+    'EMP-0002,2026-11-16 09:15:00,IN,LOBBY-BIO-02',
+    'EMP-0002,2026-11-16 18:30:00,OUT,LOBBY-BIO-02',
+    'EMP-0003,2026-11-16 08:50:00,IN,MAIN-GATE-01',
+    'EMP-0003,2026-11-16 17:45:00,OUT,MAIN-GATE-01',
   ].join('\n');
 
-  return new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  return new Blob([csvContent], {
+    type:
+      format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'text/csv;charset=utf-8;',
+  });
 }
 
 /**
@@ -141,7 +152,10 @@ function normalizePunchDirection(value: string): 'in' | 'out' | null {
 /**
  * Validate punch import file on client side before uploading to backend.
  */
-export async function validatePunchImportFile(file: File): Promise<PunchValidationSummary> {
+export async function validatePunchImportFile(
+  file: File,
+  _options?: PunchImportOptions,
+): Promise<PunchValidationSummary> {
   const text = await file.text();
   const rawRows = parseCsv(text);
 
@@ -235,6 +249,7 @@ export async function validatePunchImportFile(file: File): Promise<PunchValidati
 export async function processPunchImport(
   fileName: string,
   rows: PunchImportRowItem[],
+  options?: PunchImportOptions,
 ): Promise<ProcessPunchImportResult> {
   const payloadRows = rows
     .filter((r) => r.status === 'valid')
@@ -259,6 +274,11 @@ export async function processPunchImport(
       batchType: 'raw_punches',
       fileName,
       rows: payloadRows,
+      options: {
+        skipDuplicates: options?.skipDuplicates ?? true,
+        reconcileAttendance: options?.reconcileAttendance ?? true,
+        importBasedOn: options?.importBasedOn ?? 'auto',
+      },
     }),
   });
 

@@ -16,6 +16,7 @@ import {
   Stack,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import {
   PROTECTED_SYSTEM_FIELD_KEYS,
   type OnboardingFieldConfig,
@@ -31,8 +32,8 @@ export function FieldsSection({ fields, onUpdateField }: FieldsSectionProps) {
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [editingLabelKey, setEditingLabelKey] = useState<string | null>(null);
   const [tempLabel, setTempLabel] = useState('');
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   const isProtectedField = (key: string) =>
     (PROTECTED_SYSTEM_FIELD_KEYS as readonly string[]).includes(key);
@@ -47,7 +48,7 @@ export function FieldsSection({ fields, onUpdateField }: FieldsSectionProps) {
     setError(null);
     try {
       await onUpdateField(field.fieldKey, { isRequired: !field.isRequired });
-      setSuccess(`Updated requirement for ${field.label}.`);
+      toast.success(`Updated requirement for ${field.label}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update field');
     } finally {
@@ -65,7 +66,7 @@ export function FieldsSection({ fields, onUpdateField }: FieldsSectionProps) {
     setError(null);
     try {
       await onUpdateField(field.fieldKey, { isEnabled: !field.isEnabled });
-      setSuccess(`Updated status for ${field.label}.`);
+      toast.success(`Updated status for ${field.label}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update field');
     } finally {
@@ -89,7 +90,7 @@ export function FieldsSection({ fields, onUpdateField }: FieldsSectionProps) {
     setError(null);
     try {
       await onUpdateField(fieldKey, { label: tempLabel.trim() });
-      setSuccess('Field label updated.');
+      toast.success('Field label updated.');
       setEditingLabelKey(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update label');
@@ -110,8 +111,6 @@ export function FieldsSection({ fields, onUpdateField }: FieldsSectionProps) {
             mandated by core business logic.
           </p>
         </div>
-
-        {success && <Alert variant="success">{success}</Alert>}
 
         {error && <Alert variant="danger">{error}</Alert>}
 

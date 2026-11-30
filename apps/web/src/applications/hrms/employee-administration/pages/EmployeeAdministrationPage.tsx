@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../../../platform/toast';
 import {
-  Alert,
   Button,
   Inline,
   Label,
@@ -76,6 +76,7 @@ export function EmployeeAdministrationPage({
   defaultCategory = 'all',
 }: EmployeeAdministrationPageProps = {}) {
   const navigate = useNavigate();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<ActionTabId>(defaultCategory);
 
   useEffect(() => {
@@ -99,7 +100,6 @@ export function EmployeeAdministrationPage({
   });
   const [newActionPreset, setNewActionPreset] = useState<NewEmployeeActionPreset | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const today = todayIsoDate();
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
@@ -180,13 +180,13 @@ export function EmployeeAdministrationPage({
 
   const handleCreated = (action: EmployeeActionDetail) => {
     setNewActionPreset(null);
-    setSuccessMessage(`Employee action created for ${action.employeeName}.`);
+    toast.success(`Employee action created for ${action.employeeName}.`);
     reload();
     setDetailId(action.id);
   };
 
   const handleChanged = (_action: EmployeeActionDetail, message: string) => {
-    setSuccessMessage(message);
+    toast.success(message);
     reload();
   };
 
@@ -222,12 +222,6 @@ export function EmployeeAdministrationPage({
           </Button>
         }
       />
-
-      {successMessage && (
-        <Alert variant="success" dismissible onDismiss={() => setSuccessMessage(null)}>
-          {successMessage}
-        </Alert>
-      )}
 
       <Toolbar
         left={

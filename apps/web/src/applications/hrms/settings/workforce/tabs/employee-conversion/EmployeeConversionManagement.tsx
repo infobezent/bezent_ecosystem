@@ -6,6 +6,7 @@ import { Alert } from '../../../../../../design-system/components/Alert/Alert';
 import { Skeleton } from '../../../../../../design-system/components/Skeleton/Skeleton';
 import { Inline } from '../../../../../../design-system/components/Inline/Inline';
 import { BezentIcon } from '../../../../../../design-system/icons';
+import { useToast } from '../../../../../../platform/toast';
 import {
   fetchConversionConfig,
   updateConversionConfig,
@@ -160,10 +161,10 @@ export const DEFAULT_CONVERSION_CONFIG: EmployeeConversionConfig = {
 export function EmployeeConversionManagement({
   isEmbedded = false,
 }: EmployeeConversionManagementProps) {
+  const toast = useToast();
   const [config, setConfig] = useState<EmployeeConversionConfig>(DEFAULT_CONVERSION_CONFIG);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Modal visibility states
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
@@ -190,8 +191,7 @@ export function EmployeeConversionManagement({
   }, [loadConfig]);
 
   const showSuccessBanner = (msg: string) => {
-    setSuccessMessage(msg);
-    setTimeout(() => setSuccessMessage(null), 4000);
+    toast.success(msg);
   };
 
   // ==================== Save Handlers ====================
@@ -302,12 +302,6 @@ export function EmployeeConversionManagement({
       </div>
 
       {/* Notifications */}
-      {successMessage && (
-        <Alert variant="success" title="Success">
-          {successMessage}
-        </Alert>
-      )}
-
       {error && (
         <Alert variant="danger" title="Error">
           {error}

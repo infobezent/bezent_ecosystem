@@ -17,6 +17,7 @@ import {
   Stack,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import {
   SUPPORTED_STAGE_KEYS,
   type OnboardingChecklistTemplate,
@@ -41,9 +42,9 @@ export function ChecklistsSection({
   const [activeStageFilter, setActiveStageFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<OnboardingChecklistTemplate | null>(null);
+  const toast = useToast();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   const openCreateModal = () => {
     setSelectedTask(null);
@@ -66,7 +67,7 @@ export function ChecklistsSection({
     setError(null);
     try {
       await onDeleteChecklist(task.id);
-      setSuccess(`Task template "${task.name}" removed.`);
+      toast.success(`Task template "${task.name}" removed.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete checklist template');
     } finally {
@@ -124,8 +125,6 @@ export function ChecklistsSection({
           onChange={(id) => setActiveStageFilter(id)}
           variant="pills"
         />
-
-        {success && <Alert variant="success">{success}</Alert>}
 
         {error && <Alert variant="danger">{error}</Alert>}
 

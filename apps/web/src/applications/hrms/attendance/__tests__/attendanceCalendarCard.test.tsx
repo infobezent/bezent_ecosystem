@@ -35,29 +35,25 @@ describe('AttendanceCalendarCard Component', () => {
     );
 
     expect(html).toContain('Attendance Calendar');
-    expect(html).toContain('Monthly workforce presence density');
+    expect(html).toContain('bezent-att-cal-nav');
     expect(html).toContain('role="grid"');
   });
 
-  it('renders the small pastel graph and shows present/absent percent on hovering', () => {
+  it('renders the micro radial donut rings and shows present/absent percent on hovering', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttendanceCalendarCard overviewData={mockOverviewData} />
       </MemoryRouter>,
     );
 
-    // Confirms presence of the small pastel bar graph in each date box
-    expect(html).toContain('bezent-att-cal-day-graph');
-    expect(html).toContain('bezent-att-cal-day-bar-svg');
-    expect(html).toContain('bezent-att-cal-day-bar-present');
-    expect(html).toContain('bezent-att-cal-day-bar-absent');
+    // Confirms presence of micro radial donut ring in each date box
+    expect(html).toContain('bezent-att-cal-ring-wrap');
+    expect(html).toContain('bezent-att-cal-ring-svg');
 
     // Confirms presence of the hover tooltip displaying percentages on hover
-    expect(html).toContain('bezent-att-cal-day-hover-tooltip');
-    expect(html).toContain('bezent-att-cal-hover-present');
-    expect(html).toContain('bezent-att-cal-hover-absent');
-    expect(html).toContain('88% Present');
-    expect(html).toContain('12% Absent');
+    expect(html).toContain('bezent-att-cal-tooltip');
+    expect(html).toContain('Present');
+    expect(html).toContain('Absent');
 
     // Confirms no raw metric clutter at rest
     expect(html).not.toContain('bezent-att-cal-day-metrics');

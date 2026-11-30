@@ -47,7 +47,7 @@ export function AttendanceSectionTabs({ group }: AttendanceSectionTabsProps) {
       activeId={activeTab?.id}
       onChange={(id) => {
         const tab = tabs.find((t) => t.id === id);
-        if (tab) navigate(tab.path);
+        if (tab) navigate(`${tab.path}${location.search}`);
       }}
     />
   );

@@ -28,6 +28,7 @@ import {
   Input,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import { essApi, type EssTimesheet, type EssAttendanceRecord } from '../api/essApi';
 
 const STATUS_FILTER_OPTIONS = [
@@ -82,6 +83,7 @@ export function EssTimesheetsPage({
   initialLoading,
   initialMonday,
 }: EssTimesheetsPageProps = {}) {
+  const toast = useToast();
   const [timesheets, setTimesheets] = useState<EssTimesheet[]>(() => initialTimesheets ?? []);
   const [attendanceRecords, setAttendanceRecords] = useState<EssAttendanceRecord[]>(
     () => initialAttendance ?? [],
@@ -90,7 +92,6 @@ export function EssTimesheetsPage({
     initialLoading !== undefined ? initialLoading : initialTimesheets ? false : true,
   );
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Active week selection
   const [activeMonday, setActiveMonday] = useState<Date>(() =>
@@ -320,7 +321,7 @@ export function EssTimesheetsPage({
         hours: numHours,
       });
 
-      setSuccessMsg('Timesheet entry logged as draft.');
+      toast.success('Timesheet entry logged as draft.');
       setLogOpen(false);
       await loadData();
     } catch (err: unknown) {
@@ -365,7 +366,7 @@ export function EssTimesheetsPage({
         hours: numHours,
       });
 
-      setSuccessMsg('Timesheet entry updated successfully.');
+      toast.success('Timesheet entry updated successfully.');
       setEditOpen(false);
       setEditingEntry(null);
       await loadData();
@@ -388,12 +389,12 @@ export function EssTimesheetsPage({
     setDeleteLoading(true);
     try {
       await essApi.deleteTimesheet(deletingEntry.id);
-      setSuccessMsg('Draft timesheet entry deleted.');
+      toast.success('Draft timesheet entry deleted.');
       setDeleteOpen(false);
       setDeletingEntry(null);
       await loadData();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to delete timesheet entry');
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete timesheet entry');
     } finally {
       setDeleteLoading(false);
     }
@@ -405,13 +406,12 @@ export function EssTimesheetsPage({
     if (draftIds.length === 0) return;
 
     setSubmitLoading(true);
-    setError(null);
     try {
       const res = await essApi.submitTimesheets(draftIds);
-      setSuccessMsg(`${res.submittedCount} timesheet draft(s) submitted for approval.`);
+      toast.success(`${res.submittedCount} timesheet draft(s) submitted for approval.`);
       await loadData();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to submit timesheets');
+      toast.danger(err instanceof Error ? err.message : 'Failed to submit timesheets');
     } finally {
       setSubmitLoading(false);
     }
@@ -454,12 +454,6 @@ export function EssTimesheetsPage({
       {error && (
         <Alert variant="error" title="Error">
           {error}
-        </Alert>
-      )}
-
-      {successMsg && (
-        <Alert variant="success" title="Success">
-          {successMsg}
         </Alert>
       )}
 

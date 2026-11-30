@@ -3,6 +3,7 @@ import { Button } from '../../../../../../design-system/components/Button/Button
 import { Input } from '../../../../../../design-system/components/Input/Input';
 import { Alert } from '../../../../../../design-system/components/Alert/Alert';
 import { BezentIcon } from '../../../../../../design-system/icons';
+import { useToast } from '../../../../../../platform/toast';
 import {
   fetchDocumentCategories,
   createDocumentCategory,
@@ -368,9 +369,9 @@ export function RequiredDocumentsManagement({
     return DEFAULT_DOCUMENT_REQUIREMENTS;
   });
 
+  const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -394,8 +395,7 @@ export function RequiredDocumentsManagement({
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   const showSuccessBanner = (msg: string) => {
-    setActionSuccess(msg);
-    setTimeout(() => setActionSuccess(null), 4000);
+    toast.success(msg);
   };
 
   const persistCategories = useCallback((next: DocumentCategory[]) => {
@@ -803,12 +803,6 @@ export function RequiredDocumentsManagement({
       )}
 
       {/* Notifications */}
-      {actionSuccess && (
-        <Alert variant="success" title="Success">
-          {actionSuccess}
-        </Alert>
-      )}
-
       {error && (
         <Alert variant="danger" title="Error">
           {error}

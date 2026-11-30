@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../../../platform/toast';
 import {
-  Alert,
   IconButton,
   Inline,
   Page,
@@ -108,9 +108,9 @@ export function TransfersPage({
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
   // Modals & Feedback State
+  const toast = useToast();
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [detailActionId, setDetailActionId] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const appliedCount = countActiveTransfersFilters(appliedFilters);
@@ -226,14 +226,20 @@ export function TransfersPage({
   const handleApplyAction = async (action: EmployeeActionListItem) => {
     try {
       await applyEmployeeAction(action.id, action.version);
-      setSuccessMessage(`${actionTypeLabel(action.actionType)} applied to ${action.employeeName}.`);
+      toast.success(
+        `${actionTypeLabel(action.actionType)} applied to ${action.employeeName}.`,
+        'Transfer updated',
+      );
       reload();
     } catch {
       // Local optimistic update
       setItems((prev) =>
         prev.map((item) => (item.id === action.id ? { ...item, status: 'applied' } : item)),
       );
-      setSuccessMessage(`${actionTypeLabel(action.actionType)} applied to ${action.employeeName}.`);
+      toast.success(
+        `${actionTypeLabel(action.actionType)} applied to ${action.employeeName}.`,
+        'Transfer updated',
+      );
     }
   };
 
@@ -243,7 +249,7 @@ export function TransfersPage({
     if (reason === null) return;
     try {
       await cancelEmployeeAction(action.id, action.version, reason.trim() || undefined);
-      setSuccessMessage(`Transfer for ${action.employeeName} was cancelled.`);
+      toast.success(`Transfer for ${action.employeeName} was cancelled.`, 'Transfer updated');
       reload();
     } catch {
       // Local optimistic update
@@ -254,7 +260,7 @@ export function TransfersPage({
             : item,
         ),
       );
-      setSuccessMessage(`Transfer for ${action.employeeName} was cancelled.`);
+      toast.success(`Transfer for ${action.employeeName} was cancelled.`, 'Transfer updated');
     }
   };
 
@@ -343,18 +349,6 @@ export function TransfersPage({
       <span className="sr-only" hidden>
         {subtitle}
       </span>
-
-      {/* Success banner if an action was applied or cancelled */}
-      {successMessage && (
-        <Alert
-          variant="success"
-          dismissible
-          onDismiss={() => setSuccessMessage(null)}
-          title="Transfer updated"
-        >
-          {successMessage}
-        </Alert>
-      )}
 
       {/* Search & Filter Toolbar matching Employee Directory */}
       <Toolbar
@@ -669,7 +663,7 @@ export function TransfersPage({
           onClose={() => setIsNewModalOpen(false)}
           onCreated={() => {
             setIsNewModalOpen(false);
-            setSuccessMessage('Transfer requested successfully.');
+            toast.success('Transfer requested successfully.', 'Transfer updated');
             reload();
           }}
           preset={{
@@ -686,7 +680,7 @@ export function TransfersPage({
           today={today}
           onClose={() => setDetailActionId(null)}
           onChanged={(_action, msg) => {
-            setSuccessMessage(msg);
+            toast.success(msg, 'Transfer updated');
             reload();
           }}
           onOpenEmployee={(id) => navigate(employeeProfilePath(id))}

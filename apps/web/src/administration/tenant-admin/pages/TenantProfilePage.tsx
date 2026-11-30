@@ -14,6 +14,7 @@ import {
   ProgressBar,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { tenantAdminApi } from '../api/tenantAdminApi';
 import {
@@ -95,15 +96,13 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
     }
   };
   const { tenant, capacity, entitlements = [], isLoading, error, refresh } = useTenantAdmin();
+  const toast = useToast();
 
   // Canonical member count loaded from backend directory
   const [memberCount, setMemberCount] = useState<number | null>(null);
 
   // Edit Drawer state
   const [isDrawerOpen, setIsDrawerOpen] = useState(initialEditMode);
-
-  // Success banner after saving
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Profile state synced with tenant and branding state
   const [profileData, setProfileData] = useState<ProfileGeneralData>({
@@ -180,7 +179,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
 
   const handleSaveSuccess = (updated: ProfileGeneralData) => {
     setProfileData(updated);
-    setSuccessMessage('Tenant profile updated successfully.');
+    toast.success('Tenant profile updated successfully.');
     void refresh();
   };
 
@@ -204,10 +203,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
             <Button
               variant="primary"
               size="md"
-              onClick={() => {
-                setSuccessMessage(null);
-                setIsDrawerOpen(true);
-              }}
+              onClick={() => setIsDrawerOpen(true)}
               aria-label="Edit Profile"
             >
               <Inline gap="xs" align="center">
@@ -220,12 +216,6 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
       />
 
       <Stack gap="xl">
-        {successMessage && (
-          <Alert variant="success" onDismiss={() => setSuccessMessage(null)}>
-            {successMessage}
-          </Alert>
-        )}
-
         {error && (
           <Stack gap="sm">
             <Alert variant="error">{error}</Alert>

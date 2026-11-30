@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert,
   Inline,
   Page,
   PageHeader,
@@ -10,6 +9,7 @@ import {
   Tabs,
   Toolbar,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { INITIAL_TALENT_PROFILES } from '../data/mockTalentPool';
 import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
 import type { EngagementTouchpoint, ReEngageInput, TalentProfile } from '../types/talentPool';
@@ -19,6 +19,7 @@ import { TalentProfileModal } from '../components/TalentProfileModal';
 import { ReEngageModal } from '../components/ReEngageModal';
 
 export function TalentPoolPage() {
+  const toast = useToast();
   const [talent, setTalent] = useState<TalentProfile[]>(INITIAL_TALENT_PROFILES);
   const [tabFilter, setTabFilter] = useState<
     'all' | 'silver_medalists' | 'available' | 'consent_due'
@@ -29,7 +30,6 @@ export function TalentPoolPage() {
   const [selectedProfile, setSelectedProfile] = useState<TalentProfile | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isReEngageOpen, setIsReEngageOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   // Counts
   const counts = useMemo(() => {
@@ -105,7 +105,7 @@ export function TalentPoolPage() {
     );
 
     const job = INITIAL_JOB_OPENINGS.find((j) => j.id === input.targetJobId);
-    setBannerNotice(
+    toast.success(
       `Successfully re-engaged ${selectedProfile?.fullName} into ${job?.title || 'requisition'} at ${input.fastTrackStage} stage!`,
     );
   };
@@ -130,12 +130,6 @@ export function TalentPoolPage() {
       />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="success" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {/* 1. Metrics */}
         <TalentMetrics talent={talent} />
 

@@ -15,6 +15,7 @@ import {
   Tabs,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { CompanyWorkspaceHeader } from '../components/CompanyWorkspaceHeader';
 import { AddLocationModal } from '../components/AddLocationModal';
@@ -34,6 +35,7 @@ export function CompanyLocationsPage({ initialLocations }: CompanyLocationsPageP
   const { companyId } = useParams<{ companyId: string }>();
   const navigate = useNavigate();
   const { companies, isLoading: isContextLoading, selectCompany } = useTenantAdmin();
+  const toast = useToast();
 
   // Context resolution and tenant boundary
   const companyFromContext = useMemo(
@@ -45,7 +47,6 @@ export function CompanyLocationsPage({ initialLocations }: CompanyLocationsPageP
   const [locations, setLocations] = useState<WorkLocationRecord[]>(initialLocations ?? []);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(!initialLocations);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState<boolean>(false);
 
   // Search & Filter state
@@ -186,14 +187,14 @@ export function CompanyLocationsPage({ initialLocations }: CompanyLocationsPageP
 
   const handleLocationCreated = async (newLocation: WorkLocationRecord) => {
     setLocations((prev) => [newLocation, ...prev]);
-    setSuccessMessage(`Work location "${newLocation.name}" created successfully.`);
+    toast.success(`Work location "${newLocation.name}" created successfully.`);
   };
 
   const handleLocationUpdated = async (updatedLocation: WorkLocationRecord) => {
     setLocations((prev) =>
       prev.map((loc) => (loc.id === updatedLocation.id ? updatedLocation : loc)),
     );
-    setSuccessMessage(`Work location "${updatedLocation.name}" updated successfully.`);
+    toast.success(`Work location "${updatedLocation.name}" updated successfully.`);
   };
 
   const formatLocationType = (type: LocationType | string) => {
@@ -247,12 +248,6 @@ export function CompanyLocationsPage({ initialLocations }: CompanyLocationsPageP
             {error}
           </Alert>
         )}
-        {successMessage && (
-          <Alert variant="success" onDismiss={() => setSuccessMessage(null)}>
-            {successMessage}
-          </Alert>
-        )}
-
         {/* 3. Work Locations Toolbar */}
         <div className="bezent-structure-toolbar">
           <h2 className="bezent-structure-toolbar__title">Work Locations</h2>

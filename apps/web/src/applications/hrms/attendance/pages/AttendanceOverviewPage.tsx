@@ -9,6 +9,7 @@ import {
   type SelectOption,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { WorkforceInfoPopover } from '../../components/WorkforceInfoPopover';
 import {
   fetchOrganizationMasters,
   type OrganizationMasters,
@@ -138,11 +139,10 @@ function resolveDateRange(
 
 export function AttendanceOverviewPage({
   title = 'Attendance Overview',
-  description = 'Monitor daily attendance and manage workforce attendance activities.',
+  description = 'Monitor daily attendance and manage workforce attendance activities. Unified operational oversight across shift presence, punctuality health, and payroll readiness.',
   onFilterChange,
 }: AttendanceOverviewPageProps) {
   const todayIso = useMemo(() => formatDateIso(new Date()), []);
-  const [showHelp, setShowHelp] = useState(false);
 
   // ── Global Filter State ──
   const [dateRangePreset, setDateRangePreset] = useState<DateRangePreset>('today');
@@ -178,36 +178,46 @@ export function AttendanceOverviewPage({
         // Fallback gracefully to empty options
       });
 
-    // 2. Shifts (try shift API with fallback to shift roster settings)
+    // 2. Shifts (fetch shift API with graceful fallback to company shift roster settings)
+    const loadShiftSettings = () => {
+      fetchShiftRosterSettings()
+        .then((settings) => {
+          if (active) {
+            const mapped: FrontendShift[] = (settings?.shifts ?? []).map((s) => ({
+              id: s.id,
+              name: s.name,
+              code: s.code,
+              startTime: s.startTime,
+              endTime: s.endTime,
+              workingDays: s.workingDays,
+              breakMinutes: s.breakMinutes,
+              lunchMinutes: s.lunchMinutes,
+              graceMinutes: s.graceMinutes,
+              isOvernight: s.isOvernight,
+              color: s.color,
+              isActive: s.isActive,
+              createdAt: '',
+              updatedAt: '',
+            }));
+            setShiftsList(mapped);
+          }
+        })
+        .catch(() => {
+          // Degrades gracefully to empty list
+        });
+    };
+
     fetchShifts({ status: 'active' })
       .then((res) => {
-        if (active) setShiftsList(res.items);
+        if (!active) return;
+        if (res.items && res.items.length > 0) {
+          setShiftsList(res.items);
+        } else {
+          loadShiftSettings();
+        }
       })
       .catch(() => {
-        fetchShiftRosterSettings()
-          .then((settings) => {
-            if (active) {
-              const mapped: FrontendShift[] = (settings?.shifts ?? []).map((s) => ({
-                id: s.id,
-                name: s.name,
-                code: s.code,
-                startTime: s.startTime,
-                endTime: s.endTime,
-                workingDays: s.workingDays,
-                breakMinutes: s.breakMinutes,
-                lunchMinutes: s.lunchMinutes,
-                graceMinutes: s.graceMinutes,
-                isOvernight: s.isOvernight,
-                isActive: s.isActive,
-                createdAt: '',
-                updatedAt: '',
-              }));
-              setShiftsList(mapped);
-            }
-          })
-          .catch(() => {
-            // Degrades gracefully to "All Shifts"
-          });
+        loadShiftSettings();
       });
 
     return () => {
@@ -246,19 +256,19 @@ export function AttendanceOverviewPage({
     const timer = setTimeout(async () => {
       try {
         const trendRangeParam =
-          dateRangePreset === 'last_30_days'
+          dateRangePreset === 'last_30_days' || dateRangePreset === 'this_month'
             ? '30d'
-            : dateRangePreset === 'last_7_days'
-              ? '7d'
-              : dateRangePreset === 'custom'
-                ? 'custom'
-                : '7d';
+            : dateRangePreset === 'custom'
+              ? 'custom'
+              : '7d';
 
         const result = await fetchAttendanceOverview(dateRange.endDate, {
           trendRange: trendRangeParam,
           startDate: dateRange.startDate,
           endDate: dateRange.endDate,
           departmentId: departmentId || undefined,
+          branchId: branchId || undefined,
+          shiftId: shiftId || undefined,
         });
 
         if (active) {
@@ -335,39 +345,31 @@ export function AttendanceOverviewPage({
           title={
             <div className="bezent-att-title-row">
               <h1 className="bezent-page-header__title">{title}</h1>
-              <div className="bezent-att-help-trigger">
-                <button
-                  type="button"
-                  className="bezent-att-help-btn"
-                  aria-label="Attendance Overview Information"
-                  onClick={() => setShowHelp((prev) => !prev)}
-                  onBlur={() => setShowHelp(false)}
-                >
-                  ?
-                </button>
-                <div
-                  className={`bezent-att-help-popover ${
-                    showHelp ? 'bezent-att-help-popover--visible' : ''
-                  }`}
-                  role="tooltip"
-                >
-                  {description}
-                </div>
+              <WorkforceInfoPopover label={title} tooltip={description} />
+              <div
+                className="bezent-att-sync-status-pill"
+                title="Biometric sync gateways operational: All devices synced"
+              >
+                <span className="bezent-att-sync-dot" />
+                <span>Biometrics Online</span>
               </div>
             </div>
           }
           actions={
             <div className="bezent-att-header-controls">
               {/* Filter A: Date Range Preset */}
-              <Select
-                size="sm"
-                width="auto"
-                aria-label="Filter by date range"
-                title="Date Range"
-                value={dateRangePreset}
-                options={DATE_RANGE_OPTIONS}
-                onChange={(e) => setDateRangePreset(e.target.value as DateRangePreset)}
-              />
+              <div className="bezent-att-filter-pill" title={dateRange.label}>
+                <BezentIcon name="schedule" size={14} className="bezent-att-filter-icon" />
+                <Select
+                  size="sm"
+                  width="auto"
+                  aria-label="Filter by date range"
+                  title="Date Range"
+                  value={dateRangePreset}
+                  options={DATE_RANGE_OPTIONS}
+                  onChange={(e) => setDateRangePreset(e.target.value as DateRangePreset)}
+                />
+              </div>
 
               {/* Custom Date Pickers (only shown when Date Range is 'custom') */}
               {dateRangePreset === 'custom' && (
@@ -396,37 +398,48 @@ export function AttendanceOverviewPage({
               )}
 
               {/* Filter B: Branch */}
-              <Select
-                size="sm"
-                width="auto"
-                aria-label="Filter by branch"
-                title="Branch"
-                value={branchId}
-                options={branchOptions}
-                onChange={(e) => setBranchId(e.target.value)}
-              />
+              <div className="bezent-att-filter-pill">
+                <BezentIcon name="location" size={14} className="bezent-att-filter-icon" />
+                <Select
+                  size="sm"
+                  width="auto"
+                  aria-label="Filter by branch"
+                  title="Branch"
+                  value={branchId}
+                  options={branchOptions}
+                  onChange={(e) => setBranchId(e.target.value)}
+                />
+              </div>
 
               {/* Filter C: Department */}
-              <Select
-                size="sm"
-                width="auto"
-                aria-label="Filter by department"
-                title="Department"
-                value={departmentId}
-                options={departmentOptions}
-                onChange={(e) => setDepartmentId(e.target.value)}
-              />
+              <div className="bezent-att-filter-pill">
+                <BezentIcon name="organization" size={14} className="bezent-att-filter-icon" />
+                <Select
+                  size="sm"
+                  width="auto"
+                  align="right"
+                  aria-label="Filter by department"
+                  title="Department"
+                  value={departmentId}
+                  options={departmentOptions}
+                  onChange={(e) => setDepartmentId(e.target.value)}
+                />
+              </div>
 
               {/* Filter D: Shift */}
-              <Select
-                size="sm"
-                width="auto"
-                aria-label="Filter by shift"
-                title="Shift"
-                value={shiftId}
-                options={shiftOptions}
-                onChange={(e) => setShiftId(e.target.value)}
-              />
+              <div className="bezent-att-filter-pill">
+                <BezentIcon name="shifts" size={14} className="bezent-att-filter-icon" />
+                <Select
+                  size="sm"
+                  width="auto"
+                  align="right"
+                  aria-label="Filter by shift"
+                  title="Shift"
+                  value={shiftId}
+                  options={shiftOptions}
+                  onChange={(e) => setShiftId(e.target.value)}
+                />
+              </div>
 
               {/* Filter Reset Button */}
               {isFiltered && (
@@ -441,20 +454,6 @@ export function AttendanceOverviewPage({
                   Reset
                 </Button>
               )}
-
-              {/* Live Biometric & Gateway Sync Badge */}
-              <div
-                className="bezent-att-sync-status-pill"
-                title="Biometric sync gateways operational: All devices synced"
-              >
-                <span className="bezent-att-sync-dot" />
-                <span>Biometrics Online</span>
-              </div>
-              {/* Active Date Display Pill */}
-              <div className="bezent-att-date-display-pill" title="Selected Date">
-                <BezentIcon name="calendar" size={13} />
-                <span>{dateRange.label}</span>
-              </div>
             </div>
           }
         />

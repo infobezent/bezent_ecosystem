@@ -25,6 +25,7 @@ import {
   Toolbar,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import {
   superAdminApi,
   type TenantRecord,
@@ -45,6 +46,7 @@ export function TenantsPage({
   initialSummary,
 }: TenantsPageProps = {}) {
   const navigate = useNavigate();
+  const toast = useToast();
 
   // Summary Metrics State
   const [summary, setSummary] = useState<TenantSummaryMetrics | null>(initialSummary ?? null);
@@ -58,7 +60,6 @@ export function TenantsPage({
   const [total, setTotal] = useState<number>(initialTenants?.length ?? 0);
   const [loading, setLoading] = useState<boolean>(initialTenants ? false : initialLoading);
   const [listError, setListError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Search & Filter State
   const [searchInput, setSearchInput] = useState<string>('');
@@ -223,7 +224,6 @@ export function TenantsPage({
   };
 
   const handleRefresh = async () => {
-    setActionSuccess(null);
     await Promise.all([fetchSummary(), fetchTenants()]);
   };
 
@@ -247,7 +247,7 @@ export function TenantsPage({
     setSuspendReasonError(null);
     try {
       await superAdminApi.suspendTenant(suspendTarget.id, suspendReason.trim());
-      setActionSuccess(`Customer tenant '${suspendTarget.name}' has been suspended.`);
+      toast.success(`Customer tenant '${suspendTarget.name}' has been suspended.`);
       setSuspendTarget(null);
       await Promise.all([fetchSummary(), fetchTenants()]);
     } catch (err: unknown) {
@@ -267,7 +267,7 @@ export function TenantsPage({
     setSubmittingReactivate(true);
     try {
       await superAdminApi.activateTenant(reactivateTarget.id, 'Administrative reactivation');
-      setActionSuccess(`Customer tenant '${reactivateTarget.name}' has been reactivated.`);
+      toast.success(`Customer tenant '${reactivateTarget.name}' has been reactivated.`);
       setReactivateTarget(null);
       await Promise.all([fetchSummary(), fetchTenants()]);
     } catch (err: unknown) {
@@ -409,12 +409,6 @@ export function TenantsPage({
           </Inline>
         }
       />
-
-      {actionSuccess && (
-        <Alert variant="success" title="Success" onDismiss={() => setActionSuccess(null)}>
-          {actionSuccess}
-        </Alert>
-      )}
 
       {/* Summary Metrics Section */}
       <section aria-label="Tenant Summary Metrics">

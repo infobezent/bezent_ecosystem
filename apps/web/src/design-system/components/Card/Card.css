@@ -6,7 +6,7 @@
   position: relative;
   background: var(--bg-card, #ffffff);
   border: 1px solid #e9eaf4;
-  border-radius: 16px;
+  border-radius: var(--card-radius, var(--radius-sm, 6px));
   box-shadow:
     0 4px 20px -2px rgba(32, 45, 75, 0.035),
     0 1px 3px rgba(32, 45, 75, 0.015);
@@ -177,7 +177,7 @@
 .bezent-card--clay,
 .bezent-clay-card {
   position: relative;
-  border-radius: 16px;
+  border-radius: var(--card-radius, var(--radius-sm, 6px));
   background: var(--bg-surface, #ffffff);
   border: none;
   box-shadow: none;
@@ -2217,7 +2217,7 @@
 /* ── Table Card Container ── */
 .bezent-table-card {
   width: 100%;
-  border-radius: 16px;
+  border-radius: var(--radius-sm, 6px);
   background: var(--bg-card, #ffffff);
   border: 1px solid #e9eaf4;
   box-shadow:
@@ -2287,10 +2287,10 @@
   position: absolute;
   top: calc(100% + 10px);
   left: 0;
-  width: 480px;
+  width: 330px;
   max-width: calc(100vw - 32px);
   background: var(--bg-card, #ffffff);
-  border-radius: 16px;
+  border-radius: var(--radius-sm, 6px);
   border: 1px solid #e9eaf4;
   box-shadow:
     0 16px 36px -8px rgba(32, 45, 75, 0.12),
@@ -2357,6 +2357,7 @@
   justify-content: space-between;
   padding: 14px 20px;
   border-bottom: 1px solid var(--border-subtle, #f1f5f9);
+  border-radius: var(--radius-sm, 6px) var(--radius-sm, 6px) 0 0;
 }
 
 [data-theme='dark'] .bezent-filter-panel__header {
@@ -2408,18 +2409,37 @@
   color: #f8fafc;
 }
 
-/* 2-Column Form Body */
+/* Single Column Form Body */
 .bezent-filter-panel__body-compact {
-  padding: 20px 22px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 13px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.bezent-filter-panel__body-compact::-webkit-scrollbar {
+  width: 5px;
+}
+
+.bezent-filter-panel__body-compact::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bezent-filter-panel__body-compact::-webkit-scrollbar-thumb {
+  background: var(--border-default, #e2e8f0);
+  border-radius: 999px;
+}
+
+[data-theme='dark'] .bezent-filter-panel__body-compact::-webkit-scrollbar-thumb {
+  background: #334155;
 }
 
 .bezent-filter-form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
 }
 
 .bezent-filter-form-group {
@@ -2457,7 +2477,7 @@
   padding: 0 32px 0 12px;
   font-size: 13px;
   border: 1px solid var(--border-default, #e2e8f0);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-sm, 6px);
   background-color: var(--bg-card, #ffffff);
   color: var(--text-primary, #0f172a);
   appearance: none;
@@ -2501,7 +2521,7 @@
   display: flex;
   align-items: center;
   border: 1px solid var(--border-default, #e2e8f0);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-sm, 6px);
   padding: 0 10px;
   height: 38px;
   background-color: var(--bg-card, #ffffff);
@@ -2546,10 +2566,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 22px;
+  padding: 12px 18px;
   border-top: 1px solid var(--border-subtle, #f1f5f9);
   background: var(--bg-card, #ffffff);
-  border-radius: 0 0 16px 16px;
+  border-radius: 0 0 var(--radius-sm, 6px) var(--radius-sm, 6px);
 }
 
 [data-theme='dark'] .bezent-filter-panel__footer-compact {
@@ -2586,6 +2606,335 @@
 [data-theme='dark'] .bezent-filter-panel__footer {
   border-top-color: #1e293b;
   background: #0f172a;
+}
+
+/* ── In-Table Relative Container for Contextual Filter Overlay ── */
+.bezent-table-relative-wrap {
+  position: relative;
+  width: 100%;
+  min-height: min(480px, calc(100vh - 220px));
+}
+
+/* ── In-Table Contextual Filter Overlay Panel (Responsive 15-inch Laptop & 32-inch Monitor) ── */
+.bezent-table-filter-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 350px;
+  max-width: 90vw;
+  height: auto;
+  max-height: min(480px, calc(100vh - 220px));
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-default, #dde3ea);
+  border-radius: var(--radius-sm, 6px);
+  box-shadow:
+    0 12px 32px -4px rgba(15, 23, 42, 0.16),
+    0 4px 12px rgba(15, 23, 42, 0.08);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  animation: bezentTableFilterSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+
+@media (max-height: 780px) {
+  .bezent-table-relative-wrap {
+    min-height: calc(100vh - 190px);
+  }
+  .bezent-table-filter-overlay {
+    max-height: calc(100vh - 190px);
+  }
+}
+
+[data-theme='dark'] .bezent-table-filter-overlay {
+  background: #0f172a;
+  border-color: #1e293b;
+  box-shadow:
+    0 12px 32px -4px rgba(0, 0, 0, 0.5),
+    0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+@keyframes bezentTableFilterSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.bezent-table-filter-overlay__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-default, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .bezent-table-filter-overlay__header {
+  border-bottom-color: #1e293b;
+  background: #0f172a;
+}
+
+.bezent-table-filter-overlay__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+}
+
+[data-theme='dark'] .bezent-table-filter-overlay__title {
+  color: #f8fafc;
+}
+
+.bezent-table-filter-overlay__badge {
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--action-blue-bg, #e0f2fe);
+  color: var(--action-blue, #0284c7);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--action-blue-border, #bae6fd);
+}
+
+.bezent-table-filter-overlay__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm, 6px);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bezent-table-filter-overlay__close-btn:hover {
+  background: var(--bg-hover, #f1f5f9);
+  color: var(--text-primary, #0f172a);
+}
+
+[data-theme='dark'] .bezent-table-filter-overlay__close-btn:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.bezent-table-filter-overlay__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bezent-table-filter-overlay__body::-webkit-scrollbar {
+  width: 4px;
+}
+
+.bezent-table-filter-overlay__body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bezent-table-filter-overlay__body::-webkit-scrollbar-thumb {
+  background: var(--border-default, #cbd5e1);
+  border-radius: 999px;
+}
+
+.bezent-table-filter-overlay__body::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted, #94a3b8);
+}
+
+.bezent-table-filter-overlay .bezent-filter-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bezent-table-filter-overlay .bezent-filter-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.bezent-table-filter-overlay .bezent-filter-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+}
+
+[data-theme='dark'] .bezent-table-filter-overlay .bezent-filter-label {
+  color: #f8fafc;
+}
+
+.bezent-table-filter-overlay .bezent-filter-label-hint {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-muted, #94a3b8);
+}
+
+.bezent-table-filter-overlay .bezent-filter-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.bezent-table-filter-overlay .bezent-filter-select-control {
+  width: 100%;
+  height: 31px;
+  padding: 0 26px 0 9px;
+  font-size: 12px;
+  border: 1px solid var(--border-default, #e2e8f0);
+  border-radius: var(--radius-sm, 6px);
+  background-color: var(--bg-card, #ffffff);
+  color: var(--text-primary, #0f172a);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.bezent-table-filter-overlay .bezent-filter-select-control:focus {
+  border-color: var(--teal-500);
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.14);
+}
+
+[data-theme='dark'] .bezent-table-filter-overlay .bezent-filter-select-control {
+  background-color: #0f172a;
+  border-color: #1e293b;
+  color: #f8fafc;
+}
+
+.bezent-table-filter-overlay .bezent-filter-select-chevron {
+  position: absolute;
+  right: 7px;
+  pointer-events: none;
+  color: var(--text-muted, #94a3b8);
+  display: flex;
+  align-items: center;
+}
+
+/* ── Inline Bottom Row: Punch Source (Left) & Apply Filters (Right) in User Marked Location ── */
+.bezent-filter-bottom-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: end;
+  padding-top: 2px;
+}
+
+.bezent-filter-action-col {
+  display: flex;
+  align-items: flex-end;
+}
+
+.bezent-filter-apply-inline-btn {
+  width: 100% !important;
+  height: 31px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 10px !important;
+}
+
+.bezent-table-filter-overlay__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bezent-filter-header-clear-btn {
+  background: transparent;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm, 4px);
+  transition: all 0.15s ease;
+}
+
+.bezent-filter-header-clear-btn:hover {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+[data-theme='dark'] .bezent-filter-header-clear-btn:hover {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.2);
+}
+
+.bezent-filter-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.bezent-filter-label-hint {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted, #94a3b8);
+}
+
+/* ── Split-View Layout for Attendance (Option 2) ── */
+.bezent-att-split-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  width: 100%;
+}
+
+.bezent-att-split-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bezent-att-split-sidebar {
+  width: 340px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 80px;
+  animation: bezentFilterPanelFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bezent-filter-panel--docked {
+  position: static;
+  width: 100%;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  border: 1px solid var(--border-default, #e2e8f0);
+}
+
+.bezent-filter-panel--docked::before {
+  display: none !important;
+}
+
+.bezent-filter-panel--docked .bezent-filter-panel__body-compact {
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+
+[data-theme='dark'] .bezent-filter-panel--docked {
+  background: #0f172a;
+  border-color: #1e293b;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
 /* ── Active Filter Chips Row (Below Toolbar) ── */
@@ -2709,7 +3058,7 @@
 .bezent-profile-header-card {
   background: var(--bg-card, #ffffff);
   border: 1px solid #e9eaf4;
-  border-radius: 16px;
+  border-radius: var(--radius-sm, 6px);
   padding: 24px;
   box-shadow:
     0 4px 20px -2px rgba(32, 45, 75, 0.035),
@@ -2785,7 +3134,7 @@
 .bezent-profile-kpi-pill {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: var(--radius-xs, 4px);
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
@@ -2825,7 +3174,7 @@
 .bezent-profile-section-card {
   background: var(--bg-card, #ffffff);
   border: 1px solid #e9eaf4;
-  border-radius: 16px;
+  border-radius: var(--radius-sm, 6px);
   padding: 20px 24px;
   box-shadow:
     0 4px 20px -2px rgba(32, 45, 75, 0.035),
@@ -2853,6 +3202,28 @@
 
 [data-theme='dark'] .bezent-profile-section-title {
   color: #f8fafc;
+}
+
+/* ── Employee Profile Sharp Section & Card Styling ── */
+.bezent-employee-profile-page,
+.bezent-employee-profile-workspace {
+  --card-radius: var(--radius-sm, 6px);
+}
+
+.bezent-employee-profile-page .bezent-profile-header-card,
+.bezent-employee-profile-page .bezent-section--card,
+.bezent-employee-profile-page .bezent-profile-section-card,
+.bezent-employee-profile-page .bezent-card,
+.bezent-employee-profile-workspace .bezent-profile-header-card,
+.bezent-employee-profile-workspace .bezent-section--card,
+.bezent-employee-profile-workspace .bezent-profile-section-card,
+.bezent-employee-profile-workspace .bezent-card {
+  border-radius: var(--radius-sm, 6px) !important;
+}
+
+.bezent-employee-profile-page .bezent-profile-kpi-pill,
+.bezent-employee-profile-workspace .bezent-profile-kpi-pill {
+  border-radius: var(--radius-xs, 4px) !important;
 }
 
 /* Edit Mode Sticky Action Bar */

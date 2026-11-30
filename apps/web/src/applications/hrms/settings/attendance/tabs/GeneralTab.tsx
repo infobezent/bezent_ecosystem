@@ -38,18 +38,18 @@ import type {
   ManualEntryConfig,
   AttendanceAlertSettings,
 } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 export interface GeneralTabProps {
   initialSettings?: Partial<AttendanceGeneralSettings>;
 }
 
 export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
+  const toast = useToast();
   const [loading, setLoading] = useState(!initialSettings);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
   const [sweepingMissingPunches, setSweepingMissingPunches] = useState(false);
-  const [sweepMessage, setSweepMessage] = useState<string | null>(null);
 
   // Section 1: Timezone & Day Boundary
   const [timezone, setTimezone] = useState(initialSettings?.timezone || 'UTC');
@@ -367,8 +367,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
       setInitialTimezone(timezone);
       setIsStartDateModalOpen(false);
       setStartDateReason('');
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 5000);
+      toast.success('Attendance settings successfully saved and synchronized.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save general settings');
     } finally {
@@ -412,9 +411,6 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && (
-        <Alert variant="success">Attendance settings successfully saved and synchronized.</Alert>
-      )}
 
       {/* ── Section 1: Workday & Timezone Configuration ── */}
       <Card variant="flat" padding="lg">
@@ -862,11 +858,10 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                     size="sm"
                     onClick={async () => {
                       setSweepingMissingPunches(true);
-                      setSweepMessage(null);
                       setError(null);
                       try {
                         const res = await triggerMissingPunchSweep();
-                        setSweepMessage(
+                        toast.info(
                           res.detectedCount > 0
                             ? `Missing punch sweep completed: detected ${res.detectedCount} missing punch(es) and dispatched ${res.alertCount} notification(s).`
                             : 'Missing punch sweep completed: no pending missing punches detected.',
@@ -889,8 +884,6 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
               </Stack>
             </Card>
           </Grid>
-
-          {sweepMessage && <Alert variant="info">{sweepMessage}</Alert>}
 
           {alertsExpanded && (
             <Card variant="flat" padding="md">

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
-  AvatarPicker,
   Button,
   EmptyState,
   LoadingState,
@@ -18,7 +17,7 @@ import {
 import { EmployeeActionDetailModal } from '../../employee-administration/components/EmployeeActionDetailModal';
 import { fetchDocuments, type EmployeeDocument } from '../../documents/api/documentsApi';
 import { DocumentDetailModal } from '../../documents/components/DocumentDetail';
-import { EMPLOYEES_PATH, employeeProfilePath, getEmployeeAvatarId } from '../model/employeeModel';
+import { EMPLOYEES_PATH, employeeProfilePath } from '../model/employeeModel';
 import {
   EmployeeProfileView,
   isProfileTab,
@@ -84,10 +83,6 @@ export function EmployeeProfilePage() {
     error: null,
   });
   const [openDocId, setOpenDocId] = useState<string | null>(null);
-
-  // Avatar picker state
-  const [selectedAvatarId, setSelectedAvatarId] = useState<string | null>(null);
-  const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
@@ -194,7 +189,7 @@ export function EmployeeProfilePage() {
   };
 
   return (
-    <Page maxWidth="full" gap="lg">
+    <Page maxWidth="full" gap="lg" className="bezent-employee-profile-page">
       {state.status === 'loading' && (
         <LoadingState label="Loading employee profile…" minHeight="md" />
       )}
@@ -231,11 +226,6 @@ export function EmployeeProfilePage() {
           onEditProfile={handleStartEdit}
           canEdit={canEdit}
           onReload={reload}
-          avatarId={
-            selectedAvatarId ??
-            getEmployeeAvatarId(state.profile.employee.id || state.profile.employee.employeeNumber)
-          }
-          onOpenAvatarPicker={() => setIsAvatarPickerOpen(true)}
           documents={documentsState.documents}
           documentsLoading={documentsState.status === 'loading'}
           documentsError={documentsState.error}
@@ -250,24 +240,6 @@ export function EmployeeProfilePage() {
               onOpenAction={setOpenActionId}
             />
           }
-        />
-      )}
-
-      {/* Avatar Selection Dialog */}
-      {state.status === 'ready' && (
-        <AvatarPicker
-          isOpen={isAvatarPickerOpen}
-          onClose={() => setIsAvatarPickerOpen(false)}
-          selectedAvatarId={
-            selectedAvatarId ??
-            getEmployeeAvatarId(state.profile.employee.id || state.profile.employee.employeeNumber)
-          }
-          onSelectAvatar={(avatarId) => {
-            setSelectedAvatarId(avatarId);
-            setIsAvatarPickerOpen(false);
-          }}
-          title={`Choose Avatar for ${state.profile.employee.fullName}`}
-          description="Select an enterprise-verified 3D avatar identity for this employee profile."
         />
       )}
 

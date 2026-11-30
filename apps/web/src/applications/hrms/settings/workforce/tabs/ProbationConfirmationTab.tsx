@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Alert,
   Badge,
   Button,
   FormGrid,
@@ -12,6 +11,7 @@ import {
   Switch,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import type { WorkforceProbationPolicy } from '../types/workforceSettings.types';
 import { updateProbationPolicy } from '../api/workforceSettingsApi';
 
@@ -37,16 +37,12 @@ export function ProbationConfirmationTab({
   );
   const [autoGenerateLetter, setAutoGenerateLetter] = useState(initialPolicy.autoGenerateLetter);
 
+  const toast = useToast();
   const [saving, setSaving] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
   const handleSave = async () => {
     try {
       setSaving(true);
-      setStatusMessage(null);
       await updateProbationPolicy({
         defaultProbationDays,
         confirmationMode,
@@ -55,16 +51,10 @@ export function ProbationConfirmationTab({
         maxExtensionsAllowed,
         autoGenerateLetter,
       });
-      setStatusMessage({
-        type: 'success',
-        text: 'Probation & confirmation policy updated successfully.',
-      });
+      toast.success('Probation & confirmation policy updated successfully.');
       onReload();
     } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save probation policy',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to save probation policy');
     } finally {
       setSaving(false);
     }
@@ -98,12 +88,6 @@ export function ProbationConfirmationTab({
       </div>
 
       <div className="bezent-lifecycle-card__body">
-        {statusMessage && (
-          <Alert variant={statusMessage.type === 'success' ? 'success' : 'error'}>
-            {statusMessage.text}
-          </Alert>
-        )}
-
         {/* Option B: Metrics Summary Strip */}
         <div className="bezent-lifecycle-metrics-strip">
           <div className="bezent-lifecycle-metric-item">

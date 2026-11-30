@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert,
   Button,
   Inline,
   Page,
@@ -12,6 +11,7 @@ import {
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import { INITIAL_ASSESSMENTS } from '../data/mockAssessments';
 import { INITIAL_CANDIDATES } from '../data/mockCandidates';
 import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
@@ -22,6 +22,7 @@ import { AssessmentDetailModal } from '../components/AssessmentDetailModal';
 import { AssignAssessmentModal } from '../components/AssignAssessmentModal';
 
 export function AssessmentsPage() {
+  const toast = useToast();
   // State
   const [assessments, setAssessments] = useState<AssessmentAssignment[]>(INITIAL_ASSESSMENTS);
   const [tabFilter, setTabFilter] = useState<
@@ -34,7 +35,6 @@ export function AssessmentsPage() {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isGradingMode, setIsGradingMode] = useState(false);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   // Tab Counts
   const counts = useMemo(() => {
@@ -134,14 +134,14 @@ export function AssessmentsPage() {
           : a,
       ),
     );
-    setBannerNotice(
+    toast.success(
       `Successfully graded assessment for ${selectedAssessment?.candidateName}! Score: ${score}/100 (${decision.toUpperCase()})`,
     );
   };
 
   const handleAssignNew = (newAssignment: AssessmentAssignment) => {
     setAssessments((prev) => [newAssignment, ...prev]);
-    setBannerNotice(
+    toast.success(
       `Assigned "${newAssignment.title}" to ${newAssignment.candidateName} (Due: ${newAssignment.dueDate}).`,
     );
   };
@@ -162,12 +162,6 @@ export function AssessmentsPage() {
       />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {/* 1. Summary Metrics */}
         <AssessmentMetrics assessments={assessments} />
 

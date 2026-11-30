@@ -4,6 +4,7 @@ import { Badge } from '../../../../../../design-system/components/Badge/Badge';
 import { Alert } from '../../../../../../design-system/components/Alert/Alert';
 import { Skeleton } from '../../../../../../design-system/components/Skeleton/Skeleton';
 import { BezentIcon } from '../../../../../../design-system/icons';
+import { useToast } from '../../../../../../platform/toast';
 import {
   fetchGeneralConfig,
   updateGeneralConfig,
@@ -73,10 +74,10 @@ export const DEFAULT_GENERAL_CONFIG: OnboardingGeneralSettingsConfig = {
 export function OnboardingGeneralSettingsManagement({
   isEmbedded = false,
 }: OnboardingGeneralSettingsManagementProps) {
+  const toast = useToast();
   const [config, setConfig] = useState<OnboardingGeneralSettingsConfig>(DEFAULT_GENERAL_CONFIG);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Modal visibility states
   const [preferencesModalOpen, setPreferencesModalOpen] = useState(false);
@@ -104,8 +105,7 @@ export function OnboardingGeneralSettingsManagement({
   }, [loadConfig]);
 
   const showSuccessBanner = (msg: string) => {
-    setSuccessMessage(msg);
-    setTimeout(() => setSuccessMessage(null), 4000);
+    toast.success(msg);
   };
 
   const handleSavePreferences = async (preferences: OnboardingPreferencesConfig) => {
@@ -229,14 +229,6 @@ export function OnboardingGeneralSettingsManagement({
       </div>
 
       {/* Notifications */}
-      {successMessage && (
-        <div className="bezent-genpref-banner">
-          <Alert variant="success" title="Settings Saved">
-            {successMessage}
-          </Alert>
-        </div>
-      )}
-
       {error && (
         <div className="bezent-genpref-banner">
           <Alert variant="danger" title="Error">

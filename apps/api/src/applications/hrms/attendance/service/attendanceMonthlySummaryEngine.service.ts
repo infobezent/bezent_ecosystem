@@ -91,8 +91,75 @@ export class AttendanceMonthlySummaryEngineService {
     let pendingCorrections = 0;
     let processingIssues = 0;
 
-    // Map daily records by date for fast lookup
+    // Map daily records & punches by date for fast lookup
     const dailyByDate = new Map(sources.dailyRecords.map((r) => [r.date, r]));
+    const punchesByDate = new Map<
+      string,
+      Array<{
+        source?: string | null;
+        workLocation?: string | null;
+        punchTime?: Date | string | null;
+        punchType?: string | null;
+        workday?: string | null;
+      }>
+    >();
+    const rawPunches = (
+      sources as unknown as {
+        punches?: Array<{
+          source?: string | null;
+          workLocation?: string | null;
+          punchTime?: Date | string | null;
+          punchType?: string | null;
+          workday?: string | null;
+        }>;
+      }
+    ).punches;
+    if (Array.isArray(rawPunches)) {
+      for (const p of rawPunches) {
+        const key =
+          p.workday ??
+          (p.punchTime instanceof Date
+            ? p.punchTime.toISOString().slice(0, 10)
+            : typeof p.punchTime === 'string'
+              ? p.punchTime.slice(0, 10)
+              : '');
+        if (!key) continue;
+        const arr = punchesByDate.get(key) ?? [];
+        arr.push(p);
+        punchesByDate.set(key, arr);
+      }
+    }
+
+    const normalizeDailySource = (
+      dateStr: string,
+      dailyAtt?: (typeof sources.dailyRecords)[number],
+      fallback = 'System',
+    ): string => {
+      const dayPunches = punchesByDate.get(dateStr) ?? [];
+      if (dailyAtt?.isRegularized) return 'Manual';
+      for (const p of dayPunches) {
+        const s = (p.source ?? '').toLowerCase();
+        if (s === 'manual') return 'Manual';
+        if (s === 'biometric' || s === 'kiosk') return 'Biometric';
+        if (s === 'web' || s === 'mobile') return 'Web';
+        if (s === 'import' || s === 'api') return 'System';
+      }
+      return fallback;
+    };
+
+    const resolveWfh = (
+      dateStr: string,
+      dailyAtt?: (typeof sources.dailyRecords)[number],
+    ): boolean => {
+      const loc = (dailyAtt?.workLocation ?? '').toLowerCase();
+      if (loc === 'remote' || loc === 'wfh' || loc === 'home' || loc === 'work_from_home') {
+        return true;
+      }
+      return (punchesByDate.get(dateStr) ?? []).some((p) => {
+        const ploc = (p.workLocation ?? '').toLowerCase();
+        return ploc === 'remote' || ploc === 'wfh' || ploc === 'home' || ploc === 'work_from_home';
+      });
+    };
     const odByDate = new Map(sources.odWorkdays.map((r) => [r.workday, r]));
     const exceptionsByDate = new Map<string, typeof sources.exceptions>();
     for (const ex of sources.exceptions) {
@@ -171,6 +238,18 @@ export class AttendanceMonthlySummaryEngineService {
           actualWorkedMinutes: dailyAtt?.workedMinutes ?? 0,
           policyCreditedMinutes: 0,
           onDutyMinutes: 0,
+          checkInTime: dailyAtt?.checkInTime ?? null,
+          checkOutTime: dailyAtt?.checkOutTime ?? null,
+          source: normalizeDailySource(dateStr, dailyAtt),
+          workLocation: dailyAtt?.workLocation ?? null,
+          isWfh: resolveWfh(dateStr, dailyAtt),
+          isMissingPunch: Boolean(
+            dailyAtt?.isMissingPunch ||
+            openExceptions.some(
+              (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
+            ),
+          ),
+          notes: dailyAtt?.notes ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -199,6 +278,18 @@ export class AttendanceMonthlySummaryEngineService {
           actualWorkedMinutes: dailyAtt?.workedMinutes ?? 0,
           policyCreditedMinutes: 0,
           onDutyMinutes: 0,
+          checkInTime: dailyAtt?.checkInTime ?? null,
+          checkOutTime: dailyAtt?.checkOutTime ?? null,
+          source: normalizeDailySource(dateStr, dailyAtt),
+          workLocation: dailyAtt?.workLocation ?? null,
+          isWfh: resolveWfh(dateStr, dailyAtt),
+          isMissingPunch: Boolean(
+            dailyAtt?.isMissingPunch ||
+            openExceptions.some(
+              (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
+            ),
+          ),
+          notes: dailyAtt?.notes ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -231,6 +322,18 @@ export class AttendanceMonthlySummaryEngineService {
           actualWorkedMinutes: 0,
           policyCreditedMinutes: 0,
           onDutyMinutes: 0,
+          checkInTime: dailyAtt?.checkInTime ?? null,
+          checkOutTime: dailyAtt?.checkOutTime ?? null,
+          source: normalizeDailySource(dateStr, dailyAtt),
+          workLocation: dailyAtt?.workLocation ?? null,
+          isWfh: resolveWfh(dateStr, dailyAtt),
+          isMissingPunch: Boolean(
+            dailyAtt?.isMissingPunch ||
+            openExceptions.some(
+              (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
+            ),
+          ),
+          notes: dailyAtt?.notes ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -352,6 +455,18 @@ export class AttendanceMonthlySummaryEngineService {
         onDutyStatus: odWorkday?.processingStatus,
         leaveType: leaveRequest?.leaveTypeCode ?? undefined,
         leaveMinutes: dayLeaveMins,
+        checkInTime: dailyAtt?.checkInTime ?? null,
+        checkOutTime: dailyAtt?.checkOutTime ?? null,
+        source: normalizeDailySource(dateStr, dailyAtt),
+        workLocation: dailyAtt?.workLocation ?? null,
+        isWfh: resolveWfh(dateStr, dailyAtt),
+        isMissingPunch: Boolean(
+          dailyAtt?.isMissingPunch ||
+          openExceptions.some(
+            (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
+          ),
+        ),
+        notes: dailyAtt?.notes ?? null,
         isLate,
         lateMinutes: dailyAtt?.lateMinutes ?? 0,
         isEarlyExit,

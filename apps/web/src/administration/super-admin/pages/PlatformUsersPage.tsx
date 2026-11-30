@@ -21,6 +21,7 @@ import {
   Toolbar,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useAuth } from '../../../platform/auth';
 import { superAdminApi, type PlatformUserSummary, type TenantRecord } from '../api/superAdminApi';
 
@@ -41,6 +42,7 @@ const formatRoleLabel = (role: string): string => {
 
 export function PlatformUsersPage() {
   const { access } = useAuth();
+  const toast = useToast();
   const currentUserId = access?.user?.id;
 
   const [users, setUsers] = useState<PlatformUserSummary[]>([]);
@@ -48,7 +50,6 @@ export function PlatformUsersPage() {
   const [total, setTotal] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [selectedTenantId, setSelectedTenantId] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
@@ -92,7 +93,7 @@ export function PlatformUsersPage() {
     const newStatus = user.status === 'active' ? 'suspended' : 'active';
     try {
       await superAdminApi.updateUserStatus(user.id, newStatus);
-      setNotice(
+      toast.success(
         `User ${user.email} status changed to ${newStatus === 'active' ? 'Active' : 'Suspended'}.`,
       );
       await fetchUsers();
@@ -132,17 +133,6 @@ export function PlatformUsersPage() {
       {error && (
         <Alert variant="error" title="Action Error" onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-
-      {notice && (
-        <Alert
-          variant="success"
-          title="Status Updated"
-          dismissible
-          onDismiss={() => setNotice(null)}
-        >
-          {notice}
         </Alert>
       )}
 

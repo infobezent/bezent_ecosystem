@@ -17,6 +17,7 @@ import {
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type { Candidate, CandidateStage, AddCandidateInput } from '../types/candidate';
 import type { JobOpening } from '../types/jobOpening';
 import { ACTIVE_PIPELINE_STAGES, TERMINAL_PIPELINE_STAGES } from '../types/pipeline';
@@ -45,6 +46,7 @@ export function HiringPipelinePage({
   initialJobs,
 }: HiringPipelinePageProps = {}) {
   const navigate = useNavigate();
+  const toast = useToast();
 
   // State
   const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
@@ -58,7 +60,6 @@ export function HiringPipelinePage({
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const loadPipelineData = useCallback(async () => {
     setIsLoading(true);
@@ -198,11 +199,11 @@ export function HiringPipelinePage({
         prev.map((c) => (c.id === candidateId ? { ...c, currentStage: newStage } : c)),
       );
       if (candidate) {
-        setBannerNotice(`Advanced "${candidate.fullName}" to stage: ${newStage.toUpperCase()}.`);
+        toast.success(`Advanced "${candidate.fullName}" to stage: ${newStage.toUpperCase()}.`);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to advance stage';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -239,10 +240,10 @@ export function HiringPipelinePage({
 
       const adapted = adaptCandidateToFrontend(created, app);
       setCandidates((prev) => [adapted, ...prev]);
-      setBannerNotice(`Successfully added candidate "${adapted.fullName}" into pipeline.`);
+      toast.success(`Successfully added candidate "${adapted.fullName}" into pipeline.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to add candidate';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -276,12 +277,6 @@ export function HiringPipelinePage({
       />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center">

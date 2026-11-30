@@ -25,6 +25,7 @@ import {
   Input,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   essApi,
   type EssAttendanceRecord,
@@ -65,6 +66,7 @@ const BREAK_OPTIONS: Array<{ value: 'tea' | 'lunch' | 'personal'; label: string;
 ];
 
 export function EssAttendancePage() {
+  const toast = useToast();
   const [workspace, setWorkspace] = useState<AttendanceWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +95,6 @@ export function EssAttendancePage() {
   const [regReason, setRegReason] = useState('');
   const [regLoading, setRegLoading] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
-  const [regSuccess, setRegSuccess] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -272,7 +273,10 @@ export function EssAttendancePage() {
         reason: regReason.trim(),
         requestType: 'punch_correction',
       });
-      setRegSuccess(true);
+      toast.success(
+        'Your attendance regularization request has been submitted for manager review.',
+        'Request Submitted',
+      );
       setRegularizeOpen(false);
       setRegReason('');
       await load();
@@ -282,6 +286,14 @@ export function EssAttendancePage() {
       setRegLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (punchSuccess) toast.success(punchSuccess);
+  }, [punchSuccess, toast]);
+
+  useEffect(() => {
+    if (punchError) toast.danger(punchError);
+  }, [punchError, toast]);
 
   if (loading) return <LoadingState label="Loading attendance..." />;
   if (error)
@@ -332,22 +344,6 @@ export function EssAttendancePage() {
           </Button>
         }
       />
-
-      {punchError && (
-        <Alert variant="error" title="Error">
-          {punchError}
-        </Alert>
-      )}
-      {punchSuccess && (
-        <Alert variant="success" title="Success">
-          {punchSuccess}
-        </Alert>
-      )}
-      {regSuccess && (
-        <Alert variant="success" title="Request Submitted">
-          Your attendance regularization request has been submitted for manager review.
-        </Alert>
-      )}
 
       {/* ── Compact Today Attendance Panel (Option B) ─────────────── */}
       <div className="ess-attendance-today-card">

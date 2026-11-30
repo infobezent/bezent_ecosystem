@@ -3,6 +3,7 @@ import { ThemeProvider } from './ThemeProvider';
 import { AuthProvider } from '../../platform/auth';
 import { CompanyAdminProvider } from '../../applications/company-admin/context/CompanyAdminContext';
 import { EssProvider } from '../../applications/hrms/ess/context/EssContext';
+import { ToastProvider } from '../../platform/toast';
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -21,7 +22,10 @@ export function AppProviders({ children }: AppProvidersProps) {
     <ThemeProvider>
       <AuthProvider>
         <CompanyAdminProvider>
-          <EssProvider>{children}</EssProvider>
+          <EssProvider>
+            {/* ToastProvider renders the global corner toast portal at the app root */}
+            <ToastProvider>{children}</ToastProvider>
+          </EssProvider>
         </CompanyAdminProvider>
       </AuthProvider>
     </ThemeProvider>

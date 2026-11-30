@@ -28,6 +28,7 @@ import {
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
 import { useAuthorization } from '../../../../../platform/auth';
+import { useToast } from '../../../../../platform/toast';
 import {
   fetchDesignations,
   createDesignation,
@@ -62,8 +63,8 @@ export function DesignationsSection({
   const [designations, setDesignations] = useState<DesignationRecord[]>([]);
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -237,7 +238,7 @@ export function DesignationsSection({
           status: formStatus,
           confirmStructuralMove: isStructuralMove ? confirmStructuralMove : undefined,
         });
-        setActionSuccess(`Designation "${formName.trim()}" updated successfully.`);
+        toast.success(`Designation "${formName.trim()}" updated successfully.`);
       } else {
         await createDesignation({
           name: formName.trim(),
@@ -246,7 +247,7 @@ export function DesignationsSection({
           departmentId: formDepartmentId.trim() || null,
           status: formStatus,
         });
-        setActionSuccess(`Designation "${formName.trim()}" created successfully.`);
+        toast.success(`Designation "${formName.trim()}" created successfully.`);
       }
 
       closeModal();
@@ -272,7 +273,7 @@ export function DesignationsSection({
     try {
       setActionLoading(true);
       const res = await deactivateDesignation(deactivateTarget.id);
-      setActionSuccess(res.message);
+      toast.success(res.message);
       setDeactivateTarget(null);
       await loadData();
     } catch (err) {
@@ -287,7 +288,7 @@ export function DesignationsSection({
     try {
       setActionLoading(true);
       await reactivateDesignation(desig.id);
-      setActionSuccess(`Designation "${desig.name}" reactivated successfully.`);
+      toast.success(`Designation "${desig.name}" reactivated successfully.`);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reactivate designation.');
@@ -326,17 +327,6 @@ export function DesignationsSection({
             <Inline justify="between" align="center">
               <span>{error}</span>
               <Button variant="secondary" size="sm" onClick={() => setError(null)}>
-                Dismiss
-              </Button>
-            </Inline>
-          </Alert>
-        )}
-
-        {actionSuccess && (
-          <Alert variant="success">
-            <Inline justify="between" align="center">
-              <span>{actionSuccess}</span>
-              <Button variant="secondary" size="sm" onClick={() => setActionSuccess(null)}>
                 Dismiss
               </Button>
             </Inline>

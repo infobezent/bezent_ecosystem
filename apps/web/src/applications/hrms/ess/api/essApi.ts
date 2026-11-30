@@ -112,6 +112,13 @@ export interface EssTodayAttendance {
   isOnBreak?: boolean;
   currentBreakType?: string | null;
   currentBreakStartTime?: string | null;
+  breakAllowanceMinutes?: number;
+  scheduledBreakLabel?: string | null;
+  nextScheduledBreak?: {
+    label: string;
+    startTime: string;
+    durationMinutes: number;
+  } | null;
   shift?: EssShiftDetails;
   punches?: EssPunchEvent[];
   timezone?: string;

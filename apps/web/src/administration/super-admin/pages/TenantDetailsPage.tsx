@@ -26,6 +26,7 @@ import {
   Toolbar,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import {
   superAdminApi,
   type TenantRecord,
@@ -74,6 +75,7 @@ export function TenantDetailsPage({
 }: TenantDetailsPageProps = {}) {
   const { tenantId, tab } = useParams<{ tenantId: string; tab?: string }>();
   const navigate = useNavigate();
+  const toast = useToast();
 
   // Active Tab State (derived from URL param or default)
   const activeTab: TabKey = useMemo(() => {
@@ -97,7 +99,6 @@ export function TenantDetailsPage({
     return !(initialTenant || initialOverview);
   });
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Tab 2: Entitlements & Subscriptions State
   const [subscriptions, setSubscriptions] = useState<SubscriptionDetailRecord[]>(
@@ -304,7 +305,7 @@ export function TenantDetailsPage({
     if (activeTab === 'provisioning') await fetchProvisioningData();
     if (activeTab === 'lifecycle') await fetchLifecycleData();
     if (activeTab === 'activity') await fetchActivityData();
-    setSuccessMessage('Workspace data refreshed successfully.');
+    toast.success('Workspace data refreshed successfully.');
   };
 
   // ── Lifecycle Action Handlers ─────────────────────────────────────
@@ -314,7 +315,7 @@ export function TenantDetailsPage({
     setError(null);
     try {
       await superAdminApi.suspendTenant(tenantId, suspendReason);
-      setSuccessMessage(`Tenant '${tenant?.name || tenantId}' has been suspended.`);
+      toast.success(`Tenant '${tenant?.name || tenantId}' has been suspended.`);
       setIsSuspendModalOpen(false);
       await Promise.all([fetchTenantOverview(), fetchLifecycleData()]);
     } catch (err: unknown) {
@@ -330,7 +331,7 @@ export function TenantDetailsPage({
     setError(null);
     try {
       await superAdminApi.reactivateTenant(tenantId, reactivateReason);
-      setSuccessMessage(`Tenant '${tenant?.name || tenantId}' has been reactivated.`);
+      toast.success(`Tenant '${tenant?.name || tenantId}' has been reactivated.`);
       setIsReactivateModalOpen(false);
       await Promise.all([fetchTenantOverview(), fetchLifecycleData()]);
     } catch (err: unknown) {
@@ -346,7 +347,7 @@ export function TenantDetailsPage({
     setJobsError(null);
     try {
       await superAdminApi.retryProvisioningJob(jobId);
-      setSuccessMessage(`Provisioning job '${jobId}' enqueued for retry.`);
+      toast.success(`Provisioning job '${jobId}' enqueued for retry.`);
       await Promise.all([fetchProvisioningData(), fetchTenantOverview()]);
     } catch (err: unknown) {
       setJobsError(err instanceof Error ? err.message : 'Failed to retry provisioning job');
@@ -368,7 +369,7 @@ export function TenantDetailsPage({
         overrideType,
         reason: overrideReason.trim() || 'Manual administrative override',
       });
-      setSuccessMessage(`Entitlement override created for ${overrideApp}.${overrideModule}.`);
+      toast.success(`Entitlement override created for ${overrideApp}.${overrideModule}.`);
       setIsOverrideModalOpen(false);
       await fetchEntitlementsData();
     } catch (err: unknown) {
@@ -388,7 +389,7 @@ export function TenantDetailsPage({
         overrideId,
         'Administrative override revocation',
       );
-      setSuccessMessage('Entitlement override revoked.');
+      toast.success('Entitlement override revoked.');
       await fetchEntitlementsData();
     } catch (err: unknown) {
       setEntitlementsError(
@@ -414,7 +415,7 @@ export function TenantDetailsPage({
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-      setSuccessMessage('Audit activity CSV exported successfully.');
+      toast.success('Audit activity CSV exported successfully.');
     } catch (err: unknown) {
       setActivityError(err instanceof Error ? err.message : 'Failed to export audit activity CSV');
     } finally {
@@ -542,12 +543,6 @@ export function TenantDetailsPage({
       {error && (
         <Alert variant="error" title="Error" onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-
-      {successMessage && (
-        <Alert variant="success" title="Success" onDismiss={() => setSuccessMessage(null)}>
-          {successMessage}
         </Alert>
       )}
 
@@ -932,7 +927,7 @@ export function TenantDetailsPage({
                                         sub.id,
                                         'Administrative cancellation',
                                       );
-                                      setSuccessMessage(`Subscription '${sub.id}' cancelled.`);
+                                      toast.success(`Subscription '${sub.id}' cancelled.`);
                                       await fetchEntitlementsData();
                                     } catch (err: unknown) {
                                       setEntitlementsError(
@@ -953,7 +948,7 @@ export function TenantDetailsPage({
                                   onClick={async () => {
                                     try {
                                       await superAdminApi.renewSubscription(sub.id);
-                                      setSuccessMessage(`Subscription '${sub.id}' renewed.`);
+                                      toast.success(`Subscription '${sub.id}' renewed.`);
                                       await fetchEntitlementsData();
                                     } catch (err: unknown) {
                                       setEntitlementsError(

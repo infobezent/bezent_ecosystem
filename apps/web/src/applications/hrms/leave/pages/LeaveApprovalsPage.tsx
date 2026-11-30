@@ -25,6 +25,7 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useAuthorization } from '../../../../platform/auth';
+import { useToast } from '../../../../platform/toast';
 import { LeaveStatGrid } from '../../settings/leave/LeaveStatGrid';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { ApprovalQueueItem, ApprovalStats } from '../types/leaveOperations.types';
@@ -46,6 +47,7 @@ export interface LeaveApprovalsPageProps {
 
 export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApprovalsPageProps = {}) {
   const { canAny } = useAuthorization();
+  const toast = useToast();
   // Mirrors the API: only HR administrators may view every pending approval.
   const canSeeAll = canAny(['hrms.leave.settings_manage', 'hrms.leave.settings.manage']);
   const [scope, setScope] = useState<Scope>('mine');
@@ -53,7 +55,6 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
   const [stats, setStats] = useState<ApprovalStats | null>(initialStats ?? null);
   const [loading, setLoading] = useState(!initialQueue);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState<ApprovalQueueItem | null>(null);
@@ -84,13 +85,12 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
 
   const approve = async (item: ApprovalQueueItem) => {
     setBusy(true);
-    setError(null);
     try {
       await leaveOperationsApi.approve(item.approvalId);
-      setSuccess(`Approved ${item.employeeName}'s ${item.leaveTypeName}.`);
+      toast.success(`Approved ${item.employeeName}'s ${item.leaveTypeName}.`);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve');
+      toast.danger(err instanceof Error ? err.message : 'Failed to approve');
     } finally {
       setBusy(false);
     }
@@ -98,15 +98,18 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
 
   const bulkApprove = async () => {
     setBusy(true);
-    setError(null);
     try {
       const res = await leaveOperationsApi.bulkApprove([...selected]);
       const failed = res.results.filter((r) => !r.ok);
-      setSuccess(`Approved ${res.approved} request(s).`);
-      if (failed.length) setError(`${failed.length} could not be approved: ${failed[0]!.error}`);
+      if (res.approved > 0) {
+        toast.success(`Approved ${res.approved} request(s).`);
+      }
+      if (failed.length) {
+        toast.warning(`${failed.length} could not be approved: ${failed[0]!.error}`);
+      }
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve');
+      toast.danger(err instanceof Error ? err.message : 'Failed to approve');
     } finally {
       setBusy(false);
     }
@@ -115,15 +118,14 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
   const confirmReject = async () => {
     if (!rejecting) return;
     setBusy(true);
-    setError(null);
     try {
       await leaveOperationsApi.reject(rejecting.approvalId, rejectComment.trim());
-      setSuccess(`Rejected ${rejecting.employeeName}'s ${rejecting.leaveTypeName}.`);
+      toast.info(`Rejected ${rejecting.employeeName}'s ${rejecting.leaveTypeName}.`);
       setRejecting(null);
       setRejectComment('');
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reject');
+      toast.danger(err instanceof Error ? err.message : 'Failed to reject');
     } finally {
       setBusy(false);
     }
@@ -167,11 +169,6 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
       />
 
       <Stack gap="lg">
-        {success && (
-          <Alert variant="success" dismissible onDismiss={() => setSuccess(null)}>
-            {success}
-          </Alert>
-        )}
         {error && (
           <Alert variant="error" dismissible onDismiss={() => setError(null)}>
             {error}

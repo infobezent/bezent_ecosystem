@@ -715,36 +715,13 @@ export const GLOBAL_ICON_DEFINITIONS: Record<string, IconDefinition> = {
     label: 'Filter',
     category: 'global',
     outline: ({ size, color, strokeWidth = 1.75 }) => (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M10 5H3" {...S(color, strokeWidth)} />
-        <path d="M12 19H3" {...S(color, strokeWidth)} />
-        <path d="M14 3v4" {...S(color, strokeWidth)} />
-        <path d="M16 17v4" {...S(color, strokeWidth)} />
-        <path d="M21 12h-9" {...S(color, strokeWidth)} />
-        <path d="M21 19h-5" {...S(color, strokeWidth)} />
-        <path d="M21 5h-7" {...S(color, strokeWidth)} />
-        <path d="M8 10v4" {...S(color, strokeWidth)} />
-        <path d="M8 12H3" {...S(color, strokeWidth)} />
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 6h16M7 12h10M10 18h4" {...S(color, strokeWidth)} />
       </svg>
     ),
     solid: ({ size, color, structuralColor }) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M10 5H3 M12 19H3 M21 12h-9 M21 19h-5 M21 5h-7"
-          stroke={color}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-        />
-        <path
-          d="M14 3v4 M16 17v4 M8 10v4"
-          stroke={structuralColor}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-        />
-        <path d="M8 12H3" stroke={structuralColor} strokeWidth={2.2} strokeLinecap="round" />
-        <circle cx="14" cy="5" r="2.2" fill={structuralColor} />
-        <circle cx="16" cy="19" r="2.2" fill={structuralColor} />
-        <circle cx="8" cy="12" r="2.2" fill={structuralColor} />
+        <path d="M4 6h16M7 12h10M10 18h4" stroke={color} strokeWidth={2.4} strokeLinecap="round" />
       </svg>
     ),
   },
@@ -1518,6 +1495,33 @@ export const GLOBAL_ICON_DEFINITIONS: Record<string, IconDefinition> = {
     <g {...S(c, sw)}>
       <circle cx="12" cy="12" r="10" />
       <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+    </g>
+  )),
+  send: glyph('send', 'Send', (c, sw) => (
+    <g {...S(c, sw)}>
+      <line x1="22" y1="2" x2="11" y2="13" />
+      <polygon points="22 2 15 22 11 13 2 9 22 2" fill="none" />
+    </g>
+  )),
+  undo: glyph('undo', 'Undo / Send Back', (c, sw) => (
+    <g {...S(c, sw)}>
+      <path d="M3 7v6h6" fill="none" />
+      <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" fill="none" />
+    </g>
+  )),
+  share: glyph('share', 'Share', (c, sw) => (
+    <g {...S(c, sw)}>
+      <circle cx="18" cy="5" r="3" fill="none" />
+      <circle cx="6" cy="12" r="3" fill="none" />
+      <circle cx="18" cy="19" r="3" fill="none" />
+      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+    </g>
+  )),
+  reply: glyph('reply', 'Reply / Return', (c, sw) => (
+    <g {...S(c, sw)}>
+      <polyline points="9 17 4 12 9 7" fill="none" />
+      <path d="M20 18v-2a4 4 0 0 0-4-4H4" fill="none" />
     </g>
   )),
 };

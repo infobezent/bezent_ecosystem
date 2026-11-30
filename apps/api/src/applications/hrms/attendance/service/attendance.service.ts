@@ -320,6 +320,55 @@ export class AttendanceService {
           throw new ConflictError('Check out already recorded for today');
         }
 
+        const [schedule, policy, onLeave, holidayRes, dayPunchesRes] = await Promise.all([
+          this.scheduleProvider.getEmployeeSchedule(tenantId, companyId, employeeId, date),
+          this.policyService.getEffectivePolicy(tenantId, companyId, date, employeeId),
+          this.scheduleProvider.isEmployeeOnApprovedLeave(tenantId, companyId, employeeId, date),
+          this.holidayService.resolveHolidayForEmployee(tenantId, companyId, employeeId, date),
+          this.repo.getPunches(tenantId, companyId, { employeeId, date, limit: 50 }),
+        ]);
+
+        const toMs = (t: string | Date) =>
+          t instanceof Date ? t.getTime() : new Date(t).getTime();
+        const sortedDayPunches = [...dayPunchesRes.punches].sort(
+          (a, b) => toMs(a.punchTime) - toMs(b.punchTime),
+        );
+        let openBreakStartMs: number | null = null;
+        let actualBreakMinutes = 0;
+        for (const p of sortedDayPunches) {
+          if (p.punchType === 'break_out') {
+            openBreakStartMs = toMs(p.punchTime);
+          } else if (p.punchType === 'break_in' && openBreakStartMs !== null) {
+            actualBreakMinutes += Math.max(
+              0,
+              Math.round((toMs(p.punchTime) - openBreakStartMs) / 60000),
+            );
+            openBreakStartMs = null;
+          }
+        }
+
+        const autoBreakConfig = (
+          policy.classificationRules as {
+            autoBreakConfig?: { autoEndBreakOnCheckOut?: boolean };
+          } | null
+        )?.autoBreakConfig;
+        if (openBreakStartMs !== null && autoBreakConfig?.autoEndBreakOnCheckOut !== false) {
+          await this.repo.recordPunch(
+            tenantId,
+            companyId,
+            employeeId,
+            'break_in',
+            input?.source ?? 'web',
+            todayAtt.workLocation,
+            'Auto-ended on check-out',
+            security.deviceMetadata,
+            now,
+            date,
+            tx,
+          );
+          actualBreakMinutes += Math.max(0, Math.round((now.getTime() - openBreakStartMs) / 60000));
+        }
+
         // 1. Audit punch event
         await this.repo.recordPunch(
           tenantId,
@@ -339,19 +388,13 @@ export class AttendanceService {
         await this.repo.checkOut(todayAtt.id, checkOutTime, tx);
 
         // 3. Calculation engine
-        const [schedule, policy, onLeave, holidayRes] = await Promise.all([
-          this.scheduleProvider.getEmployeeSchedule(tenantId, companyId, employeeId, date),
-          this.policyService.getEffectivePolicy(tenantId, companyId, date, employeeId),
-          this.scheduleProvider.isEmployeeOnApprovedLeave(tenantId, companyId, employeeId, date),
-          this.holidayService.resolveHolidayForEmployee(tenantId, companyId, employeeId, date),
-        ]);
-
         const calc = this.calculator.calculate({
           date,
           checkInTime: todayAtt.checkInTime,
           checkOutTime,
           schedule,
           policy,
+          actualBreakMinutes,
           isOnApprovedLeave: onLeave,
           isHoliday: holidayRes.isHoliday,
           holidayName: holidayRes.holidayName,
@@ -645,6 +688,25 @@ export class AttendanceService {
           inPunches.length > 0 ? toTimeStr(inPunches[inPunches.length - 1]?.punchTime) : null;
         const lastOutTime = outPunches.length > 0 ? toTimeStr(outPunches[0]?.punchTime) : null;
 
+        const toMs = (t: string | Date) =>
+          t instanceof Date ? t.getTime() : new Date(t).getTime();
+        const sortedPunches = [...punches.punches].sort(
+          (a, b) => toMs(a.punchTime) - toMs(b.punchTime),
+        );
+        let openBreakMs: number | null = null;
+        let actualBreakMinutes = 0;
+        for (const p of sortedPunches) {
+          if (p.punchType === 'break_out') {
+            openBreakMs = toMs(p.punchTime);
+          } else if (p.punchType === 'break_in' && openBreakMs !== null) {
+            actualBreakMinutes += Math.max(
+              0,
+              Math.round((toMs(p.punchTime) - openBreakMs) / 60000),
+            );
+            openBreakMs = null;
+          }
+        }
+
         const isToday = date === new Date().toISOString().slice(0, 10);
 
         const calc = this.calculator.calculate({
@@ -653,6 +715,7 @@ export class AttendanceService {
           checkOutTime: lastOutTime,
           schedule,
           policy,
+          actualBreakMinutes,
           isOnApprovedLeave: onLeave,
           isHoliday: holidayRes.isHoliday,
           holidayName: holidayRes.holidayName,
@@ -1170,17 +1233,39 @@ export class AttendanceService {
       input.date,
     );
 
+    const finalStatus = input.status ?? (calc.status === 'incomplete' ? 'present' : calc.status);
+    const finalCheckInTime = input.checkInTime ?? existing?.checkInTime ?? null;
+    let finalCheckOutTime = input.checkOutTime ?? existing?.checkOutTime ?? null;
+    let finalWorkedMinutes = calc.workedMinutes;
+
+    if (finalStatus === 'half_day') {
+      const halfDayMinutes = Math.round(Number(policy.halfDayThresholdHours ?? 4.0) * 60);
+      finalWorkedMinutes = Math.min(
+        calc.workedMinutes > 0 ? calc.workedMinutes : halfDayMinutes,
+        halfDayMinutes,
+      );
+      if (finalCheckInTime === '09:00' && finalCheckOutTime === '18:00') {
+        finalCheckOutTime = '13:00';
+      }
+    } else if (
+      finalStatus === 'absent' ||
+      finalStatus === 'on_leave' ||
+      finalStatus === 'holiday'
+    ) {
+      finalWorkedMinutes = 0;
+    }
+
     const recordData = {
       tenantId,
       companyId,
       employeeId: input.employeeId,
       date: input.date,
-      checkInTime: input.checkInTime ?? existing?.checkInTime ?? null,
-      checkOutTime: input.checkOutTime ?? existing?.checkOutTime ?? null,
-      status: input.status ?? (calc.status === 'incomplete' ? 'present' : calc.status),
+      checkInTime: finalCheckInTime,
+      checkOutTime: finalCheckOutTime,
+      status: finalStatus,
       processingState: 'finalized' as const,
       workLocation: input.workLocation ?? existing?.workLocation ?? 'office',
-      workedMinutes: calc.workedMinutes,
+      workedMinutes: finalWorkedMinutes,
       lateMinutes: calc.lateMinutes,
       earlyMinutes: calc.earlyMinutes,
       isLate: calc.isLate,

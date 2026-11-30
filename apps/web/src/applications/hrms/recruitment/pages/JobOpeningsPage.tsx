@@ -12,6 +12,7 @@ import {
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type { JobOpening, JobStatus, JobStatusFilter, WorkplaceType } from '../types/jobOpening';
 import { JobOpeningsMetrics } from '../components/JobOpeningsMetrics';
 import { JobOpeningsTable } from '../components/JobOpeningsTable';
@@ -34,6 +35,7 @@ export interface JobOpeningsPageProps {
 
 export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   const navigate = useNavigate();
+  const toast = useToast();
 
   // State
   const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
@@ -48,7 +50,6 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   const [selectedJob, setSelectedJob] = useState<JobOpening | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const loadJobOpenings = useCallback(async () => {
     setIsLoading(true);
@@ -167,13 +168,13 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, status: newStatus } : j)));
       const updated = jobs.find((j) => j.id === jobId);
       if (updated) {
-        setBannerNotice(
+        toast.success(
           `Job "${updated.title}" status changed to ${newStatus.replace('_', ' ').toUpperCase()}.`,
         );
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update job status';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -205,10 +206,10 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
       const created = await createJobRequisition(dto);
       const adapted = adaptRequisitionToJobOpening(created);
       setJobs((prev) => [adapted, ...prev]);
-      setBannerNotice(`Successfully created job opening "${adapted.title}" (${adapted.jobCode}).`);
+      toast.success(`Successfully created job opening "${adapted.title}" (${adapted.jobCode}).`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create job opening';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -217,12 +218,6 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
       <PageHeader title="Job Openings" />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center">

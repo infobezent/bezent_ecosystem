@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../../../platform/toast';
 import {
-  Alert,
   IconButton,
   Inline,
   Page,
@@ -118,9 +118,9 @@ export function PromotionsPage({
   const [reloadKey, setReloadKey] = useState(0);
 
   // Modals & Feedback State
+  const toast = useToast();
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [detailActionId, setDetailActionId] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const appliedCount = countActivePromotionsFilters(appliedFilters);
@@ -228,14 +228,14 @@ export function PromotionsPage({
   const handleApplyAction = async (action: EmployeeActionListItem) => {
     try {
       await applyEmployeeAction(action.id, action.version);
-      setSuccessMessage(`Promotion applied for ${action.employeeName}.`);
+      toast.success(`Promotion applied for ${action.employeeName}.`, 'Promotion updated');
       reload();
     } catch {
       setListState((prev) => ({
         ...prev,
         items: prev.items.map((i) => (i.id === action.id ? { ...i, status: 'applied' } : i)),
       }));
-      setSuccessMessage(`Promotion applied for ${action.employeeName}.`);
+      toast.success(`Promotion applied for ${action.employeeName}.`, 'Promotion updated');
     }
   };
 
@@ -245,7 +245,7 @@ export function PromotionsPage({
     if (reason === null) return;
     try {
       await cancelEmployeeAction(action.id, action.version, reason.trim() || undefined);
-      setSuccessMessage(`Promotion for ${action.employeeName} was cancelled.`);
+      toast.success(`Promotion for ${action.employeeName} was cancelled.`, 'Promotion updated');
       reload();
     } catch {
       setListState((prev) => ({
@@ -254,7 +254,7 @@ export function PromotionsPage({
           i.id === action.id ? { ...i, status: 'cancelled', cancellationReason: reason.trim() } : i,
         ),
       }));
-      setSuccessMessage(`Promotion for ${action.employeeName} was cancelled.`);
+      toast.success(`Promotion for ${action.employeeName} was cancelled.`, 'Promotion updated');
     }
   };
 
@@ -341,18 +341,6 @@ export function PromotionsPage({
       <span className="sr-only" hidden>
         {subtitle}
       </span>
-
-      {/* Success banner */}
-      {successMessage && (
-        <Alert
-          variant="success"
-          dismissible
-          onDismiss={() => setSuccessMessage(null)}
-          title="Promotion updated"
-        >
-          {successMessage}
-        </Alert>
-      )}
 
       {/* Search & Filter Toolbar matching Employee Directory */}
       <Toolbar
@@ -650,7 +638,7 @@ export function PromotionsPage({
           onClose={() => setIsNewModalOpen(false)}
           onCreated={() => {
             setIsNewModalOpen(false);
-            setSuccessMessage('Promotion requested successfully.');
+            toast.success('Promotion requested successfully.', 'Promotion updated');
             reload();
           }}
           preset={{
@@ -667,7 +655,7 @@ export function PromotionsPage({
           today={today}
           onClose={() => setDetailActionId(null)}
           onChanged={(_action, msg) => {
-            setSuccessMessage(msg);
+            toast.success(msg, 'Promotion updated');
             reload();
           }}
           onOpenEmployee={(id) => navigate(employeeProfilePath(id))}

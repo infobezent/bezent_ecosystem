@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
-  Alert,
   Button,
   Card,
   CardHeader,
@@ -13,6 +12,7 @@ import {
   Input,
   Toolbar,
 } from '../../../../../design-system/components';
+import { useToast } from '../../../../../platform/toast';
 import type { WorkforceGeneralSettings } from '../types/workforceSettings.types';
 import { updateGeneralSettings } from '../api/workforceSettingsApi';
 
@@ -38,11 +38,8 @@ export function GeneralNumberingTab({ initialSettings, onReload }: GeneralNumber
   const [autoProvisionUser, setAutoProvisionUser] = useState(initialSettings.autoProvisionUser);
   const [activationTiming, setActivationTiming] = useState(initialSettings.activationTiming);
 
+  const toast = useToast();
   const [savingSettings, setSavingSettings] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
   // Calculate live preview of next employee ID
   const previewNumber = Math.max(initialSettings.currentCounter + 1, startingNumber);
@@ -52,7 +49,6 @@ export function GeneralNumberingTab({ initialSettings, onReload }: GeneralNumber
   const handleSaveSettings = async () => {
     try {
       setSavingSettings(true);
-      setStatusMessage(null);
       await updateGeneralSettings({
         generationMode,
         idPrefix,
@@ -65,16 +61,10 @@ export function GeneralNumberingTab({ initialSettings, onReload }: GeneralNumber
         autoProvisionUser,
         activationTiming,
       });
-      setStatusMessage({
-        type: 'success',
-        text: 'Workforce auto-numbering and general settings saved successfully.',
-      });
+      toast.success('Workforce auto-numbering and general settings saved successfully.');
       onReload();
     } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save general settings',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to save general settings');
     } finally {
       setSavingSettings(false);
     }
@@ -82,12 +72,6 @@ export function GeneralNumberingTab({ initialSettings, onReload }: GeneralNumber
 
   return (
     <Stack gap="md">
-      {statusMessage && (
-        <Alert variant={statusMessage.type === 'success' ? 'success' : 'error'}>
-          {statusMessage.text}
-        </Alert>
-      )}
-
       <Card variant="default" padding="md">
         <Stack gap="sm">
           <CardHeader>

@@ -25,6 +25,7 @@ import {
   Toolbar,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { CompanyWorkspaceHeader } from '../components/CompanyWorkspaceHeader';
 import { CompanyRolesOverviewTab } from '../components/CompanyRolesOverviewTab';
@@ -70,6 +71,7 @@ export function CompanyAccessPage() {
   const { companyId } = useParams<{ companyId: string }>();
   const navigate = useNavigate();
   const { companies, isLoading: isContextLoading } = useTenantAdmin();
+  const toast = useToast();
 
   const company = companies.find((c) => c.id === companyId) || null;
 
@@ -84,9 +86,6 @@ export function CompanyAccessPage() {
   // Filters & search
   const [search, setSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-
-  // Notifications / feedback
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
@@ -162,7 +161,7 @@ export function CompanyAccessPage() {
       const res = await tenantAdminApi.updateCompanyUserRole(companyId, changeRoleTarget.userId, {
         role: selectedNewRole,
       });
-      setFeedback(res.message || 'User role updated successfully');
+      toast.success(res.message || 'User role updated successfully');
       setChangeRoleTarget(null);
       loadUsers();
     } catch (err) {
@@ -190,7 +189,7 @@ export function CompanyAccessPage() {
       setIsRevoking(true);
       setRevokeModalError(null);
       const res = await tenantAdminApi.revokeCompanyUserAccess(companyId, revokeTarget.userId);
-      setFeedback(res.message || 'Company access revoked successfully');
+      toast.success(res.message || 'Company access revoked successfully');
       setRevokeTarget(null);
       loadUsers();
     } catch (err) {
@@ -212,11 +211,10 @@ export function CompanyAccessPage() {
     try {
       setResendingId(item.invitationId);
       const res = await tenantAdminApi.resendCompanyInvitation(companyId, item.invitationId);
-      setFeedback(res.message || `Invitation extended and re-sent to ${item.email}`);
+      toast.success(res.message || `Invitation extended and re-sent to ${item.email}`);
       loadUsers();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to resend invitation';
-      setFeedback(null);
       setUsersError(msg);
     } finally {
       setResendingId(null);
@@ -238,7 +236,9 @@ export function CompanyAccessPage() {
         companyId,
         cancelInvTarget.invitationId,
       );
-      setFeedback(res.message || `Invitation for ${cancelInvTarget.email} cancelled successfully`);
+      toast.success(
+        res.message || `Invitation for ${cancelInvTarget.email} cancelled successfully`,
+      );
       setCancelInvTarget(null);
       loadUsers();
     } catch (err) {
@@ -288,13 +288,6 @@ export function CompanyAccessPage() {
           title="Access"
           subtitle="Manage company users, pending invitations, and delegated administrative permissions."
         />
-
-        {/* Feedback Alert */}
-        {feedback && (
-          <Alert variant="success" onDismiss={() => setFeedback(null)}>
-            {feedback}
-          </Alert>
-        )}
 
         {/* Access Workspace Tabs */}
         <Tabs
@@ -483,7 +476,7 @@ export function CompanyAccessPage() {
         companyId={company.id}
         companyName={company.displayName || company.name}
         onSuccess={(msg) => {
-          setFeedback(msg);
+          toast.success(msg);
           loadUsers();
         }}
       />

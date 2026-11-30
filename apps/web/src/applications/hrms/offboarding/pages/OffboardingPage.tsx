@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../../../platform/toast';
 import {
-  Alert,
   IconButton,
   Inline,
   Page,
@@ -114,9 +114,9 @@ export function OffboardingPage({
   const [reloadKey, setReloadKey] = useState(0);
 
   // Modals & Feedback State
+  const toast = useToast();
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [detailActionId, setDetailActionId] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const appliedCount = countActiveOffboardingFilters(appliedFilters);
@@ -223,14 +223,14 @@ export function OffboardingPage({
   const handleApplyAction = async (action: EmployeeActionListItem) => {
     try {
       await applyEmployeeAction(action.id, action.version);
-      setSuccessMessage(`Separation completed for ${action.employeeName}.`);
+      toast.success(`Separation completed for ${action.employeeName}.`, 'Offboarding updated');
       reload();
     } catch {
       setListState((prev) => ({
         ...prev,
         items: prev.items.map((i) => (i.id === action.id ? { ...i, status: 'applied' } : i)),
       }));
-      setSuccessMessage(`Separation completed for ${action.employeeName}.`);
+      toast.success(`Separation completed for ${action.employeeName}.`, 'Offboarding updated');
     }
   };
 
@@ -240,7 +240,10 @@ export function OffboardingPage({
     if (reason === null) return;
     try {
       await cancelEmployeeAction(action.id, action.version, reason.trim() || undefined);
-      setSuccessMessage(`Exit request for ${action.employeeName} was cancelled.`);
+      toast.success(
+        `Exit request for ${action.employeeName} was cancelled.`,
+        'Offboarding updated',
+      );
       reload();
     } catch {
       setListState((prev) => ({
@@ -249,7 +252,10 @@ export function OffboardingPage({
           i.id === action.id ? { ...i, status: 'cancelled', cancellationReason: reason.trim() } : i,
         ),
       }));
-      setSuccessMessage(`Exit request for ${action.employeeName} was cancelled.`);
+      toast.success(
+        `Exit request for ${action.employeeName} was cancelled.`,
+        'Offboarding updated',
+      );
     }
   };
 
@@ -330,18 +336,6 @@ export function OffboardingPage({
       <span className="sr-only" hidden>
         {subtitle}
       </span>
-
-      {/* Success banner */}
-      {successMessage && (
-        <Alert
-          variant="success"
-          dismissible
-          onDismiss={() => setSuccessMessage(null)}
-          title="Offboarding updated"
-        >
-          {successMessage}
-        </Alert>
-      )}
 
       {/* 3. Search & Filter Toolbar matching Employee Directory */}
       <Toolbar
@@ -639,7 +633,7 @@ export function OffboardingPage({
           onClose={() => setIsNewModalOpen(false)}
           onCreated={() => {
             setIsNewModalOpen(false);
-            setSuccessMessage('Exit case recorded successfully.');
+            toast.success('Exit case recorded successfully.', 'Offboarding updated');
             reload();
           }}
           preset={{
@@ -656,7 +650,7 @@ export function OffboardingPage({
           today={today}
           onClose={() => setDetailActionId(null)}
           onChanged={(_action, msg) => {
-            setSuccessMessage(msg);
+            toast.success(msg, 'Offboarding updated');
             reload();
           }}
           onOpenEmployee={(id) => navigate(employeeProfilePath(id))}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useToast } from '../../../../platform/toast';
 import {
   Page,
   PageHeader,
@@ -49,6 +50,7 @@ export interface ShiftsPageProps {
 }
 
 export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProps = {}) {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<'shifts' | 'assignments'>('shifts');
 
   // Shifts state
@@ -66,9 +68,6 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
   const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
   const [asgnScopeFilter, setAsgnScopeFilter] = useState<string>('all');
   const [asgnSearch, setAsgnSearch] = useState('');
-
-  // Global notice banner
-  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Modal: Shift Create / Edit
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -265,11 +264,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
       if (editingShiftId) {
         const updated = await updateShift(editingShiftId, payload);
         setShifts((prev) => prev.map((s) => (s.id === editingShiftId ? updated : s)));
-        setNotice({ type: 'success', message: `Shift '${updated.name}' updated successfully` });
+        toast.success(`Shift '${updated.name}' updated successfully`);
       } else {
         const created = await createShift(payload);
         setShifts((prev) => [...prev, created]);
-        setNotice({ type: 'success', message: `Shift '${created.name}' created successfully` });
+        toast.success(`Shift '${created.name}' created successfully`);
       }
       setIsShiftModalOpen(false);
     } catch (err: unknown) {
@@ -283,15 +282,9 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       const updated = await setShiftStatus(shift.id, !shift.isActive);
       setShifts((prev) => prev.map((s) => (s.id === shift.id ? updated : s)));
-      setNotice({
-        type: 'success',
-        message: `Shift '${shift.name}' is now ${updated.isActive ? 'Active' : 'Inactive'}`,
-      });
+      toast.success(`Shift '${shift.name}' is now ${updated.isActive ? 'Active' : 'Inactive'}`);
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to toggle status',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to toggle status');
     }
   };
 
@@ -300,12 +293,9 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       await deleteShift(shift.id);
       setShifts((prev) => prev.filter((s) => s.id !== shift.id));
-      setNotice({ type: 'success', message: `Shift '${shift.name}' deleted successfully` });
+      toast.success(`Shift '${shift.name}' deleted successfully`);
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to delete shift',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete shift');
     }
   };
 
@@ -352,7 +342,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
 
       const created = await createShiftAssignment(payload);
       setAssignments((prev) => [created, ...prev]);
-      setNotice({ type: 'success', message: 'Shift assignment created successfully' });
+      toast.success('Shift assignment created successfully');
       setIsAsgnModalOpen(false);
     } catch (err: unknown) {
       setAsgnModalError(err instanceof Error ? err.message : 'Failed to create assignment');
@@ -364,7 +354,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
   const handleConfirmEndAssignment = async () => {
     if (!endingAsgnId) return;
     if (!endAsgnDate) {
-      setNotice({ type: 'error', message: 'Please specify an end date' });
+      toast.danger('Please specify an end date');
       return;
     }
 
@@ -372,13 +362,10 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       const updated = await endShiftAssignment(endingAsgnId, endAsgnDate, endAsgnNotes);
       setAssignments((prev) => prev.map((a) => (a.id === endingAsgnId ? updated : a)));
-      setNotice({ type: 'success', message: 'Assignment ended successfully' });
+      toast.success('Assignment ended successfully');
       setEndingAsgnId(null);
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to end assignment',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to end assignment');
     } finally {
       setEndAsgnSaving(false);
     }
@@ -389,12 +376,9 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       await deleteShiftAssignment(asgn.id);
       setAssignments((prev) => prev.filter((a) => a.id !== asgn.id));
-      setNotice({ type: 'success', message: 'Assignment deleted successfully' });
+      toast.success('Assignment deleted successfully');
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to delete assignment',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete assignment');
     }
   };
 
@@ -422,17 +406,6 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
             </Inline>
           }
         />
-
-        {notice && (
-          <Alert variant={notice.type === 'success' ? 'success' : 'danger'}>
-            <Inline justify="between" align="center">
-              <span>{notice.message}</span>
-              <Button size="sm" variant="secondary" onClick={() => setNotice(null)}>
-                Dismiss
-              </Button>
-            </Inline>
-          </Alert>
-        )}
 
         {/* Top KPI Metrics Bar */}
         <Grid columns={4} gap="md">

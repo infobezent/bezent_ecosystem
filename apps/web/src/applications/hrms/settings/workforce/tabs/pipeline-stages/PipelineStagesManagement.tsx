@@ -3,6 +3,7 @@ import { Button } from '../../../../../../design-system/components/Button/Button
 import { Badge } from '../../../../../../design-system/components/Badge/Badge';
 import { Alert } from '../../../../../../design-system/components/Alert/Alert';
 import { BezentIcon } from '../../../../../../design-system/icons';
+import { useToast } from '../../../../../../platform/toast';
 import {
   fetchPipelines,
   createPipeline,
@@ -149,9 +150,9 @@ export function PipelineStagesManagement({ isEmbedded = false }: PipelineStagesM
     return DEFAULT_PIPELINE_RULES;
   });
 
+  const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Sync helpers
   const persistPipelines = (items: OnboardingPipeline[]) => {
@@ -231,8 +232,7 @@ export function PipelineStagesManagement({ isEmbedded = false }: PipelineStagesM
 
   // Flash action notification
   const showSuccessBanner = (msg: string) => {
-    setActionSuccess(msg);
-    setTimeout(() => setActionSuccess(null), 3000);
+    toast.success(msg);
   };
 
   // Create or Update pipeline callback
@@ -444,12 +444,6 @@ export function PipelineStagesManagement({ isEmbedded = false }: PipelineStagesM
             </Button>
           </div>
         </div>
-      )}
-
-      {actionSuccess && (
-        <Alert variant="success" title="Success">
-          {actionSuccess}
-        </Alert>
       )}
 
       {error && (
