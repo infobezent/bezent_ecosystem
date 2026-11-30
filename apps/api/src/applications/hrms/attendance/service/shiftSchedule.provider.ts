@@ -74,7 +74,7 @@ export class DefaultShiftScheduleProvider implements ShiftScheduleProvider {
         targetDate,
       );
 
-      if (resolved.shift) {
+      if (resolved.shift && resolved.resolutionSource !== 'default_shift') {
         const shift = resolved.shift;
         const startMinutes = timeToMinutes(shift.startTime);
         const endMinutes = timeToMinutes(shift.endTime);
