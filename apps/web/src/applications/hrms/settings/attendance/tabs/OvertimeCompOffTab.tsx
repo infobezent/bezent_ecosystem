@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useAuthorization } from '../../../../../platform/auth';
 import {
   Card,
   CardHeader,
@@ -33,6 +34,8 @@ import { useToast } from '../../../../../platform/toast';
 
 export function OvertimeCompOffTab() {
   const toast = useToast();
+  const { can } = useAuthorization();
+  const canManagePolicy = can('hrms.attendance.policy_manage');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [lapsing, setLapsing] = useState(false);
@@ -518,7 +521,7 @@ export function OvertimeCompOffTab() {
         <Button variant="secondary" onClick={loadSettings} disabled={saving}>
           Reset Changes
         </Button>
-        <Button variant="primary" onClick={handleSave} disabled={saving}>
+        <Button variant="primary" onClick={handleSave} disabled={saving || !canManagePolicy}>
           {saving ? 'Saving Policies...' : 'Save Overtime & Comp-Off Settings'}
         </Button>
       </Inline>

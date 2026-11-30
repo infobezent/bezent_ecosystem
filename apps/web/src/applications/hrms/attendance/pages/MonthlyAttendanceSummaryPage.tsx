@@ -28,6 +28,7 @@ import {
   Tooltip,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useAuthorization } from '../../../../platform/auth';
 import { AttendanceSectionTabs } from '../components/AttendanceSectionTabs';
 import { AttendanceImportModal } from '../components/import';
 import { RequestStatStrip } from '../components/RequestStatStrip';
@@ -158,6 +159,8 @@ function getReviewStatusConfig(row: MonthlySummaryRow): ReviewStatusConfig {
 }
 
 export function MonthlyAttendanceSummaryPage() {
+  const { can } = useAuthorization();
+  const canClosePayroll = can('hrms.attendance.payroll_close');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
@@ -1609,6 +1612,7 @@ export function MonthlyAttendanceSummaryPage() {
                   variant="primary"
                   size="sm"
                   shape="rounded"
+                  disabled={!canClosePayroll}
                   onClick={() => setShowBulkApproveModal(true)}
                 >
                   Approve Selected
@@ -2534,7 +2538,7 @@ export function MonthlyAttendanceSummaryPage() {
               </Button>
               <Button
                 variant="primary"
-                disabled={bulkSubmitting || eligibleRecords.length === 0}
+                disabled={bulkSubmitting || eligibleRecords.length === 0 || !canClosePayroll}
                 onClick={handleExecuteBulkApprove}
               >
                 {bulkSubmitting ? 'Approving...' : 'Approve'}

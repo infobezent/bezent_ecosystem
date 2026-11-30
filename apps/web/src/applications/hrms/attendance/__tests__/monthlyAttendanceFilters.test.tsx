@@ -1,8 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { AuthContext, type AuthContextValue } from '../../../../platform/auth/AuthProvider';
 import { MonthlyAttendanceFilterDrawer } from '../components/MonthlyAttendanceFilterDrawer';
 import { MonthlyAttendanceSummaryPage } from '../pages/MonthlyAttendanceSummaryPage';
+
+const mockAuthContext: AuthContextValue = {
+  status: 'authenticated',
+  error: null,
+  errorKind: null,
+  access: null,
+  activeCompany: null,
+  can: () => true,
+  canAny: () => true,
+  canAll: () => true,
+  hasApplicationAccess: () => true,
+  isSuperAdmin: false,
+  isCompanyAdmin: true,
+  completeSignIn: () => {},
+  selectCompany: () => true,
+  refreshAccess: async () => {},
+  signOut: async () => {},
+};
 import {
   EMPTY_MONTHLY_ATTENDANCE_FILTERS,
   NEEDS_REVIEW_STATUS_VALUES,
@@ -351,13 +370,15 @@ describe('Monthly Attendance Filters — Shared State, Matching, Highlighting & 
 
   it('renders MonthlyAttendanceSummaryPage with quick chips, filter count badge, removable chips, highlighted date columns, and persisted params', () => {
     const html = renderToStaticMarkup(
-      <MemoryRouter
-        initialEntries={[
-          '/hrms/attendance/monthly-summary?month=2026-11&view=grid&minPending=1&minAbsent=3&missedPunch=true&status=pending,in_review,needs_correction,reopened&hlFrom=2026-11-05&hlTo=2026-11-06',
-        ]}
-      >
-        <MonthlyAttendanceSummaryPage />
-      </MemoryRouter>,
+      <AuthContext.Provider value={mockAuthContext}>
+        <MemoryRouter
+          initialEntries={[
+            '/hrms/attendance/monthly-summary?month=2026-11&view=grid&minPending=1&minAbsent=3&missedPunch=true&status=pending,in_review,needs_correction,reopened&hlFrom=2026-11-05&hlTo=2026-11-06',
+          ]}
+        >
+          <MonthlyAttendanceSummaryPage />
+        </MemoryRouter>
+      </AuthContext.Provider>,
     );
 
     // Quick chips above grid
@@ -385,13 +406,15 @@ describe('Monthly Attendance Filters — Shared State, Matching, Highlighting & 
 
   it('renders RequestStatStrip summary counters on MonthlyAttendanceSummaryPage with active counter highlighting', () => {
     const html = renderToStaticMarkup(
-      <MemoryRouter
-        initialEntries={[
-          '/hrms/attendance/monthly-summary?month=2026-11&view=grid&counter=needs_review',
-        ]}
-      >
-        <MonthlyAttendanceSummaryPage />
-      </MemoryRouter>,
+      <AuthContext.Provider value={mockAuthContext}>
+        <MemoryRouter
+          initialEntries={[
+            '/hrms/attendance/monthly-summary?month=2026-11&view=grid&counter=needs_review',
+          ]}
+        >
+          <MonthlyAttendanceSummaryPage />
+        </MemoryRouter>
+      </AuthContext.Provider>,
     );
 
     expect(html).toContain('bezent-req-stats');
