@@ -1,7 +1,8 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { AuthContext, type AuthContextValue } from '../../../../platform/auth/AuthProvider';
 import { hrmsNavigation } from '../../navigation';
 import { hrmsRoutes } from '../../routes/hrmsRoutes';
 import {
@@ -17,6 +18,32 @@ import {
   AttendanceCompOffPage,
 } from '../pages';
 import * as attendanceApi from '../api/attendanceApi';
+
+const mockAuthContext: AuthContextValue = {
+  status: 'authenticated',
+  error: null,
+  errorKind: null,
+  access: null,
+  activeCompany: null,
+  can: () => true,
+  canAny: () => true,
+  canAll: () => true,
+  hasApplicationAccess: () => true,
+  isSuperAdmin: false,
+  isCompanyAdmin: true,
+  completeSignIn: () => {},
+  selectCompany: () => true,
+  refreshAccess: async () => {},
+  signOut: async () => {},
+};
+
+function renderPage(node: ReactNode) {
+  return renderToStaticMarkup(
+    <AuthContext.Provider value={mockAuthContext}>
+      <MemoryRouter>{node}</MemoryRouter>
+    </AuthContext.Provider>,
+  );
+}
 
 describe('HRMS Attendance Module V1 Frontend', () => {
   beforeEach(() => {
@@ -184,51 +211,31 @@ describe('HRMS Attendance Module V1 Frontend', () => {
     });
 
     it('renders DailyAttendanceLogPage without crashing', () => {
-      const html = renderToStaticMarkup(
-        <MemoryRouter>
-          <DailyAttendanceLogPage />
-        </MemoryRouter>,
-      );
+      const html = renderPage(<DailyAttendanceLogPage />);
       expect(html).toContain('Attendance');
       expect(html).toContain('Export');
     });
 
     it('renders MonthlyAttendanceSummaryPage without crashing', () => {
-      const html = renderToStaticMarkup(
-        <MemoryRouter>
-          <MonthlyAttendanceSummaryPage />
-        </MemoryRouter>,
-      );
+      const html = renderPage(<MonthlyAttendanceSummaryPage />);
       expect(html).toContain('Attendance');
       expect(html).toContain('Monthly');
     });
 
     it('renders PunchLogsPage without crashing', () => {
-      const html = renderToStaticMarkup(
-        <MemoryRouter>
-          <PunchLogsPage />
-        </MemoryRouter>,
-      );
+      const html = renderPage(<PunchLogsPage />);
       expect(html).toContain('Attendance');
       expect(html).toContain('Punch Logs');
     });
 
     it('renders AttendanceRegularizationPage without crashing', () => {
-      const html = renderToStaticMarkup(
-        <MemoryRouter>
-          <AttendanceRegularizationPage />
-        </MemoryRouter>,
-      );
+      const html = renderPage(<AttendanceRegularizationPage />);
       expect(html).toContain('Regularization');
       expect(html).toContain('Submit, review and manage attendance correction requests');
     });
 
     it('renders AttendanceOnDutyPage without crashing', () => {
-      const html = renderToStaticMarkup(
-        <MemoryRouter>
-          <AttendanceOnDutyPage />
-        </MemoryRouter>,
-      );
+      const html = renderPage(<AttendanceOnDutyPage />);
       expect(html).toContain('Requests');
       expect(html).toContain('New Request');
     });
