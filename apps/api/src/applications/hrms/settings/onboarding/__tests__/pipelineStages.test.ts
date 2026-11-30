@@ -24,6 +24,16 @@ describe('HRMS Pipeline Stages & Assignment Rules API', () => {
     hrmsB = request.agent(app).set(await hrmsTestHeaders(companyB, tenantB));
   });
 
+  // Regression: the real frontend only ever sends X-Company-Id (never
+  // X-Tenant-Id — see apps/web/src/platform/auth/session.ts), so tenant/company
+  // resolution must come from the authenticated session (req.companyContext),
+  // not a header the browser never sends.
+  it('resolves tenant/company from the authenticated session without an X-Tenant-Id header', async () => {
+    const res = await hrmsA.get('/api/v1/hrms/settings/onboarding/pipelines');
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+  });
+
   // ==================== 1. Pipeline Library Listing ====================
   describe('1. Pipeline Library Listing', () => {
     it('returns default pipelines for company A including Standard Onboarding as default', async () => {

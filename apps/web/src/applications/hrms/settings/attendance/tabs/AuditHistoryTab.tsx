@@ -10,10 +10,10 @@ import {
   Button,
   Badge,
   Alert,
-  LoadingState,
   Table,
   TableHead,
   TableBody,
+  TableSkeleton,
   TableRow,
   TableHeaderCell,
   TableCell,
@@ -64,10 +64,6 @@ export function AuditHistoryTab() {
     window.URL.revokeObjectURL(url);
   };
 
-  if (loading && logs.length === 0) {
-    return <LoadingState label="Loading Attendance Settings Audit Trail..." />;
-  }
-
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
@@ -116,50 +112,59 @@ export function AuditHistoryTab() {
                 <TableHeaderCell>Details</TableHeaderCell>
               </TableRow>
             </TableHead>
-            <TableBody>
-              {logs.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5}>
-                    <div className="bezent-text-center bezent-text-secondary">
-                      No audit events recorded matching criteria.
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                logs.map((log) => (
-                  <TableRow key={log.id}>
-                    <TableCell>{new Date(log.createdAt).toLocaleString()}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          log.category === 'policy'
-                            ? 'info'
-                            : log.category === 'payroll_locking'
-                              ? 'warning'
-                              : 'neutral'
-                        }
-                        size="sm"
-                      >
-                        {log.category.replace('_', ' ').toUpperCase()}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <strong>{log.action.replace('_', ' ')}</strong>
-                      {log.entityType && <div className="bezent-text-hint">{log.entityType}</div>}
-                    </TableCell>
-                    <TableCell>
-                      <div>User: {log.changedByUserId || 'system'}</div>
-                      {log.clientIp && <div className="bezent-text-hint">IP: {log.clientIp}</div>}
-                    </TableCell>
-                    <TableCell>
-                      <Button variant="outline" size="sm" onClick={() => setSelectedLog(log)}>
-                        View Diff
-                      </Button>
+            {loading ? (
+              <TableSkeleton
+                rows={6}
+                columns={5}
+                hasAvatarFirstCol={false}
+                label="Loading audit history..."
+              />
+            ) : (
+              <TableBody>
+                {logs.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5}>
+                      <div className="bezent-text-center bezent-text-secondary">
+                        No audit events recorded matching criteria.
+                      </div>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
+                ) : (
+                  logs.map((log) => (
+                    <TableRow key={log.id}>
+                      <TableCell>{new Date(log.createdAt).toLocaleString()}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            log.category === 'policy'
+                              ? 'info'
+                              : log.category === 'payroll_locking'
+                                ? 'warning'
+                                : 'neutral'
+                          }
+                          size="sm"
+                        >
+                          {log.category.replace('_', ' ').toUpperCase()}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <strong>{log.action.replace('_', ' ')}</strong>
+                        {log.entityType && <div className="bezent-text-hint">{log.entityType}</div>}
+                      </TableCell>
+                      <TableCell>
+                        <div>User: {log.changedByUserId || 'system'}</div>
+                        {log.clientIp && <div className="bezent-text-hint">IP: {log.clientIp}</div>}
+                      </TableCell>
+                      <TableCell>
+                        <Button variant="outline" size="sm" onClick={() => setSelectedLog(log)}>
+                          View Diff
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            )}
           </Table>
         </Stack>
       </Card>
