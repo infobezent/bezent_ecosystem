@@ -9,7 +9,6 @@ import { OnboardingPreferencesModal } from '../tabs/general-settings/OnboardingP
 import { AccessPermissionsModal } from '../tabs/general-settings/AccessPermissionsModal';
 import { WorkflowPreferencesModal } from '../tabs/general-settings/WorkflowPreferencesModal';
 import { DateTimePreferencesModal } from '../tabs/general-settings/DateTimePreferencesModal';
-import { FormsOnboardingTab } from '../tabs/FormsOnboardingTab';
 
 // Mock API calls
 vi.mock('../../../api/onboardingGeneralSettingsApi', () => ({
@@ -206,14 +205,11 @@ describe('Forms & Onboarding General Settings Management UI Components', () => {
     });
   });
 
-  describe('6. Forms & Onboarding Tab Integration', () => {
-    it('renders the General Settings management component inside FormsOnboardingTab', () => {
-      const html = renderToStaticMarkup(<FormsOnboardingTab />);
+  describe('6. Workforce Settings Shell Integration', () => {
+    it('renders General Settings as a standalone Workforce settings category', () => {
+      const html = renderToStaticMarkup(<OnboardingGeneralSettingsManagement />);
 
-      expect(html).toContain('Onboarding Settings');
       expect(html).not.toContain('Candidate Intake Form');
-      expect(html).toContain('Employee Conversion');
-      expect(html).toContain('Notifications &amp; Reminders');
       expect(html).toContain('General Settings');
       expect(html).toContain('bezent-genpref-management');
       expect(html).toContain('Onboarding Preferences');
