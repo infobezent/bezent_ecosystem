@@ -59,6 +59,7 @@ export * from './Modal';
 
 /* ─── Navigation ──────────────────────────────────────────────────────────── */
 export * from './Tabs';
+export * from './SettingsShell';
 export * from './JourneyNav';
 export * from './EditorialHeader';
 export * from './ChapterFocusCarousel';

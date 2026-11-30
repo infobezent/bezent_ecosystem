@@ -9,7 +9,6 @@ import {
 import { AddEditDocumentModal } from '../tabs/required-documents/AddEditDocumentModal';
 import { ApplicabilityRulesModal } from '../tabs/required-documents/ApplicabilityRulesModal';
 import { ManageCategoriesModal } from '../tabs/required-documents/ManageCategoriesModal';
-import { FormsOnboardingTab } from '../tabs/FormsOnboardingTab';
 
 // Mock API calls
 vi.mock('../../../api/documentRequirementApi', () => ({
@@ -153,11 +152,10 @@ describe('Required Documents Settings & Management UI Components', () => {
     });
   });
 
-  describe('5. Forms & Onboarding Tab Integration', () => {
-    it('renders RequiredDocumentsManagement cleanly embedded in Forms & Onboarding tab', () => {
-      const html = renderToStaticMarkup(<FormsOnboardingTab />);
+  describe('5. Workforce Settings Shell Integration', () => {
+    it('renders RequiredDocumentsManagement as a standalone Workforce settings category', () => {
+      const html = renderToStaticMarkup(<RequiredDocumentsManagement />);
 
-      expect(html).toContain('Onboarding Settings');
       expect(html).toContain('Required Documents');
       expect(html).toContain('Identity Proof');
       expect(html).toContain('Aadhaar Card / National ID');
