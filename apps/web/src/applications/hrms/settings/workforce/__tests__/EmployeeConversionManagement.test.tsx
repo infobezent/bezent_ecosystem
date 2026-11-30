@@ -10,7 +10,6 @@ import { FieldMappingModal } from '../tabs/employee-conversion/FieldMappingModal
 import { RequiredInformationModal } from '../tabs/employee-conversion/RequiredInformationModal';
 import { PostConversionActionsModal } from '../tabs/employee-conversion/PostConversionActionsModal';
 import { ConversionRulesModal } from '../tabs/employee-conversion/ConversionRulesModal';
-import { FormsOnboardingTab } from '../tabs/FormsOnboardingTab';
 
 // Mock API calls
 vi.mock('../../../api/employeeConversionApi', () => ({
@@ -181,9 +180,9 @@ describe('Employee Conversion Settings & Management UI Components', () => {
     });
   });
 
-  describe('7. Forms & Onboarding Tab Integration', () => {
-    it('renders Employee Conversion within FormsOnboardingTab as full-width section', () => {
-      const html = renderToStaticMarkup(<FormsOnboardingTab />);
+  describe('7. Workforce Settings Shell Integration', () => {
+    it('renders Employee Conversion as a standalone Workforce settings category', () => {
+      const html = renderToStaticMarkup(<EmployeeConversionManagement />);
 
       expect(html).toContain('Employee Conversion');
       expect(html).toContain('Conversion Settings');

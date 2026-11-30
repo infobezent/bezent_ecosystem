@@ -11,10 +11,10 @@ import {
   Button,
   Badge,
   Alert,
-  LoadingState,
   Table,
   TableHead,
   TableBody,
+  TableSkeleton,
   TableRow,
   TableHeaderCell,
   TableCell,
@@ -181,10 +181,6 @@ export function CaptureDevicesTab() {
     }
   };
 
-  if (loading) {
-    return <LoadingState label="Loading Attendance Hardware & Capture Devices..." />;
-  }
-
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
@@ -211,70 +207,76 @@ export function CaptureDevicesTab() {
               <TableHeaderCell>Action</TableHeaderCell>
             </TableRow>
           </TableHead>
-          <TableBody>
-            {devices.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6}>
-                  <div className="bezent-text-center bezent-text-secondary">
-                    No hardware terminals registered yet.
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : (
-              devices.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>
-                    <div>
-                      <strong>{d.deviceName}</strong>
-                      <div>
-                        <code>{d.deviceCode}</code>
-                      </div>
+          {loading ? (
+            <TableSkeleton rows={4} columns={6} label="Loading hardware terminals..." />
+          ) : (
+            <TableBody>
+              {devices.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <div className="bezent-text-center bezent-text-secondary">
+                      No hardware terminals registered yet.
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <Badge variant="neutral" size="sm">
-                      {d.deviceType.replace('_', ' ')}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {d.ipAddress ? `${d.ipAddress}:${d.port || 4370}` : 'Cloud Push'}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        d.status === 'online'
-                          ? 'success'
-                          : d.status === 'testing'
-                            ? 'info'
-                            : 'danger'
-                      }
-                      size="sm"
-                    >
-                      {d.status.toUpperCase()}
-                    </Badge>
-                    {testResult?.id === d.id && (
-                      <div className="bezent-text-hint">
-                        {testResult.res.latencyMs}ms — {testResult.res.message}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {d.lastHeartbeatAt ? new Date(d.lastHeartbeatAt).toLocaleTimeString() : 'Never'}
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleTestDevice(d.id)}
-                      disabled={testingId === d.id}
-                    >
-                      {testingId === d.id ? 'Testing...' : 'Test Ping'}
-                    </Button>
-                  </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
+              ) : (
+                devices.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell>
+                      <div>
+                        <strong>{d.deviceName}</strong>
+                        <div>
+                          <code>{d.deviceCode}</code>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="neutral" size="sm">
+                        {d.deviceType.replace('_', ' ')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {d.ipAddress ? `${d.ipAddress}:${d.port || 4370}` : 'Cloud Push'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          d.status === 'online'
+                            ? 'success'
+                            : d.status === 'testing'
+                              ? 'info'
+                              : 'danger'
+                        }
+                        size="sm"
+                      >
+                        {d.status.toUpperCase()}
+                      </Badge>
+                      {testResult?.id === d.id && (
+                        <div className="bezent-text-hint">
+                          {testResult.res.latencyMs}ms — {testResult.res.message}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {d.lastHeartbeatAt
+                        ? new Date(d.lastHeartbeatAt).toLocaleTimeString()
+                        : 'Never'}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleTestDevice(d.id)}
+                        disabled={testingId === d.id}
+                      >
+                        {testingId === d.id ? 'Testing...' : 'Test Ping'}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          )}
         </Table>
       </Card>
 
@@ -300,65 +302,69 @@ export function CaptureDevicesTab() {
               <TableHeaderCell>Action</TableHeaderCell>
             </TableRow>
           </TableHead>
-          <TableBody>
-            {importBatches.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <div className="bezent-text-center bezent-text-secondary">
-                    No bulk import batches processed yet.
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : (
-              importBatches.map((b) => (
-                <TableRow key={b.id}>
-                  <TableCell>
-                    <div>
-                      <strong>{b.fileName}</strong>
-                      <div>
-                        <Badge variant="neutral" size="sm">
-                          {b.batchType.replace('_', ' ')}
-                        </Badge>
-                      </div>
+          {loading ? (
+            <TableSkeleton rows={4} columns={7} label="Loading import batches..." />
+          ) : (
+            <TableBody>
+              {importBatches.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7}>
+                    <div className="bezent-text-center bezent-text-secondary">
+                      No bulk import batches processed yet.
                     </div>
                   </TableCell>
-                  <TableCell>{b.totalRows}</TableCell>
-                  <TableCell>
-                    <span className="bezent-text-success">{b.successRows}</span>
-                  </TableCell>
-                  <TableCell>
-                    {b.failedRows > 0 ? (
-                      <span className="bezent-text-danger">{b.failedRows}</span>
-                    ) : (
-                      0
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        b.status === 'completed'
-                          ? 'success'
-                          : b.status === 'reversed'
-                            ? 'warning'
-                            : 'danger'
-                      }
-                      size="sm"
-                    >
-                      {b.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
-                  <TableCell>
-                    {b.status === 'completed' && (
-                      <Button variant="ghost" size="sm" onClick={() => handleRollbackBatch(b.id)}>
-                        Revert Batch
-                      </Button>
-                    )}
-                  </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
+              ) : (
+                importBatches.map((b) => (
+                  <TableRow key={b.id}>
+                    <TableCell>
+                      <div>
+                        <strong>{b.fileName}</strong>
+                        <div>
+                          <Badge variant="neutral" size="sm">
+                            {b.batchType.replace('_', ' ')}
+                          </Badge>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>{b.totalRows}</TableCell>
+                    <TableCell>
+                      <span className="bezent-text-success">{b.successRows}</span>
+                    </TableCell>
+                    <TableCell>
+                      {b.failedRows > 0 ? (
+                        <span className="bezent-text-danger">{b.failedRows}</span>
+                      ) : (
+                        0
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          b.status === 'completed'
+                            ? 'success'
+                            : b.status === 'reversed'
+                              ? 'warning'
+                              : 'danger'
+                        }
+                        size="sm"
+                      >
+                        {b.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
+                    <TableCell>
+                      {b.status === 'completed' && (
+                        <Button variant="ghost" size="sm" onClick={() => handleRollbackBatch(b.id)}>
+                          Revert Batch
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          )}
         </Table>
       </Card>
 

@@ -8,10 +8,10 @@ import {
   Stack,
   Button,
   Alert,
-  LoadingState,
   Table,
   TableHead,
   TableBody,
+  TableSkeleton,
   TableRow,
   TableHeaderCell,
   TableCell,
@@ -158,10 +158,6 @@ export function LocationSecurityTab() {
     }
   };
 
-  if (loading) {
-    return <LoadingState label="Loading Attendance Location & Security Settings..." />;
-  }
-
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
@@ -245,29 +241,38 @@ export function LocationSecurityTab() {
                       <TableHeaderCell>Actions</TableHeaderCell>
                     </TableRow>
                   </TableHead>
-                  <TableBody>
-                    {geofences.map((g, idx) => (
-                      <TableRow key={g.locationId}>
-                        <TableCell>
-                          <strong>{g.name}</strong>
-                        </TableCell>
-                        <TableCell>
-                          {g.latitude}, {g.longitude}
-                        </TableCell>
-                        <TableCell>{g.radiusMeters}m</TableCell>
-                        <TableCell>{g.enforceStrict ? 'Strict' : 'Advisory'}</TableCell>
-                        <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveGeofence(idx)}
-                          >
-                            Remove
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
+                  {loading ? (
+                    <TableSkeleton
+                      rows={2}
+                      columns={5}
+                      hasAvatarFirstCol={false}
+                      label="Loading geofences..."
+                    />
+                  ) : (
+                    <TableBody>
+                      {geofences.map((g, idx) => (
+                        <TableRow key={g.locationId}>
+                          <TableCell>
+                            <strong>{g.name}</strong>
+                          </TableCell>
+                          <TableCell>
+                            {g.latitude}, {g.longitude}
+                          </TableCell>
+                          <TableCell>{g.radiusMeters}m</TableCell>
+                          <TableCell>{g.enforceStrict ? 'Strict' : 'Advisory'}</TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleRemoveGeofence(idx)}
+                            >
+                              Remove
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  )}
                 </Table>
 
                 {/* Add geofence inline */}

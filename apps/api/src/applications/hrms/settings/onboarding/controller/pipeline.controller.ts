@@ -6,9 +6,13 @@ export class PipelineController {
   constructor(private readonly service = new PipelineService()) {}
 
   private getTenantAndCompany(req: Request): { tenantId: string; companyId: string } {
+    const companyContext = req.companyContext;
     const tenantId =
-      (req.headers['x-tenant-id'] as string) || (req as unknown as { tenantId?: string }).tenantId;
+      companyContext?.tenantId ||
+      (req.headers['x-tenant-id'] as string) ||
+      (req as unknown as { tenantId?: string }).tenantId;
     const companyId =
+      companyContext?.companyId ||
       (req.headers['x-company-id'] as string) ||
       (req as unknown as { companyId?: string }).companyId;
 
