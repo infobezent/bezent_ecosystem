@@ -1,8 +1,36 @@
+import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { AuthContext, type AuthContextValue } from '../../../../platform/auth/AuthProvider';
 import { AttendanceOnDutyPage } from '../pages/AttendanceOnDutyPage';
 import * as attendanceApi from '../api/attendanceApi';
+
+const mockAuthContext: AuthContextValue = {
+  status: 'authenticated',
+  error: null,
+  errorKind: null,
+  access: null,
+  activeCompany: null,
+  can: () => true,
+  canAny: () => true,
+  canAll: () => true,
+  hasApplicationAccess: () => true,
+  isSuperAdmin: false,
+  isCompanyAdmin: true,
+  completeSignIn: () => {},
+  selectCompany: () => true,
+  refreshAccess: async () => {},
+  signOut: async () => {},
+};
+
+function renderPage(node: ReactNode) {
+  return renderToStaticMarkup(
+    <AuthContext.Provider value={mockAuthContext}>
+      <MemoryRouter>{node}</MemoryRouter>
+    </AuthContext.Provider>,
+  );
+}
 
 describe('BEZENT HRMS — Attendance On-Duty V1.0 Frontend Workspace', () => {
   beforeEach(() => {
@@ -83,11 +111,7 @@ describe('BEZENT HRMS — Attendance On-Duty V1.0 Frontend Workspace', () => {
   });
 
   it('renders PageHeader with Attendance › Requests › On-Duty breadcrumb, Export, and New Request actions', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <AttendanceOnDutyPage />
-      </MemoryRouter>,
-    );
+    const html = renderPage(<AttendanceOnDutyPage />);
 
     expect(html).toContain('Requests');
     expect(html).toContain('Attendance › Requests');
@@ -96,11 +120,7 @@ describe('BEZENT HRMS — Attendance On-Duty V1.0 Frontend Workspace', () => {
   });
 
   it('renders exactly all six summary counters in compact strip', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <AttendanceOnDutyPage />
-      </MemoryRouter>,
-    );
+    const html = renderPage(<AttendanceOnDutyPage />);
 
     expect(html).toContain('Pending Review');
     expect(html).toContain('Under Review');
@@ -111,11 +131,7 @@ describe('BEZENT HRMS — Attendance On-Duty V1.0 Frontend Workspace', () => {
   });
 
   it('renders primary filter toolbar with Search, Approval Status, OD Type, and Processing Status', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <AttendanceOnDutyPage />
-      </MemoryRouter>,
-    );
+    const html = renderPage(<AttendanceOnDutyPage />);
 
     expect(html).toContain('Search by name, employee ID, request # or site...');
     expect(html).toContain('Filters');
