@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Stack, Tabs, type TabItem } from '../../../../design-system/components';
+import { SettingsShell, type SettingsRailGroup } from '../../../../design-system/components';
 import { GeneralTab } from './tabs/GeneralTab';
 import { PoliciesTab } from './tabs/PoliciesTab';
 import { RegularizationTab } from './tabs/RegularizationTab';
@@ -10,39 +10,131 @@ import { AuditHistoryTab } from './tabs/AuditHistoryTab';
 import { OvertimeCompOffTab } from './tabs/OvertimeCompOffTab';
 import { ShiftsTab } from './tabs/ShiftsTab';
 
-const SETTINGS_TABS: TabItem[] = [
-  { id: 'general', label: 'General' },
-  { id: 'policies', label: 'Attendance Policies' },
-  { id: 'shifts', label: 'Shifts & Rosters' },
-  { id: 'regularization', label: 'Regularization' },
-  { id: 'overtime_compoff', label: 'Overtime & Comp-Off' },
-  { id: 'capture_devices', label: 'Capture & Devices' },
-  { id: 'location_security', label: 'Location & Security' },
-  { id: 'payroll_locking', label: 'Payroll & Locking' },
-  { id: 'audit_history', label: 'Audit & History' },
+export type AttendanceCategoryId =
+  | 'general'
+  | 'policies'
+  | 'regularization'
+  | 'overtime_compoff'
+  | 'shifts'
+  | 'capture_devices'
+  | 'location_security'
+  | 'payroll_locking'
+  | 'audit_history';
+
+const DEFAULT_CATEGORY: AttendanceCategoryId = 'general';
+
+export const ATTENDANCE_SETTINGS_GROUPS: SettingsRailGroup[] = [
+  {
+    label: 'General',
+    items: [{ id: 'general', label: 'General' }],
+  },
+  {
+    label: 'Policies & Rules',
+    items: [
+      { id: 'policies', label: 'Attendance Policies' },
+      { id: 'regularization', label: 'Regularization' },
+      { id: 'overtime_compoff', label: 'Overtime & Comp-Off' },
+    ],
+  },
+  {
+    label: 'Shifts & Workforce',
+    items: [{ id: 'shifts', label: 'Shifts & Rosters' }],
+  },
+  {
+    label: 'Capture & Security',
+    items: [
+      { id: 'capture_devices', label: 'Capture & Devices' },
+      { id: 'location_security', label: 'Location & Security' },
+    ],
+  },
+  {
+    label: 'Payroll',
+    items: [{ id: 'payroll_locking', label: 'Payroll & Locking' }],
+  },
+  {
+    label: 'Compliance',
+    items: [{ id: 'audit_history', label: 'Audit & History' }],
+  },
 ];
 
-export function AttendanceSettingsSection() {
-  const [activeTab, setActiveTab] = useState<string>('general');
+const ALL_CATEGORY_IDS = new Set<string>(
+  ATTENDANCE_SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => item.id)),
+);
+
+function normalizeCategoryId(tab: string | null | undefined): AttendanceCategoryId {
+  if (tab && ALL_CATEGORY_IDS.has(tab)) return tab as AttendanceCategoryId;
+  return DEFAULT_CATEGORY;
+}
+
+function readCategoryFromUrl(): AttendanceCategoryId | null {
+  if (typeof window === 'undefined') return null;
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  return tab ? normalizeCategoryId(tab) : null;
+}
+
+function writeCategoryToUrl(category: AttendanceCategoryId) {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('tab', category);
+  window.history.replaceState(window.history.state, '', url);
+}
+
+export interface AttendanceSettingsSectionProps {
+  onBack?: () => void;
+  initialTab?: AttendanceCategoryId | string;
+}
+
+export function AttendanceSettingsSection({
+  onBack,
+  initialTab = DEFAULT_CATEGORY,
+}: AttendanceSettingsSectionProps) {
+  const [activeCategory, setActiveCategory] = useState<AttendanceCategoryId>(
+    () => readCategoryFromUrl() ?? normalizeCategoryId(initialTab),
+  );
+
+  const handleCategoryChange = (categoryId: string) => {
+    const normalized = normalizeCategoryId(categoryId);
+    setActiveCategory(normalized);
+    writeCategoryToUrl(normalized);
+  };
+
+  const renderCategory = () => {
+    switch (activeCategory) {
+      case 'general':
+        return <GeneralTab />;
+      case 'policies':
+        return <PoliciesTab />;
+      case 'regularization':
+        return <RegularizationTab />;
+      case 'overtime_compoff':
+        return <OvertimeCompOffTab />;
+      case 'shifts':
+        return <ShiftsTab />;
+      case 'capture_devices':
+        return <CaptureDevicesTab />;
+      case 'location_security':
+        return <LocationSecurityTab />;
+      case 'payroll_locking':
+        return <PayrollLockingTab />;
+      case 'audit_history':
+        return <AuditHistoryTab />;
+      default:
+        return null;
+    }
+  };
 
   return (
-    <Stack gap="lg">
-      <Tabs
-        items={SETTINGS_TABS}
-        activeId={activeTab}
-        onChange={setActiveTab}
-        variant="underline"
-      />
-
-      {activeTab === 'general' && <GeneralTab />}
-      {activeTab === 'policies' && <PoliciesTab />}
-      {activeTab === 'shifts' && <ShiftsTab />}
-      {activeTab === 'regularization' && <RegularizationTab />}
-      {activeTab === 'overtime_compoff' && <OvertimeCompOffTab />}
-      {activeTab === 'capture_devices' && <CaptureDevicesTab />}
-      {activeTab === 'location_security' && <LocationSecurityTab />}
-      {activeTab === 'payroll_locking' && <PayrollLockingTab />}
-      {activeTab === 'audit_history' && <AuditHistoryTab />}
-    </Stack>
+    <SettingsShell
+      moduleLabel="Attendance"
+      onBack={onBack}
+      groups={ATTENDANCE_SETTINGS_GROUPS}
+      activeId={activeCategory}
+      onChange={handleCategoryChange}
+      searchPlaceholder="Filter attendance settings..."
+    >
+      {renderCategory()}
+    </SettingsShell>
   );
 }
+
+export default AttendanceSettingsSection;

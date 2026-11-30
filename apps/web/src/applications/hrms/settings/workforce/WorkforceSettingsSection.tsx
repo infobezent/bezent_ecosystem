@@ -4,92 +4,116 @@ import {
   Button,
   Card,
   LoadingState,
+  SettingsShell,
   Stack,
-  Tabs,
+  type SettingsRailGroup,
 } from '../../../../design-system/components';
-import { BezentIcon } from '../../../../design-system/icons';
-import type { WorkforceSettingsBundle, WorkforceTabId } from './types/workforceSettings.types';
+import type { WorkforceSettingsBundle, WorkforceCategoryId } from './types/workforceSettings.types';
 import { fetchWorkforceSettingsBundle } from './api/workforceSettingsApi';
 import { GeneralNumberingTab } from './tabs/GeneralNumberingTab';
-import { FormsOnboardingTab } from './tabs/FormsOnboardingTab';
+import { EmploymentTypesTab } from './tabs/EmploymentTypesTab';
+import { DesignationsSection } from '../administration/employee-configuration/DesignationsSection';
+import { JobLevelsGradesSection } from '../administration/employee-configuration/JobLevelsGradesSection';
+import { PipelineStagesManagement } from './tabs/pipeline-stages/PipelineStagesManagement';
+import { ChecklistTemplatesManagement } from './tabs/checklist-templates/ChecklistTemplatesManagement';
+import { RequiredDocumentsManagement } from './tabs/required-documents/RequiredDocumentsManagement';
+import { EmployeeConversionManagement } from './tabs/employee-conversion/EmployeeConversionManagement';
+import { NotificationsRemindersManagement } from './tabs/notifications-reminders/NotificationsRemindersManagement';
+import { OnboardingGeneralSettingsManagement } from './tabs/general-settings/OnboardingGeneralSettingsManagement';
 import { ProbationConfirmationTab } from './tabs/ProbationConfirmationTab';
 import { TransfersLifecycleTab } from './tabs/TransfersLifecycleTab';
 import { OffboardingClearanceTab } from './tabs/OffboardingClearanceTab';
 
 export interface WorkforceSettingsSectionProps {
   onBack?: () => void;
-  initialTab?: WorkforceTabId;
+  initialTab?: WorkforceCategoryId | string;
 }
 
-export type WorkforceGroupId = 'setup' | 'onboarding' | 'lifecycle';
+const DEFAULT_CATEGORY: WorkforceCategoryId = 'numbering';
 
-export const WORKFORCE_PRIMARY_TABS = [
-  {
-    id: 'setup' as WorkforceGroupId,
-    label: 'Setup & Hierarchy',
-  },
-  {
-    id: 'onboarding' as WorkforceGroupId,
-    label: 'Onboarding',
-  },
-  {
-    id: 'lifecycle' as WorkforceGroupId,
-    label: 'Employee Lifecycle',
-  },
-] as const;
+/** Categories that render from the shared settings bundle rather than fetching their own data. */
+const BUNDLE_DEPENDENT_CATEGORIES: ReadonlySet<WorkforceCategoryId> = new Set([
+  'numbering',
+  'employment-types',
+  'lc-probation',
+  'lc-transfer',
+  'lc-offboard',
+]);
 
-export const WORKFORCE_SETTINGS_TABS: {
-  id: WorkforceTabId;
-  label: string;
-}[] = [
+export const WORKFORCE_SETTINGS_GROUPS: SettingsRailGroup[] = [
   {
-    id: 'setup',
     label: 'Setup & Hierarchy',
+    items: [
+      { id: 'numbering', label: 'Employee Numbering' },
+      { id: 'employment-types', label: 'Employment Types' },
+      { id: 'designations', label: 'Designations' },
+      { id: 'joblevels', label: 'Job Levels & Grades' },
+    ],
   },
   {
-    id: 'onboarding',
     label: 'Onboarding',
+    items: [
+      { id: 'ob-general', label: 'General Settings' },
+      { id: 'ob-pipeline', label: 'Pipeline Stages' },
+      { id: 'ob-checklist', label: 'Checklist Templates' },
+      { id: 'ob-docs', label: 'Required Documents' },
+      { id: 'ob-conversion', label: 'Employee Conversion' },
+      { id: 'ob-notify', label: 'Notifications & Reminders' },
+    ],
   },
   {
-    id: 'lifecycle',
     label: 'Employee Lifecycle',
+    items: [
+      { id: 'lc-probation', label: 'Probation & Confirmation' },
+      { id: 'lc-transfer', label: 'Transfers & Lifecycle' },
+      { id: 'lc-offboard', label: 'Offboarding & Clearance' },
+    ],
   },
 ];
 
-function normalizeGroupId(tab: string | null): WorkforceGroupId {
-  if (!tab) return 'setup';
-  if (tab === 'setup' || tab === 'general' || tab === 'organization') return 'setup';
-  if (
-    tab === 'onboarding' ||
-    tab === 'forms-onboarding' ||
-    tab === 'registration-forms' ||
-    tab === 'onboarding-workflows'
-  ) {
-    return 'onboarding';
-  }
-  if (tab === 'lifecycle' || tab === 'probation' || tab === 'offboarding') return 'lifecycle';
-  return 'setup';
+const ALL_CATEGORY_IDS = new Set<string>(
+  WORKFORCE_SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => item.id)),
+);
+
+/** Legacy coarse tab ids (pre-SettingsShell) map onto a sensible category within the same area. */
+const LEGACY_TAB_REDIRECTS: Record<string, WorkforceCategoryId> = {
+  setup: 'numbering',
+  general: 'numbering',
+  organization: 'designations',
+  onboarding: 'ob-general',
+  'forms-onboarding': 'ob-general',
+  'registration-forms': 'ob-general',
+  'onboarding-workflows': 'ob-pipeline',
+  lifecycle: 'lc-probation',
+  probation: 'lc-probation',
+  offboarding: 'lc-offboard',
+};
+
+function normalizeCategoryId(tab: string | null | undefined): WorkforceCategoryId {
+  if (!tab) return DEFAULT_CATEGORY;
+  if (ALL_CATEGORY_IDS.has(tab)) return tab as WorkforceCategoryId;
+  return LEGACY_TAB_REDIRECTS[tab] ?? DEFAULT_CATEGORY;
 }
 
-function readWorkforceTabFromUrl(): WorkforceGroupId | null {
+function readCategoryFromUrl(): WorkforceCategoryId | null {
   if (typeof window === 'undefined') return null;
   const tab = new URLSearchParams(window.location.search).get('tab');
-  return tab ? normalizeGroupId(tab) : null;
+  return tab ? normalizeCategoryId(tab) : null;
 }
 
-function writeWorkforceTabToUrl(tab: WorkforceGroupId) {
+function writeCategoryToUrl(category: WorkforceCategoryId) {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
-  url.searchParams.set('tab', tab);
+  url.searchParams.set('tab', category);
   window.history.replaceState(window.history.state, '', url);
 }
 
 export function WorkforceSettingsSection({
   onBack,
-  initialTab = 'setup',
+  initialTab = DEFAULT_CATEGORY,
 }: WorkforceSettingsSectionProps) {
-  const [activeGroup, setActiveGroup] = useState<WorkforceGroupId>(
-    () => readWorkforceTabFromUrl() ?? normalizeGroupId(initialTab),
+  const [activeCategory, setActiveCategory] = useState<WorkforceCategoryId>(
+    () => readCategoryFromUrl() ?? normalizeCategoryId(initialTab),
   );
 
   const [bundle, setBundle] = useState<WorkforceSettingsBundle | null>(null);
@@ -113,21 +137,19 @@ export function WorkforceSettingsSection({
     loadData();
   }, [loadData]);
 
-  const handleGroupChange = (newGroupId: string) => {
-    const groupId = normalizeGroupId(newGroupId);
-    setActiveGroup(groupId);
-    writeWorkforceTabToUrl(groupId);
+  const handleCategoryChange = (categoryId: string) => {
+    const normalized = normalizeCategoryId(categoryId);
+    setActiveCategory(normalized);
+    writeCategoryToUrl(normalized);
   };
 
-  if (loading) {
-    return <LoadingState label="Loading Workforce Settings..." />;
-  }
+  const needsBundle = BUNDLE_DEPENDENT_CATEGORIES.has(activeCategory);
 
-  if (error || !bundle) {
+  if (error) {
     return (
       <Card variant="flat" padding="lg">
         <Stack gap="md" align="center">
-          <Alert variant="danger">{error || 'Failed to load workforce settings.'}</Alert>
+          <Alert variant="danger">{error}</Alert>
           <Button variant="secondary" size="sm" onClick={loadData} type="button">
             Retry
           </Button>
@@ -136,57 +158,71 @@ export function WorkforceSettingsSection({
     );
   }
 
+  const renderCategory = () => {
+    if (needsBundle) {
+      if (loading || !bundle) {
+        return <LoadingState label="Loading Workforce Settings..." minHeight="md" />;
+      }
+      switch (activeCategory) {
+        case 'numbering':
+          return <GeneralNumberingTab initialSettings={bundle.general} onReload={loadData} />;
+        case 'employment-types':
+          return (
+            <EmploymentTypesTab
+              initialEmploymentTypes={bundle.employmentTypes}
+              onReload={loadData}
+            />
+          );
+        case 'lc-probation':
+          return <ProbationConfirmationTab initialPolicy={bundle.probation} onReload={loadData} />;
+        case 'lc-transfer':
+          return <TransfersLifecycleTab initialPolicy={bundle.lifecycle} onReload={loadData} />;
+        case 'lc-offboard':
+          return (
+            <OffboardingClearanceTab
+              initialPolicy={bundle.offboarding}
+              initialClearanceTemplates={bundle.clearanceTemplates}
+              onReload={loadData}
+            />
+          );
+        default:
+          return null;
+      }
+    }
+
+    switch (activeCategory) {
+      case 'designations':
+        return <DesignationsSection />;
+      case 'joblevels':
+        return <JobLevelsGradesSection />;
+      case 'ob-general':
+        return <OnboardingGeneralSettingsManagement />;
+      case 'ob-pipeline':
+        return <PipelineStagesManagement />;
+      case 'ob-checklist':
+        return <ChecklistTemplatesManagement />;
+      case 'ob-docs':
+        return <RequiredDocumentsManagement />;
+      case 'ob-conversion':
+        return <EmployeeConversionManagement />;
+      case 'ob-notify':
+        return <NotificationsRemindersManagement />;
+      default:
+        return null;
+    }
+  };
+
   return (
-    <Stack gap="md">
-      <div className="bezent-workforce-settings-header">
-        {onBack && (
-          <Button variant="secondary" type="button" onClick={onBack}>
-            <BezentIcon name="chevronLeft" size={16} />
-            Back
-          </Button>
-        )}
-
-        {/* 3 Primary Tabs — Zero Sub-tabs & Clean Text-Only */}
-        <Tabs
-          items={WORKFORCE_PRIMARY_TABS.map((t) => ({
-            id: t.id,
-            label: t.label,
-          }))}
-          activeId={activeGroup}
-          onChange={handleGroupChange}
-          variant="underline"
-        />
-      </div>
-
-      <h1 className="bezent-sr-only">Workforce Settings</h1>
-
-      {/* Category 1: Setup & Hierarchy (Smart 2-Column Command Center) */}
-      {activeGroup === 'setup' && (
-        <GeneralNumberingTab
-          initialSettings={bundle.general}
-          initialEmploymentTypes={bundle.employmentTypes}
-          onReload={loadData}
-        />
-      )}
-
-      {/* Category 2: Onboarding (Smart 2-Column Command Center) */}
-      {(activeGroup === 'onboarding' || (activeGroup as string) === 'forms-onboarding') && (
-        <FormsOnboardingTab />
-      )}
-
-      {/* Category 3: Employee Lifecycle (Command Center Cards Feed - Option B) */}
-      {activeGroup === 'lifecycle' && (
-        <div className="bezent-lifecycle-feed">
-          <ProbationConfirmationTab initialPolicy={bundle.probation} onReload={loadData} />
-          <TransfersLifecycleTab initialPolicy={bundle.lifecycle} onReload={loadData} />
-          <OffboardingClearanceTab
-            initialPolicy={bundle.offboarding}
-            initialClearanceTemplates={bundle.clearanceTemplates}
-            onReload={loadData}
-          />
-        </div>
-      )}
-    </Stack>
+    <SettingsShell
+      moduleLabel="Workforce"
+      onBack={onBack}
+      groups={WORKFORCE_SETTINGS_GROUPS}
+      activeId={activeCategory}
+      onChange={handleCategoryChange}
+      searchPlaceholder="Filter workforce settings..."
+    >
+      {renderCategory()}
+    </SettingsShell>
   );
 }
 
