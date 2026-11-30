@@ -6,7 +6,6 @@ import { NotificationSettingsModal } from '../tabs/notifications-reminders/Notif
 import { ReminderRulesModal } from '../tabs/notifications-reminders/ReminderRulesModal';
 import { EmailTemplatesModal } from '../tabs/notifications-reminders/EmailTemplatesModal';
 import { NotificationHistoryModal } from '../tabs/notifications-reminders/NotificationHistoryModal';
-import { FormsOnboardingTab } from '../tabs/FormsOnboardingTab';
 
 // Mock API calls
 vi.mock('../../../api/notificationSettingsApi', () => ({
@@ -277,11 +276,10 @@ describe('Notifications & Reminders V1 UI Components', () => {
     });
   });
 
-  describe('6. FormsOnboardingTab Embedding', () => {
-    it('renders Notifications & Reminders inside Forms & Onboarding workspace', () => {
-      const html = renderToStaticMarkup(<FormsOnboardingTab />);
+  describe('6. Workforce Settings Shell Integration', () => {
+    it('renders Notifications & Reminders as a standalone Workforce settings category', () => {
+      const html = renderToStaticMarkup(<NotificationsRemindersManagement />);
 
-      expect(html).toContain('Notifications &amp; Reminders');
       expect(html).toContain('Supported Delivery Channels');
       expect(html).toContain('Notification Settings');
       expect(html).toContain('Reminder Rules');
