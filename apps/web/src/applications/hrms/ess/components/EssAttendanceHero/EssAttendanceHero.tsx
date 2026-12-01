@@ -1222,19 +1222,59 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                 <div className="ess-mobile-briefing-grid">
                   {briefingChips.slice(0, 3).map((chip, idx) => {
                     const match = chip.match(/^(\d+)\s+(.+)$/);
-                    const num = match?.[1]?.padStart(2, '0') ?? '01';
+                    const countNum = match?.[1] ? String(parseInt(match[1], 10)) : '1';
                     const cleaned = (match?.[2] ?? chip)
                       .trim()
                       .replace(/^(assigned|pending|new)\s+/i, '');
                     const raw = cleaned.split(' ')[0] ?? chip;
                     const label = raw.charAt(0).toUpperCase() + raw.slice(1);
+                    const lower = chip.toLowerCase();
+                    const isTraining = lower.includes('training') || lower.includes('learning');
+                    const iconName = lower.includes('policy')
+                      ? 'security'
+                      : lower.includes('attendance') || lower.includes('leave')
+                        ? 'calendar'
+                        : 'tasks';
                     return (
                       <div
                         key={chip}
                         className={`ess-mobile-briefing-tile ess-mobile-briefing-tile--${idx % 3}`}
                       >
-                        <span className="ess-mobile-briefing-tile-num">{num}</span>
+                        <span className="ess-mobile-briefing-tile-icon" aria-hidden="true">
+                          {isTraining ? (
+                            <svg
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              xmlns="http://www.w3.org/2000/svg"
+                            >
+                              <path
+                                d="M12 4L3 8.5L12 13L21 8.5L12 4Z"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinejoin="round"
+                              />
+                              <path
+                                d="M6.5 10.5V15.5C6.5 17.2 9 18.8 12 18.8C15 18.8 17.5 17.2 17.5 15.5V10.5"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                              <path
+                                d="M20 9.5V15"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          ) : (
+                            <BezentIcon name={iconName} size={14} color="currentColor" />
+                          )}
+                        </span>
                         <span className="ess-mobile-briefing-tile-label">{label}</span>
+                        <span className="ess-mobile-briefing-tile-num">{countNum}</span>
                       </div>
                     );
                   })}

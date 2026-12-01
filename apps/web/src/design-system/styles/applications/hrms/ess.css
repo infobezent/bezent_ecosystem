@@ -949,37 +949,40 @@ button.ess-hero-avatar {
 }
 
 .ess-mobile-briefing-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .ess-mobile-briefing-tile {
   background: var(--bg-surface-secondary, #f8fafc);
   border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 12px;
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  border-radius: 9999px;
+  padding: 5px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .ess-mobile-briefing-tile--0 {
-  background: var(--accent-subtle);
-  border-color: var(--border-subtle);
+  background: var(--pastel-lavender, #ede5ff);
+  border-color: rgba(130, 101, 222, 0.22);
+  --tile-accent: var(--lavender-accent, #8265de);
 }
 
 .ess-mobile-briefing-tile--1 {
-  background: var(--pastel-blue);
-  border-color: var(--border-subtle);
+  background: var(--pastel-blue, #e5eeff);
+  border-color: rgba(57, 120, 246, 0.22);
+  --tile-accent: var(--action-blue, #3978f6);
 }
 
 .ess-mobile-briefing-tile--2 {
-  background: var(--pastel-peach);
-  border-color: var(--border-subtle);
+  background: var(--pastel-peach, #ffe5d8);
+  border-color: rgba(240, 120, 101, 0.25);
+  --tile-accent: var(--coral-accent, #f07865);
 }
 
 [data-theme='dark'] .ess-mobile-briefing-tile--0,
@@ -989,21 +992,26 @@ button.ess-hero-avatar {
   border-color: var(--border-subtle);
 }
 
-.ess-mobile-briefing-tile-num {
-  font-size: 18px;
-  font-weight: 700;
+.ess-mobile-briefing-tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tile-accent, var(--primary-accent));
+  flex-shrink: 0;
+}
+
+.ess-mobile-briefing-tile-label {
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--text-primary);
   line-height: 1.2;
 }
 
-.ess-mobile-briefing-tile-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+.ess-mobile-briefing-tile-num {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tile-accent, var(--primary-accent));
+  line-height: 1.2;
 }
 
 .ess-hero-worked-row {
@@ -1103,8 +1111,12 @@ button.ess-hero-avatar {
   }
 
   .ess-hero-banner-scene {
-    width: 58%;
-    min-width: 190px;
+    width: 54%;
+    min-width: 155px;
+  }
+
+  .ess-hero-identity {
+    max-width: 66%;
   }
 
   .ess-hero-banner-shift {
@@ -1365,38 +1377,24 @@ button.ess-hero-avatar {
   }
 
   .ess-mobile-briefing-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
     width: 100%;
+    margin-top: 2px;
   }
 
   .ess-mobile-briefing-tile {
-    background: var(--bg-app, #f8fafc);
-    border: 1px solid var(--border, #e2e8f0);
-    border-radius: 10px;
-    padding: 8px 6px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-  }
-
-  .ess-mobile-briefing-tile-num {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--ink, #0f172a);
-    line-height: 1.2;
+    padding: 5px 10px;
+    gap: 5px;
   }
 
   .ess-mobile-briefing-tile-label {
-    font-size: 10.5px;
-    font-weight: 500;
-    color: var(--muted, #64748b);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
+    font-size: 12px;
+  }
+
+  .ess-mobile-briefing-tile-num {
+    font-size: 11px;
   }
 
   .ess-hero-briefing-link {
@@ -1447,6 +1445,30 @@ button.ess-hero-avatar {
 
   .ess-quick-action-tile:nth-child(n + 5) {
     display: none;
+  }
+
+  .ess-quick-actions-modal-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .ess-quick-actions-modal-grid .ess-quick-action-tile {
+    display: flex;
+    height: 82px;
+    min-height: 82px;
+    border-radius: 16px;
+  }
+
+  .ess-quick-action-tile--more {
+    display: flex;
+    background-color: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border-subtle, #e5eaf2);
+  }
+
+  .ess-quick-action-tile--more .ess-quick-action-icon-wrap,
+  .ess-quick-action-tile--more .ess-quick-action-label {
+    color: var(--text-primary);
   }
 
   .ess-quick-action-icon-wrap {
@@ -3731,6 +3753,21 @@ button.ess-hero-avatar {
 }
 
 /* â”€â”€ 3. Quick Actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+.ess-section-title--with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ess-quick-actions-bolt {
+  color: var(--primary-accent);
+  flex-shrink: 0;
+}
+
+.ess-quick-action-tile--more {
+  display: none;
+}
+
 .ess-quick-actions-card {
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-default, #e5eaf2);
