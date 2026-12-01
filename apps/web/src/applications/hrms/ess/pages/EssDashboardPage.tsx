@@ -1,19 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Page,
-  Card,
-  Grid,
-  Stack,
-  Inline,
-  Button,
-  Alert,
-  LoadingState,
-  EmptyState,
-  ProgressBar,
-  Modal,
-  Input,
-} from '../../../../design-system/components';
+import { Page, Alert, LoadingState, EmptyState, Modal } from '../../../../design-system/components';
 import {
   AttendanceMonthlyCalendar,
   EssAttendanceHero,
@@ -25,12 +12,7 @@ import {
 } from '../components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import {
-  essApi,
-  type EssDashboardData,
-  type EssFeedPost,
-  type EssAttendanceRecord,
-} from '../api/essApi';
+import { essApi, type EssDashboardData, type EssAttendanceRecord } from '../api/essApi';
 import { useEssAttendance } from '../hooks';
 
 export function EssDashboardPage() {
@@ -45,15 +27,8 @@ export function EssDashboardPage() {
   // Payslip privacy toggle
   const [showSalary, setShowSalary] = useState(false);
 
-  // Company Feed category filter
-  const [feedCategory, setFeedCategory] = useState<'all' | 'celebrations' | 'people' | 'events'>(
-    'all',
-  );
-  const [localPosts, setLocalPosts] = useState<EssFeedPost[]>([]);
-
-  // Feed comment dialog
-  const [commentModalPost, setCommentModalPost] = useState<EssFeedPost | null>(null);
-  const [commentText, setCommentText] = useState('');
+  // Next upcoming real holiday from /ess/leave
+  const [nextHoliday, setNextHoliday] = useState<{ dateLabel: string; name: string } | null>(null);
 
   // Monthly Attendance Snapshot Month state
   const [selectedMonthDate, setSelectedMonthDate] = useState<Date>(new Date());
@@ -73,9 +48,6 @@ export function EssDashboardPage() {
     try {
       const result = await essApi.getDashboard();
       setData(result);
-      if (result.companyFeed) {
-        setLocalPosts(result.companyFeed);
-      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load dashboard');
     } finally {
@@ -86,6 +58,35 @@ export function EssDashboardPage() {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  useEffect(() => {
+    let active = true;
+    const todayKey = getLocalCalendarDateKey();
+    essApi
+      .getLeave()
+      .then((res) => {
+        if (!active || !res?.holidays?.length) return;
+        const upcoming = res.holidays
+          .filter((h) => h.date && h.date >= todayKey)
+          .sort((a, b) => a.date.localeCompare(b.date))[0];
+        if (!upcoming) {
+          setNextHoliday(null);
+          return;
+        }
+        const [y, m, d] = upcoming.date.split('-').map(Number);
+        if (!y || !m || !d) return;
+        const dateObj = new Date(y, m - 1, d);
+        const dayStr = String(d).padStart(2, '0');
+        const monStr = dateObj.toLocaleDateString([], { month: 'short' });
+        setNextHoliday({ dateLabel: `${dayStr} ${monStr}`, name: upcoming.name });
+      })
+      .catch(() => {
+        // Non-critical strip; ignore errors silently
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const employeeId = data?.employee?.id;
   const welcomeTimezone =
@@ -173,58 +174,6 @@ export function EssDashboardPage() {
     if (punchError) toast.danger(punchError, 'Action Error');
   }, [punchError, toast]);
 
-  const handleToggleLike = (postId: string) => {
-    setLocalPosts((prev) =>
-      prev.map((post) => {
-        if (post.id === postId) {
-          const wasLiked = !!post.hasLiked;
-          return {
-            ...post,
-            hasLiked: !wasLiked,
-            likesCount: wasLiked ? post.likesCount - 1 : post.likesCount + 1,
-          };
-        }
-        return post;
-      }),
-    );
-  };
-
-  const handleAddComment = () => {
-    if (!commentModalPost || !commentText.trim()) return;
-    setLocalPosts((prev) =>
-      prev.map((post) => {
-        if (post.id === commentModalPost.id) {
-          return {
-            ...post,
-            commentsCount: post.commentsCount + 1,
-          };
-        }
-        return post;
-      }),
-    );
-    setCommentModalPost(null);
-    setCommentText('');
-  };
-
-  // Filtered feed posts
-  const filteredFeedPosts = useMemo(() => {
-    if (feedCategory === 'all') return localPosts;
-    if (feedCategory === 'celebrations') {
-      return localPosts.filter(
-        (p) => p.type === 'birthday' || p.type === 'anniversary' || p.type === 'milestone_poster',
-      );
-    }
-    if (feedCategory === 'people') {
-      return localPosts.filter((p) => p.type === 'new_joiner');
-    }
-    if (feedCategory === 'events') {
-      return localPosts.filter(
-        (p) => p.type === 'event' || p.type === 'holiday' || p.type === 'announcement',
-      );
-    }
-    return localPosts;
-  }, [localPosts, feedCategory]);
-
   if (loading) return <LoadingState label="Loading your workspace..." />;
   if (error)
     return (
@@ -243,9 +192,7 @@ export function EssDashboardPage() {
   const emp = data.employee;
   const today = attendanceToday;
   const briefing = data.dailyBriefing;
-  const growth = data.growth;
   const payslip = data.latestPayslip;
-  const team = data.myTeam;
 
   return (
     <Page>
@@ -386,6 +333,24 @@ export function EssDashboardPage() {
           onEndBreak={handleEndBreak}
           onViewProfileClick={() => navigate('/ess/profile')}
           onViewActionsClick={() => navigate('/ess/requests')}
+          onBriefingChipClick={(chip) => {
+            const lower = chip.toLowerCase();
+            if (lower.includes('attendance')) {
+              navigate('/ess/attendance');
+            } else if (lower.includes('leave')) {
+              navigate('/ess/leave');
+            } else if (lower.includes('policy') || lower.includes('document')) {
+              navigate('/ess/documents');
+            } else if (
+              lower.includes('training') ||
+              lower.includes('learning') ||
+              lower.includes('task')
+            ) {
+              navigate('/ess/tasks');
+            } else {
+              navigate('/ess/requests');
+            }
+          }}
         />
 
         {/* ── 2. Quick Actions ──────────────────────────────────────── */}
@@ -510,8 +475,9 @@ export function EssDashboardPage() {
           </div>
         </div>
 
-        {/* ── 3. Monthly Attendance Snapshot (Approved V1.0 Layout) ─── */}
+        {/* ── 3. Monthly Attendance Snapshot (Compact Reference Layout) ─── */}
         <AttendanceMonthlyCalendar
+          variant="compact"
           initialDate={selectedMonthDate}
           summary={monthSummary}
           history={monthHistory}
@@ -520,483 +486,196 @@ export function EssDashboardPage() {
           onViewDetailsClick={() => navigate('/ess/attendance')}
         />
 
-        {/* ── 5. My Action Center & 6. Leave Balance ─────────────────── */}
-        <div className="ess-dashboard-row-2col">
-          {/* 5. My Action Center */}
-          <div className="ess-panel-card">
-            <div className="ess-panel-header">
-              <div className="ess-panel-header-titles">
-                <h2 className="ess-panel-title">My Action Center</h2>
-                <p className="ess-panel-subtitle">Items requiring employee attention</p>
-              </div>
-              <div className="ess-action-center-badge">
-                <span className="ess-action-center-badge-dot" />
-                <span>{data.actionCenterTasks.length} Pending</span>
-              </div>
+        {/* ── 4. Compact 1-Line Next Holiday Strip ───────────────────── */}
+        {nextHoliday && (
+          <div className="ess-next-holiday-strip">
+            <div className="ess-next-holiday-info">
+              <span className="ess-next-holiday-icon" aria-hidden="true">
+                <BezentIcon name="calendar" size={15} color="currentColor" />
+              </span>
+              <span className="ess-next-holiday-text">
+                Next Holiday:{' '}
+                <strong>
+                  {nextHoliday.dateLabel} · {nextHoliday.name}
+                </strong>
+              </span>
             </div>
+            <button
+              type="button"
+              className="ess-next-holiday-link"
+              onClick={() => navigate('/ess/leave')}
+            >
+              <span>Calendar →</span>
+            </button>
+          </div>
+        )}
 
-            <div className="ess-action-items-list">
-              {data.actionCenterTasks.map((act) => (
-                <div key={act.id} className="ess-action-item-card">
-                  <div className="ess-action-item-info">
-                    <div className="ess-action-item-title">{act.title}</div>
-                    <div className="ess-action-item-desc">{act.subtitle}</div>
-                  </div>
-                  <div className="ess-action-item-controls">
-                    <span
-                      className={`ess-action-priority-badge ess-action-priority-badge--${act.priority}`}
-                    >
-                      {act.priority.replace('_', ' ').toUpperCase()}
-                    </span>
-                    <button
-                      type="button"
-                      className="ess-action-item-btn"
-                      onClick={() => navigate(act.link)}
-                    >
-                      Action
-                    </button>
-                  </div>
-                </div>
-              ))}
+        {/* ── 5. Leave Balance Card ──────────────────────────────────── */}
+        <div className="ess-panel-card ess-leave-balance-card">
+          <div className="ess-leave-balance-header">
+            <div className="ess-leave-balance-title-wrap">
+              <span className="ess-leave-balance-icon" aria-hidden="true">
+                <BezentIcon name="leave" size={16} color="currentColor" />
+              </span>
+              <h2 className="ess-leave-balance-title">Leave Balance</h2>
             </div>
+            <button
+              type="button"
+              className="ess-leave-balance-link"
+              onClick={() => navigate('/ess/leave')}
+            >
+              <span>Details →</span>
+            </button>
           </div>
 
-          {/* 6. Leave Balance & Upcoming Leave */}
-          <div className="ess-panel-card">
-            <div className="ess-panel-header">
-              <div className="ess-panel-header-titles">
-                <h2 className="ess-panel-title">My Leave</h2>
-                <p className="ess-panel-subtitle">Available quotas and next approved leave</p>
-              </div>
-              <button
-                type="button"
-                className="ess-panel-header-link"
-                onClick={() => navigate('/ess/leave')}
-              >
-                View Details →
-              </button>
-            </div>
+          <div className="ess-leave-rings-grid">
+            {data.leaveBalances.slice(0, 3).map((bal, idx) => {
+              const variant = idx === 0 ? 'lavender' : idx === 1 ? 'teal' : 'amber';
+              const avail = bal.availableDays ?? 0;
+              const total = bal.totalDays ?? 0;
+              const pct =
+                bal.totalDays !== null && total > 0
+                  ? Math.min(100, Math.max(0, Math.round((avail / total) * 100)))
+                  : 100;
+              const r = 30;
+              const circ = 2 * Math.PI * r;
+              const dashOffset = circ * (1 - pct / 100);
 
-            <div className="ess-leave-quotas-grid">
-              {data.leaveBalances.slice(0, 3).map((bal, idx) => {
-                const colorVariant = idx === 0 ? 'blue' : idx === 1 ? 'mint' : 'lavender';
-                return (
-                  <div
-                    key={bal.leaveTypeId}
-                    className={`ess-leave-quota-card ess-leave-quota-card--${colorVariant}`}
-                  >
-                    <div className="ess-leave-quota-number">{bal.availableDays ?? '—'}</div>
-                    <div className="ess-leave-quota-label">{bal.leaveTypeName.toUpperCase()}</div>
-                    <div className="ess-leave-quota-sub">
-                      {bal.availableDays === null ? 'No limit' : 'Days Available'}
+              return (
+                <div
+                  key={bal.leaveTypeId}
+                  className={`ess-leave-ring-item ess-leave-ring-item--${variant}`}
+                >
+                  <div className="ess-leave-ring-wrap">
+                    <svg width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">
+                      <circle
+                        cx="37"
+                        cy="37"
+                        r={r}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeOpacity="0.18"
+                        strokeWidth="6"
+                      />
+                      <circle
+                        cx="37"
+                        cy="37"
+                        r={r}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeDasharray={circ}
+                        strokeDashoffset={dashOffset}
+                        transform="rotate(-90 37 37)"
+                      />
+                    </svg>
+                    <div className="ess-leave-ring-center">
+                      <span className="ess-leave-ring-avail">
+                        {bal.availableDays !== null
+                          ? String(bal.availableDays).padStart(2, '0')
+                          : '∞'}
+                      </span>
+                      <span className="ess-leave-ring-total">
+                        {bal.totalDays !== null ? String(bal.totalDays).padStart(2, '0') : '∞'}
+                      </span>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                  <div className="ess-leave-ring-name">{bal.leaveTypeName}</div>
+                  <div className="ess-leave-ring-sub">
+                    {bal.totalDays !== null
+                      ? `${bal.availableDays ?? 0} / ${bal.totalDays} Days remaining`
+                      : 'Unlimited'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
-            <div className="ess-next-leave-card">
-              <div className="ess-next-leave-info">
-                <div className="ess-next-leave-icon">
-                  <BezentIcon name="calendar" size={16} />
-                </div>
-                <div className="ess-next-leave-text">
-                  Next approved leave:{' '}
-                  <strong>{data.nextApprovedLeave || 'No upcoming leave'}</strong>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="ess-apply-leave-btn"
-                onClick={() => navigate('/ess/leave')}
-              >
-                Apply Leave
-              </button>
+          <div className="ess-leave-balance-footer">
+            <div className="ess-leave-balance-next">
+              <span className="ess-leave-balance-next-dot" aria-hidden="true" />
+              <span>
+                Next planned: <strong>{data.nextApprovedLeave || 'No upcoming leave'}</strong>
+              </span>
             </div>
+            <button
+              type="button"
+              className="ess-leave-balance-cta"
+              onClick={() => navigate('/ess/leave')}
+            >
+              <BezentIcon name="leave" size={14} color="currentColor" />
+              <span>Apply Leave</span>
+            </button>
           </div>
         </div>
 
-        {/* ── 7. Latest Payslip & Pay Information ────────────────────── */}
+        {/* ── 6. Latest Payslip & Pay Information ────────────────────── */}
         <div className="ess-panel-card ess-payslip-panel">
-          <div className="ess-payslip-content">
-            <div className="ess-payslip-left">
-              <div className="ess-payslip-icon-wrap">
-                <BezentIcon name="payroll" size={28} />
-              </div>
-              <div className="ess-payslip-info">
-                <div className="ess-payslip-header-row">
-                  <h2 className="ess-payslip-title">
-                    Latest Payslip — {payslip?.month || 'September 2026'}
-                  </h2>
-                  <span className="ess-payslip-status-badge">Available</span>
+          <div className="ess-payslip-card-inner">
+            <div className="ess-payslip-top">
+              <div className="ess-payslip-title-group">
+                <div className="ess-payslip-icon-wrap">
+                  <BezentIcon name="payroll" size={22} color="currentColor" />
                 </div>
-                <div className="ess-payslip-amount-row">
-                  <span className="ess-payslip-amount">
-                    {showSalary
-                      ? `₹ ${payslip?.actualAmount?.toLocaleString('en-IN') || '84,500'}`
-                      : '₹ ••••••'}
-                  </span>
-                  <span className="ess-payslip-amount-sub">
-                    {showSalary ? 'Net Disbursed' : 'Net pay hidden for privacy'}
-                  </span>
-                </div>
+                <h2 className="ess-payslip-title">Payslip · {payslip?.month || 'Sep 2026'}</h2>
               </div>
+              <span className="ess-payslip-status-badge">
+                <span className="ess-payslip-status-dot" aria-hidden="true" />
+                <span>Available</span>
+              </span>
+            </div>
+
+            <div className="ess-payslip-amount-row">
+              <span className="ess-payslip-amount">
+                {showSalary
+                  ? `₹ ${payslip?.actualAmount?.toLocaleString('en-IN') || '84,500'}`
+                  : '₹ ××××××'}
+              </span>
+              <button
+                type="button"
+                className="ess-payslip-toggle-pill"
+                onClick={() => setShowSalary(!showSalary)}
+                aria-label={showSalary ? 'Hide salary amount' : 'Show salary amount'}
+                title={showSalary ? 'Hide amount' : 'Show amount'}
+              >
+                {showSalary ? (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="M3 3L21 21M10.58 10.58A2 2 0 0 0 13.42 13.42M9.88 5.09A9.77 9.77 0 0 1 12 4.86C16.5 4.86 20.27 8.11 21.5 12C20.99 13.61 20.06 15.05 18.82 16.2M6.61 6.61C4.62 7.96 3.17 9.83 2.5 12C3.73 15.89 7.5 19.14 12 19.14C13.76 19.14 15.42 18.64 16.84 17.78"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : (
+                  <BezentIcon name="eye" size={15} color="currentColor" />
+                )}
+              </button>
             </div>
 
             <div className="ess-payslip-actions">
               <button
                 type="button"
-                className="ess-btn-secondary"
-                onClick={() => setShowSalary(!showSalary)}
+                className="ess-btn-secondary ess-payslip-action-btn"
+                onClick={() => navigate('/ess/payslips')}
               >
-                <BezentIcon name="lock" size={15} />
-                <span>{showSalary ? 'Hide Amount' : 'Secure View'}</span>
+                <BezentIcon name="documents" size={15} color="currentColor" />
+                <span>View Details</span>
               </button>
               <button
                 type="button"
-                className="ess-btn-primary"
+                className="ess-btn-primary ess-payslip-action-btn"
                 onClick={() => navigate('/ess/payslips')}
               >
-                <BezentIcon name="download" size={15} />
+                <BezentIcon name="download" size={15} color="currentColor" />
                 <span>Download PDF</span>
               </button>
             </div>
           </div>
         </div>
-
-        {/* ── 8. Company Feed — Employee Connect ─────────────────────── */}
-        <div className="ess-panel-card">
-          <div className="ess-panel-header">
-            <div className="ess-panel-header-titles">
-              <h2 className="ess-panel-title">Company Feed — Employee Connect</h2>
-              <p className="ess-panel-subtitle">
-                Celebrate milestones, welcome joiners, and stay updated across the company
-              </p>
-            </div>
-            <button
-              type="button"
-              className="ess-panel-header-link"
-              onClick={() => navigate('/ess/feed')}
-            >
-              View Full Feed →
-            </button>
-          </div>
-
-          {/* Feed Category Filter Bar */}
-          <div className="ess-feed-filter-bar">
-            <button
-              type="button"
-              className={`ess-feed-filter-btn ${feedCategory === 'all' ? 'is-active' : ''}`}
-              onClick={() => setFeedCategory('all')}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              className={`ess-feed-filter-btn ${feedCategory === 'celebrations' ? 'is-active' : ''}`}
-              onClick={() => setFeedCategory('celebrations')}
-            >
-              Celebrations
-            </button>
-            <button
-              type="button"
-              className={`ess-feed-filter-btn ${feedCategory === 'people' ? 'is-active' : ''}`}
-              onClick={() => setFeedCategory('people')}
-            >
-              People
-            </button>
-            <button
-              type="button"
-              className={`ess-feed-filter-btn ${feedCategory === 'events' ? 'is-active' : ''}`}
-              onClick={() => setFeedCategory('events')}
-            >
-              Events
-            </button>
-          </div>
-
-          {/* Posts Stream */}
-          <div className="ess-feed-stream">
-            {filteredFeedPosts.map((post) => (
-              <div key={post.id} className="ess-feed-post-card">
-                <div className="ess-feed-post-header">
-                  <div className="ess-feed-post-author">
-                    <div className="ess-feed-post-avatar">{post.title[0] || 'C'}</div>
-                    <div className="ess-feed-post-meta">
-                      <span className="ess-feed-post-title">{post.title}</span>
-                      <span className="ess-feed-post-sub">
-                        {post.subtitle} • {post.date}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={`ess-feed-post-badge ${post.type === 'milestone_poster' ? 'ess-feed-post-badge--amber' : ''}`}
-                  >
-                    {post.badge}
-                  </span>
-                </div>
-
-                <p className="ess-feed-post-message">{post.message}</p>
-
-                {post.type === 'milestone_poster' && post.posterData && (
-                  <Card variant="tint-amber" padding="md">
-                    <Inline gap="md" align="center">
-                      <BezentIcon name="award" size={28} />
-                      <Stack gap="xs">
-                        <strong>{post.posterData.milestoneTitle}</strong>
-                        <span>
-                          {post.posterData.employeeName} has achieved{' '}
-                          <strong>
-                            {post.posterData.hours?.toLocaleString() || '100,000'} lifetime working
-                            hours
-                          </strong>
-                          !
-                        </span>
-                        {post.posterData.quote && (
-                          <span className="bezent-text-muted">
-                            &ldquo;{post.posterData.quote}&rdquo;
-                          </span>
-                        )}
-                      </Stack>
-                    </Inline>
-                  </Card>
-                )}
-
-                <div className="ess-feed-post-footer">
-                  <button
-                    type="button"
-                    className={`ess-feed-action-btn ${post.hasLiked ? 'is-liked' : ''}`}
-                    onClick={() => handleToggleLike(post.id)}
-                  >
-                    <BezentIcon name="heart" size={14} />
-                    <span>
-                      {post.hasLiked ? 'Liked' : 'Like'} ({post.likesCount})
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="ess-feed-action-btn"
-                    onClick={() => setCommentModalPost(post)}
-                  >
-                    <BezentIcon name="chat" size={14} />
-                    <span>Comment ({post.commentsCount})</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* ── 9. Upcoming Events & 10. Goals, Performance & Learning ─── */}
-        <div className="ess-dashboard-row-2col">
-          {/* 9. Upcoming Events */}
-          <div className="ess-panel-card">
-            <div className="ess-panel-header">
-              <div className="ess-panel-header-titles">
-                <h2 className="ess-panel-title">Upcoming Events & Holidays</h2>
-                <p className="ess-panel-subtitle">Scheduled Events</p>
-              </div>
-              <button
-                type="button"
-                className="ess-panel-header-link"
-                onClick={() => navigate('/ess/leave')}
-              >
-                Calendar →
-              </button>
-            </div>
-
-            <div className="ess-events-list">
-              {data.upcomingEvents.map((evt) => (
-                <div key={evt.id} className="ess-event-card">
-                  <div className="ess-event-date-tile">
-                    <span className="ess-event-date-month">{evt.monthShort}</span>
-                    <span className="ess-event-date-day">{evt.dayNumber}</span>
-                  </div>
-                  <div className="ess-event-details">
-                    <span className="ess-event-title">{evt.title}</span>
-                    <span className="ess-event-venue">
-                      {evt.category} • {evt.teamOrVenue}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 10. Goals, Performance & Learning */}
-          <div className="ess-panel-card">
-            <div className="ess-panel-header">
-              <div className="ess-panel-header-titles">
-                <h2 className="ess-panel-title">My Growth</h2>
-                <p className="ess-panel-subtitle">Learning & Goals</p>
-              </div>
-              <button
-                type="button"
-                className="ess-panel-header-link"
-                onClick={() => navigate('/ess/tasks')}
-              >
-                View Progress →
-              </button>
-            </div>
-
-            <div className="ess-learning-card">
-              <div className="ess-learning-header">
-                <span className="ess-learning-label">Learning Progress</span>
-                <span className="ess-learning-percent">
-                  {growth.learningProgressPercent}% completed
-                </span>
-              </div>
-              <ProgressBar
-                value={growth.learningProgressPercent}
-                max={100}
-                variant="primary"
-                size="md"
-              />
-              <span className="ess-learning-sub">
-                {growth.activeCoursesCount} active courses in progress
-              </span>
-            </div>
-
-            <div className="ess-growth-metrics-grid">
-              <div className="ess-growth-metric-tile ess-growth-metric-tile--blue">
-                <span className="ess-growth-metric-val">{growth.activeGoalsCount}</span>
-                <span className="ess-growth-metric-lbl">Active Goals</span>
-              </div>
-              <div className="ess-growth-metric-tile ess-growth-metric-tile--lavender">
-                <span className="ess-growth-metric-val">{growth.pendingReviewsCount}</span>
-                <span className="ess-growth-metric-lbl">Pending Reviews</span>
-              </div>
-              <div className="ess-growth-metric-tile ess-growth-metric-tile--mint">
-                <span className="ess-growth-metric-val">{growth.nextDeadline || 'Oct 31'}</span>
-                <span className="ess-growth-metric-lbl">Next Deadline</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── 11. My Team & 12. My Profile Snapshot ─────────────────── */}
-        <div className="ess-dashboard-row-2col">
-          {/* 11. My Team */}
-          <div className="ess-panel-card">
-            <div className="ess-panel-header">
-              <div className="ess-panel-header-titles">
-                <h2 className="ess-panel-title">My Team</h2>
-                <p className="ess-panel-subtitle">
-                  Reporting Manager: {team?.reportingManagerName} (
-                  {team?.reportingManagerDesignation})
-                </p>
-              </div>
-              <div className="ess-team-count-badge">{team?.teamMembers?.length || 4} Members</div>
-            </div>
-
-            <div className="ess-team-members-list">
-              {team?.teamMembers.map((member) => (
-                <div key={member.id} className="ess-team-member-card">
-                  <div className="ess-team-member-identity">
-                    <div className="ess-team-member-avatar">{member.name[0] || 'T'}</div>
-                    <div className="ess-team-member-info">
-                      <span className="ess-team-member-name">{member.name}</span>
-                      <span className="ess-team-member-role">{member.designation}</span>
-                    </div>
-                  </div>
-
-                  <div className={`ess-team-status-badge ess-team-status-badge--${member.status}`}>
-                    <span className="ess-team-status-dot" />
-                    <span>
-                      {member.status.replace('_', ' ').toUpperCase()} • {member.workLocation}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 12. My Profile Snapshot */}
-          <div className="ess-panel-card">
-            <div className="ess-panel-header">
-              <div className="ess-panel-header-titles">
-                <h2 className="ess-panel-title">
-                  {emp.firstName} {emp.lastName || ''}
-                </h2>
-                <p className="ess-panel-subtitle">
-                  {emp.employeeNumber} • {emp.designationTitle || 'Software Engineer'}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="ess-panel-header-btn"
-                onClick={() => navigate('/ess/profile')}
-              >
-                View Profile
-              </button>
-            </div>
-
-            <div className="ess-profile-completeness-card">
-              <div className="ess-profile-completeness-header">
-                <span className="ess-profile-completeness-label">Profile Completeness</span>
-                <span className="ess-profile-completeness-val">{data.profileCompleteness}%</span>
-              </div>
-              <ProgressBar value={data.profileCompleteness} max={100} variant="success" size="sm" />
-            </div>
-
-            <div className="ess-profile-info-grid">
-              <div className="ess-profile-info-item">
-                <span className="ess-profile-info-label">Department</span>
-                <span className="ess-profile-info-value">
-                  {emp.departmentName || 'Engineering'}
-                </span>
-              </div>
-              <div className="ess-profile-info-item">
-                <span className="ess-profile-info-label">Work Location</span>
-                <span className="ess-profile-info-value">{emp.locationName || 'Chennai'}</span>
-              </div>
-              <div className="ess-profile-info-item">
-                <span className="ess-profile-info-label">Employment Type</span>
-                <span className="ess-profile-info-value">{emp.employmentType || 'Permanent'}</span>
-              </div>
-              <div className="ess-profile-info-item">
-                <span className="ess-profile-info-label">Joining Date</span>
-                <span className="ess-profile-info-value">
-                  {emp.joiningDate ? new Date(emp.joiningDate).toLocaleDateString() : '—'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
-
-      {/* ── Comment Dialog Modal ──────────────────────────────────── */}
-      {commentModalPost && (
-        <Modal
-          isOpen={true}
-          title={`Comment on ${commentModalPost.title}`}
-          onClose={() => setCommentModalPost(null)}
-          footer={
-            <Inline gap="sm" justify="end">
-              <Button variant="secondary" onClick={() => setCommentModalPost(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" onClick={handleAddComment} disabled={!commentText.trim()}>
-                Post Comment
-              </Button>
-            </Inline>
-          }
-        >
-          <Stack gap="md">
-            <Card variant="flat" padding="sm">
-              <p>{commentModalPost.message}</p>
-            </Card>
-            <Input
-              label="Your Message / Wishes"
-              placeholder="Write a congratulatory wish or comment..."
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-            />
-          </Stack>
-        </Modal>
-      )}
-
-      {/* ── End of Comment Modal ── */}
     </Page>
   );
 }

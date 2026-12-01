@@ -68,6 +68,7 @@ export interface EssAttendanceHeroProps {
   onAvatarClick?: () => void;
   onViewProfileClick?: () => void;
   onViewActionsClick?: () => void;
+  onBriefingChipClick?: (chip: string) => void;
 }
 
 function resolveIanaTimezone(tz?: string | null): string | undefined {
@@ -332,6 +333,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
   onAvatarClick,
   onViewProfileClick,
   onViewActionsClick,
+  onBriefingChipClick,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -1235,11 +1237,8 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                       : lower.includes('attendance') || lower.includes('leave')
                         ? 'calendar'
                         : 'tasks';
-                    return (
-                      <div
-                        key={chip}
-                        className={`ess-mobile-briefing-tile ess-mobile-briefing-tile--${idx % 3}`}
-                      >
+                    const chipContent = (
+                      <>
                         <span className="ess-mobile-briefing-tile-icon" aria-hidden="true">
                           {isTraining ? (
                             <svg
@@ -1275,6 +1274,24 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                         </span>
                         <span className="ess-mobile-briefing-tile-label">{label}</span>
                         <span className="ess-mobile-briefing-tile-num">{countNum}</span>
+                      </>
+                    );
+
+                    return onBriefingChipClick ? (
+                      <button
+                        key={chip}
+                        type="button"
+                        className={`ess-mobile-briefing-tile ess-mobile-briefing-tile--clickable ess-mobile-briefing-tile--${idx % 3}`}
+                        onClick={() => onBriefingChipClick(chip)}
+                      >
+                        {chipContent}
+                      </button>
+                    ) : (
+                      <div
+                        key={chip}
+                        className={`ess-mobile-briefing-tile ess-mobile-briefing-tile--${idx % 3}`}
+                      >
+                        {chipContent}
                       </div>
                     );
                   })}

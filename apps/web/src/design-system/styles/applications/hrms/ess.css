@@ -4385,7 +4385,112 @@ button.ess-hero-avatar {
 
 /* â”€â”€ 7. Latest Payslip & Compensation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ess-payslip-panel {
-  padding: 20px 24px;
+  padding: 18px 20px;
+  border-radius: 18px;
+}
+
+.ess-payslip-card-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ess-payslip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ess-payslip-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ess-payslip-title-group .ess-payslip-icon-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--primary-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ess-payslip-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: var(--pastel-mint, #ddf6e8);
+  color: var(--green-accent, #168b61);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.ess-payslip-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ess-payslip-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent-subtle);
+  color: var(--text-primary, #0f172a);
+  cursor: pointer;
+}
+
+.ess-payslip-toggle-pill:hover {
+  background: var(--accent-soft);
+}
+
+.ess-payslip-card-inner .ess-payslip-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.ess-payslip-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ess-payslip-card-inner .ess-btn-secondary {
+  background: var(--accent-subtle);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary, #0f172a);
+}
+
+.ess-payslip-card-inner .ess-btn-primary {
+  background: #0f172a;
+  border: 1px solid #0f172a;
+  color: #ffffff;
+}
+
+.ess-payslip-card-inner .ess-btn-primary:hover:not(:disabled) {
+  background: #1e293b;
+  border-color: #1e293b;
 }
 
 .ess-payslip-content {
@@ -5266,5 +5371,647 @@ button.ess-hero-avatar {
   .ess-welcome-modal {
     animation: none;
     transition: none;
+  }
+}
+
+/* ==========================================================================
+   ESS Compact Monthly Attendance Calendar
+   ========================================================================== */
+
+.ess-compact-cal {
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-subtle, #e5eaf2);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+}
+
+.ess-compact-cal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ess-compact-cal__title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.ess-compact-cal__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.015em;
+}
+
+.ess-compact-cal__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-surface-secondary, #f1f5f9);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 10px;
+  padding: 4px 8px;
+}
+
+.ess-compact-cal__nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ess-compact-cal__nav-btn:hover:not(:disabled) {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.ess-compact-cal__nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ess-compact-cal__month {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 66px;
+  text-align: center;
+}
+
+.ess-compact-cal__pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ess-compact-cal__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ess-compact-cal__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: currentColor;
+}
+
+.ess-compact-cal__pill--present {
+  background: var(--pastel-mint, #ddf6e8);
+  color: var(--green-accent, #168b61);
+}
+
+.ess-compact-cal__pill--absent {
+  background: var(--pastel-rose, #ffe4ea);
+  color: var(--red-accent, #de5264);
+}
+
+.ess-compact-cal__pill--leave {
+  background: var(--pastel-lavender, #ede5ff);
+  color: var(--lavender-accent, #8265de);
+}
+
+.ess-compact-cal__pill--late {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ess-compact-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px 4px;
+  align-items: center;
+  justify-items: center;
+}
+
+.ess-compact-cal__weekday {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+
+.ess-compact-cal__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ess-compact-cal__day {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.ess-compact-cal__day:hover {
+  transform: scale(1.06);
+}
+
+.ess-compact-cal__day--muted {
+  color: var(--text-disabled, #a0aec0);
+  cursor: default;
+  font-weight: 500;
+}
+
+.ess-compact-cal__day--muted:hover {
+  transform: none;
+}
+
+.ess-compact-cal__day--present {
+  background: var(--pastel-mint, #ddf6e8);
+  color: var(--green-accent, #168b61);
+}
+
+.ess-compact-cal__day--absent {
+  background: var(--pastel-rose, #ffe4ea);
+  color: var(--red-accent, #de5264);
+}
+
+.ess-compact-cal__day--leave,
+.ess-compact-cal__day--holiday {
+  background: var(--pastel-lavender, #ede5ff);
+  color: var(--lavender-accent, #8265de);
+}
+
+.ess-compact-cal__day--late,
+.ess-compact-cal__day--half-day,
+.ess-compact-cal__day--missing-punch {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ess-compact-cal__day--selected {
+  background: var(--primary-accent);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+.ess-compact-cal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-surface-secondary, #f8fafc);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.ess-compact-cal__footer-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ess-compact-cal__dot--present {
+  color: var(--green-accent, #168b61);
+}
+
+.ess-compact-cal__dot--absent {
+  color: var(--red-accent, #de5264);
+}
+
+.ess-compact-cal__dot--leave {
+  color: var(--lavender-accent, #8265de);
+}
+
+.ess-compact-cal__dot--late {
+  color: #b45309;
+}
+
+.ess-compact-cal__dot--neutral {
+  color: var(--text-muted);
+}
+
+.ess-compact-cal__footer-text {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ess-compact-cal__details-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+
+.ess-compact-cal__details-btn:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 639px) {
+  .ess-compact-cal {
+    padding: 14px 14px;
+    gap: 12px;
+  }
+
+  .ess-compact-cal__pill {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .ess-compact-cal__day {
+    width: 34px;
+    height: 34px;
+    font-size: 12.5px;
+  }
+
+  .ess-compact-cal__footer {
+    padding: 9px 10px;
+  }
+
+  .ess-compact-cal__footer-text {
+    font-size: 11.5px;
+  }
+}
+
+/* ==========================================================================
+   ESS Leave Balance Ring Card
+   ========================================================================== */
+
+.ess-leave-balance-card {
+  padding: 18px 20px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ess-leave-balance-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ess-leave-balance-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ess-leave-balance-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--primary-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ess-leave-balance-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ess-leave-balance-link {
+  border: none;
+  background: transparent;
+  color: var(--primary-accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.ess-leave-balance-link:hover {
+  text-decoration: underline;
+}
+
+.ess-leave-rings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.ess-leave-ring-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.ess-leave-ring-item--lavender {
+  color: var(--lavender-accent, #8265de);
+}
+
+.ess-leave-ring-item--teal {
+  color: var(--teal-600, #0d9488);
+}
+
+.ess-leave-ring-item--amber {
+  color: #d97706;
+}
+
+.ess-leave-ring-wrap {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  margin-bottom: 4px;
+}
+
+.ess-leave-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.ess-leave-ring-avail {
+  font-size: 18px;
+  font-weight: 700;
+  color: currentColor;
+}
+
+.ess-leave-ring-total {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ess-leave-ring-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ess-leave-ring-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.ess-leave-balance-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-surface-secondary, #f8fafc);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  flex-wrap: wrap;
+}
+
+.ess-leave-balance-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.ess-leave-balance-next strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ess-leave-balance-next-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lavender-accent, #8265de);
+  flex-shrink: 0;
+}
+
+.ess-leave-balance-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: none;
+  background: var(--primary-accent);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ess-leave-balance-cta:hover {
+  opacity: 0.92;
+}
+
+@media (max-width: 639px) {
+  .ess-leave-balance-card {
+    padding: 16px 14px;
+  }
+
+  .ess-leave-rings-grid {
+    gap: 8px;
+  }
+
+  .ess-leave-ring-name {
+    font-size: 12px;
+  }
+
+  .ess-leave-ring-sub {
+    font-size: 10.5px;
+  }
+}
+
+.ess-mobile-briefing-tile--clickable {
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.ess-mobile-briefing-tile--clickable:hover {
+  transform: translateY(-1px);
+}
+
+.ess-next-holiday-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-subtle, #e5eaf2);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.ess-next-holiday-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ess-next-holiday-icon {
+  color: var(--primary-accent);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ess-next-holiday-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ess-next-holiday-text strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ess-next-holiday-link {
+  border: none;
+  background: transparent;
+  color: var(--primary-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ess-next-holiday-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Small Mobile Phones (320px – 380px) Responsive Polish ── */
+@media (max-width: 380px) {
+  .ess-hero-top {
+    padding: 14px 12px 30px;
+  }
+
+  .ess-hero-greeting-heading {
+    font-size: clamp(16px, 4.5vw, 18px);
+    line-height: 22px;
+  }
+
+  .ess-hero-banner-scene {
+    width: 50%;
+    min-width: 136px;
+  }
+
+  .ess-hero-status-left {
+    padding: 14px 12px;
+  }
+
+  .ess-hero-worked-value {
+    font-size: clamp(21px, 6vw, 26px);
+    line-height: 26px;
+  }
+
+  .ess-mobile-shift-ring {
+    width: 50px;
+    height: 50px;
+  }
+
+  .ess-mobile-shift-summary {
+    padding-left: 10px;
+    max-width: 44%;
+  }
+
+  .ess-mobile-shift-summary-title,
+  .ess-mobile-shift-summary-break {
+    font-size: 10.5px;
+  }
+
+  .ess-mobile-status-actions .ess-hero-btn {
+    height: 40px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .ess-quick-actions-grid {
+    gap: 6px;
+  }
+
+  .ess-quick-action-tile {
+    height: 74px;
+    min-height: 74px;
+    padding: 8px 4px;
+    border-radius: 14px;
+  }
+
+  .ess-quick-action-label {
+    font-size: 11px;
+  }
+
+  .ess-compact-cal {
+    padding: 12px;
+  }
+
+  .ess-compact-cal__day {
+    width: 30px;
+    height: 30px;
+    font-size: 11.5px;
+  }
+
+  .ess-leave-balance-card {
+    padding: 14px 12px;
+  }
+
+  .ess-leave-rings-grid {
+    gap: 6px;
+  }
+
+  .ess-payslip-panel {
+    padding: 14px 12px;
+  }
+
+  .ess-payslip-action-btn {
+    height: 38px;
+    font-size: 12.5px;
   }
 }

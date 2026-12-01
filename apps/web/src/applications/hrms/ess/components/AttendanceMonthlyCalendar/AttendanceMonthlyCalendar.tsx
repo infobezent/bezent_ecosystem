@@ -31,6 +31,7 @@ export interface AttendanceMonthlyCalendarProps {
   onMonthChange?: (newDate: Date) => void;
   onViewDetailsClick?: () => void;
   loading?: boolean;
+  variant?: 'default' | 'compact';
   extraHeaderActions?: ReactNode;
   hideHeaderTitle?: boolean;
   hideHeader?: boolean;
@@ -296,6 +297,7 @@ export function AttendanceMonthlyCalendar({
   onMonthChange,
   onViewDetailsClick,
   loading = false,
+  variant = 'default',
   extraHeaderActions,
   hideHeaderTitle = false,
   hideHeader = false,
@@ -523,6 +525,231 @@ export function AttendanceMonthlyCalendar({
   const monthName = useMemo(() => {
     return currentDate.toLocaleDateString([], { month: 'long' });
   }, [currentDate]);
+
+  const leaveDaysCount = useMemo(() => {
+    return history.filter((r) => r.status === 'on_leave').length;
+  }, [history]);
+
+  const compactCells = useMemo(() => {
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+    const firstDayOfMonth = new Date(year, month, 1);
+    const totalDays = new Date(year, month + 1, 0).getDate();
+    const prevMonthLastDay = new Date(year, month, 0).getDate();
+    // Monday-first offset: Mon=0 .. Sun=6
+    const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
+
+    const recordByDate = new Map(calendarDays.filter((c) => c.dateStr).map((c) => [c.dateStr, c]));
+    const items: Array<{
+      key: string;
+      label: string;
+      isCurrentMonth: boolean;
+      dateStr?: string;
+      statusType?: string;
+      isToday?: boolean;
+      accessibleLabel?: string;
+    }> = [];
+
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const d = prevMonthLastDay - i;
+      items.push({ key: `prev-${d}`, label: String(d), isCurrentMonth: false });
+    }
+
+    for (let day = 1; day <= totalDays; day++) {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const cell = recordByDate.get(dateStr);
+      const tile = cell ? getDayTileContent(cell, monthName) : undefined;
+      items.push({
+        key: dateStr,
+        label: String(day).padStart(2, '0'),
+        isCurrentMonth: true,
+        dateStr,
+        statusType: cell?.statusType ?? 'unclassified',
+        isToday: cell?.isToday ?? false,
+        accessibleLabel: tile?.accessibleLabel ?? `${day} ${monthName}`,
+      });
+    }
+
+    const trailing = (7 - (items.length % 7)) % 7;
+    for (let i = 1; i <= trailing; i++) {
+      items.push({ key: `next-${i}`, label: String(i), isCurrentMonth: false });
+    }
+
+    return items;
+  }, [currentDate, calendarDays, monthName]);
+
+  const compactFooterText = useMemo(() => {
+    if (!activeSelectedDateStr) return '';
+    const [y, m, d] = activeSelectedDateStr.split('-').map(Number);
+    if (!y || !m || !d) return activeSelectedDateStr;
+    const dateObj = new Date(y, m - 1, d);
+    const weekday = dateObj.toLocaleDateString([], { weekday: 'short' });
+    const dayPad = String(d).padStart(2, '0');
+    const monShort = dateObj.toLocaleDateString([], { month: 'short' });
+    const prefix = `${weekday}, ${dayPad} ${monShort}`;
+
+    if (selectedRecord) {
+      if (selectedRecord.isMissingPunch) return `${prefix} · Missing Punch`;
+      if (selectedRecord.status === 'on_leave') return `${prefix} · On Leave`;
+      if (selectedRecord.status === 'holiday') return `${prefix} · Holiday`;
+      if (selectedRecord.status === 'absent') return `${prefix} · Absent`;
+      if (selectedRecord.status === 'half_day') {
+        const t = selectedRecord.checkInTime
+          ? ` (${formatDisplayTime(selectedRecord.checkInTime)})`
+          : '';
+        return `${prefix} · Half Day${t}`;
+      }
+      if (selectedRecord.status === 'present') {
+        const checkIn = selectedRecord.checkInTime
+          ? formatDisplayTime(selectedRecord.checkInTime)
+          : null;
+        const punctuality = selectedRecord.isLate ? 'Late' : 'On Time';
+        return checkIn
+          ? `${prefix} · Present (${checkIn} – ${punctuality})`
+          : `${prefix} · Present`;
+      }
+      return `${prefix} · ${selectedRecord.status}`;
+    }
+
+    if (isSelectedWeekend) return `${prefix} · Weekly Off`;
+    if (isSelectedFuture) return `${prefix} · Scheduled`;
+    return `${prefix} · No punch recorded`;
+  }, [activeSelectedDateStr, selectedRecord, isSelectedWeekend, isSelectedFuture]);
+
+  const compactFooterStatusClass = useMemo(() => {
+    if (selectedRecord) {
+      if (selectedRecord.status === 'absent') return 'absent';
+      if (selectedRecord.status === 'on_leave' || selectedRecord.status === 'holiday')
+        return 'leave';
+      if (
+        selectedRecord.isLate ||
+        selectedRecord.status === 'half_day' ||
+        selectedRecord.isMissingPunch
+      ) {
+        return 'late';
+      }
+      if (selectedRecord.status === 'present') return 'present';
+    }
+    return 'neutral';
+  }, [selectedRecord]);
+
+  if (variant === 'compact') {
+    const shortMonthYear = currentDate.toLocaleDateString([], {
+      month: 'short',
+      year: 'numeric',
+    });
+    const COMPACT_WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+    return (
+      <section className="ess-compact-cal" aria-label="Attendance Calendar">
+        <div className="ess-compact-cal__header">
+          <div className="ess-compact-cal__title-wrap">
+            <BezentIcon name="calendar" size={18} color="currentColor" />
+            <h2 className="ess-compact-cal__title">Attendance</h2>
+          </div>
+
+          <div className="ess-compact-cal__nav">
+            <button
+              type="button"
+              className="ess-compact-cal__nav-btn"
+              onClick={handlePrevMonth}
+              disabled={loading}
+              aria-label="Previous Month"
+            >
+              <BezentIcon name="chevronLeft" size={15} color="currentColor" />
+            </button>
+            <span className="ess-compact-cal__month">{shortMonthYear}</span>
+            <button
+              type="button"
+              className="ess-compact-cal__nav-btn"
+              onClick={handleNextMonth}
+              disabled={isCurrentOrFutureMonth || loading}
+              aria-label="Next Month"
+            >
+              <BezentIcon name="chevronRight" size={15} color="currentColor" />
+            </button>
+          </div>
+        </div>
+
+        <div className="ess-compact-cal__pills">
+          <span className="ess-compact-cal__pill ess-compact-cal__pill--present">
+            <span className="ess-compact-cal__dot" aria-hidden="true" />
+            <span>{summary.presentDays} Present</span>
+          </span>
+          <span className="ess-compact-cal__pill ess-compact-cal__pill--absent">
+            <span className="ess-compact-cal__dot" aria-hidden="true" />
+            <span>{summary.absentDays} Absent</span>
+          </span>
+          <span className="ess-compact-cal__pill ess-compact-cal__pill--leave">
+            <span className="ess-compact-cal__dot" aria-hidden="true" />
+            <span>{leaveDaysCount} Leave</span>
+          </span>
+          <span className="ess-compact-cal__pill ess-compact-cal__pill--late">
+            <span className="ess-compact-cal__dot" aria-hidden="true" />
+            <span>{summary.lateDays ?? summary.lateMarksCount ?? 0} Late</span>
+          </span>
+        </div>
+
+        <div className="ess-compact-cal__grid">
+          {COMPACT_WEEKDAYS.map((wd, idx) => (
+            <div key={`${wd}-${idx}`} className="ess-compact-cal__weekday">
+              {wd}
+            </div>
+          ))}
+
+          {compactCells.map((cell) => {
+            if (!cell.isCurrentMonth || !cell.dateStr) {
+              return (
+                <div key={cell.key} className="ess-compact-cal__cell">
+                  <span className="ess-compact-cal__day ess-compact-cal__day--muted">
+                    {cell.label}
+                  </span>
+                </div>
+              );
+            }
+
+            const isSelected = cell.dateStr === activeSelectedDateStr;
+            const statusClass = `ess-compact-cal__day--${cell.statusType ?? 'unclassified'}`;
+            const selectedClass = isSelected ? 'ess-compact-cal__day--selected' : '';
+
+            return (
+              <div key={cell.key} className="ess-compact-cal__cell">
+                <button
+                  type="button"
+                  className={`ess-compact-cal__day ${statusClass} ${selectedClass}`.trim()}
+                  onClick={() => handleSelectDay(cell.dateStr!)}
+                  aria-label={cell.accessibleLabel}
+                  aria-pressed={isSelected}
+                >
+                  {cell.label}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="ess-compact-cal__footer">
+          <div className="ess-compact-cal__footer-info">
+            <span
+              className={`ess-compact-cal__dot ess-compact-cal__dot--${compactFooterStatusClass}`}
+              aria-hidden="true"
+            />
+            <span className="ess-compact-cal__footer-text">{compactFooterText}</span>
+          </div>
+
+          {onViewDetailsClick && (
+            <button
+              type="button"
+              className="ess-compact-cal__details-btn"
+              onClick={onViewDetailsClick}
+            >
+              <span>Details →</span>
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <Card variant="default">
