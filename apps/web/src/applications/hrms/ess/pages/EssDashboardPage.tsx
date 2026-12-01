@@ -17,6 +17,10 @@ import {
 import {
   AttendanceMonthlyCalendar,
   EssAttendanceHero,
+  EssWelcomeModal,
+  getLocalCalendarDateKey,
+  hasSeenWelcomeToday,
+  markWelcomeSeenToday,
   type AttendanceSummaryMetrics,
 } from '../components';
 import { BezentIcon } from '../../../../design-system/icons';
@@ -35,6 +39,7 @@ export function EssDashboardPage() {
   const [data, setData] = useState<EssDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
 
   // Payslip privacy toggle
   const [showSalary, setShowSalary] = useState(false);
@@ -80,6 +85,27 @@ export function EssDashboardPage() {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  const employeeId = data?.employee?.id;
+  const welcomeTimezone =
+    data?.todayAttendance?.timezone || data?.todayAttendance?.shift?.effectiveTimezone;
+
+  useEffect(() => {
+    if (loading || error || !employeeId) return;
+    const todayKey = getLocalCalendarDateKey(new Date(), welcomeTimezone);
+    if (!hasSeenWelcomeToday(employeeId, todayKey)) {
+      markWelcomeSeenToday(employeeId, todayKey);
+      setShowWelcomeModal(true);
+    }
+  }, [loading, error, employeeId, welcomeTimezone]);
+
+  const handleCloseWelcomeModal = useCallback(() => {
+    if (employeeId) {
+      const todayKey = getLocalCalendarDateKey(new Date(), welcomeTimezone);
+      markWelcomeSeenToday(employeeId, todayKey);
+    }
+    setShowWelcomeModal(false);
+  }, [employeeId, welcomeTimezone]);
 
   // Sync initial monthly attendance from dashboard data
   useEffect(() => {
@@ -222,6 +248,14 @@ export function EssDashboardPage() {
 
   return (
     <Page>
+      <EssWelcomeModal
+        isOpen={showWelcomeModal}
+        firstName={emp.firstName}
+        timezone={welcomeTimezone}
+        shift={today.shift}
+        pendingActionsCount={briefing.pendingActionsCount}
+        onClose={handleCloseWelcomeModal}
+      />
       <div className="ess-dashboard-content">
         {/* ── 1. Unified Employee Welcome + Attendance Hero Card (Approved Design) ─── */}
         <EssAttendanceHero
