@@ -215,31 +215,69 @@ function WelcomeHeroScene({ period }: { period: WelcomeGreetingPeriod }) {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="essWelcomeDomeGrad" x1="210" y1="8" x2="210" y2="146" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id="essWelcomeDomeGrad"
+          x1="210"
+          y1="8"
+          x2="210"
+          y2="146"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.22" />
           <stop offset="55%" stopColor="var(--accent-soft)" stopOpacity="0.45" />
           <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0" />
         </linearGradient>
-        <linearGradient id="essWelcomeSunGrad" x1="205" y1="54" x2="205" y2="122" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id="essWelcomeSunGrad"
+          x1="205"
+          y1="54"
+          x2="205"
+          y2="122"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stopColor={isEvening ? '#fb923c' : '#fde047'} />
           <stop offset="100%" stopColor={isEvening ? '#ea580c' : '#f59e0b'} />
         </linearGradient>
-        <linearGradient id="essWelcomeHillFront" x1="210" y1="108" x2="210" y2="154" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id="essWelcomeHillFront"
+          x1="210"
+          y1="108"
+          x2="210"
+          y2="154"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stopColor="var(--accent-soft)" stopOpacity="0.9" />
           <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="1" />
         </linearGradient>
-        <linearGradient id="essWelcomeHillBack" x1="210" y1="96" x2="210" y2="148" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id="essWelcomeHillBack"
+          x1="210"
+          y1="96"
+          x2="210"
+          y2="148"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.24" />
           <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0" />
         </linearGradient>
-        <linearGradient id="essWelcomeCityGrad" x1="290" y1="58" x2="290" y2="132" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id="essWelcomeCityGrad"
+          x1="290"
+          y1="58"
+          x2="290"
+          y2="132"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.32" />
           <stop offset="100%" stopColor="var(--accent-soft)" stopOpacity="0.65" />
         </linearGradient>
       </defs>
 
       {/* Soft Pastel Sky Dome */}
-      <path d="M98 134C98 67 148 14 210 14C272 14 322 67 322 134H98Z" fill="url(#essWelcomeDomeGrad)" />
+      <path
+        d="M98 134C98 67 148 14 210 14C272 14 322 67 322 134H98Z"
+        fill="url(#essWelcomeDomeGrad)"
+      />
 
       {/* Celestial Body: Sun (Morning/Afternoon/Evening) or Moon (Night) */}
       {isNight ? (
