@@ -371,4 +371,26 @@ describe('AttendanceMonthlyCalendar Component', () => {
     // Inline details panel should not be rendered
     expect(html).not.toContain('bezent-attendance-calendar__details');
   });
+
+  it('renders compact variant with summary pills, circular day grid, and footer details', () => {
+    const html = renderToStaticMarkup(
+      <AttendanceMonthlyCalendar
+        variant="compact"
+        initialDate={new Date('2026-10-01T00:00:00Z')}
+        selectedDateStr="2026-10-01"
+        summary={mockSummary}
+        history={mockHistory}
+        onViewDetailsClick={() => {}}
+      />,
+    );
+
+    expect(html).toContain('ess-compact-cal');
+    expect(html).toContain('Attendance');
+    expect(html).toContain('18 Present');
+    expect(html).toContain('2 Absent');
+    expect(html).toContain('1 Leave');
+    expect(html).toContain('3 Late');
+    expect(html).toContain('01');
+    expect(html).toContain('Details →');
+  });
 });
