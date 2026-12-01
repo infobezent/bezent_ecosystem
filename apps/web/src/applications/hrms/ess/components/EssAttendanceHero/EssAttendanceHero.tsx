@@ -531,20 +531,216 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
 
   const ringCircumference = 2 * Math.PI * 24;
   const ringOffset = ringCircumference * (1 - shiftProgress / 100);
+  const bannerShiftLabel =
+    isShiftAssigned && attendance.shift?.startTime && attendance.shift?.endTime
+      ? `Shift: ${shiftName} • ${formatDisplayTime(attendance.shift.startTime)} - ${formatDisplayTime(attendance.shift.endTime)}`
+      : 'Shift: Unassigned';
+  const isNightBanner = heroTimePeriod === 'night';
+  const isEveningBanner = heroTimePeriod === 'evening';
+  const isAfternoonBanner = heroTimePeriod === 'afternoon';
 
   return (
     <section className="ess-attendance-hero" aria-label="Employee Greeting and Attendance Hero">
       {/* ── Row 1: Header ── */}
       <header className={`ess-hero-top ess-hero-top--${heroTimePeriod}`}>
+        {/* Top-left subtle decorative curve */}
+        <svg className="ess-hero-corner-tl" viewBox="0 0 120 96" fill="none" aria-hidden="true">
+          <path d="M0 0H116C68 14 28 48 0 92V0Z" fill="var(--accent-soft)" />
+        </svg>
+
+        {/* Right-side panoramic sunrise/skyline scene */}
         <svg
-          className="ess-mobile-skyline"
-          viewBox="0 0 720 44"
-          preserveAspectRatio="xMidYMax slice"
+          className="ess-hero-banner-scene"
+          viewBox="0 0 360 132"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          preserveAspectRatio="xMaxYMax slice"
           aria-hidden="true"
         >
+          <defs>
+            <linearGradient
+              id="essHeroDomeGrad"
+              x1="230"
+              y1="8"
+              x2="230"
+              y2="124"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.18" />
+              <stop offset="65%" stopColor="var(--accent-soft)" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient
+              id="essHeroSunGrad"
+              x1="234"
+              y1="38"
+              x2="234"
+              y2="98"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor={isEveningBanner ? '#fb923c' : '#fde047'} />
+              <stop offset="100%" stopColor={isEveningBanner ? '#ea580c' : '#f59e0b'} />
+            </linearGradient>
+            <linearGradient
+              id="essHeroCityGrad"
+              x1="240"
+              y1="42"
+              x2="240"
+              y2="112"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="var(--accent-soft)" stopOpacity="0.72" />
+            </linearGradient>
+            <linearGradient
+              id="essHeroHillBack"
+              x1="190"
+              y1="78"
+              x2="190"
+              y2="132"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0.05" />
+            </linearGradient>
+            <linearGradient
+              id="essHeroHillFront"
+              x1="190"
+              y1="92"
+              x2="190"
+              y2="132"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="var(--accent-soft)" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0.96" />
+            </linearGradient>
+          </defs>
+
+          {/* Soft sky dome */}
+          <circle cx="234" cy="96" r="88" fill="url(#essHeroDomeGrad)" />
+
+          {/* Soft cloud (left of dome) */}
           <path
-            d="M0 44V26h14v-8h18v12h12V14h20v18h10V22h16v10h12V10h22v22h14V20h18v14h12V16h20v18h16V24h14v10h18V12h20v20h12V20h18v14h16V18h20v16h16V26h18v-8h16v12h12V14h20v18h10V22h16v10h12V10h22v22h14V20h18v14h12V16h20v18h16V24h14v10h18V12h20v20h12V20h18v14h16V18h20v16h16V26h18v18z"
-            fill="currentColor"
+            d="M142 54H178C181.8 54 185 51 185 47.2C185 43.7 182.3 40.9 178.9 40.5C177.5 35.4 172.9 31.6 167.3 31.6C161.1 31.6 156 36.4 155.5 42.5C151.3 43 148 46.5 148 50.8C148 52.7 146.2 54 142 54Z"
+            fill="var(--bg-surface)"
+            fillOpacity="0.78"
+          />
+
+          {/* Subtle birds */}
+          <path
+            d="M274 34C276.5 31.5 279 31.5 281 34C283 31.5 285.5 31.5 288 34"
+            stroke="var(--primary-accent)"
+            strokeOpacity="0.45"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M294 45C296 43 298 43 299.5 45C301 43 303 43 305 45"
+            stroke="var(--primary-accent)"
+            strokeOpacity="0.38"
+            strokeWidth="1.35"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Sun or Moon */}
+          {isNightBanner ? (
+            <g>
+              <circle cx="234" cy="64" r="24" fill="#6366f1" fillOpacity="0.16" />
+              <path
+                d="M240 46C229 46 220 55 220 66C220 77 229 86 240 86C244 86 248 84.7 251 82.5C244.5 82.2 239.5 77 239.5 70.5C239.5 64 244.5 58.8 251 58.5C248 56.3 244 46 240 46Z"
+                fill="#a5b4fc"
+              />
+            </g>
+          ) : (
+            <g>
+              <circle
+                cx="234"
+                cy={isAfternoonBanner ? 62 : isEveningBanner ? 82 : 74}
+                r="32"
+                fill={isEveningBanner ? '#fb923c' : '#fbbf24'}
+                fillOpacity="0.16"
+              />
+              <g
+                stroke={isEveningBanner ? '#fb923c' : '#fbbf24'}
+                strokeWidth="2"
+                strokeLinecap="round"
+                opacity="0.82"
+              >
+                <line
+                  x1="234"
+                  y1={isAfternoonBanner ? 24 : 36}
+                  x2="234"
+                  y2={isAfternoonBanner ? 31 : 43}
+                />
+                <line
+                  x1="206"
+                  y1={isAfternoonBanner ? 34 : 46}
+                  x2="211"
+                  y2={isAfternoonBanner ? 39 : 51}
+                />
+                <line
+                  x1="262"
+                  y1={isAfternoonBanner ? 34 : 46}
+                  x2="257"
+                  y2={isAfternoonBanner ? 39 : 51}
+                />
+                <line
+                  x1="194"
+                  y1={isAfternoonBanner ? 62 : 74}
+                  x2="201"
+                  y2={isAfternoonBanner ? 62 : 74}
+                />
+                <line
+                  x1="267"
+                  y1={isAfternoonBanner ? 62 : 74}
+                  x2="274"
+                  y2={isAfternoonBanner ? 62 : 74}
+                />
+                <line
+                  x1="198"
+                  y1={isAfternoonBanner ? 47 : 59}
+                  x2="204"
+                  y2={isAfternoonBanner ? 50 : 62}
+                />
+                <line
+                  x1="264"
+                  y1={isAfternoonBanner ? 50 : 62}
+                  x2="270"
+                  y2={isAfternoonBanner ? 47 : 59}
+                />
+              </g>
+              <circle
+                cx="234"
+                cy={isAfternoonBanner ? 62 : isEveningBanner ? 82 : 74}
+                r="21"
+                fill="url(#essHeroSunGrad)"
+              />
+            </g>
+          )}
+
+          {/* City skyline silhouettes (left & right of sun) */}
+          <g fill="url(#essHeroCityGrad)" opacity="0.68">
+            <rect x="148" y="80" width="9" height="24" rx="1.5" />
+            <rect x="160" y="68" width="12" height="36" rx="1.5" />
+            <rect x="175" y="76" width="9" height="28" rx="1.5" />
+
+            <rect x="278" y="74" width="11" height="34" rx="1.5" />
+            <rect x="292" y="62" width="14" height="46" rx="1.5" />
+            <rect x="309" y="70" width="12" height="38" rx="1.5" />
+            <rect x="324" y="54" width="15" height="54" rx="1.5" />
+            <rect x="342" y="68" width="12" height="40" rx="1.5" />
+          </g>
+
+          {/* Rolling hills */}
+          <path
+            d="M72 114C128 88 184 94 238 108C288 120 328 92 360 104V132H72V114Z"
+            fill="url(#essHeroHillBack)"
+          />
+          <path
+            d="M28 122C102 98 176 106 244 120C298 130 336 108 360 116V132H28V122Z"
+            fill="url(#essHeroHillFront)"
           />
         </svg>
         <div className="ess-hero-identity">
@@ -658,6 +854,8 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
             </button>
           )}
         </div>
+
+        <span className="ess-hero-banner-shift">{bannerShiftLabel}</span>
       </header>
 
       {/* ── Row 2: Status Panel ── */}
@@ -779,7 +977,11 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
               </div>
               {hasPunchedIn && (
                 <span className="ess-mobile-checked-in-inline">
-                  Checked in {formatDisplayTime(attendance.checkInTime)}
+                  <span className="ess-mobile-status-sep" aria-hidden="true">
+                    |
+                  </span>
+                  <BezentIcon name="history" size={13} color="currentColor" />
+                  <span>Checked in {formatDisplayTime(attendance.checkInTime)}</span>
                 </span>
               )}
             </div>
@@ -789,44 +991,78 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                 <span className="ess-hero-worked-value">Not started</span>
               ) : (
                 <>
-                  <div className="ess-mobile-shift-ring" aria-hidden="true">
-                    <svg width="58" height="58" viewBox="0 0 58 58">
-                      <circle
-                        cx="29"
-                        cy="29"
-                        r="24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeOpacity="0.14"
-                        strokeWidth="5"
-                      />
-                      <circle
-                        cx="29"
-                        cy="29"
-                        r="24"
-                        fill="none"
-                        stroke="#4f46e5"
-                        strokeWidth="5"
-                        strokeLinecap="round"
-                        strokeDasharray={ringCircumference}
-                        strokeDashoffset={ringOffset}
-                        transform="rotate(-90 29 29)"
-                      />
-                    </svg>
-                    <span className="ess-mobile-shift-ring-pct">{shiftProgress}%</span>
-                  </div>
-                  <div className="ess-hero-worked-text-group">
-                    <span className="ess-hero-worked-value">
-                      {formatWorkedHero(netWorkedMinutes)}
-                    </span>
-                    <span className="ess-hero-worked-label">
-                      {isCheckedOutState ? 'total worked' : 'worked today'}
-                    </span>
-                    {!isCheckedOutState && shiftMinutes > netWorkedMinutes && (
-                      <span className="ess-hero-worked-remaining">
-                        · {formatWorkedHero(shiftMinutes - netWorkedMinutes)} left
+                  <div className="ess-hero-worked-main">
+                    <div className="ess-mobile-shift-ring" aria-hidden="true">
+                      <svg width="58" height="58" viewBox="0 0 58 58">
+                        <circle
+                          cx="29"
+                          cy="29"
+                          r="24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeOpacity="0.14"
+                          strokeWidth="5"
+                        />
+                        <circle
+                          cx="29"
+                          cy="29"
+                          r="24"
+                          fill="none"
+                          stroke="var(--primary-accent)"
+                          strokeWidth="5"
+                          strokeLinecap="round"
+                          strokeDasharray={ringCircumference}
+                          strokeDashoffset={ringOffset}
+                          transform="rotate(-90 29 29)"
+                        />
+                      </svg>
+                      <span className="ess-mobile-shift-ring-pct">{shiftProgress}%</span>
+                    </div>
+                    <div className="ess-hero-worked-text-group">
+                      <span className="ess-hero-worked-value">
+                        {formatWorkedHero(netWorkedMinutes)}
                       </span>
-                    )}
+                      <span className="ess-hero-worked-label">
+                        {isCheckedOutState ? 'total worked' : 'worked today'}
+                      </span>
+                      {!isCheckedOutState && shiftMinutes > netWorkedMinutes && (
+                        <span className="ess-hero-worked-remaining">
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            aria-hidden="true"
+                            className="ess-hero-trend-icon"
+                          >
+                            <path
+                              d="M2.5 11.5L6.5 7.5L9.5 10.5L13.5 5.5M13.5 5.5H10M13.5 5.5V9"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>{formatWorkedHero(shiftMinutes - netWorkedMinutes)} left</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="ess-mobile-shift-summary">
+                    <span className="ess-mobile-shift-summary-icon" aria-hidden="true">
+                      <BezentIcon name="calendar" size={14} color="currentColor" />
+                    </span>
+                    <div className="ess-mobile-shift-summary-text">
+                      <span className="ess-mobile-shift-summary-title">
+                        {isShiftAssigned && shiftStart && shiftEnd
+                          ? `${shiftName} · ${shiftStart} – ${shiftEnd}`
+                          : 'Unassigned · No scheduled shift'}
+                      </span>
+                      <span className="ess-mobile-shift-summary-break">
+                        Break {formatMinutes(liveBreakMinutes)}
+                      </span>
+                    </div>
                   </div>
                 </>
               )}
@@ -885,6 +1121,26 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                     onClick={() => onStartBreak?.()}
                     disabled={punchLoading}
                   >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M5 10H16V15C16 17.7614 13.7614 20 11 20H10C7.23858 20 5 17.7614 5 15V10Z"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M16 11H17.5C18.8807 11 20 12.1193 20 13.5C20 14.8807 18.8807 16 17.5 16H16"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M4 21H17M8.5 5.5V7.5M12.5 5.5V7.5"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                    </svg>
                     <span>Start break</span>
                   </button>
                 )}
@@ -942,9 +1198,14 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
         {pendingCount > 0 ? (
           <>
             <div className="ess-hero-briefing-left">
-              <span className="ess-hero-briefing-count">
-                {pendingCount} {pendingCount === 1 ? 'thing needs you' : 'things need you'}
-              </span>
+              <div className="ess-hero-briefing-heading-row">
+                <span className="ess-hero-briefing-icon" aria-hidden="true">
+                  <BezentIcon name="approvals" size={16} color="currentColor" />
+                </span>
+                <span className="ess-hero-briefing-count">
+                  {pendingCount} {pendingCount === 1 ? 'thing needs you' : 'things need you'}
+                </span>
+              </div>
               {briefing?.actionsSummary && (
                 <span className="ess-mobile-briefing-summary">
                   {formatShortPendingTypes(briefingChips, briefing.actionsSummary)}
@@ -959,7 +1220,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
               </div>
               {briefingChips.length > 0 && (
                 <div className="ess-mobile-briefing-grid">
-                  {briefingChips.slice(0, 3).map((chip) => {
+                  {briefingChips.slice(0, 3).map((chip, idx) => {
                     const match = chip.match(/^(\d+)\s+(.+)$/);
                     const num = match?.[1]?.padStart(2, '0') ?? '01';
                     const cleaned = (match?.[2] ?? chip)
@@ -968,7 +1229,10 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                     const raw = cleaned.split(' ')[0] ?? chip;
                     const label = raw.charAt(0).toUpperCase() + raw.slice(1);
                     return (
-                      <div key={chip} className="ess-mobile-briefing-tile">
+                      <div
+                        key={chip}
+                        className={`ess-mobile-briefing-tile ess-mobile-briefing-tile--${idx % 3}`}
+                      >
                         <span className="ess-mobile-briefing-tile-num">{num}</span>
                         <span className="ess-mobile-briefing-tile-label">{label}</span>
                       </div>
