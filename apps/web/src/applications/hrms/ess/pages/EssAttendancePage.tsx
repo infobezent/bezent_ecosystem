@@ -1,8 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Page,
-  PageHeader,
-  Section,
   Card,
   Stack,
   Inline,
@@ -17,10 +15,10 @@ import {
   TableRow,
   TableHeaderCell,
   TableCell,
+  TableSkeleton,
   Modal,
   FormSection,
   FormGrid,
-  ProgressBar,
   Select,
   Input,
 } from '../../../../design-system/components';
@@ -36,10 +34,7 @@ import {
   type EssAttendanceRegularizationDto,
 } from '../api/essApi';
 import { useEssAttendance, formatDisplayTime, formatMinutes } from '../hooks';
-import {
-  AttendanceMonthlyCalendar,
-  AttendanceSummaryMetricsCards,
-} from '../components/AttendanceMonthlyCalendar';
+import { AttendanceMonthlyCalendar } from '../components/AttendanceMonthlyCalendar';
 
 type AttendanceWorkspace = {
   today: EssTodayAttendance & { notes?: string | null };
@@ -96,6 +91,13 @@ export function EssAttendancePage() {
   const [regLoading, setRegLoading] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
 
+  // Bottom tabs & log filter & mobile Day Inspector accordion
+  const [activeBottomTab, setActiveBottomTab] = useState<'log' | 'requests'>('log');
+  const [logFilter, setLogFilter] = useState<'all' | 'present' | 'late' | 'absent' | 'regularized'>(
+    'all',
+  );
+  const [mobileDayInspectorOpen, setMobileDayInspectorOpen] = useState(true);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -147,10 +149,8 @@ export function EssAttendancePage() {
     hasPunchedOut,
     isOnBreak,
     statusLabel,
-    grossMinutes,
     liveBreakMinutes,
     netWorkedMinutes,
-    requiredShiftMinutes,
     progressPercent,
     canCheckIn,
     canCheckOut,
@@ -295,7 +295,7 @@ export function EssAttendancePage() {
     if (punchError) toast.danger(punchError);
   }, [punchError, toast]);
 
-  if (loading) return <LoadingState label="Loading attendance..." />;
+  if (loading && !workspace) return <LoadingState label="Loading attendance..." />;
   if (error)
     return (
       <Alert variant="error" title="Error">
@@ -304,17 +304,22 @@ export function EssAttendancePage() {
     );
   if (!workspace) return null;
 
-  const calculatedWorkedMinutes =
+  const monthPrefix = `${calendarDate.getFullYear()}-${String(calendarDate.getMonth() + 1).padStart(2, '0')}`;
+  const monthHistory = (workspace.history || []).filter((r) => r.date?.startsWith(monthPrefix));
+
+  const baseWorkedMinutes =
     workspace.summary?.workedMinutes ??
-    (workspace.history && workspace.history.length > 0
-      ? workspace.history.reduce((acc, r) => acc + (r.workedMinutes || 0), 0)
+    (monthHistory.length > 0
+      ? monthHistory.reduce((acc, r) => acc + (r.workedMinutes || 0), 0)
       : 0);
+  const calculatedWorkedMinutes =
+    baseWorkedMinutes > 0 ? baseWorkedMinutes : hasPunchedIn ? netWorkedMinutes : 0;
 
   const summary = {
     presentDays: workspace.summary?.presentDays ?? 0,
     absentDays: workspace.summary?.absentDays ?? 0,
     halfDays: workspace.summary?.halfDays ?? 0,
-    leaveDays: workspace.summary?.leaveDays ?? 0,
+    leaveDays: monthHistory.filter((r) => r.status === 'on_leave').length,
     lateMarksCount: workspace.summary?.lateMarksCount ?? 0,
     regularizationQuotaUsed: workspace.summary?.regularizationQuotaUsed ?? 0,
     regularizationQuotaLimit: workspace.summary?.regularizationQuotaLimit ?? 3,
@@ -324,108 +329,105 @@ export function EssAttendancePage() {
     totalWorkingDays: workspace.summary?.totalWorkingDays ?? 0,
   };
 
+  const ringCircumference = 2 * Math.PI * 24;
+  const effectivePct =
+    progressPercent > 0
+      ? progressPercent
+      : hasPunchedIn && netWorkedMinutes > 0
+        ? Math.round((netWorkedMinutes / 540) * 100)
+        : 0;
+  const clampedPct = Math.min(100, Math.max(0, effectivePct));
+  const ringOffset = ringCircumference - (clampedPct / 100) * ringCircumference;
+
+  const monthLabel = calendarDate.toLocaleDateString([], { month: 'long', year: 'numeric' });
+  const formatLogDateLabel = (dateStr: string) => {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return dateStr;
+    const dt = new Date(y, m - 1, d);
+    const dayPad = String(d).padStart(2, '0');
+    const mon = dt.toLocaleDateString([], { month: 'short' });
+    const wk = dt.toLocaleDateString([], { weekday: 'short' });
+    return `${dayPad} ${mon}, ${wk}`;
+  };
+  const pendingRegCount = regularizations.filter((r) =>
+    ['submitted', 'under_review', 'awaiting_info'].includes(r.approvalStatus),
+  ).length;
+
+  const logCounts = {
+    all: monthHistory.length,
+    present: monthHistory.filter((r) => r.status === 'present').length,
+    late: monthHistory.filter((r) => r.isLate).length,
+    absent: monthHistory.filter((r) => r.status === 'absent').length,
+    regularized: monthHistory.filter((r) => r.isRegularized).length,
+  };
+
+  const filteredLog = monthHistory
+    .filter((r) => {
+      if (logFilter === 'present') return r.status === 'present';
+      if (logFilter === 'late') return Boolean(r.isLate);
+      if (logFilter === 'absent') return r.status === 'absent';
+      if (logFilter === 'regularized') return Boolean(r.isRegularized);
+      return true;
+    })
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const dayInspectorSummary = selectedRecord
+    ? `${selectedRecord.date} · ${formatDisplayTime(selectedRecord.checkInTime)} – ${formatDisplayTime(selectedRecord.checkOutTime)} · ${
+        selectedRecord.isMissingPunch
+          ? 'Missing Punch'
+          : selectedRecord.isLate
+            ? 'Late'
+            : selectedRecord.status.replace(/_/g, ' ')
+      }`
+    : isSelectedWeekend
+      ? `${selectedDateStr} · Weekly Off`
+      : isSelectedFuture
+        ? `${selectedDateStr} · Scheduled`
+        : `${selectedDateStr} · No Punch`;
+
   return (
     <Page>
-      <PageHeader
-        title="Attendance & Time"
-        subtitle="Your attendance, working hours, and daily records"
-        actions={
-          <Button
-            id="ess-attendance-regularize-btn"
-            variant="secondary"
-            leftIcon={<BezentIcon name="regularizeAttendance" size={16} />}
-            onClick={() => {
-              setRegDate(today.date);
-              setRegError(null);
-              setRegularizeOpen(true);
-            }}
-          >
-            Regularize Attendance
-          </Button>
-        }
-      />
-
-      {/* ── Compact Today Attendance Panel (Option B) ─────────────── */}
-      <div className="ess-attendance-today-card">
-        <div className="ess-today-workspace__main-row">
-          {/* Clock and Status Group */}
-          <div className="ess-today-workspace__identity">
-            <div className="ess-today-workspace__icon-box">
-              <BezentIcon name="attendance" size={22} />
-            </div>
-            <div className="ess-today-workspace__clock-info">
-              <div className="ess-today-workspace__time-row">
-                <span className="ess-today-workspace__time">
-                  {now.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  })}
-                </span>
-                <span className="ess-today-workspace__date">
-                  {now.toLocaleDateString([], {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
-                </span>
-              </div>
-              <div className="ess-today-workspace__status-row">
-                <Badge
-                  variant={
+      <div className="ess-att-page">
+        {/* ── 1. Today's Live Punch & Shift Card ─────────────────── */}
+        <section className="ess-att-hero-card" aria-label="Today's Live Punch & Shift">
+          <div className="ess-att-hero-left">
+            <span className="ess-att-hero-eyebrow">Today&apos;s Live Punch &amp; Shift</span>
+            <div className="ess-att-hero-status-line">
+              <div className="ess-att-hero-status-row">
+                <span
+                  className={`ess-hero-dot ${
                     isOnBreak
-                      ? 'warning'
+                      ? 'ess-hero-dot--break'
                       : hasPunchedOut
-                        ? 'neutral'
+                        ? 'ess-hero-dot--out'
                         : hasPunchedIn
-                          ? 'success'
-                          : 'neutral'
-                  }
-                  size="sm"
-                >
+                          ? 'ess-hero-dot--working'
+                          : 'ess-hero-dot--idle'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="ess-att-hero-status-label">
                   {statusLabel}
-                </Badge>
+                  {today.workLocation
+                    ? ` · ${WORK_LOCATION_OPTIONS.find((o) => o.value === today.workLocation)?.label || today.workLocation}`
+                    : ''}
+                </span>
               </div>
+              {hasPunchedIn && (
+                <span className="ess-att-hero-loc-pill">
+                  <BezentIcon name="location" size={13} color="currentColor" />
+                  <span>
+                    {today.workLocation === 'office'
+                      ? 'Office · In-Premise'
+                      : WORK_LOCATION_OPTIONS.find((o) => o.value === today.workLocation)?.label ||
+                        'Office'}
+                  </span>
+                </span>
+              )}
             </div>
-          </div>
-
-          {/* Shift & Timing Pillars Group */}
-          <div className="ess-today-workspace__pillars">
-            <div className="ess-today-pillar">
-              <span className="ess-today-pillar__label">Shift Schedule</span>
-              <span className="ess-today-pillar__value">
-                {!isShiftAssigned ? 'Open Attendance' : shiftTimes || shiftName}
-              </span>
-            </div>
-            <div className="ess-today-pillar">
-              <span className="ess-today-pillar__label">Check In</span>
-              <span className="ess-today-pillar__value">
-                {formatDisplayTime(today.checkInTime)}
-              </span>
-            </div>
-            <div className="ess-today-pillar">
-              <span className="ess-today-pillar__label">Check Out</span>
-              <span className="ess-today-pillar__value">
-                {formatDisplayTime(today.checkOutTime)}
-              </span>
-            </div>
-            <div className="ess-today-pillar">
-              <span className="ess-today-pillar__label">Gross / Net</span>
-              <span className="ess-today-pillar__value">
-                {formatMinutes(grossMinutes)} / {formatMinutes(netWorkedMinutes)}
-              </span>
-            </div>
-            <div className="ess-today-pillar">
-              <span className="ess-today-pillar__label">Break</span>
-              <span className="ess-today-pillar__value">{formatMinutes(liveBreakMinutes)}</span>
-            </div>
-          </div>
-
-          {/* Actions Group */}
-          <div className="ess-today-workspace__actions">
             {!hasPunchedIn && (
-              <div className="ess-today-workspace__mode-select">
+              <div className="ess-att-hero-mode-row">
                 <Select
                   aria-label="Work Mode"
                   size="sm"
@@ -435,141 +437,275 @@ export function EssAttendancePage() {
                 />
               </div>
             )}
-
-            {!hasPunchedIn && (
-              <Button
-                id="att-check-in"
-                variant="primary"
-                onClick={handleCheckIn}
-                disabled={!canCheckIn || punchLoading}
-                loading={punchLoading}
-                title={checkInDisabledReason}
-                leftIcon={<BezentIcon name="checkIn" size={16} />}
-              >
-                Check In
-              </Button>
-            )}
-
-            {hasPunchedIn && !hasPunchedOut && (
-              <>
-                {!isOnBreak ? (
-                  <Button
-                    id="att-take-break"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setBreakModalOpen(true)}
-                    disabled={!canStartBreak || punchLoading}
-                    loading={punchLoading}
-                    leftIcon={<BezentIcon name="startBreak" size={15} />}
-                  >
-                    Take Break
-                  </Button>
-                ) : (
-                  <Button
-                    id="att-end-break"
-                    variant="primary"
-                    size="sm"
-                    onClick={handleEndBreak}
-                    disabled={!canEndBreak || punchLoading}
-                    loading={punchLoading}
-                    leftIcon={<BezentIcon name="endBreak" size={15} />}
-                  >
-                    End Break
-                  </Button>
-                )}
-
-                <Button
-                  id="att-check-out"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleCheckOut}
-                  disabled={!canCheckOut || punchLoading}
-                  loading={punchLoading}
-                  title={checkOutDisabledReason}
-                  leftIcon={<BezentIcon name="checkOut" size={15} />}
-                >
-                  Check Out
-                </Button>
-              </>
-            )}
-
-            {hasPunchedIn && hasPunchedOut && (
-              <Badge variant="success" size="md">
-                Day Completed
-              </Badge>
-            )}
+            <span className="ess-att-hero-checkin-meta">
+              {hasPunchedIn
+                ? `Checked in: ${formatDisplayTime(today.checkInTime)}`
+                : `Today: ${now.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short' })}`}
+            </span>
           </div>
-        </div>
 
-        {isShiftAssigned && (
-          <div className="ess-today-workspace__progress-strip">
-            <div className="ess-today-workspace__progress-header">
-              <span>Shift Target Progress</span>
-              <span className="ess-today-progress-stat">
-                {formatMinutes(netWorkedMinutes)} of {formatMinutes(requiredShiftMinutes)} (
-                {progressPercent}%)
+          <div className="ess-att-hero-mid">
+            <div className="ess-mobile-shift-ring" aria-hidden="true">
+              <svg width="58" height="58" viewBox="0 0 58 58">
+                <circle
+                  cx="29"
+                  cy="29"
+                  r="24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeOpacity="0.14"
+                  strokeWidth="5"
+                />
+                <circle
+                  cx="29"
+                  cy="29"
+                  r="24"
+                  fill="none"
+                  stroke="var(--primary-accent)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 29 29)"
+                />
+              </svg>
+              <span className="ess-mobile-shift-ring-pct">{clampedPct}%</span>
+            </div>
+            <div className="ess-att-hero-mid-copy">
+              <span className="ess-att-hero-worked">
+                {hasPunchedIn ? `${formatMinutes(netWorkedMinutes)} worked today` : 'Not started'}
+              </span>
+              <span className="ess-att-hero-break">Break: {formatMinutes(liveBreakMinutes)}</span>
+              <span className="ess-att-hero-shift">
+                <BezentIcon name="clock" size={13} color="currentColor" />
+                <span>
+                  {isShiftAssigned
+                    ? `${shiftName} · ${shiftTimes}`
+                    : 'Unassigned · Open Attendance'}
+                </span>
               </span>
             </div>
-            <ProgressBar
-              value={netWorkedMinutes}
-              max={requiredShiftMinutes}
-              variant={progressPercent >= 100 ? 'success' : 'primary'}
-              size="sm"
+          </div>
+
+          <div className="ess-att-hero-actions">
+            <div className="ess-att-hero-punch-row">
+              {!hasPunchedIn && (
+                <button
+                  type="button"
+                  id="att-check-in"
+                  className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--checkin"
+                  onClick={handleCheckIn}
+                  disabled={!canCheckIn || punchLoading}
+                  title={checkInDisabledReason}
+                >
+                  <BezentIcon name="logIn" size={16} color="currentColor" />
+                  <span>Check In</span>
+                </button>
+              )}
+
+              {hasPunchedIn && !hasPunchedOut && (
+                <>
+                  {!isOnBreak ? (
+                    <button
+                      type="button"
+                      id="att-take-break"
+                      className="ess-hero-btn ess-hero-btn-secondary ess-hero-btn--break-start"
+                      onClick={() => setBreakModalOpen(true)}
+                      disabled={!canStartBreak || punchLoading}
+                    >
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M5 10H16V15C16 17.7614 13.7614 20 11 20H10C7.23858 20 5 17.7614 5 15V10Z"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinejoin="round"
+                        />
+                        <path
+                          d="M16 11H17.5C18.8807 11 20 12.1193 20 13.5C20 14.8807 18.8807 16 17.5 16H16"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M4 21H17M8.5 5.5V7.5M12.5 5.5V7.5"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span>Start Break</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      id="att-end-break"
+                      className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--break-end"
+                      onClick={handleEndBreak}
+                      disabled={!canEndBreak || punchLoading}
+                    >
+                      <BezentIcon name="endBreak" size={16} color="currentColor" />
+                      <span>End Break</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    id="att-check-out"
+                    className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--checkout"
+                    onClick={handleCheckOut}
+                    disabled={!canCheckOut || punchLoading}
+                    title={checkOutDisabledReason}
+                  >
+                    <BezentIcon name="logOut" size={16} color="currentColor" />
+                    <span>Check Out</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              id="ess-attendance-regularize-btn"
+              className="ess-att-regularize-btn"
+              onClick={() => {
+                setRegDate(today.date);
+                setRegError(null);
+                setRegularizeOpen(true);
+              }}
+            >
+              <BezentIcon name="regularizeAttendance" size={15} color="currentColor" />
+              <span>Regularize Attendance</span>
+            </button>
+          </div>
+        </section>
+
+        {/* ── 2. Monthly Summary KPI Strip ───────────────────────── */}
+        <section className="ess-att-summary-section" aria-label="Monthly Summary">
+          <h2 className="ess-att-section-title">Monthly Summary</h2>
+          <div className="ess-att-summary-grid">
+            <div className="ess-att-kpi-card ess-att-kpi-card--present">
+              <div className="ess-att-kpi-top">
+                <span className="ess-att-kpi-value">
+                  {String(summary.presentDays).padStart(2, '0')}
+                </span>
+                <span className="ess-att-kpi-icon-wrap" aria-hidden="true">
+                  <BezentIcon name="checkCircle" size={15} color="currentColor" />
+                </span>
+              </div>
+              <span className="ess-att-kpi-label">Present</span>
+            </div>
+            <div className="ess-att-kpi-card ess-att-kpi-card--absent">
+              <div className="ess-att-kpi-top">
+                <span className="ess-att-kpi-value">
+                  {String(summary.absentDays).padStart(2, '0')}
+                </span>
+                <span className="ess-att-kpi-icon-wrap" aria-hidden="true">
+                  <BezentIcon name="close" size={15} color="currentColor" />
+                </span>
+              </div>
+              <span className="ess-att-kpi-label">Absent</span>
+            </div>
+            <div className="ess-att-kpi-card ess-att-kpi-card--late">
+              <div className="ess-att-kpi-top">
+                <span className="ess-att-kpi-value">
+                  {String(summary.lateMarksCount).padStart(2, '0')}
+                </span>
+                <span className="ess-att-kpi-icon-wrap" aria-hidden="true">
+                  <BezentIcon name="clock" size={15} color="currentColor" />
+                </span>
+              </div>
+              <span className="ess-att-kpi-label">Late</span>
+            </div>
+            <div className="ess-att-kpi-card ess-att-kpi-card--leave">
+              <div className="ess-att-kpi-top">
+                <span className="ess-att-kpi-value">
+                  {String(summary.leaveDays).padStart(2, '0')}
+                </span>
+                <span className="ess-att-kpi-icon-wrap" aria-hidden="true">
+                  <BezentIcon name="leave" size={15} color="currentColor" />
+                </span>
+              </div>
+              <span className="ess-att-kpi-label">On Leave</span>
+            </div>
+            <div className="ess-att-kpi-card ess-att-kpi-card--hours">
+              <div className="ess-att-kpi-top">
+                <span className="ess-att-kpi-value">{formatMinutes(summary.workedMinutes)}</span>
+                <span className="ess-att-kpi-icon-wrap" aria-hidden="true">
+                  <BezentIcon name="timesheets" size={15} color="currentColor" />
+                </span>
+              </div>
+              <span className="ess-att-kpi-label">Total Worked Hours</span>
+            </div>
+            <div className="ess-att-kpi-card ess-att-kpi-card--missing">
+              <div className="ess-att-kpi-top">
+                <span className="ess-att-kpi-value">
+                  {String(summary.missingPunchesCount).padStart(2, '0')}
+                </span>
+                <span className="ess-att-kpi-icon-wrap" aria-hidden="true">
+                  <BezentIcon name="alert" size={15} color="currentColor" />
+                </span>
+              </div>
+              <span className="ess-att-kpi-label">Missing Punches</span>
+            </div>
+          </div>
+        </section>
+
+        {/* ── 3. Two-Column Calendar & Day Inspector ─────────────── */}
+        <div className="ess-att-workspace-grid">
+          <div className="ess-att-workspace-cal">
+            <AttendanceMonthlyCalendar
+              variant="compact"
+              hasScheduledShift={isShiftAssigned}
+              initialDate={calendarDate}
+              summary={{
+                presentDays: summary.presentDays,
+                absentDays: summary.absentDays,
+                halfDays: summary.halfDays,
+                lateDays: summary.lateMarksCount,
+                lateMarksCount: summary.lateMarksCount,
+                workedMinutes: summary.workedMinutes,
+                missingPunchesCount: summary.missingPunchesCount,
+                attendancePercent: summary.attendancePercent ?? 0,
+                totalWorkingDays: summary.totalWorkingDays,
+              }}
+              history={workspace.history}
+              selectedDateStr={selectedDateStr}
+              onSelectDate={(newDateStr) => setSelectedDateStr(newDateStr)}
+              onMonthChange={handleMonthChange}
+              loading={loading}
             />
           </div>
-        )}
-      </div>
 
-      {/* ── Monthly Summary Metrics Strip (Option B) ─────────────── */}
-      <AttendanceSummaryMetricsCards
-        summary={{
-          presentDays: summary.presentDays,
-          absentDays: summary.absentDays,
-          halfDays: summary.halfDays,
-          lateDays: summary.lateMarksCount,
-          lateMarksCount: summary.lateMarksCount,
-          workedMinutes: summary.workedMinutes,
-          missingPunchesCount: summary.missingPunchesCount,
-          attendancePercent: summary.attendancePercent ?? 0,
-          totalWorkingDays: summary.totalWorkingDays,
-        }}
-        history={workspace.history}
-      />
+          <div className="ess-att-day-inspector">
+            <button
+              type="button"
+              className="ess-att-day-inspector-mobile-toggle"
+              aria-expanded={mobileDayInspectorOpen}
+              onClick={() => setMobileDayInspectorOpen((prev) => !prev)}
+            >
+              <div className="ess-att-day-inspector-mobile-copy">
+                <span className="ess-att-day-inspector-mobile-title">Day Inspector</span>
+                <span className="ess-att-day-inspector-mobile-sub">{dayInspectorSummary}</span>
+              </div>
+              <BezentIcon
+                name={mobileDayInspectorOpen ? 'chevronUp' : 'chevronDown'}
+                size={18}
+                color="currentColor"
+              />
+            </button>
 
-      {/* ── Calendar & Daily Details Two-Column Workspace (Option B) ── */}
-      <div className="ess-attendance-workspace-layout">
-        <div className="ess-attendance-workspace-layout__calendar">
-          <AttendanceMonthlyCalendar
-            initialDate={calendarDate}
-            summary={{
-              presentDays: summary.presentDays,
-              absentDays: summary.absentDays,
-              halfDays: summary.halfDays,
-              lateDays: summary.lateMarksCount,
-              lateMarksCount: summary.lateMarksCount,
-              workedMinutes: summary.workedMinutes,
-              missingPunchesCount: summary.missingPunchesCount,
-              attendancePercent: summary.attendancePercent ?? 0,
-              totalWorkingDays: summary.totalWorkingDays,
-            }}
-            history={workspace.history}
-            selectedDateStr={selectedDateStr}
-            onSelectDate={(newDateStr) => setSelectedDateStr(newDateStr)}
-            onMonthChange={handleMonthChange}
-            loading={loading}
-            hideHeader={true}
-            hideInlineDetails={true}
-            hideSummaryCards={true}
-          />
-        </div>
-
-        <div className="ess-attendance-workspace-layout__details">
-          <Card variant="default">
-            <div className="ess-daily-details-panel">
-              <div className="ess-daily-details__header">
-                <div className="ess-daily-details__title-group">
-                  <span className="ess-daily-details__title">{selectedDateFormatted}</span>
-                  <span className="ess-daily-details__subtitle">
+            <div
+              className={`ess-att-day-inspector-body ${mobileDayInspectorOpen ? 'is-open' : ''}`}
+            >
+              <div className="ess-att-day-header">
+                <div className="ess-att-day-title-group">
+                  <h3 className="ess-att-day-title">Day Details: {selectedDateFormatted}</h3>
+                  <span className="ess-att-day-subtitle">
                     {isSelectedDateToday
                       ? "Today's live attendance details"
                       : 'Daily shift and attendance record'}
@@ -599,22 +735,26 @@ export function EssAttendancePage() {
                     size="sm"
                   >
                     {selectedRecord.isMissingPunch
-                      ? 'MISSING PUNCH'
+                      ? 'Missing Punch'
                       : selectedRecord.isLate
-                        ? 'LATE ARRIVAL'
-                        : selectedRecord.status.replace(/_/g, ' ').toUpperCase()}
+                        ? 'Late Arrival'
+                        : selectedRecord.status === 'present'
+                          ? isShiftAssigned
+                            ? 'Present · On Time'
+                            : `Present · ${WORK_LOCATION_OPTIONS.find((o) => o.value === selectedRecord.workLocation)?.label || selectedRecord.workLocation}`
+                          : selectedRecord.status.replace(/_/g, ' ')}
                   </Badge>
                 ) : isSelectedWeekend ? (
                   <Badge variant="neutral" size="sm">
-                    REST DAY
+                    Rest Day
                   </Badge>
                 ) : isSelectedFuture ? (
                   <Badge variant="neutral" size="sm">
-                    UPCOMING
+                    Upcoming
                   </Badge>
                 ) : (
                   <Badge variant="danger" size="sm">
-                    NO PUNCH
+                    No Punch
                   </Badge>
                 )}
               </div>
@@ -622,156 +762,62 @@ export function EssAttendancePage() {
               {activeRegForSelectedDay && (
                 <Alert variant="warning" title="Active Regularization Request">
                   Request <strong>{activeRegForSelectedDay.requestNumber}</strong> is currently{' '}
-                  <strong>{activeRegForSelectedDay.approvalStatus.toUpperCase()}</strong>{' '}
-                  (Application status: {activeRegForSelectedDay.applicationStatus.toUpperCase()}).
-                  {activeRegForSelectedDay.decisionRemarks && (
-                    <div>Remarks: {activeRegForSelectedDay.decisionRemarks}</div>
-                  )}
+                  <strong>{activeRegForSelectedDay.approvalStatus.toUpperCase()}</strong>.
                 </Alert>
               )}
 
               {selectedRecord ? (
-                <Stack gap="md">
-                  <div className="ess-daily-details__grid">
-                    <div className="ess-daily-details__metric">
-                      <span className="ess-daily-details__metric-label">Check In</span>
-                      <span className="ess-daily-details__metric-value">
+                <>
+                  <div className="ess-att-day-kv-list">
+                    <div className="ess-att-day-kv-row">
+                      <span className="ess-att-day-kv-label">First In</span>
+                      <span className="ess-att-day-kv-val">
                         {formatDisplayTime(selectedRecord.checkInTime)}
                       </span>
                     </div>
-                    <div className="ess-daily-details__metric">
-                      <span className="ess-daily-details__metric-label">Check Out</span>
-                      <span className="ess-daily-details__metric-value">
+                    <div className="ess-att-day-kv-row">
+                      <span className="ess-att-day-kv-label">Last Out</span>
+                      <span className="ess-att-day-kv-val">
                         {formatDisplayTime(selectedRecord.checkOutTime)}
                       </span>
                     </div>
-                    <div className="ess-daily-details__metric">
-                      <span className="ess-daily-details__metric-label">Worked Time</span>
-                      <span className="ess-daily-details__metric-value">
-                        {selectedRecord.workedMinutes !== undefined
-                          ? formatMinutes(selectedRecord.workedMinutes)
-                          : '0m'}
+                    <div className="ess-att-day-kv-row">
+                      <span className="ess-att-day-kv-label">Net Worked</span>
+                      <span className="ess-att-day-kv-val">
+                        {isSelectedDateToday && hasPunchedIn
+                          ? formatMinutes(netWorkedMinutes)
+                          : selectedRecord.workedMinutes !== undefined
+                            ? formatMinutes(selectedRecord.workedMinutes)
+                            : '0m'}
                       </span>
                     </div>
-                    <div className="ess-daily-details__metric">
-                      <span className="ess-daily-details__metric-label">Break Duration</span>
-                      <span className="ess-daily-details__metric-value">
-                        {selectedRecord.breakMinutes !== undefined
-                          ? formatMinutes(selectedRecord.breakMinutes)
-                          : '0m'}
+                    <div className="ess-att-day-kv-row">
+                      <span className="ess-att-day-kv-label">Total Break</span>
+                      <span className="ess-att-day-kv-val">
+                        {isSelectedDateToday && hasPunchedIn
+                          ? formatMinutes(liveBreakMinutes)
+                          : selectedRecord.breakMinutes !== undefined
+                            ? formatMinutes(selectedRecord.breakMinutes)
+                            : '0m'}
+                      </span>
+                    </div>
+                    <div className="ess-att-day-kv-row ess-att-day-kv-row--location">
+                      <span className="ess-att-day-kv-label">Location</span>
+                      <span className="ess-att-day-kv-val">
+                        {selectedRecord.workLocation.toUpperCase()}
                       </span>
                     </div>
                   </div>
 
-                  <div className="ess-daily-details__meta-list">
-                    <div className="ess-daily-details__meta-item">
-                      <span className="ess-daily-details__meta-label">Work Location:</span>
-                      <strong>{selectedRecord.workLocation.toUpperCase()}</strong>
-                    </div>
-                    {selectedRecord.shiftScheduleRef && (
-                      <div className="ess-daily-details__meta-item">
-                        <span className="ess-daily-details__meta-label">Shift:</span>
-                        <strong>{selectedRecord.shiftScheduleRef}</strong>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="ess-daily-details__flags">
-                    {selectedRecord.isLate && (
-                      <Badge variant="warning" size="sm">
-                        Late ({selectedRecord.lateMinutes}m)
-                      </Badge>
-                    )}
-                    {selectedRecord.isEarlyExit && (
-                      <Badge variant="warning" size="sm">
-                        Early Exit ({selectedRecord.earlyMinutes}m)
-                      </Badge>
-                    )}
-                    {selectedRecord.isMissingPunch && (
-                      <Badge variant="danger" size="sm">
-                        Missing Punch
-                      </Badge>
-                    )}
-                    {selectedRecord.isRegularized && (
-                      <Badge variant="info" size="sm">
-                        Regularized
-                      </Badge>
-                    )}
-                    {!selectedRecord.isLate &&
-                      !selectedRecord.isEarlyExit &&
-                      !selectedRecord.isMissingPunch &&
-                      !selectedRecord.isRegularized && (
-                        <Badge variant="neutral" size="sm">
-                          Standard Shift
-                        </Badge>
-                      )}
-                  </div>
-
-                  {selectedRecord.notes && (
-                    <Stack gap="xs">
-                      <span className="ess-daily-details__meta-label">Notes</span>
-                      <div>{selectedRecord.notes}</div>
-                    </Stack>
-                  )}
-
-                  {isSelectedDateToday && today.punches && today.punches.length > 0 && (
-                    <div className="ess-daily-details__timeline">
-                      <span className="ess-daily-details__meta-label">Punches Timeline</span>
-                      <Table compact>
-                        <TableHead>
-                          <TableRow>
-                            <TableHeaderCell>Time</TableHeaderCell>
-                            <TableHeaderCell>Action</TableHeaderCell>
-                            <TableHeaderCell>Location / Mode</TableHeaderCell>
-                            <TableHeaderCell>Source</TableHeaderCell>
-                          </TableRow>
-                        </TableHead>
-                        <TableBody>
-                          {today.punches.map((p) => (
-                            <TableRow key={p.id}>
-                              <TableCell>
-                                <strong>{formatDisplayTime(p.punchTime)}</strong>
-                              </TableCell>
-                              <TableCell>
-                                <Badge
-                                  variant={
-                                    p.punchType === 'in'
-                                      ? 'success'
-                                      : p.punchType === 'out'
-                                        ? 'neutral'
-                                        : p.punchType === 'break_out'
-                                          ? 'warning'
-                                          : 'info'
-                                  }
-                                  size="sm"
-                                >
-                                  {p.punchType === 'in'
-                                    ? 'Check In'
-                                    : p.punchType === 'out'
-                                      ? 'Check Out'
-                                      : p.punchType === 'break_out'
-                                        ? 'Break Start'
-                                        : p.punchType === 'break_in'
-                                          ? 'Break End'
-                                          : p.punchType}
-                                </Badge>
-                              </TableCell>
-                              <TableCell>{p.workLocation.toUpperCase()}</TableCell>
-                              <TableCell>{p.source || 'Web ESS'}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  )}
-
-                  <div className="ess-daily-details__actions">
-                    <Button
+                  <div className="ess-att-day-footer">
+                    <span className="ess-att-day-footer-hint">
+                      Missed a punch or timing correction needed?
+                    </span>
+                    <button
+                      type="button"
                       id="daily-detail-regularize-btn"
-                      variant="secondary"
-                      size="sm"
+                      className="ess-att-regularize-btn ess-att-regularize-btn--inline"
                       disabled={Boolean(activeRegForSelectedDay)}
-                      leftIcon={<BezentIcon name="regularizeAttendance" size={15} />}
                       onClick={() => {
                         setRegDate(selectedDateStr);
                         setRegCheckIn(selectedRecord.checkInTime || '09:00');
@@ -780,186 +826,635 @@ export function EssAttendancePage() {
                         setRegularizeOpen(true);
                       }}
                     >
-                      {activeRegForSelectedDay ? 'Regularization Pending' : 'Regularize This Day'}
-                    </Button>
-                  </div>
-                </Stack>
-              ) : isSelectedWeekend ? (
-                <div className="ess-attendance-compact-contextual">
-                  <div className="ess-attendance-compact-contextual__meta">
-                    <div className="ess-attendance-compact-contextual__icon">
-                      <BezentIcon name="calendar" size={18} />
-                    </div>
-                    <div className="ess-attendance-compact-contextual__texts">
-                      <span className="ess-attendance-compact-contextual__title">Weekly Off</span>
-                      <span className="ess-attendance-compact-contextual__desc">
-                        Scheduled rest day • No shift attendance required for this date
+                      <BezentIcon name="regularizeAttendance" size={14} color="currentColor" />
+                      <span>
+                        {activeRegForSelectedDay ? 'Regularization Pending' : 'Regularize This Day'}
                       </span>
-                    </div>
+                    </button>
                   </div>
-                  <Badge variant="neutral" size="sm">
-                    REST DAY
-                  </Badge>
-                </div>
-              ) : isSelectedFuture ? (
-                <div className="ess-attendance-compact-contextual">
-                  <div className="ess-attendance-compact-contextual__meta">
-                    <div className="ess-attendance-compact-contextual__icon">
-                      <BezentIcon name="clock" size={18} />
-                    </div>
-                    <div className="ess-attendance-compact-contextual__texts">
-                      <span className="ess-attendance-compact-contextual__title">
-                        Scheduled Workday
-                      </span>
-                      <span className="ess-attendance-compact-contextual__desc">
-                        This workday has not occurred yet. Punches will become active on this date.
-                      </span>
-                    </div>
-                  </div>
-                  <Badge variant="neutral" size="sm">
-                    UPCOMING
-                  </Badge>
-                </div>
+                </>
               ) : (
-                <div className="ess-attendance-compact-contextual">
-                  <div className="ess-attendance-compact-contextual__meta">
-                    <div className="ess-attendance-compact-contextual__icon">
-                      <BezentIcon name="alert" size={18} />
-                    </div>
-                    <div className="ess-attendance-compact-contextual__texts">
-                      <span className="ess-attendance-compact-contextual__title">
-                        No Attendance Recorded
+                <div className="ess-att-day-empty">
+                  <p className="ess-att-day-empty-text">
+                    {isSelectedWeekend
+                      ? 'Scheduled rest day — no shift attendance required.'
+                      : isSelectedFuture
+                        ? 'Upcoming workday — punches will become active on this date.'
+                        : 'No attendance punch was recorded for this past workday.'}
+                  </p>
+                  {!isSelectedWeekend && !isSelectedFuture && (
+                    <button
+                      type="button"
+                      id="daily-detail-regularize-btn"
+                      className="ess-att-regularize-btn ess-att-regularize-btn--inline"
+                      disabled={Boolean(activeRegForSelectedDay)}
+                      onClick={() => {
+                        if (activeRegForSelectedDay) return;
+                        setRegDate(selectedDateStr);
+                        setRegCheckIn('09:00');
+                        setRegCheckOut('18:00');
+                        setRegError(null);
+                        setRegularizeOpen(true);
+                      }}
+                    >
+                      <BezentIcon name="regularizeAttendance" size={14} color="currentColor" />
+                      <span>
+                        {activeRegForSelectedDay ? 'Regularization Pending' : 'Regularize This Day'}
                       </span>
-                      <span className="ess-attendance-compact-contextual__desc">
-                        No attendance punch or activity was recorded for this past workday.
-                      </span>
-                    </div>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* ── 4. Tabbed Daily Log & Regularization Requests ──────── */}
+        <section className="ess-att-tabs-card" aria-label="Attendance Log and Regularizations">
+          <div className="ess-att-tabs-header">
+            <div className="ess-att-tabs-nav" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeBottomTab === 'log'}
+                className={`ess-att-tab-btn ${activeBottomTab === 'log' ? 'is-active' : ''}`}
+                onClick={() => setActiveBottomTab('log')}
+              >
+                <span>Daily Log</span>
+                <span className="ess-att-tab-count">{logCounts.all}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeBottomTab === 'requests'}
+                className={`ess-att-tab-btn ${activeBottomTab === 'requests' ? 'is-active' : ''}`}
+                onClick={() => setActiveBottomTab('requests')}
+              >
+                <span>Requests</span>
+                <span className="ess-att-tab-count">{regularizations.length}</span>
+                {pendingRegCount > 0 && (
+                  <span className="ess-att-tab-badge">Pending: {pendingRegCount}</span>
+                )}
+              </button>
+            </div>
+
+            {activeBottomTab === 'requests' && regularizations.length > 0 && (
+              <div className="ess-att-requests-toolbar">
+                <button
+                  type="button"
+                  className="ess-att-regularize-btn ess-att-regularize-btn--inline"
+                  onClick={() => {
+                    setRegDate(selectedDateStr || today.date);
+                    setRegReason('');
+                    setRegError(null);
+                    setRegularizeOpen(true);
+                  }}
+                >
+                  <BezentIcon name="plus" size={14} color="currentColor" />
+                  <span>New Request</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {activeBottomTab === 'log' ? (
+            <>
+              <div className="ess-att-log-filters">
+                {(
+                  [
+                    { key: 'all', label: `All (${logCounts.all})` },
+                    { key: 'present', label: `Present (${logCounts.present})` },
+                    { key: 'late', label: `Late (${logCounts.late})` },
+                    { key: 'absent', label: `Absent (${logCounts.absent})` },
+                    { key: 'regularized', label: `Regularized (${logCounts.regularized})` },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    className={`ess-att-filter-chip ${logFilter === pill.key ? 'is-active' : ''}`}
+                    onClick={() => setLogFilter(pill.key)}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="ess-att-table-wrap ess-att-table-wrap--desktop">
+                <Table hoverable>
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>Date</TableHeaderCell>
+                      <TableHeaderCell>Shift</TableHeaderCell>
+                      <TableHeaderCell>First In</TableHeaderCell>
+                      <TableHeaderCell>Last Out</TableHeaderCell>
+                      <TableHeaderCell>Break</TableHeaderCell>
+                      <TableHeaderCell>Total Hours</TableHeaderCell>
+                      <TableHeaderCell>Status</TableHeaderCell>
+                      <TableHeaderCell align="right">Action</TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  {loading ? (
+                    <TableSkeleton rows={6} columns={8} label="Loading attendance log…" />
+                  ) : filteredLog.length === 0 ? (
+                    <TableBody>
+                      <TableRow>
+                        <TableCell colSpan={8}>
+                          <div className="ess-att-table-empty">
+                            No attendance records found for this filter in {monthLabel}.
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  ) : (
+                    <TableBody>
+                      {filteredLog.map((rec) => {
+                        const isTodayRow = rec.date === todayStr && hasPunchedIn;
+                        const rowHasPendingReg = regularizations.some(
+                          (r) =>
+                            r.workday === rec.date &&
+                            ['submitted', 'under_review', 'awaiting_info', 'approved'].includes(
+                              r.approvalStatus,
+                            ),
+                        );
+                        return (
+                          <TableRow key={rec.id} onClick={() => setSelectedDateStr(rec.date)}>
+                            <TableCell>
+                              <strong>{rec.date}</strong>
+                            </TableCell>
+                            <TableCell>
+                              {isTodayRow && !isShiftAssigned
+                                ? 'Open Shift'
+                                : rec.shiftScheduleRef || 'Open Shift'}
+                            </TableCell>
+                            <TableCell>{formatDisplayTime(rec.checkInTime)}</TableCell>
+                            <TableCell>{formatDisplayTime(rec.checkOutTime)}</TableCell>
+                            <TableCell>
+                              {isTodayRow
+                                ? formatMinutes(liveBreakMinutes)
+                                : rec.breakMinutes !== undefined
+                                  ? formatMinutes(rec.breakMinutes)
+                                  : '0m'}
+                            </TableCell>
+                            <TableCell>
+                              {isTodayRow
+                                ? formatMinutes(netWorkedMinutes)
+                                : rec.workedMinutes !== undefined
+                                  ? formatMinutes(rec.workedMinutes)
+                                  : '0m'}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  rec.isMissingPunch || rec.status === 'absent'
+                                    ? 'danger'
+                                    : rec.isLate || rec.status === 'half_day'
+                                      ? 'warning'
+                                      : rec.status === 'on_leave'
+                                        ? 'info'
+                                        : 'success'
+                                }
+                                size="sm"
+                              >
+                                {rec.isMissingPunch
+                                  ? 'Missing Punch'
+                                  : rec.isLate
+                                    ? 'Late'
+                                    : rec.status.replace(/_/g, ' ')}
+                              </Badge>
+                            </TableCell>
+                            <TableCell align="right">
+                              {rec.isMissingPunch || rec.isLate || rec.status === 'absent' ? (
+                                <button
+                                  type="button"
+                                  className="ess-att-row-action-btn"
+                                  disabled={rowHasPendingReg}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setRegDate(rec.date);
+                                    setRegCheckIn(rec.checkInTime || '09:00');
+                                    setRegCheckOut(rec.checkOutTime || '18:00');
+                                    setRegError(null);
+                                    setRegularizeOpen(true);
+                                  }}
+                                >
+                                  {rowHasPendingReg ? 'Pending' : 'Regularize'}
+                                </button>
+                              ) : (
+                                <span className="ess-att-row-ok">
+                                  {isShiftAssigned ? 'On Time' : 'Recorded'}
+                                </span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  )}
+                </Table>
+              </div>
+
+              {/* Mobile-friendly Daily Log Card List (< 1024px) */}
+              <div className="ess-att-mobile-log-list">
+                {loading ? (
+                  <div className="ess-att-table-empty">Loading attendance log…</div>
+                ) : filteredLog.length === 0 ? (
+                  <div className="ess-att-table-empty">
+                    No attendance records found for this filter in {monthLabel}.
                   </div>
-                  <Button
-                    id="daily-detail-regularize-btn"
-                    variant="secondary"
-                    size="sm"
-                    disabled={Boolean(activeRegForSelectedDay)}
-                    leftIcon={<BezentIcon name="regularizeAttendance" size={15} />}
+                ) : (
+                  filteredLog.map((rec) => {
+                    const isTodayRow = rec.date === todayStr && hasPunchedIn;
+                    const rowShift =
+                      isTodayRow && !isShiftAssigned
+                        ? 'Open Shift'
+                        : rec.shiftScheduleRef || 'Open Shift';
+                    const rowBreak = isTodayRow
+                      ? formatMinutes(liveBreakMinutes)
+                      : rec.breakMinutes !== undefined
+                        ? formatMinutes(rec.breakMinutes)
+                        : '0m';
+                    const rowNet = isTodayRow
+                      ? formatMinutes(netWorkedMinutes)
+                      : rec.workedMinutes !== undefined
+                        ? formatMinutes(rec.workedMinutes)
+                        : '0m';
+                    const rowHasPendingReg = regularizations.some(
+                      (r) =>
+                        r.workday === rec.date &&
+                        ['submitted', 'under_review', 'awaiting_info', 'approved'].includes(
+                          r.approvalStatus,
+                        ),
+                    );
+                    const needsAction =
+                      isTodayRow || rec.isMissingPunch || rec.isLate || rec.status === 'absent';
+                    const statusVariant =
+                      rec.isMissingPunch || rec.status === 'absent'
+                        ? 'danger'
+                        : rec.isLate || rec.status === 'half_day'
+                          ? 'warning'
+                          : rec.status === 'on_leave'
+                            ? 'info'
+                            : 'success';
+                    const statusText = rec.isMissingPunch
+                      ? 'Missing Punch'
+                      : rec.isLate
+                        ? 'Late'
+                        : isTodayRow && !hasPunchedOut
+                          ? 'Present · Active'
+                          : rec.status.replace(/_/g, ' ');
+
+                    return (
+                      <div
+                        key={rec.id}
+                        className="ess-att-mobile-log-card"
+                        onClick={() => setSelectedDateStr(rec.date)}
+                      >
+                        <div className="ess-att-mobile-log-top">
+                          <span className="ess-att-mobile-log-date">
+                            {formatLogDateLabel(rec.date)}
+                          </span>
+                          <Badge variant={statusVariant} size="sm">
+                            {statusText}
+                          </Badge>
+                        </div>
+
+                        {rec.status === 'absent' && !rec.checkInTime ? (
+                          <div className="ess-att-mobile-log-metrics">
+                            No punch recorded · {rowShift}
+                          </div>
+                        ) : (
+                          <div className="ess-att-mobile-log-metrics">
+                            <span>
+                              In: <strong>{formatDisplayTime(rec.checkInTime)}</strong>
+                            </span>
+                            <span>
+                              Out: <strong>{formatDisplayTime(rec.checkOutTime)}</strong>
+                            </span>
+                            <span>
+                              Net: <strong>{rowNet}</strong>
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="ess-att-mobile-log-footer">
+                          <span className="ess-att-mobile-log-shift">
+                            {rowShift} · Break: {rowBreak}
+                          </span>
+                          {needsAction ? (
+                            <button
+                              type="button"
+                              className="ess-att-mobile-log-reg-btn"
+                              disabled={rowHasPendingReg}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRegDate(rec.date);
+                                setRegCheckIn(rec.checkInTime || '09:00');
+                                setRegCheckOut(rec.checkOutTime || '18:00');
+                                setRegError(null);
+                                setRegularizeOpen(true);
+                              }}
+                            >
+                              {rowHasPendingReg ? 'Pending' : 'Regularize →'}
+                            </button>
+                          ) : (
+                            <BezentIcon name="chevronRight" size={16} color="currentColor" />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="ess-att-requests-panel">
+              <div className="ess-att-quota-banner">
+                <div className="ess-att-quota-banner-left">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                    className="ess-att-quota-ring"
+                  >
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="7.5"
+                      stroke="#ddd6fe"
+                      strokeWidth="2.5"
+                      fill="none"
+                    />
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="7.5"
+                      stroke="#6d28d9"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeDasharray={47.12}
+                      strokeDashoffset={
+                        47.12 -
+                        (Math.min(
+                          1,
+                          summary.regularizationQuotaLimit > 0
+                            ? summary.regularizationQuotaUsed / summary.regularizationQuotaLimit
+                            : 0,
+                        ) || 0.08) *
+                          47.12
+                      }
+                      transform="rotate(-90 10 10)"
+                    />
+                  </svg>
+                  <span className="ess-att-quota-banner-text">
+                    Quota: {summary.regularizationQuotaUsed} of {summary.regularizationQuotaLimit}{' '}
+                    used this month
+                  </span>
+                </div>
+                <BezentIcon name="checkCircle" size={16} color="currentColor" />
+              </div>
+
+              {regularizations.length === 0 ? (
+                <div className="ess-att-reg-empty">
+                  <svg
+                    className="ess-att-reg-empty-svg"
+                    width="152"
+                    height="110"
+                    viewBox="0 0 152 110"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <ellipse cx="76" cy="98" rx="54" ry="7" fill="#eef2ff" />
+                    <rect
+                      x="44"
+                      y="20"
+                      width="64"
+                      height="56"
+                      rx="10"
+                      fill="#ffffff"
+                      stroke="#c7d2fe"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M44 30C44 24.4772 48.4772 20 54 20H98C103.523 20 108 24.4772 108 30V36H44V30Z"
+                      fill="#a78bfa"
+                    />
+                    <circle cx="58" cy="20" r="3" fill="#ffffff" stroke="#7c3aed" strokeWidth="2" />
+                    <circle cx="94" cy="20" r="3" fill="#ffffff" stroke="#7c3aed" strokeWidth="2" />
+                    <rect x="54" y="44" width="12" height="10" rx="2" fill="#eef2ff" />
+                    <rect x="70" y="44" width="12" height="10" rx="2" fill="#d1fae5" />
+                    <rect x="86" y="44" width="12" height="10" rx="2" fill="#e0e7ff" />
+                    <rect x="54" y="58" width="12" height="10" rx="2" fill="#f1f5f9" />
+                    <rect x="70" y="58" width="12" height="10" rx="2" fill="#fef3c7" />
+                    <rect x="86" y="58" width="12" height="10" rx="2" fill="#f1f5f9" />
+                    <rect
+                      x="18"
+                      y="44"
+                      width="34"
+                      height="40"
+                      rx="5"
+                      transform="rotate(-8 18 44)"
+                      fill="#ffffff"
+                      stroke="#cbd5e1"
+                      strokeWidth="1.5"
+                    />
+                    <line
+                      x1="25"
+                      y1="54"
+                      x2="43"
+                      y2="52"
+                      stroke="#cbd5e1"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1="26"
+                      y1="61"
+                      x2="40"
+                      y2="59"
+                      stroke="#e2e8f0"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <rect
+                      x="98"
+                      y="42"
+                      width="34"
+                      height="40"
+                      rx="5"
+                      transform="rotate(8 98 42)"
+                      fill="#ffffff"
+                      stroke="#cbd5e1"
+                      strokeWidth="1.5"
+                    />
+                    <line
+                      x1="106"
+                      y1="52"
+                      x2="124"
+                      y2="54"
+                      stroke="#cbd5e1"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1="105"
+                      y1="59"
+                      x2="119"
+                      y2="61"
+                      stroke="#e2e8f0"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M124 22L138 14L130 28L127 24L124 22Z"
+                      fill="#ffffff"
+                      stroke="#94a3b8"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="28" cy="24" r="2.5" fill="#fde68a" />
+                    <circle cx="134" cy="40" r="2.5" fill="#a7f3d0" />
+                  </svg>
+
+                  <h4 className="ess-att-reg-empty-title">No regularization requests yet</h4>
+                  <p className="ess-att-reg-empty-desc">
+                    Need to fix a missed punch, late entry, or shift correction? Submit a request
+                    here.
+                  </p>
+                  <button
+                    type="button"
+                    className="ess-att-reg-empty-btn"
                     onClick={() => {
-                      if (activeRegForSelectedDay) return;
-                      setRegDate(selectedDateStr);
-                      setRegCheckIn('09:00');
-                      setRegCheckOut('18:00');
+                      setRegDate(selectedDateStr || today.date);
+                      setRegReason('');
                       setRegError(null);
                       setRegularizeOpen(true);
                     }}
                   >
-                    {activeRegForSelectedDay ? 'Regularization Pending' : 'Regularize Attendance'}
-                  </Button>
+                    <BezentIcon name="regularizeAttendance" size={16} color="currentColor" />
+                    <span>Submit New Request</span>
+                  </button>
+                  <span className="ess-att-reg-empty-hint">
+                    {Math.max(
+                      0,
+                      summary.regularizationQuotaLimit - summary.regularizationQuotaUsed,
+                    )}{' '}
+                    of {summary.regularizationQuotaLimit} monthly quota available · Resets next
+                    month
+                  </span>
                 </div>
+              ) : (
+                <>
+                  <div className="ess-att-table-wrap ess-att-table-wrap--desktop">
+                    <Table hoverable>
+                      <TableHead>
+                        <TableRow>
+                          <TableHeaderCell>Request #</TableHeaderCell>
+                          <TableHeaderCell>Workday</TableHeaderCell>
+                          <TableHeaderCell>Correction</TableHeaderCell>
+                          <TableHeaderCell>Reason</TableHeaderCell>
+                          <TableHeaderCell>Approval Status</TableHeaderCell>
+                          <TableHeaderCell>Application Status</TableHeaderCell>
+                          <TableHeaderCell>Submitted</TableHeaderCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {regularizations.map((reg) => (
+                          <TableRow key={reg.id}>
+                            <TableCell>
+                              <strong>{reg.requestNumber}</strong>
+                            </TableCell>
+                            <TableCell>{reg.workday}</TableCell>
+                            <TableCell>
+                              {reg.proposedCheckIn || reg.proposedCheckOut
+                                ? `${reg.proposedCheckIn || '--:--'} – ${reg.proposedCheckOut || '--:--'}`
+                                : reg.proposedCorrection || '—'}
+                            </TableCell>
+                            <TableCell>{reg.reason}</TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  reg.approvalStatus === 'approved'
+                                    ? 'success'
+                                    : reg.approvalStatus === 'rejected'
+                                      ? 'danger'
+                                      : 'warning'
+                                }
+                                size="sm"
+                              >
+                                {reg.approvalStatus.toUpperCase()}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  reg.applicationStatus === 'applied'
+                                    ? 'success'
+                                    : reg.applicationStatus === 'failed'
+                                      ? 'danger'
+                                      : 'neutral'
+                                }
+                                size="sm"
+                              >
+                                {reg.applicationStatus.toUpperCase()}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {reg.submittedAt
+                                ? new Date(reg.submittedAt).toLocaleDateString()
+                                : '—'}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  <div className="ess-att-mobile-log-list">
+                    {regularizations.map((reg) => (
+                      <div key={reg.id} className="ess-att-mobile-log-card">
+                        <div className="ess-att-mobile-log-top">
+                          <span className="ess-att-mobile-log-date">{reg.requestNumber}</span>
+                          <Badge
+                            variant={
+                              reg.approvalStatus === 'approved'
+                                ? 'success'
+                                : reg.approvalStatus === 'rejected'
+                                  ? 'danger'
+                                  : 'warning'
+                            }
+                            size="sm"
+                          >
+                            {reg.approvalStatus.toUpperCase()}
+                          </Badge>
+                        </div>
+                        <div className="ess-att-mobile-log-metrics">
+                          <span>
+                            Date: <strong>{reg.workday}</strong>
+                          </span>
+                          <span>
+                            Time:{' '}
+                            <strong>
+                              {reg.proposedCheckIn || reg.proposedCheckOut
+                                ? `${reg.proposedCheckIn || '--:--'} – ${reg.proposedCheckOut || '--:--'}`
+                                : reg.proposedCorrection || '—'}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="ess-att-mobile-log-footer">
+                          <span className="ess-att-mobile-log-shift">{reg.reason}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
-          </Card>
-        </div>
-      </div>
-
-      {/* ── Attendance Regularizations Section ──────────────────────── */}
-      <Section
-        title="Attendance Regularizations"
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<BezentIcon name="plus" size={16} />}
-            onClick={() => {
-              setRegDate(selectedDateStr || today.date);
-              setRegReason('');
-              setRegError(null);
-              setRegularizeOpen(true);
-            }}
-          >
-            New Request
-          </Button>
-        }
-      >
-        <Card variant="flat">
-          {regularizations.length === 0 ? (
-            <div className="ess-attendance-compact-empty">
-              <div className="ess-attendance-compact-empty__icon">
-                <BezentIcon name="edit" size={18} />
-              </div>
-              <div className="ess-attendance-compact-empty__content">
-                <span className="ess-attendance-compact-empty__title">
-                  No Regularization Requests
-                </span>
-                <span className="ess-attendance-compact-empty__desc">
-                  You have not submitted any attendance regularizations. Click &quot;New
-                  Request&quot; to regularize any missed punches or attendance exceptions.
-                </span>
-              </div>
-            </div>
-          ) : (
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>Request #</TableHeaderCell>
-                  <TableHeaderCell>Workday</TableHeaderCell>
-                  <TableHeaderCell>Correction</TableHeaderCell>
-                  <TableHeaderCell>Reason</TableHeaderCell>
-                  <TableHeaderCell>Approval Status</TableHeaderCell>
-                  <TableHeaderCell>Application Status</TableHeaderCell>
-                  <TableHeaderCell>Decision Remarks</TableHeaderCell>
-                  <TableHeaderCell>Submitted</TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {regularizations.map((reg) => (
-                  <TableRow key={reg.id}>
-                    <TableCell>
-                      <strong>{reg.requestNumber}</strong>
-                    </TableCell>
-                    <TableCell>{reg.workday}</TableCell>
-                    <TableCell>
-                      {reg.proposedCheckIn || reg.proposedCheckOut
-                        ? `${reg.proposedCheckIn || '--:--'} – ${reg.proposedCheckOut || '--:--'}`
-                        : reg.proposedCorrection || '—'}
-                    </TableCell>
-                    <TableCell>{reg.reason}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          reg.approvalStatus === 'approved'
-                            ? 'success'
-                            : reg.approvalStatus === 'rejected'
-                              ? 'danger'
-                              : 'warning'
-                        }
-                        size="sm"
-                      >
-                        {reg.approvalStatus.toUpperCase()}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          reg.applicationStatus === 'applied'
-                            ? 'success'
-                            : reg.applicationStatus === 'failed'
-                              ? 'danger'
-                              : 'neutral'
-                        }
-                        size="sm"
-                      >
-                        {reg.applicationStatus.toUpperCase()}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{reg.decisionRemarks || '—'}</TableCell>
-                    <TableCell>
-                      {reg.submittedAt ? new Date(reg.submittedAt).toLocaleDateString() : '—'}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
           )}
-        </Card>
-      </Section>
+        </section>
+      </div>
 
       {/* ── Break Selection Modal ─────────────────────────────────── */}
       <Modal

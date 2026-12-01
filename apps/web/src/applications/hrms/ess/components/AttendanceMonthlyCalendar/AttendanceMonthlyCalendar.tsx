@@ -32,6 +32,7 @@ export interface AttendanceMonthlyCalendarProps {
   onViewDetailsClick?: () => void;
   loading?: boolean;
   variant?: 'default' | 'compact';
+  hasScheduledShift?: boolean;
   extraHeaderActions?: ReactNode;
   hideHeaderTitle?: boolean;
   hideHeader?: boolean;
@@ -298,6 +299,7 @@ export function AttendanceMonthlyCalendar({
   onViewDetailsClick,
   loading = false,
   variant = 'default',
+  hasScheduledShift = true,
   extraHeaderActions,
   hideHeaderTitle = false,
   hideHeader = false,
@@ -527,8 +529,9 @@ export function AttendanceMonthlyCalendar({
   }, [currentDate]);
 
   const leaveDaysCount = useMemo(() => {
-    return history.filter((r) => r.status === 'on_leave').length;
-  }, [history]);
+    const monthPrefix = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
+    return history.filter((r) => r.status === 'on_leave' && r.date?.startsWith(monthPrefix)).length;
+  }, [history, currentDate]);
 
   const compactCells = useMemo(() => {
     const year = currentDate.getFullYear();
@@ -603,6 +606,9 @@ export function AttendanceMonthlyCalendar({
         const checkIn = selectedRecord.checkInTime
           ? formatDisplayTime(selectedRecord.checkInTime)
           : null;
+        if (!hasScheduledShift) {
+          return checkIn ? `${prefix} · Present (${checkIn})` : `${prefix} · Present`;
+        }
         const punctuality = selectedRecord.isLate ? 'Late' : 'On Time';
         return checkIn
           ? `${prefix} · Present (${checkIn} – ${punctuality})`
@@ -614,7 +620,13 @@ export function AttendanceMonthlyCalendar({
     if (isSelectedWeekend) return `${prefix} · Weekly Off`;
     if (isSelectedFuture) return `${prefix} · Scheduled`;
     return `${prefix} · No punch recorded`;
-  }, [activeSelectedDateStr, selectedRecord, isSelectedWeekend, isSelectedFuture]);
+  }, [
+    activeSelectedDateStr,
+    selectedRecord,
+    isSelectedWeekend,
+    isSelectedFuture,
+    hasScheduledShift,
+  ]);
 
   const compactFooterStatusClass = useMemo(() => {
     if (selectedRecord) {
