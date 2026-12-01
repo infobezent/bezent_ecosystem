@@ -5290,6 +5290,32 @@ button.ess-payslip-action-btn.ess-btn-primary:hover:not(:disabled) .bezent-mater
   overflow: hidden;
 }
 
+.ess-welcome-modal__content--morning {
+  background: linear-gradient(
+    135deg,
+    var(--accent-subtle) 0%,
+    var(--bg-surface, #ffffff) 58%,
+    #fef3c7 100%
+  );
+}
+
+.ess-welcome-modal__content--afternoon {
+  background: linear-gradient(
+    135deg,
+    var(--accent-subtle) 0%,
+    var(--bg-surface, #ffffff) 58%,
+    var(--accent-soft) 100%
+  );
+}
+
+.ess-welcome-modal__content--evening {
+  background: linear-gradient(135deg, #fff7ed 0%, var(--bg-surface, #ffffff) 56%, #ffedd5 100%);
+}
+
+.ess-welcome-modal__content--night {
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
+}
+
 .ess-welcome-modal__corner {
   position: absolute;
   width: 115px;
@@ -5297,6 +5323,63 @@ button.ess-payslip-action-btn.ess-btn-primary:hover:not(:disabled) .bezent-mater
   pointer-events: none;
   z-index: 0;
   opacity: 0.72;
+  color: var(--accent-soft);
+}
+
+.ess-welcome-modal--morning .ess-welcome-modal__corner--br {
+  color: #fde68a;
+  opacity: 0.55;
+}
+
+.ess-welcome-modal--evening .ess-welcome-modal__corner {
+  color: #fed7aa;
+  opacity: 0.65;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__corner {
+  color: rgba(129, 140, 248, 0.25);
+  opacity: 0.85;
+}
+
+.ess-welcome-modal--night .bezent-modal__close-btn {
+  color: #e2e8f0;
+}
+
+.ess-welcome-modal--night .bezent-modal__close-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__date-pill {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(165, 180, 252, 0.25);
+  color: #e0e7ff;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__date-icon {
+  color: #c7d2fe;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__heading {
+  color: #f8fafc;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__subtitle {
+  color: #c7d2fe;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__briefing {
+  background: rgba(15, 23, 42, 0.35);
+  border-color: rgba(165, 180, 252, 0.2);
+  color: #f1f5f9;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__briefing-icon {
+  color: #a5b4fc;
+}
+
+.ess-welcome-modal--night .ess-welcome-modal__briefing-divider {
+  background: rgba(165, 180, 252, 0.25);
 }
 
 .ess-welcome-modal__corner--tl {
