@@ -40,6 +40,7 @@ export function EssDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const [isMoreQuickActionsOpen, setIsMoreQuickActionsOpen] = useState(false);
 
   // Payslip privacy toggle
   const [showSalary, setShowSalary] = useState(false);
@@ -256,6 +257,84 @@ export function EssDashboardPage() {
         pendingActionsCount={briefing.pendingActionsCount}
         onClose={handleCloseWelcomeModal}
       />
+      <Modal
+        isOpen={isMoreQuickActionsOpen}
+        onClose={() => setIsMoreQuickActionsOpen(false)}
+        title="More Quick Actions"
+        size="sm"
+      >
+        <div className="ess-quick-actions-modal-grid">
+          <button
+            type="button"
+            className="ess-quick-action-tile ess-quick-action-tile--peach"
+            onClick={() => {
+              setIsMoreQuickActionsOpen(false);
+              navigate('/ess/requests');
+            }}
+          >
+            <div className="ess-quick-action-icon-wrap">
+              <BezentIcon name="helpdesk" size={20} color="currentColor" />
+            </div>
+            <span className="ess-quick-action-label">Helpdesk</span>
+          </button>
+
+          <button
+            type="button"
+            className="ess-quick-action-tile ess-quick-action-tile--teal"
+            onClick={() => {
+              setIsMoreQuickActionsOpen(false);
+              navigate('/ess/documents');
+            }}
+          >
+            <div className="ess-quick-action-icon-wrap">
+              <BezentIcon name="documents" size={20} color="currentColor" />
+            </div>
+            <span className="ess-quick-action-label">Documents</span>
+          </button>
+
+          <button
+            type="button"
+            className="ess-quick-action-tile ess-quick-action-tile--rose"
+            onClick={() => {
+              setIsMoreQuickActionsOpen(false);
+              navigate('/ess/profile');
+            }}
+          >
+            <div className="ess-quick-action-icon-wrap">
+              <BezentIcon name="employees" size={20} color="currentColor" />
+            </div>
+            <span className="ess-quick-action-label">My Job</span>
+          </button>
+
+          <button
+            type="button"
+            className="ess-quick-action-tile ess-quick-action-tile--indigo"
+            onClick={() => {
+              setIsMoreQuickActionsOpen(false);
+              navigate('/ess/tasks');
+            }}
+          >
+            <div className="ess-quick-action-icon-wrap">
+              <BezentIcon name="tasks" size={20} color="currentColor" />
+            </div>
+            <span className="ess-quick-action-label">Learning</span>
+          </button>
+
+          <button
+            type="button"
+            className="ess-quick-action-tile ess-quick-action-tile--plum"
+            onClick={() => {
+              setIsMoreQuickActionsOpen(false);
+              navigate('/ess/timesheets');
+            }}
+          >
+            <div className="ess-quick-action-icon-wrap">
+              <BezentIcon name="timesheets" size={20} color="currentColor" />
+            </div>
+            <span className="ess-quick-action-label">Timesheets</span>
+          </button>
+        </div>
+      </Modal>
       <div className="ess-dashboard-content">
         {/* ── 1. Unified Employee Welcome + Attendance Hero Card (Approved Design) ─── */}
         <EssAttendanceHero
@@ -312,7 +391,19 @@ export function EssDashboardPage() {
         {/* ── 2. Quick Actions ──────────────────────────────────────── */}
         <div className="ess-section-block">
           <div className="ess-section-header">
-            <h2 className="ess-section-title">Quick actions</h2>
+            <h2 className="ess-section-title ess-section-title--with-icon">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+                className="ess-quick-actions-bolt"
+              >
+                <path d="M13 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13 2Z" />
+              </svg>
+              <span>Quick actions</span>
+            </h2>
             <p className="ess-section-subtitle">Frequently used shortcuts</p>
           </div>
           <div className="ess-quick-actions-card">
@@ -323,7 +414,7 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/leave')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="leave" size={20} />
+                  <BezentIcon name="leave" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">Apply Leave</span>
               </button>
@@ -334,7 +425,7 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/attendance')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="attendance" size={20} />
+                  <BezentIcon name="attendance" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">Regularize</span>
               </button>
@@ -345,9 +436,20 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/payslips')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="payroll" size={20} />
+                  <BezentIcon name="payroll" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">Payslip</span>
+              </button>
+
+              <button
+                type="button"
+                className="ess-quick-action-tile ess-quick-action-tile--more"
+                onClick={() => setIsMoreQuickActionsOpen(true)}
+              >
+                <div className="ess-quick-action-icon-wrap">
+                  <BezentIcon name="documents" size={20} color="currentColor" />
+                </div>
+                <span className="ess-quick-action-label">More ›</span>
               </button>
 
               <button
@@ -356,7 +458,7 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/requests')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="helpdesk" size={20} />
+                  <BezentIcon name="helpdesk" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">Helpdesk</span>
               </button>
@@ -367,7 +469,7 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/documents')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="documents" size={20} />
+                  <BezentIcon name="documents" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">Documents</span>
               </button>
@@ -378,7 +480,7 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/profile')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="employees" size={20} />
+                  <BezentIcon name="employees" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">My Job</span>
               </button>
@@ -389,7 +491,7 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/tasks')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="tasks" size={20} />
+                  <BezentIcon name="tasks" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">Learning</span>
               </button>
@@ -400,7 +502,7 @@ export function EssDashboardPage() {
                 onClick={() => navigate('/ess/timesheets')}
               >
                 <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="timesheets" size={20} />
+                  <BezentIcon name="timesheets" size={20} color="currentColor" />
                 </div>
                 <span className="ess-quick-action-label">Timesheets</span>
               </button>
