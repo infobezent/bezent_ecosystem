@@ -439,16 +439,21 @@ export function EssWelcomeModal({
       : 'All caught up';
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="lg" className="ess-welcome-modal">
-      <div className="ess-welcome-modal__content">
-        {/* Decorative Corner Curves (inherit active primary/accent theme tokens) */}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="lg"
+      className={`ess-welcome-modal ess-welcome-modal--${period}`}
+    >
+      <div className={`ess-welcome-modal__content ess-welcome-modal__content--${period}`}>
+        {/* Decorative Corner Curves (adapt by time of day) */}
         <svg
           className="ess-welcome-modal__corner ess-welcome-modal__corner--tl"
           viewBox="0 0 180 140"
           fill="none"
           aria-hidden="true"
         >
-          <path d="M0 0H176C106 18 46 68 0 136V0Z" fill="var(--accent-soft)" />
+          <path d="M0 0H176C106 18 46 68 0 136V0Z" fill="currentColor" />
         </svg>
 
         <svg
@@ -457,7 +462,7 @@ export function EssWelcomeModal({
           fill="none"
           aria-hidden="true"
         >
-          <path d="M180 140H4C74 122 134 72 180 4V140Z" fill="var(--accent-soft)" />
+          <path d="M180 140H4C74 122 134 72 180 4V140Z" fill="currentColor" />
         </svg>
 
         <div className="ess-welcome-modal__hero">

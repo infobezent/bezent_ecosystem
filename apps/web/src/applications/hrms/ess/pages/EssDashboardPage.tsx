@@ -12,8 +12,32 @@ import {
 } from '../components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { essApi, type EssDashboardData, type EssAttendanceRecord } from '../api/essApi';
+import {
+  essApi,
+  type EssDashboardData,
+  type EssAttendanceRecord,
+  type EssFeedPost,
+} from '../api/essApi';
 import { useEssAttendance } from '../hooks';
+
+function getFeedInitials(item: EssFeedPost): string {
+  const rawName = (
+    item.posterData?.employeeName ||
+    item.title.replace(/^(happy\s+birthday,?|welcome(\s+our\s+new\s+teammate,?)?)\s*/i, '')
+  )
+    .replace(/[^\p{L}\s]/gu, '')
+    .trim();
+  const words = rawName.split(/\s+/).filter(Boolean);
+  const first = words[0];
+  const second = words[1];
+  if (first && second) {
+    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
+  }
+  if (first && first.length >= 2) {
+    return first.slice(0, 2).toUpperCase();
+  }
+  return (first?.charAt(0) || item.badge?.charAt(0) || 'F').toUpperCase();
+}
 
 export function EssDashboardPage() {
   const navigate = useNavigate();
@@ -23,12 +47,15 @@ export function EssDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [isMoreQuickActionsOpen, setIsMoreQuickActionsOpen] = useState(false);
+  const [isAllFeedsModalOpen, setIsAllFeedsModalOpen] = useState(false);
+  const [wishedFeedIds, setWishedFeedIds] = useState<Record<string, boolean>>({});
 
   // Payslip privacy toggle
   const [showSalary, setShowSalary] = useState(false);
 
-  // Next upcoming real holiday from /ess/leave
+  // Next upcoming real holiday & approved leave from /ess/leave
   const [nextHoliday, setNextHoliday] = useState<{ dateLabel: string; name: string } | null>(null);
+  const [nextPlannedLeave, setNextPlannedLeave] = useState<string | null>(null);
 
   // Monthly Attendance Snapshot Month state
   const [selectedMonthDate, setSelectedMonthDate] = useState<Date>(new Date());
@@ -65,20 +92,41 @@ export function EssDashboardPage() {
     essApi
       .getLeave()
       .then((res) => {
-        if (!active || !res?.holidays?.length) return;
+        if (!active || !res) return;
+
+        // 1. Next upcoming holiday
         const upcoming = res.holidays
-          .filter((h) => h.date && h.date >= todayKey)
+          ?.filter((h) => h.date && h.date >= todayKey)
           .sort((a, b) => a.date.localeCompare(b.date))[0];
         if (!upcoming) {
           setNextHoliday(null);
-          return;
+        } else {
+          const [y, m, d] = upcoming.date.split('-').map(Number);
+          if (y && m && d) {
+            const dateObj = new Date(y, m - 1, d);
+            const dayStr = String(d).padStart(2, '0');
+            const monStr = dateObj.toLocaleDateString([], { month: 'short' });
+            setNextHoliday({ dateLabel: `${dayStr} ${monStr}`, name: upcoming.name });
+          }
         }
-        const [y, m, d] = upcoming.date.split('-').map(Number);
-        if (!y || !m || !d) return;
-        const dateObj = new Date(y, m - 1, d);
-        const dayStr = String(d).padStart(2, '0');
-        const monStr = dateObj.toLocaleDateString([], { month: 'short' });
-        setNextHoliday({ dateLabel: `${dayStr} ${monStr}`, name: upcoming.name });
+
+        // 2. Next approved upcoming leave (reconciles calendar leave count with Leave Balance)
+        const upcomingLeave = res.requests
+          ?.filter(
+            (r) => r.status?.toLowerCase() === 'approved' && (r.endDate || r.startDate) >= todayKey,
+          )
+          .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+        if (upcomingLeave) {
+          const [ly, lm, ld] = upcomingLeave.startDate.split('-').map(Number);
+          if (ly && lm && ld) {
+            const lDate = new Date(ly, lm - 1, ld);
+            const dayStr = String(ld).padStart(2, '0');
+            const monStr = lDate.toLocaleDateString([], { month: 'short' });
+            setNextPlannedLeave(`${dayStr} ${monStr} · ${upcomingLeave.leaveTypeName}`);
+          }
+        } else {
+          setNextPlannedLeave(null);
+        }
       })
       .catch(() => {
         // Non-critical strip; ignore errors silently
@@ -213,30 +261,44 @@ export function EssDashboardPage() {
         <div className="ess-quick-actions-modal-grid">
           <button
             type="button"
-            className="ess-quick-action-tile ess-quick-action-tile--peach"
+            className="ess-quick-action-tile ess-quick-action-tile--blue"
             onClick={() => {
               setIsMoreQuickActionsOpen(false);
-              navigate('/ess/requests');
+              navigate('/ess/leave');
             }}
           >
             <div className="ess-quick-action-icon-wrap">
-              <BezentIcon name="helpdesk" size={20} color="currentColor" />
+              <BezentIcon name="leave" size={20} color="currentColor" />
             </div>
-            <span className="ess-quick-action-label">Helpdesk</span>
+            <span className="ess-quick-action-label">Apply Leave</span>
           </button>
 
           <button
             type="button"
-            className="ess-quick-action-tile ess-quick-action-tile--teal"
+            className="ess-quick-action-tile ess-quick-action-tile--mint"
             onClick={() => {
               setIsMoreQuickActionsOpen(false);
-              navigate('/ess/documents');
+              navigate('/ess/attendance');
             }}
           >
             <div className="ess-quick-action-icon-wrap">
-              <BezentIcon name="documents" size={20} color="currentColor" />
+              <BezentIcon name="attendance" size={20} color="currentColor" />
             </div>
-            <span className="ess-quick-action-label">Documents</span>
+            <span className="ess-quick-action-label">Regularize</span>
+          </button>
+
+          <button
+            type="button"
+            className="ess-quick-action-tile ess-quick-action-tile--lavender"
+            onClick={() => {
+              setIsMoreQuickActionsOpen(false);
+              navigate('/ess/payslips');
+            }}
+          >
+            <div className="ess-quick-action-icon-wrap">
+              <BezentIcon name="payroll" size={20} color="currentColor" />
+            </div>
+            <span className="ess-quick-action-label">Payslip</span>
           </button>
 
           <button
@@ -265,20 +327,6 @@ export function EssDashboardPage() {
               <BezentIcon name="tasks" size={20} color="currentColor" />
             </div>
             <span className="ess-quick-action-label">Learning</span>
-          </button>
-
-          <button
-            type="button"
-            className="ess-quick-action-tile ess-quick-action-tile--plum"
-            onClick={() => {
-              setIsMoreQuickActionsOpen(false);
-              navigate('/ess/timesheets');
-            }}
-          >
-            <div className="ess-quick-action-icon-wrap">
-              <BezentIcon name="timesheets" size={20} color="currentColor" />
-            </div>
-            <span className="ess-quick-action-label">Timesheets</span>
           </button>
         </div>
       </Modal>
@@ -375,6 +423,50 @@ export function EssDashboardPage() {
             <div className="ess-quick-actions-grid">
               <button
                 type="button"
+                className="ess-quick-action-tile ess-quick-action-tile--plum"
+                onClick={() => navigate('/ess/timesheets')}
+              >
+                <div className="ess-quick-action-icon-wrap">
+                  <BezentIcon name="timesheets" size={20} color="currentColor" />
+                </div>
+                <span className="ess-quick-action-label">Timesheets</span>
+              </button>
+
+              <button
+                type="button"
+                className="ess-quick-action-tile ess-quick-action-tile--peach"
+                onClick={() => navigate('/ess/requests')}
+              >
+                <div className="ess-quick-action-icon-wrap">
+                  <BezentIcon name="helpdesk" size={20} color="currentColor" />
+                </div>
+                <span className="ess-quick-action-label">Helpdesk</span>
+              </button>
+
+              <button
+                type="button"
+                className="ess-quick-action-tile ess-quick-action-tile--teal"
+                onClick={() => navigate('/ess/documents')}
+              >
+                <div className="ess-quick-action-icon-wrap">
+                  <BezentIcon name="documents" size={20} color="currentColor" />
+                </div>
+                <span className="ess-quick-action-label">Documents</span>
+              </button>
+
+              <button
+                type="button"
+                className="ess-quick-action-tile ess-quick-action-tile--more"
+                onClick={() => setIsMoreQuickActionsOpen(true)}
+              >
+                <div className="ess-quick-action-icon-wrap">
+                  <BezentIcon name="documents" size={20} color="currentColor" />
+                </div>
+                <span className="ess-quick-action-label">More ›</span>
+              </button>
+
+              <button
+                type="button"
                 className="ess-quick-action-tile ess-quick-action-tile--blue"
                 onClick={() => navigate('/ess/leave')}
               >
@@ -408,39 +500,6 @@ export function EssDashboardPage() {
 
               <button
                 type="button"
-                className="ess-quick-action-tile ess-quick-action-tile--more"
-                onClick={() => setIsMoreQuickActionsOpen(true)}
-              >
-                <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="documents" size={20} color="currentColor" />
-                </div>
-                <span className="ess-quick-action-label">More ›</span>
-              </button>
-
-              <button
-                type="button"
-                className="ess-quick-action-tile ess-quick-action-tile--peach"
-                onClick={() => navigate('/ess/requests')}
-              >
-                <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="helpdesk" size={20} color="currentColor" />
-                </div>
-                <span className="ess-quick-action-label">Helpdesk</span>
-              </button>
-
-              <button
-                type="button"
-                className="ess-quick-action-tile ess-quick-action-tile--teal"
-                onClick={() => navigate('/ess/documents')}
-              >
-                <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="documents" size={20} color="currentColor" />
-                </div>
-                <span className="ess-quick-action-label">Documents</span>
-              </button>
-
-              <button
-                type="button"
                 className="ess-quick-action-tile ess-quick-action-tile--rose"
                 onClick={() => navigate('/ess/profile')}
               >
@@ -460,55 +519,48 @@ export function EssDashboardPage() {
                 </div>
                 <span className="ess-quick-action-label">Learning</span>
               </button>
-
-              <button
-                type="button"
-                className="ess-quick-action-tile ess-quick-action-tile--plum"
-                onClick={() => navigate('/ess/timesheets')}
-              >
-                <div className="ess-quick-action-icon-wrap">
-                  <BezentIcon name="timesheets" size={20} color="currentColor" />
-                </div>
-                <span className="ess-quick-action-label">Timesheets</span>
-              </button>
             </div>
           </div>
         </div>
 
-        {/* ── 3. Monthly Attendance Snapshot (Compact Reference Layout) ─── */}
-        <AttendanceMonthlyCalendar
-          variant="compact"
-          initialDate={selectedMonthDate}
-          summary={monthSummary}
-          history={monthHistory}
-          loading={monthLoading}
-          onMonthChange={handleMonthChange}
-          onViewDetailsClick={() => navigate('/ess/attendance')}
-        />
+        {/* ── Col 2 on Desktop: Calendar + Next Holiday ── */}
+        <div className="ess-desktop-right-col">
+          {/* ── 3. Monthly Attendance Snapshot (Compact Reference Layout) ─── */}
+          <AttendanceMonthlyCalendar
+            variant="compact"
+            hasScheduledShift={Boolean(today.shift?.isAssigned)}
+            initialDate={selectedMonthDate}
+            summary={monthSummary}
+            history={monthHistory}
+            loading={monthLoading}
+            onMonthChange={handleMonthChange}
+            onViewDetailsClick={() => navigate('/ess/attendance')}
+          />
 
-        {/* ── 4. Compact 1-Line Next Holiday Strip ───────────────────── */}
-        {nextHoliday && (
-          <div className="ess-next-holiday-strip">
-            <div className="ess-next-holiday-info">
-              <span className="ess-next-holiday-icon" aria-hidden="true">
-                <BezentIcon name="calendar" size={15} color="currentColor" />
-              </span>
-              <span className="ess-next-holiday-text">
-                Next Holiday:{' '}
-                <strong>
-                  {nextHoliday.dateLabel} · {nextHoliday.name}
-                </strong>
-              </span>
+          {/* ── 4. Compact 1-Line Next Holiday Strip ───────────────────── */}
+          {nextHoliday && (
+            <div className="ess-next-holiday-strip">
+              <div className="ess-next-holiday-info">
+                <span className="ess-next-holiday-icon" aria-hidden="true">
+                  <BezentIcon name="calendar" size={15} color="currentColor" />
+                </span>
+                <span className="ess-next-holiday-text">
+                  Next Holiday:{' '}
+                  <strong>
+                    {nextHoliday.dateLabel} · {nextHoliday.name}
+                  </strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ess-next-holiday-link"
+                onClick={() => navigate('/ess/leave')}
+              >
+                <span>Calendar →</span>
+              </button>
             </div>
-            <button
-              type="button"
-              className="ess-next-holiday-link"
-              onClick={() => navigate('/ess/leave')}
-            >
-              <span>Calendar →</span>
-            </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* ── 5. Leave Balance Card ──────────────────────────────────── */}
         <div className="ess-panel-card ess-leave-balance-card">
@@ -596,7 +648,26 @@ export function EssDashboardPage() {
             <div className="ess-leave-balance-next">
               <span className="ess-leave-balance-next-dot" aria-hidden="true" />
               <span>
-                Next planned: <strong>{data.nextApprovedLeave || 'No upcoming leave'}</strong>
+                Next planned:{' '}
+                <strong>
+                  {(() => {
+                    if (data.nextApprovedLeave) return data.nextApprovedLeave;
+                    if (nextPlannedLeave) return nextPlannedLeave;
+                    const todayKey = getLocalCalendarDateKey();
+                    const futureLeave = monthHistory
+                      .filter((r) => r.status === 'on_leave' && r.date >= todayKey)
+                      .sort((a, b) => a.date.localeCompare(b.date))[0];
+                    if (futureLeave) {
+                      const [fy, fm, fd] = futureLeave.date.split('-').map(Number);
+                      if (fy && fm && fd) {
+                        const fDate = new Date(fy, fm - 1, fd);
+                        const mon = fDate.toLocaleDateString([], { month: 'short' });
+                        return `${String(fd).padStart(2, '0')} ${mon} · Approved Leave`;
+                      }
+                    }
+                    return 'No upcoming leave';
+                  })()}
+                </strong>
               </span>
             </div>
             <button
@@ -675,7 +746,149 @@ export function EssDashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* ── 6. Desktop Company Feeds (Row 3, Col 1) ─────────────── */}
+        <section className="ess-desktop-feeds-card" aria-label="Company Feeds">
+          <div className="ess-desktop-feeds-header">
+            <div className="ess-desktop-feeds-title-group">
+              <span className="ess-desktop-feeds-icon" aria-hidden="true">
+                <BezentIcon name="bell" size={14} color="currentColor" />
+              </span>
+              <h3 className="ess-desktop-feeds-title">Company Feeds</h3>
+            </div>
+            <div className="ess-desktop-feeds-header-right">
+              {(data.companyFeed?.length ?? 0) > 0 && (
+                <span className="ess-desktop-feeds-count">
+                  {data.companyFeed.length} {data.companyFeed.length === 1 ? 'update' : 'updates'}
+                </span>
+              )}
+              {(data.companyFeed?.length ?? 0) > 2 && (
+                <button
+                  type="button"
+                  className="ess-desktop-feeds-view-all"
+                  onClick={() => setIsAllFeedsModalOpen(true)}
+                >
+                  View all →
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!data.companyFeed || data.companyFeed.length === 0 ? (
+            <div className="ess-desktop-feeds-empty">No recent company updates</div>
+          ) : (
+            <div className="ess-desktop-feeds-list">
+              {data.companyFeed.slice(0, 2).map((item) => {
+                const isWished = Boolean(wishedFeedIds[item.id]);
+                const actionLabel =
+                  item.type === 'birthday'
+                    ? isWished
+                      ? 'Wished'
+                      : 'Wish'
+                    : item.type === 'new_joiner'
+                      ? isWished
+                        ? 'Welcomed'
+                        : 'Say Hi'
+                      : isWished
+                        ? 'Liked'
+                        : 'Like';
+
+                return (
+                  <div key={item.id} className="ess-desktop-feed-item">
+                    <div
+                      className={`ess-desktop-feed-avatar ess-desktop-feed-avatar--${item.type}`}
+                    >
+                      {item.posterData?.avatarUrl ? (
+                        <img
+                          src={item.posterData.avatarUrl}
+                          alt={item.posterData.employeeName || item.title}
+                          className="ess-desktop-feed-avatar-img"
+                        />
+                      ) : (
+                        <span className="ess-desktop-feed-avatar-initials">
+                          {getFeedInitials(item)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="ess-desktop-feed-body">
+                      <div className="ess-desktop-feed-top-line">
+                        <span
+                          className={`ess-desktop-feed-badge ess-desktop-feed-badge--${item.type}`}
+                        >
+                          {item.badge}
+                        </span>
+                        <span className="ess-desktop-feed-item-title">{item.title}</span>
+                      </div>
+                      {item.subtitle && (
+                        <div className="ess-desktop-feed-item-sub">{item.subtitle}</div>
+                      )}
+                    </div>
+
+                    <div className="ess-desktop-feed-right">
+                      <button
+                        type="button"
+                        className={`ess-desktop-feed-action-btn ess-desktop-feed-action-btn--${item.type} ${
+                          isWished ? 'is-done' : ''
+                        }`.trim()}
+                        onClick={() => {
+                          if (isWished) return;
+                          setWishedFeedIds((prev) => ({ ...prev, [item.id]: true }));
+                          toast.success(
+                            item.type === 'birthday'
+                              ? 'Birthday wish sent!'
+                              : item.type === 'new_joiner'
+                                ? 'Welcome note sent!'
+                                : 'Reacted to update!',
+                          );
+                        }}
+                      >
+                        {actionLabel}
+                      </button>
+                      {item.date && <span className="ess-desktop-feed-date">{item.date}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
+
+      <Modal
+        isOpen={isAllFeedsModalOpen}
+        onClose={() => setIsAllFeedsModalOpen(false)}
+        title="Company Feeds"
+        size="md"
+      >
+        <div className="ess-desktop-feeds-modal-list">
+          {(data.companyFeed ?? []).map((item) => (
+            <div key={item.id} className="ess-desktop-feed-item">
+              <div className={`ess-desktop-feed-avatar ess-desktop-feed-avatar--${item.type}`}>
+                {item.posterData?.avatarUrl ? (
+                  <img
+                    src={item.posterData.avatarUrl}
+                    alt={item.posterData.employeeName || item.title}
+                    className="ess-desktop-feed-avatar-img"
+                  />
+                ) : (
+                  <span className="ess-desktop-feed-avatar-initials">{getFeedInitials(item)}</span>
+                )}
+              </div>
+              <div className="ess-desktop-feed-body">
+                <div className="ess-desktop-feed-top-line">
+                  <span className={`ess-desktop-feed-badge ess-desktop-feed-badge--${item.type}`}>
+                    {item.badge}
+                  </span>
+                  <span className="ess-desktop-feed-item-title">{item.title}</span>
+                </div>
+                {item.subtitle && <div className="ess-desktop-feed-item-sub">{item.subtitle}</div>}
+              </div>
+              {item.date && <span className="ess-desktop-feed-date">{item.date}</span>}
+            </div>
+          ))}
+        </div>
+      </Modal>
     </Page>
   );
 }

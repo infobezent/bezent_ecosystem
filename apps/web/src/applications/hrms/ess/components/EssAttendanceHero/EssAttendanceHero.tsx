@@ -502,6 +502,8 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
     isCheckedOutState,
     workLocation,
     attendance.currentBreakType,
+    attendance.currentBreakStartTime,
+    currentBreakElapsedSeconds,
   ]);
 
   const isShiftAssigned = attendance.shift?.isAssigned !== false && Boolean(attendance.shift?.name);
@@ -556,7 +558,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
           viewBox="0 0 360 132"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          preserveAspectRatio="xMaxYMax slice"
+          preserveAspectRatio="xMaxYMax meet"
           aria-hidden="true"
         >
           <defs>
@@ -775,7 +777,32 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
               <span>
                 {greeting}, {employee.firstName}
               </span>
-              <TimeOfDayIcon ianaTimezone={resolvedIanaTimezone} forcedPeriod={forcedTimePeriod} />
+              <span
+                className="ess-hero-time-icon-wrap"
+                title={
+                  timePeriod === 'morning'
+                    ? 'Morning · Local time'
+                    : timePeriod === 'afternoon'
+                      ? 'Afternoon · Local time'
+                      : timePeriod === 'evening'
+                        ? 'Evening · Local time'
+                        : 'Night · Local time'
+                }
+                aria-label={
+                  timePeriod === 'morning'
+                    ? 'Morning local time'
+                    : timePeriod === 'afternoon'
+                      ? 'Afternoon local time'
+                      : timePeriod === 'evening'
+                        ? 'Evening local time'
+                        : 'Night local time'
+                }
+              >
+                <TimeOfDayIcon
+                  ianaTimezone={resolvedIanaTimezone}
+                  forcedPeriod={forcedTimePeriod}
+                />
+              </span>
             </h1>
             <div className="ess-hero-meta-row">
               <span>
@@ -784,7 +811,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
               </span>
               {onViewProfileClick && (
                 <>
-                  <span className="ess-hero-profile-link" aria-hidden="true">
+                  <span className="ess-hero-profile-sep" aria-hidden="true">
                     ·
                   </span>
                   <button
@@ -805,7 +832,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
             <button
               type="button"
               id="dashboard-break-btn"
-              className="ess-hero-btn ess-hero-btn-primary"
+              className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--break-end"
               onClick={() => onEndBreak?.()}
               disabled={punchLoading}
               aria-label="End break"
@@ -820,7 +847,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
               <button
                 type="button"
                 id="dashboard-break-btn"
-                className="ess-hero-btn ess-hero-btn-secondary"
+                className="ess-hero-btn ess-hero-btn-secondary ess-hero-btn--break-start"
                 onClick={() => onStartBreak?.()}
                 disabled={punchLoading}
               >
@@ -829,7 +856,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
               <button
                 type="button"
                 id="dashboard-check-out-btn"
-                className="ess-hero-btn ess-hero-btn-primary"
+                className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--checkout"
                 onClick={onCheckOut}
                 disabled={!canCheckOut || punchLoading}
                 title={checkOutDisabledReason}
@@ -845,7 +872,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
             <button
               type="button"
               id="dashboard-check-in-btn"
-              className="ess-hero-btn ess-hero-btn-primary"
+              className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--checkin"
               onClick={onCheckIn}
               disabled={!canCheckIn || punchLoading}
               title={checkInDisabledReason}
@@ -857,7 +884,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
           )}
         </div>
 
-        <span className="ess-hero-banner-shift">{bannerShiftLabel}</span>
+        {isShiftAssigned && <span className="ess-hero-banner-shift">{bannerShiftLabel}</span>}
       </header>
 
       {/* ── Row 2: Status Panel ── */}
@@ -939,7 +966,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
             <div className="ess-mobile-status-actions">
               <button
                 type="button"
-                className="ess-hero-btn ess-hero-btn-primary ess-mobile-btn-span"
+                className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--break-end ess-mobile-btn-span"
                 onClick={() => onEndBreak?.()}
                 disabled={punchLoading}
                 aria-label="End break"
@@ -1027,7 +1054,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                       <span className="ess-hero-worked-label">
                         {isCheckedOutState ? 'total worked' : 'worked today'}
                       </span>
-                      {!isCheckedOutState && shiftMinutes > netWorkedMinutes && (
+                      {isShiftAssigned && !isCheckedOutState && shiftMinutes > netWorkedMinutes && (
                         <span className="ess-hero-worked-remaining">
                           <svg
                             width="12"
@@ -1119,7 +1146,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                 {hasPunchedIn && (
                   <button
                     type="button"
-                    className="ess-hero-btn ess-hero-btn-secondary"
+                    className="ess-hero-btn ess-hero-btn-secondary ess-hero-btn--break-start"
                     onClick={() => onStartBreak?.()}
                     disabled={punchLoading}
                   >
@@ -1150,7 +1177,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                 {!hasPunchedIn ? (
                   <button
                     type="button"
-                    className="ess-hero-btn ess-hero-btn-primary ess-mobile-btn-span"
+                    className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--checkin ess-mobile-btn-span"
                     onClick={onCheckIn}
                     disabled={!canCheckIn || punchLoading}
                     title={checkInDisabledReason}
@@ -1161,7 +1188,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                 ) : (
                   <button
                     type="button"
-                    className="ess-hero-btn ess-hero-btn-primary"
+                    className="ess-hero-btn ess-hero-btn-primary ess-hero-btn--checkout"
                     onClick={onCheckOut}
                     disabled={!canCheckOut || punchLoading}
                     title={checkOutDisabledReason}
