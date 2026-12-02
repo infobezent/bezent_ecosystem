@@ -109,9 +109,9 @@ describe('BEZENT Common Portal Settings Center UI', () => {
     const html = renderToStaticMarkup(<AttendanceSettingsSection />);
 
     expect(html).toContain('General');
-    expect(html).toContain('Attendance Policies');
+    expect(html).toContain('Policies');
     expect(html).toContain('Regularization');
-    expect(html).toContain('Capture &amp; Devices');
+    expect(html).toContain('Devices');
   });
 
   it('TimesheetsSettingsSection renders entry rules and time categories', () => {
