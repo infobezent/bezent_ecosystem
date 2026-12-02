@@ -389,6 +389,12 @@ export function EssAttendancePage() {
   return (
     <Page>
       <div className="ess-att-page">
+        <header className="ess-att-page-header">
+          <div className="ess-att-page-header-text">
+            <h1 className="ess-att-page-title">My Attendance</h1>
+          </div>
+        </header>
+
         {/* ── 1. Today's Live Punch & Shift Card ─────────────────── */}
         <section className="ess-att-hero-card" aria-label="Today's Live Punch & Shift">
           <div className="ess-att-hero-left">

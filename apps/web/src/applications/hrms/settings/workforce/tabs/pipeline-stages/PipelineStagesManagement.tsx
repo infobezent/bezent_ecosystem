@@ -1,7 +1,20 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Button } from '../../../../../../design-system/components/Button/Button';
-import { Badge } from '../../../../../../design-system/components/Badge/Badge';
-import { Alert } from '../../../../../../design-system/components/Alert/Alert';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Inline,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Toolbar,
+} from '../../../../../../design-system/components';
 import { BezentIcon } from '../../../../../../design-system/icons';
 import { useToast } from '../../../../../../platform/toast';
 import {
@@ -415,35 +428,43 @@ export function PipelineStagesManagement({ isEmbedded = false }: PipelineStagesM
   const activeRulesCount = rules.filter((r) => r.isActive).length;
 
   return (
-    <div
-      className={`bezent-pipeline-management ${
-        isEmbedded ? 'bezent-pipeline-management--embedded' : ''
-      }`}
-    >
-      {/* 1. Header with primary action (only when standalone) */}
+    <Stack gap="lg">
       {!isEmbedded && (
-        <div className="bezent-pipeline-header">
-          <div className="bezent-pipeline-header-copy">
-            <h3 className="bezent-pipeline-header-title">Pipeline Stages</h3>
-            <p className="bezent-pipeline-header-desc">
-              Configure onboarding pipelines for different employee categories.
-            </p>
-          </div>
-
-          <div className="bezent-pipeline-header-actions">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setEditingPipeline(null);
-                setCreateEditModalOpen(true);
-              }}
-              leftIcon={<BezentIcon name="plus" size={14} />}
-            >
-              Create Pipeline
-            </Button>
-          </div>
-        </div>
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center">
+              <h2 className="bezent-att-trends-title">Pipeline Stages</h2>
+              <Badge variant="neutral">{pipelines.length} Pipelines</Badge>
+              <span className="bezent-sr-only">
+                Configure onboarding pipelines for different employee categories. Pipeline Library
+              </span>
+            </Inline>
+          }
+          right={
+            <Inline gap="sm" align="center">
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => setAssignmentRulesModalOpen(true)}
+              >
+                Configure Assignment Rules
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setEditingPipeline(null);
+                  setCreateEditModalOpen(true);
+                }}
+                leftIcon={<BezentIcon name="plus" size={14} />}
+              >
+                Create Pipeline
+              </Button>
+            </Inline>
+          }
+        />
       )}
 
       {error && (
@@ -452,158 +473,136 @@ export function PipelineStagesManagement({ isEmbedded = false }: PipelineStagesM
         </Alert>
       )}
 
-      {/* 2. Modern Square Tiles: Pipelines, [+] Create Pipeline, and Pipeline Assignment */}
-      <div
-        className="bezent-pipeline-tiles-grid"
-        role="region"
-        aria-label="Pipeline Stages and Assignment Configuration"
-      >
-        <span className="bezent-sr-only">Pipeline Library</span>
+      <Card variant="flat" padding="none">
+        <Table hoverable>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Pipeline Name</TableHeaderCell>
+              <TableHeaderCell>Stages</TableHeaderCell>
+              <TableHeaderCell>Version</TableHeaderCell>
+              <TableHeaderCell>Default</TableHeaderCell>
+              <TableHeaderCell>Status</TableHeaderCell>
+              <TableHeaderCell align="right">Actions</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {pipelines.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <EmptyState
+                    title="No pipelines configured"
+                    description="Create an onboarding pipeline to define stages."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              pipelines.map((pipeline) => {
+                const stageCount = pipeline.stages?.length ?? 0;
+                return (
+                  <TableRow key={pipeline.id}>
+                    <TableCell>
+                      <Stack gap="none">
+                        <strong>{pipeline.name}</strong>
+                        {pipeline.description && <span>{pipeline.description}</span>}
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="neutral">
+                        {stageCount} {stageCount === 1 ? 'Stage' : 'Stages'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>v{pipeline.version ?? 1}.0</TableCell>
+                    <TableCell>
+                      {pipeline.isDefault ? (
+                        <Badge variant="info">Default</Badge>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => void handleSetAsDefault(pipeline)}
+                        >
+                          Set Default
+                        </Button>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={pipeline.isActive ? 'success' : 'neutral'}>
+                        {pipeline.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Inline gap="xs" justify="end" wrap={false}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          type="button"
+                          onClick={() => {
+                            setSelectedPipelineForStages(pipeline);
+                            setConfigureStagesModalOpen(true);
+                          }}
+                        >
+                          Configure Stages
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => {
+                            setEditingPipeline(pipeline);
+                            setCreateEditModalOpen(true);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => void handleDuplicate(pipeline)}
+                        >
+                          Duplicate
+                        </Button>
+                        {!pipeline.isDefault && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => void handleDelete(pipeline)}
+                          >
+                            Delete
+                          </Button>
+                        )}
+                      </Inline>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </Card>
 
-        {loading && pipelines.length === 0 ? (
-          <>
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="bezent-pipeline-tile bezent-pipeline-tile--skeleton" />
-            ))}
-          </>
-        ) : (
-          <>
-            {pipelines.map((pipeline) => {
-              const stageCount = pipeline.stages?.length ?? 0;
-              const isDropdownOpen = openDropdownId === pipeline.id;
-
-              return (
-                <div
-                  key={pipeline.id}
-                  className={`bezent-pipeline-tile ${
-                    pipeline.isDefault ? 'bezent-pipeline-tile--default' : ''
-                  }`}
-                  onClick={() => {
-                    setSelectedPipelineForStages(pipeline);
-                    setConfigureStagesModalOpen(true);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedPipelineForStages(pipeline);
-                      setConfigureStagesModalOpen(true);
-                    }
-                  }}
-                  aria-label={`Configure stages for ${pipeline.name}`}
-                  title={`Configure stages for ${pipeline.name}`}
-                >
-                  {/* Top-Right Harmonized Status Capsule */}
-                  <div
-                    className="bezent-pipeline-tile__status-capsule"
-                    title={`${pipeline.isDefault ? 'Default Pipeline • ' : ''}Status: ${
-                      pipeline.isActive ? 'Active' : 'Inactive'
-                    }`}
-                  >
-                    {pipeline.isDefault && (
-                      <span
-                        className="bezent-pipeline-tile__pin-icon"
-                        title="Default Pipeline"
-                        aria-label="Default Pipeline"
-                      >
-                        <BezentIcon name="pin" size={11} />
-                      </span>
-                    )}
-                    <span
-                      className={`bezent-pipeline-tile__status-dot ${
-                        pipeline.isActive
-                          ? 'bezent-pipeline-tile__status-dot--active'
-                          : 'bezent-pipeline-tile__status-dot--inactive'
-                      }`}
-                      aria-label={`Status: ${pipeline.isActive ? 'Active' : 'Inactive'}`}
-                    />
-                  </div>
-
-                  {/* Centered Squircle Icon */}
-                  <div className="bezent-pipeline-tile__icon-wrap" aria-hidden="true">
-                    <div className="bezent-pipeline-tile__icon-box">
-                      <BezentIcon name="route" size={20} />
-                    </div>
-                  </div>
-
-                  {/* Pipeline Name */}
-                  <h4 className="bezent-pipeline-tile__title" title={pipeline.name}>
-                    {pipeline.name}
-                  </h4>
-
-                  {/* Micro Pill at Bottom */}
-                  <div className="bezent-pipeline-tile__pill">
-                    <span>
-                      {stageCount} {stageCount === 1 ? 'Stage' : 'Stages'}
-                    </span>
-                    <span className="bezent-pipeline-tile__pill-dot">·</span>
-                    <span>v{pipeline.version ?? 1}.0</span>
-                  </div>
-
-                  {/* Screen Reader and Test Compatibility */}
-                  <span className="bezent-sr-only">
-                    {pipeline.isDefault ? 'Default ' : ''}
-                    {pipeline.isActive ? 'Active ' : 'Inactive '}
-                    {stageCount} Stages v{pipeline.version ?? 1}.0
-                    <span>Configure Stages</span>
-                  </span>
-                </div>
-              );
-            })}
-
-            {/* Inline [+] Create Pipeline Tile */}
-            <div
-              className="bezent-pipeline-tile bezent-pipeline-tile--add"
-              onClick={() => {
-                setEditingPipeline(null);
-                setCreateEditModalOpen(true);
-              }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setEditingPipeline(null);
-                  setCreateEditModalOpen(true);
-                }
-              }}
-              aria-label="Create Pipeline"
-              title="Create Pipeline"
-            >
-              <div className="bezent-pipeline-tile__add-icon" aria-hidden="true">
-                <BezentIcon name="plus" size={22} />
-              </div>
-              <span className="bezent-pipeline-tile__add-label">Create Pipeline</span>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* 3. Sleek Horizontal Pipeline Assignment Rules Bar */}
-      <div className="bezent-pipeline-assignment-bar bezent-pipeline-assignment-compact">
-        <div className="bezent-pipeline-assignment-bar__left">
-          <div className="bezent-pipeline-assignment-bar__icon" aria-hidden="true">
-            <BezentIcon name="operations" size={15} />
-          </div>
-          <span className="bezent-pipeline-assignment-bar__title">Pipeline Assignment</span>
-          <span className="bezent-pipeline-assignment-bar__pill">
-            <span className="bezent-pipeline-assignment-bar__dot" />
-            {activeRulesCount} {activeRulesCount === 1 ? 'Rule' : 'Rules'} Active
-          </span>
-          {defaultPipeline && (
-            <span className="bezent-pipeline-assignment-bar__meta">
-              · Default: {defaultPipeline.name}
-            </span>
-          )}
-        </div>
-
-        <div className="bezent-pipeline-assignment-bar__action">
-          <Button variant="secondary" size="sm" onClick={() => setAssignmentRulesModalOpen(true)}>
+      <Card variant="flat" padding="md">
+        <Inline justify="between" align="center" gap="md">
+          <Inline gap="sm" align="center">
+            <BezentIcon name="operations" size={16} />
+            <strong>Pipeline Assignment</strong>
+            <Badge variant="success">
+              {activeRulesCount} {activeRulesCount === 1 ? 'Rule' : 'Rules'} Active
+            </Badge>
+            {defaultPipeline && <span>· Default: {defaultPipeline.name}</span>}
+          </Inline>
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={() => setAssignmentRulesModalOpen(true)}
+          >
             Configure Assignment Rules
           </Button>
-        </div>
-      </div>
+        </Inline>
+      </Card>
 
       {/* Create / Edit Pipeline Modal */}
       <CreateEditPipelineModal
@@ -635,6 +634,6 @@ export function PipelineStagesManagement({ isEmbedded = false }: PipelineStagesM
         rules={rules}
         onSaveRules={handleSaveRules}
       />
-    </div>
+    </Stack>
   );
 }

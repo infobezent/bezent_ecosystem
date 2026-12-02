@@ -1,6 +1,20 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Button } from '../../../../../../design-system/components/Button/Button';
-import { Alert } from '../../../../../../design-system/components/Alert/Alert';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Inline,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Toolbar,
+} from '../../../../../../design-system/components';
 import { BezentIcon } from '../../../../../../design-system/icons';
 import { useToast } from '../../../../../../platform/toast';
 import {
@@ -434,175 +448,152 @@ export function ChecklistTemplatesManagement({
   };
 
   return (
-    <div
-      className={`bezent-checklist-management ${
-        isEmbedded ? 'bezent-checklist-management--embedded' : ''
-      }`}
-    >
-      {/* 1. Header with primary action (only when standalone) */}
-      {!isEmbedded && (
-        <div className="bezent-checklist-header">
-          <div className="bezent-checklist-header-copy">
-            <h3 className="bezent-checklist-header-title">Checklist Templates</h3>
-            <p className="bezent-checklist-header-desc">
-              Create and assign onboarding task checklists for HR, IT, managers, and new hires.
-            </p>
-          </div>
+    <Stack gap="lg">
+      <Toolbar
+        className={isEmbedded ? undefined : 'bezent-checklist-header'}
+        left={
+          isEmbedded ? (
+            <span className="bezent-sr-only">Checklist Templates</span>
+          ) : (
+            <Inline gap="sm" align="center">
+              <h2 className="bezent-att-trends-title">Checklist Templates</h2>
+              <Badge variant="neutral">{templates.length} Templates</Badge>
+              <span className="bezent-sr-only">
+                Create and assign onboarding task checklists for HR, IT, managers, and new hires.
+              </span>
+            </Inline>
+          )
+        }
+        right={
+          <Button
+            variant="primary"
+            size="sm"
+            type="button"
+            onClick={() => {
+              setEditingTemplate(null);
+              setModalInitialTab('details');
+              setCreateEditModalOpen(true);
+            }}
+            leftIcon={<BezentIcon name="plus" size={14} />}
+          >
+            Create Template
+          </Button>
+        }
+      />
 
-          <div className="bezent-checklist-header-actions">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setEditingTemplate(null);
-                setModalInitialTab('details');
-                setCreateEditModalOpen(true);
-              }}
-              leftIcon={<BezentIcon name="plus" size={14} />}
-            >
-              Create Template
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Action alerts */}
       {error && (
         <Alert variant="danger" title="Error">
           {error}
         </Alert>
       )}
 
-      {/* 2. Modern Square Tiles: Checklist Templates & [+] Create Template */}
-      <div
-        className="bezent-checklist-tiles-grid"
-        role="region"
-        aria-label="Checklist Templates Library"
-      >
-        <span className="bezent-sr-only">Checklist Templates</span>
-
-        {loading && templates.length === 0 ? (
-          <>
-            {[1, 2].map((i) => (
-              <div key={i} className="bezent-checklist-tile bezent-checklist-tile--skeleton" />
-            ))}
-          </>
-        ) : (
-          <>
-            {templates.map((tpl) => {
-              const taskCount = tpl.tasks?.length ?? 0;
-              const groupCount = tpl.groups?.length ?? (taskCount > 0 ? 1 : 0);
-              const isDropdownOpen = openDropdownId === tpl.id;
-
-              return (
-                <div
-                  key={tpl.id}
-                  className="bezent-checklist-tile"
-                  onClick={() => {
-                    setEditingTemplate(tpl);
-                    setModalInitialTab('tasks');
-                    setCreateEditModalOpen(true);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setEditingTemplate(tpl);
-                      setModalInitialTab('tasks');
-                      setCreateEditModalOpen(true);
-                    }
-                  }}
-                  aria-label={`Configure tasks for ${tpl.name}`}
-                  title={`Configure tasks for ${tpl.name}`}
-                >
-                  {/* Top-Right Harmonized Status Capsule */}
-                  <div
-                    className="bezent-checklist-tile__status-capsule"
-                    title={`Category: ${tpl.category} • Status: ${
-                      tpl.isActive ? 'Active' : 'Inactive'
-                    }`}
-                  >
-                    <span className="bezent-checklist-tile__category-text">
-                      {tpl.category?.toLowerCase() === 'general' ? 'GEN' : tpl.category}
-                    </span>
-                    <span
-                      className={`bezent-checklist-tile__status-dot ${
-                        tpl.isActive
-                          ? 'bezent-checklist-tile__status-dot--active'
-                          : 'bezent-checklist-tile__status-dot--inactive'
-                      }`}
-                      aria-label={`Status: ${tpl.isActive ? 'Active' : 'Inactive'}`}
-                    />
-                  </div>
-
-                  {/* Center Squircle Icon */}
-                  <div className="bezent-checklist-tile__icon-wrap" aria-hidden="true">
-                    <div
-                      className={`bezent-checklist-tile__icon-box ${
-                        tpl.category?.toLowerCase() === 'it'
-                          ? 'bezent-checklist-tile__icon-box--it'
-                          : 'bezent-checklist-tile__icon-box--general'
-                      }`}
-                    >
-                      <BezentIcon name="checklist" size={20} />
-                    </div>
-                  </div>
-
-                  {/* Title */}
-                  <h4 className="bezent-checklist-tile__title" title={tpl.name}>
-                    {tpl.name}
-                  </h4>
-
-                  {/* Micro Pill */}
-                  <div className="bezent-checklist-tile__pill">
-                    <span>
+      <Card variant="flat" padding="none">
+        <Table hoverable>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Template Name</TableHeaderCell>
+              <TableHeaderCell>Category</TableHeaderCell>
+              <TableHeaderCell>Tasks</TableHeaderCell>
+              <TableHeaderCell>Groups</TableHeaderCell>
+              <TableHeaderCell>Status</TableHeaderCell>
+              <TableHeaderCell align="right">Actions</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {templates.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <EmptyState
+                    title="No checklist templates configured"
+                    description="Create a checklist template to organize onboarding tasks."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              templates.map((tpl) => {
+                const taskCount = tpl.tasks?.length ?? 0;
+                const groupCount = tpl.groups?.length ?? (taskCount > 0 ? 1 : 0);
+                return (
+                  <TableRow key={tpl.id}>
+                    <TableCell>
+                      <Stack gap="none">
+                        <strong>{tpl.name}</strong>
+                        {tpl.description && <span>{tpl.description}</span>}
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="neutral">{tpl.category}</Badge>
+                    </TableCell>
+                    <TableCell>
                       {taskCount} {taskCount === 1 ? 'Task' : 'Tasks'}
-                    </span>
-                    <span className="bezent-checklist-tile__pill-dot">·</span>
-                    <span>
+                    </TableCell>
+                    <TableCell>
                       {groupCount} {groupCount === 1 ? 'Group' : 'Groups'}
-                    </span>
-                  </div>
-
-                  {/* Screen Reader and Test Compatibility */}
-                  <span className="bezent-sr-only">
-                    {tpl.category} {tpl.isActive ? 'Active' : 'Inactive'}
-                    <span>Configure Tasks</span>
-                  </span>
-                </div>
-              );
-            })}
-
-            {/* Inline [+] Create Template Tile */}
-            <div
-              className="bezent-checklist-tile bezent-checklist-tile--add"
-              onClick={() => {
-                setEditingTemplate(null);
-                setModalInitialTab('details');
-                setCreateEditModalOpen(true);
-              }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setEditingTemplate(null);
-                  setModalInitialTab('details');
-                  setCreateEditModalOpen(true);
-                }
-              }}
-              aria-label="Create Template"
-              title="Create Template"
-            >
-              <div className="bezent-checklist-tile__add-icon" aria-hidden="true">
-                <BezentIcon name="plus" size={22} />
-              </div>
-              <span className="bezent-checklist-tile__add-label">Create Template</span>
-            </div>
-          </>
-        )}
-      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={tpl.isActive ? 'success' : 'neutral'}>
+                        {tpl.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Inline gap="xs" justify="end" wrap={false}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          type="button"
+                          onClick={() => {
+                            setEditingTemplate(tpl);
+                            setModalInitialTab('tasks');
+                            setCreateEditModalOpen(true);
+                          }}
+                        >
+                          Configure Tasks
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => {
+                            setEditingTemplate(tpl);
+                            setModalInitialTab('details');
+                            setCreateEditModalOpen(true);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => void handleDuplicate(tpl)}
+                        >
+                          Duplicate
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => void handleToggleActive(tpl)}
+                        >
+                          {tpl.isActive ? 'Deactivate' : 'Activate'}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => void handleDelete(tpl)}
+                        >
+                          Delete
+                        </Button>
+                      </Inline>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </Card>
 
       {/* Create / Edit Template Modal (with Grouped Tasks Builder) */}
       <CreateEditTemplateModal
@@ -615,6 +606,6 @@ export function ChecklistTemplatesManagement({
         template={editingTemplate}
         initialTab={modalInitialTab}
       />
-    </div>
+    </Stack>
   );
 }

@@ -139,17 +139,8 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
         </Stack>
       ) : activeModule === 'templates' ? (
         <TemplatesSettingsSection onBack={() => setActiveModule('overview')} />
-      ) : activeModule === 'workforce' ||
-        activeModule === 'onboarding' ||
-        activeModule === 'employees' ||
-        activeModule === 'hr-settings' ? (
-        /* View 2: Unified Workforce Settings Workspace (ADR-019) */
-        <WorkforceSettingsSection onBack={() => setActiveModule('overview')} />
-      ) : activeModule === 'attendance' ? (
-        /* View 2b: Attendance Settings Workspace on SettingsShell */
-        <AttendanceSettingsSection onBack={() => setActiveModule('overview')} />
       ) : (
-        /* View 3: Other Module Configuration Workspaces */
+        /* Module Configuration Workspaces */
         <Stack gap="lg">
           <Toolbar
             left={
@@ -169,6 +160,15 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
 
           <div>
             {activeModule === 'dashboard' && <DashboardSettingsSection />}
+            {(activeModule === 'workforce' ||
+              activeModule === 'onboarding' ||
+              activeModule === 'employees' ||
+              activeModule === 'hr-settings') && (
+              <WorkforceSettingsSection onBack={() => setActiveModule('overview')} />
+            )}
+            {activeModule === 'attendance' && (
+              <AttendanceSettingsSection onBack={() => setActiveModule('overview')} />
+            )}
             {activeModule === 'leave' && <LeaveSettingsSection />}
             {activeModule === 'timesheets' && <TimesheetsSettingsSection />}
             {activeModule === 'performance' && <PerformanceSettingsSection />}

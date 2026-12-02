@@ -8146,3 +8146,852 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
     padding-bottom: 84px;
   }
 }
+
+/* ==========================================================================
+   ESS Leave Management Redesign (ess-leave-*)
+   ========================================================================== */
+
+.ess-leave-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ── Header ── */
+.ess-leave-header,
+.ess-att-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ess-leave-header-text,
+.ess-att-page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ess-leave-title,
+.ess-att-page-title {
+  margin: 0;
+  font-size: var(--font-page-title-size, 22px);
+  font-weight: var(--font-page-title-weight, 700);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.ess-leave-subtitle,
+.ess-att-page-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.ess-leave-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ess-leave-view-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg-subtle, #f1f5f9);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.ess-leave-view-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.ess-leave-view-link:hover {
+  color: var(--text-primary);
+}
+
+.ess-leave-view-link--active {
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.ess-leave-cycle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* ── 4 Compact KPI Indicators (Attendance KPI Card Style) ── */
+.ess-leave-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ess-leave-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: linear-gradient(180deg, #f4f7ff 0%, #ffffff 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.ess-leave-kpi-card--available .ess-att-kpi-icon-wrap {
+  color: var(--blue-600, #2563eb);
+  border-color: #dbeafe;
+}
+
+.ess-leave-kpi-card--taken .ess-att-kpi-icon-wrap {
+  color: var(--teal-600, #0d9488);
+  border-color: #ccfbf1;
+}
+
+.ess-leave-kpi-card--pending .ess-att-kpi-icon-wrap {
+  color: #d97706;
+  border-color: #fef3c7;
+}
+
+.ess-leave-kpi-card--approved .ess-att-kpi-icon-wrap {
+  color: var(--blue-600, #2563eb);
+  border-color: #dbeafe;
+}
+
+.ess-leave-kpi-sub {
+  font-size: 11.5px;
+  color: var(--text-muted, #64748b);
+}
+
+[data-theme='dark'] .ess-leave-kpi-card {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+[data-theme='dark'] .ess-leave-kpi-card .ess-att-kpi-icon-wrap {
+  background: var(--bg-subtle);
+  border-color: var(--border-subtle);
+}
+
+/* ── Two-Column Main Content ── */
+.ess-leave-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.ess-leave-section-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ess-leave-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ess-leave-section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ess-leave-section-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.ess-leave-link-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--action-blue, #2563eb);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ess-leave-link-btn:hover {
+  background: var(--bg-subtle, #f1f5f9);
+}
+
+/* ── Leave Balances 2-Column Grid ── */
+.ess-leave-balance-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ess-leave-balance-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+}
+
+.ess-leave-balance-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ess-leave-balance-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ess-leave-balance-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-subtle, #f8fafc);
+  color: var(--text-secondary);
+}
+
+.ess-leave-balance-code--info {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: var(--blue-700, #1d4ed8);
+}
+
+.ess-leave-balance-code--success {
+  background: rgba(13, 148, 136, 0.1);
+  border-color: rgba(13, 148, 136, 0.25);
+  color: var(--teal-700, #0f766e);
+}
+
+.ess-leave-balance-code--warning {
+  background: rgba(217, 119, 6, 0.1);
+  border-color: rgba(217, 119, 6, 0.25);
+  color: #b45309;
+}
+
+.ess-leave-balance-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ess-leave-balance-fraction {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ess-leave-balance-fraction span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ess-leave-balance-untracked-track {
+  height: 6px;
+  border-radius: 9999px;
+  border: 1px dashed var(--border-default, #cbd5e1);
+  background: var(--bg-subtle, #f1f5f9);
+}
+
+.ess-leave-balance-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ess-leave-balance-pct {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+[data-theme='dark'] .ess-leave-balance-code--info {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+[data-theme='dark'] .ess-leave-balance-code--success {
+  background: rgba(20, 184, 166, 0.2);
+  color: #5eead4;
+}
+
+[data-theme='dark'] .ess-leave-balance-code--warning {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+/* ── Upcoming Leaves List ── */
+.ess-leave-upcoming-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 24px 16px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-subtle, #e2e8f0);
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.ess-leave-upcoming-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+.ess-leave-upcoming-empty-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ess-leave-upcoming-empty-desc {
+  margin: 0;
+  max-width: 280px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.ess-leave-upcoming-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ess-leave-upcoming-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.ess-leave-upcoming-item:hover {
+  border-color: var(--action-blue, #2563eb);
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.ess-leave-upcoming-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ess-leave-upcoming-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ess-leave-upcoming-type {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ess-leave-upcoming-dates {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.ess-leave-upcoming-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ess-leave-upcoming-days {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── My Leave Requests Section ── */
+.ess-leave-requests-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ess-leave-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ess-leave-filter-pill {
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.ess-leave-filter-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--border-default, #cbd5e1);
+}
+
+.ess-leave-filter-pill--active {
+  background: var(--action-blue, #2563eb);
+  border-color: var(--action-blue, #2563eb);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.ess-leave-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ess-leave-controls-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.ess-leave-search-wrap {
+  min-width: 220px;
+  flex: 1;
+  max-width: 300px;
+}
+
+.ess-leave-date-filter {
+  width: 150px;
+}
+
+.ess-leave-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.ess-leave-sort-btn:hover {
+  color: var(--text-primary);
+}
+
+.ess-leave-table-desktop {
+  display: block;
+}
+
+.ess-leave-mobile-list {
+  display: none;
+}
+
+.ess-leave-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, #e2e8f0);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+/* ── Apply Leave Drawer ── */
+.ess-leave-summary-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.ess-leave-summary-title {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.ess-leave-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ess-leave-summary-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ess-leave-summary-metric-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ess-leave-summary-metric-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ess-leave-summary-metric-value--danger {
+  color: var(--status-danger-text, #dc2626);
+}
+
+/* ── Leave Calendar View ── */
+.ess-leave-cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ess-leave-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ess-leave-cal-month-label {
+  margin: 0;
+  min-width: 150px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ess-leave-cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ess-leave-cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ess-leave-cal-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+}
+
+.ess-leave-cal-dot--approved {
+  background: var(--blue-600, #2563eb);
+}
+
+.ess-leave-cal-dot--pending {
+  background: #d97706;
+}
+
+.ess-leave-cal-dot--holiday {
+  background: var(--teal-600, #0d9488);
+}
+
+.ess-leave-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--border-subtle, #e2e8f0);
+  border-left: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ess-leave-cal-weekday {
+  padding: 10px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  background: var(--bg-subtle, #f8fafc);
+  border-right: 1px solid var(--border-subtle, #e2e8f0);
+  border-bottom: 1px solid var(--border-subtle, #e2e8f0);
+  text-align: center;
+}
+
+.ess-leave-cal-cell {
+  min-height: 104px;
+  padding: 8px;
+  background: var(--bg-surface, #ffffff);
+  border-right: 1px solid var(--border-subtle, #e2e8f0);
+  border-bottom: 1px solid var(--border-subtle, #e2e8f0);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ess-leave-cal-cell--outside {
+  background: var(--bg-subtle, #f8fafc);
+  opacity: 0.55;
+}
+
+.ess-leave-cal-cell--today {
+  background: rgba(37, 99, 235, 0.04);
+}
+
+.ess-leave-cal-day-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ess-leave-cal-cell--today .ess-leave-cal-day-num {
+  background: var(--action-blue, #2563eb);
+  color: #ffffff;
+}
+
+.ess-leave-cal-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ess-leave-cal-pill {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ess-leave-cal-pill--approved {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--blue-700, #1d4ed8);
+  cursor: pointer;
+}
+
+.ess-leave-cal-pill--pending {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border: 1px dashed rgba(217, 119, 6, 0.45);
+  cursor: pointer;
+}
+
+.ess-leave-cal-pill--holiday {
+  background: rgba(13, 148, 136, 0.12);
+  color: var(--teal-700, #0f766e);
+}
+
+/* ── Dark Theme Overrides ── */
+[data-theme='dark'] .ess-leave-view-link--active {
+  background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='dark'] .ess-leave-cal-pill--approved {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+[data-theme='dark'] .ess-leave-cal-pill--pending {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+[data-theme='dark'] .ess-leave-cal-pill--holiday {
+  background: rgba(20, 184, 166, 0.2);
+  color: #5eead4;
+}
+
+/* ── Responsive Breakpoints ── */
+@media (max-width: 1024px) {
+  .ess-leave-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .ess-leave-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ess-leave-balance-list {
+    grid-template-columns: 1fr;
+  }
+
+  .ess-leave-table-desktop {
+    display: none;
+  }
+
+  .ess-leave-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ess-leave-mobile-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle, #e2e8f0);
+    background: var(--bg-surface, #ffffff);
+  }
+
+  .ess-leave-mobile-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ess-leave-mobile-card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+
+  .ess-leave-mobile-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle, #e2e8f0);
+  }
+
+  .ess-leave-date-filter {
+    flex: 1;
+    min-width: 130px;
+  }
+
+  .ess-leave-cal-cell {
+    min-height: 76px;
+    padding: 5px;
+  }
+
+  .ess-leave-cal-pill {
+    font-size: 10px;
+    padding: 2px 4px;
+  }
+}

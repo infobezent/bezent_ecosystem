@@ -1,7 +1,22 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Button } from '../../../../../../design-system/components/Button/Button';
-import { Input } from '../../../../../../design-system/components/Input/Input';
-import { Alert } from '../../../../../../design-system/components/Alert/Alert';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Inline,
+  Input,
+  Select,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Toolbar,
+} from '../../../../../../design-system/components';
 import { BezentIcon } from '../../../../../../design-system/icons';
 import { useToast } from '../../../../../../platform/toast';
 import {
@@ -759,333 +774,187 @@ export function RequiredDocumentsManagement({
   };
 
   return (
-    <div
-      className={`bezent-reqdocs-management ${
-        isEmbedded ? 'bezent-reqdocs-management--embedded' : ''
-      }`}
-    >
-      {/* 1. Header with primary actions (only when standalone) */}
+    <Stack gap="lg">
       {!isEmbedded ? (
-        <div className="bezent-reqdocs-header">
-          <div className="bezent-reqdocs-header-copy">
-            <h2 className="bezent-reqdocs-header-title">Required Documents</h2>
-            <p className="bezent-reqdocs-header-desc">
-              Specify mandatory and optional credentials, identity proofs, and verification rules.
-            </p>
-          </div>
-
-          <div className="bezent-reqdocs-header-actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setManageCategoriesModalOpen(true)}
-              leftIcon={<BezentIcon name="settings" size={14} />}
-            >
-              Manage Categories
-            </Button>
-
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setEditingDocument(null);
-                setTargetCategoryId(categories[0]?.id);
-                setAddEditModalOpen(true);
-              }}
-              leftIcon={<BezentIcon name="plus" size={14} />}
-            >
-              Add Document
-            </Button>
-          </div>
-        </div>
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center">
+              <h2 className="bezent-att-trends-title">Required Documents</h2>
+              <Badge variant="neutral">{categories.length} Categories</Badge>
+            </Inline>
+          }
+          right={
+            <Inline gap="sm" align="center">
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => setManageCategoriesModalOpen(true)}
+                leftIcon={<BezentIcon name="settings" size={14} />}
+              >
+                Manage Categories
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setTargetApplicabilityDoc(documents[0] || null);
+                  setApplicabilityModalOpen(true);
+                }}
+                leftIcon={<BezentIcon name="route" size={14} />}
+              >
+                Applicability Rules
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setEditingDocument(null);
+                  setTargetCategoryId(categories[0]?.id);
+                  setAddEditModalOpen(true);
+                }}
+                leftIcon={<BezentIcon name="plus" size={14} />}
+              >
+                Add Document
+              </Button>
+            </Inline>
+          }
+        />
       ) : (
         <span className="bezent-sr-only">Required Documents</span>
       )}
 
-      {/* Notifications */}
       {error && (
         <Alert variant="danger" title="Error">
           {error}
         </Alert>
       )}
 
-      {/* 2. Modern 1-Line Filter Bar: Category Select Dropdown + Compact Search */}
-      <div className="bezent-reqdocs-filter-bar">
-        <div className="bezent-reqdocs-filter-bar__controls">
-          <div className="bezent-reqdocs-category-select-wrap">
-            <select
-              className="bezent-reqdocs-category-select"
+      <Toolbar
+        left={
+          <Inline gap="sm" align="center">
+            <Select
               value={selectedCategoryFilter}
               onChange={(e) => setSelectedCategoryFilter(e.target.value)}
               aria-label="Filter documents by category"
-            >
-              <option value="all">All Categories ({documents.length})</option>
-              {categories.map((c) => {
-                const count = documents.filter((d) => d.categoryId === c.id).length;
-                return (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {count > 0 ? `(${count})` : ''}
-                  </option>
-                );
-              })}
-            </select>
-            <span className="bezent-reqdocs-select-arrow" aria-hidden="true">
-              <BezentIcon name="chevronDown" size={14} />
-            </span>
-          </div>
-
-          <div className="bezent-reqdocs-search-wrap">
+              options={[
+                { value: 'all', label: `All Categories (${documents.length})` },
+                ...categories.map((c) => {
+                  const count = documents.filter((d) => d.categoryId === c.id).length;
+                  return {
+                    value: c.id,
+                    label: `${c.name}${count > 0 ? ` (${count})` : ''}`,
+                  };
+                }),
+              ]}
+            />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search document requirements..."
               size="sm"
             />
-          </div>
-        </div>
-
-        <div className="bezent-reqdocs-filter-bar__right">
-          <span className="bezent-reqdocs-count-badge">
+          </Inline>
+        }
+        right={
+          <Badge variant="neutral">
             {filteredDocuments.length} {filteredDocuments.length === 1 ? 'Document' : 'Documents'}
-          </span>
+          </Badge>
+        }
+      />
 
-          <div className="bezent-reqdocs-carousel-nav" role="group" aria-label="Slider navigation">
-            <button
-              type="button"
-              className="bezent-reqdocs-carousel-btn"
-              onClick={handleScrollLeft}
-              disabled={!canScrollLeft}
-              title="Previous documents"
-              aria-label="Previous documents"
-            >
-              <BezentIcon name="chevronLeft" size={14} />
-            </button>
-            <button
-              type="button"
-              className="bezent-reqdocs-carousel-btn"
-              onClick={handleScrollRight}
-              disabled={!canScrollRight}
-              title="Next documents"
-              aria-label="Next documents"
-            >
-              <BezentIcon name="chevronRight" size={14} />
-            </button>
-          </div>
-        </div>
-      </div>
+      <Card variant="flat" padding="none">
+        <Table hoverable>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Document Name</TableHeaderCell>
+              <TableHeaderCell>Category</TableHeaderCell>
+              <TableHeaderCell>Requirement</TableHeaderCell>
+              <TableHeaderCell>Status</TableHeaderCell>
+              <TableHeaderCell align="right">Actions</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {filteredDocuments.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <EmptyState
+                    title="No documents match"
+                    description="Adjust the category filter or search query, or add a new document requirement."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredDocuments.map((doc) => (
+                <TableRow key={doc.id}>
+                  <TableCell>
+                    <Stack gap="none">
+                      <strong>{doc.name}</strong>
+                      {doc.description && <span>{doc.description}</span>}
+                    </Stack>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="neutral">{getCategoryName(doc.categoryId)}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={doc.isRequired ? 'info' : 'neutral'}>
+                      {doc.isRequired ? 'Required' : 'Optional'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={doc.isActive ? 'success' : 'neutral'}>
+                      {doc.isActive ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell align="right">
+                    <Inline gap="xs" justify="end" wrap={false}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        onClick={() => {
+                          setEditingDocument(doc);
+                          setAddEditModalOpen(true);
+                        }}
+                      >
+                        Configure
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        onClick={() => void handleToggleDocumentActive(doc)}
+                      >
+                        {doc.isActive ? 'Deactivate' : 'Activate'}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        onClick={() => void handleDuplicateDocument(doc)}
+                      >
+                        Duplicate
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        onClick={() => void handleDeleteDocument(doc)}
+                      >
+                        Delete
+                      </Button>
+                    </Inline>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </Card>
 
-      {/* 3. Modern Single-Row Horizontal Carousel: Required Documents Library & [+] Add Document */}
-      <div className="bezent-reqdocs-slider-wrap">
-        {canScrollLeft && (
-          <button
-            type="button"
-            className="bezent-reqdocs-edge-nav bezent-reqdocs-edge-nav--left"
-            onClick={handleScrollLeft}
-            title="Previous documents"
-            aria-label="Previous documents"
-          >
-            <BezentIcon name="chevronLeft" size={16} />
-          </button>
-        )}
-
-        <div
-          ref={sliderRef}
-          className="bezent-reqdocs-tiles-grid"
-          role="region"
-          aria-label="Required Documents Library"
-        >
-          {loading && documents.length === 0 ? (
-            <>
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="bezent-reqdocs-tile bezent-reqdocs-tile--skeleton" />
-              ))}
-            </>
-          ) : (
-            <>
-              {filteredDocuments.map((doc) => (
-                <div
-                  key={doc.id}
-                  className="bezent-reqdocs-tile"
-                  onClick={() => {
-                    setEditingDocument(doc);
-                    setAddEditModalOpen(true);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setEditingDocument(doc);
-                      setAddEditModalOpen(true);
-                    }
-                  }}
-                  aria-label={`Configure ${doc.name}`}
-                  title={`Configure ${doc.name}`}
-                >
-                  {/* Top-Right Harmonized Status Capsule */}
-                  <div
-                    className={`bezent-reqdocs-tile__status-capsule ${
-                      doc.isRequired
-                        ? 'bezent-reqdocs-tile__status-capsule--required'
-                        : 'bezent-reqdocs-tile__status-capsule--optional'
-                    }`}
-                    title={`${doc.isRequired ? 'Required' : 'Optional'} • ${
-                      doc.isActive ? 'Active' : 'Inactive'
-                    }`}
-                  >
-                    <span>{doc.isRequired ? 'REQ' : 'OPT'}</span>
-                    <span
-                      className={`bezent-reqdocs-tile__status-dot ${
-                        doc.isActive
-                          ? 'bezent-reqdocs-tile__status-dot--active'
-                          : 'bezent-reqdocs-tile__status-dot--inactive'
-                      }`}
-                      aria-label={`Status: ${doc.isActive ? 'Active' : 'Inactive'}`}
-                    />
-                  </div>
-
-                  {/* Center Squircle Icon */}
-                  <div className="bezent-reqdocs-tile__icon-wrap" aria-hidden="true">
-                    <div
-                      className={`bezent-reqdocs-tile__icon-box ${getCategoryThemeClass(
-                        doc.categoryId,
-                      )}`}
-                    >
-                      <BezentIcon name="documents" size={20} />
-                    </div>
-                  </div>
-
-                  {/* Title */}
-                  <h4 className="bezent-reqdocs-tile__title" title={doc.name}>
-                    {doc.name}
-                  </h4>
-
-                  {/* Micro Pill */}
-                  <div className="bezent-reqdocs-tile__pill">
-                    <span>{getCategoryName(doc.categoryId)}</span>
-                  </div>
-
-                  {/* Screen Reader and Test Compatibility */}
-                  <span className="bezent-sr-only">
-                    {doc.isRequired ? 'Required' : 'Optional'}{' '}
-                    {doc.isActive ? 'Active' : 'Inactive'}
-                    <span>Configure</span>
-                  </span>
-                </div>
-              ))}
-
-              {/* [+] Add Document Dashed Action Tile */}
-              <div
-                className="bezent-reqdocs-tile bezent-reqdocs-tile--create"
-                onClick={() => {
-                  setEditingDocument(null);
-                  setTargetCategoryId(
-                    selectedCategoryFilter !== 'all' ? selectedCategoryFilter : categories[0]?.id,
-                  );
-                  setAddEditModalOpen(true);
-                }}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setEditingDocument(null);
-                    setTargetCategoryId(
-                      selectedCategoryFilter !== 'all' ? selectedCategoryFilter : categories[0]?.id,
-                    );
-                    setAddEditModalOpen(true);
-                  }
-                }}
-                aria-label="Add Document"
-                title="Add Document"
-              >
-                <div className="bezent-reqdocs-tile__create-icon-box" aria-hidden="true">
-                  <BezentIcon name="plus" size={18} />
-                </div>
-                <span className="bezent-reqdocs-tile__create-label">Add Document</span>
-              </div>
-            </>
-          )}
-
-          {/* Empty Search Results */}
-          {!loading && filteredDocuments.length === 0 && searchQuery.trim() && (
-            <div className="bezent-reqdocs-tiles-empty">
-              <span className="bezent-reqdocs-tiles-empty__title">
-                No documents found matching &ldquo;{searchQuery}&rdquo;
-              </span>
-              <p className="bezent-reqdocs-tiles-empty__desc">
-                Try adjusting your search terms or clearing the category filter.
-              </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedCategoryFilter('all');
-                }}
-              >
-                Clear Filter
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {canScrollRight && (
-          <button
-            type="button"
-            className="bezent-reqdocs-edge-nav bezent-reqdocs-edge-nav--right"
-            onClick={handleScrollRight}
-            title="Next documents"
-            aria-label="Next documents"
-          >
-            <BezentIcon name="chevronRight" size={16} />
-          </button>
-        )}
-      </div>
-
-      {/* 4. Dedicated Sleek Companion Bar: Document Categories & Applicability Rules */}
-      <div
-        className="bezent-reqdocs-companion-bar"
-        role="region"
-        aria-label="Document Categories & Rules"
-      >
-        <div className="bezent-reqdocs-companion-bar__left">
-          <div className="bezent-reqdocs-companion-bar__icon-box" aria-hidden="true">
-            <BezentIcon name="settings" size={15} />
-          </div>
-          <span className="bezent-reqdocs-companion-bar__title">Document Categories</span>
-          <div className="bezent-reqdocs-companion-bar__status-capsule">
-            <span className="bezent-reqdocs-companion-bar__status-dot" aria-hidden="true" />
-            <span>{categories.length} Categories Configured</span>
-          </div>
-          <span className="bezent-reqdocs-companion-bar__desc">
-            · {documents.filter((d) => d.isRequired).length} Mandatory Requirements
-          </span>
-        </div>
-
-        <div className="bezent-reqdocs-companion-bar__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setManageCategoriesModalOpen(true)}
-            leftIcon={<BezentIcon name="settings" size={14} />}
-          >
-            Manage Categories
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setTargetApplicabilityDoc(documents[0] || null);
-              setApplicabilityModalOpen(true);
-            }}
-            leftIcon={<BezentIcon name="route" size={14} />}
-          >
-            Applicability Rules
-          </Button>
-        </div>
-      </div>
+      <span className="bezent-sr-only">{categories.map((c) => c.name).join(' ')}</span>
 
       {/* 4. Add / Edit Document Popup */}
       <AddEditDocumentModal
@@ -1122,6 +991,6 @@ export function RequiredDocumentsManagement({
         onDeleteCategory={handleDeleteCategory}
         onReorderCategories={handleReorderCategories}
       />
-    </div>
+    </Stack>
   );
 }

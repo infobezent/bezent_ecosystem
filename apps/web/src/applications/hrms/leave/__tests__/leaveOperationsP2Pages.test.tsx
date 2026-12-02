@@ -150,7 +150,7 @@ describe('Leave Operations pages (P2)', () => {
     expect(html).toMatch(/SL(<!-- -->)?½/);
     expect(html).toContain('Founders Day');
     expect(html).toContain('Over-Limit Days');
-    expect(html).toContain('Team Limit Exceeded');
+    expect(html).toContain('Team calendar summary');
   });
 
   it('Balances register shows tracked types, negative balance and metrics', () => {
@@ -159,7 +159,7 @@ describe('Leave Operations pages (P2)', () => {
     expect(html).toContain('Leave year 2026');
     expect(html).toMatch(/-1(<!-- -->)? \/ (<!-- -->)?6/);
     expect(html).toContain('No balance yet this leave year');
-    expect(html).toContain('Need Review');
+    expect(html).toContain('Negative Balances');
     expect(html).toContain('>Ledger<');
   });
 

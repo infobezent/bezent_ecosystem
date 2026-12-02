@@ -50,62 +50,42 @@ vi.mock('../../../api/checklistSettingsApi', () => ({
 }));
 
 describe('Forms & Onboarding General Settings Management UI Components', () => {
-  describe('1. Main Page UI & Four Section Cards (Balanced Configuration)', () => {
-    it('renders the General Settings header, reset button, and description', () => {
+  describe('1. Main Page UI & Four Inline Configuration Cards', () => {
+    it('renders the General Settings header, reset button, and save button', () => {
       const html = renderToStaticMarkup(<OnboardingGeneralSettingsManagement />);
 
       expect(html).toContain('General Settings');
       expect(html).toContain('Reset to Defaults');
-      expect(html).toContain(
-        'Configure overarching onboarding preferences, access boundaries, stage workflow rules, and regional date/time formats.',
-      );
+      expect(html).toContain('Save Changes');
+      expect(html).toContain('Module Active');
     });
 
-    it('renders all four section cards in responsive two-column grid', () => {
+    it('renders all four configuration cards directly in a two-column grid', () => {
       const html = renderToStaticMarkup(<OnboardingGeneralSettingsManagement />);
 
-      // Card 1: Onboarding Preferences
       expect(html).toContain('Onboarding Preferences');
-      expect(html).toContain('Defaults, registration permissions, and module status');
-
-      // Card 2: Access & Permissions
+      expect(html).toContain('Default Pipeline');
       expect(html).toContain('Access &amp; Permissions');
-      expect(html).toContain('Portal access, HR scopes, and role permissions');
-
-      // Card 3: Workflow Preferences
+      expect(html).toContain('HR Access Scope');
       expect(html).toContain('Workflow Preferences');
-      expect(html).toContain('Stage skipping, backward justifications, and approvals');
-
-      // Card 4: Date & Time Preferences
+      expect(html).toContain('Allow Stage Skipping');
       expect(html).toContain('Date &amp; Time Preferences');
-      expect(html).toContain('Timezone, date formats, and working week');
+      expect(html).toContain('Timezone');
     });
 
-    it('displays summary details, badges, and Configure buttons on all cards', () => {
+    it('displays inline controls and working day toggles directly without popups', () => {
       const html = renderToStaticMarkup(<OnboardingGeneralSettingsManagement />);
 
-      // Badges
-      expect(html).toContain('MODULE ACTIVE');
-      expect(html).toContain('PORTAL ACTIVE');
-      expect(html).toContain('STRICT PIPELINE');
-      expect(html).toContain('Kolkata');
-
-      // Summary lines
-      expect(html).toContain('Default Pipeline &amp; Checklist');
-      expect(html).toContain('standard_onboarding • standard_checklists');
-      expect(html).toContain('Candidate Registration');
-      expect(html).toContain('Candidate Portal');
+      expect(html).toContain('Default Checklist');
+      expect(html).toContain('Initial Candidate Status');
+      expect(html).toContain('Candidate Portal Access');
       expect(html).toContain('Manager Visibility');
-      expect(html).toContain('Stage Progression');
-      expect(html).toContain('Checklist Tasks');
-      expect(html).toContain('Tenant Timezone');
-      expect(html).toContain('Display Formats');
-      expect(html).toContain('SLA Calculation');
-      expect(html).toContain('Mon – Fri (5 Business Days)');
-
-      // Four configure buttons
-      const configureBtnCount = (html.match(/>Configure<\/span>/g) || []).length;
-      expect(configureBtnCount).toBe(4);
+      expect(html).toContain('Require Backward Reason');
+      expect(html).toContain('Date Format');
+      expect(html).toContain('Time Format');
+      expect(html).toContain('Day Calculation');
+      expect(html).toContain('Working Days');
+      expect(html).not.toContain('>Configure</span>');
     });
   });
 
@@ -211,7 +191,7 @@ describe('Forms & Onboarding General Settings Management UI Components', () => {
 
       expect(html).not.toContain('Candidate Intake Form');
       expect(html).toContain('General Settings');
-      expect(html).toContain('bezent-genpref-management');
+      expect(html).toContain('bezent-grid--cols-2');
       expect(html).toContain('Onboarding Preferences');
       expect(html).toContain('Access &amp; Permissions');
       expect(html).toContain('Workflow Preferences');

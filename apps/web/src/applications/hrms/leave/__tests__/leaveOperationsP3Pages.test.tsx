@@ -84,7 +84,7 @@ describe('Leave Operations pages (P3)', () => {
     expect(html).toContain('December');
     expect(html).toContain('3 opted');
     expect(html).toContain('Christmas Day');
-    expect(html).toContain('2 Per Employee');
+    expect(html).toContain('2 per employee');
   });
 
   it('Holiday calendar shows the empty state without a published calendar', () => {
@@ -98,7 +98,7 @@ describe('Leave Operations pages (P3)', () => {
     const html = wrap(<LeaveYearEndPage initialData={yearEnd} />);
     expect(html).toContain('Year-End &amp; Encashment');
     expect(html).toContain('Ready to close');
-    expect(html).toContain('Days Into 2026');
+    expect(html).toContain('Days into 2026');
     expect(html).toContain('Arjun Mehta');
     expect(html).toContain('Annual Leave');
     expect(html).toContain('No leave year has been closed yet.');

@@ -131,12 +131,12 @@ const mockClearanceTemplates: WorkforceClearanceChecklistTemplate[] = [
   },
 ];
 
-describe('Workforce Settings on SettingsShell', () => {
-  it('renders the SettingsShell with breadcrumb, all rail groups, and an inline loading pane', () => {
+describe('Workforce Settings with top tabs', () => {
+  it('renders top underline tabs covering all categories and an inline loading pane', () => {
     const html = renderToStaticMarkup(<WorkforceSettingsSection />);
 
-    expect(html).toContain('bezent-settings-shell');
-    expect(html).toContain('Workforce');
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('Numbering');
     expect(html).toContain('Loading Workforce Settings...');
   });
 

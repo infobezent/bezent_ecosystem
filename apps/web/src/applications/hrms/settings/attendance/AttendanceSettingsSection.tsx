@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { SettingsShell, type SettingsRailGroup } from '../../../../design-system/components';
+import {
+  Stack,
+  Tabs,
+  type SettingsRailGroup,
+  type TabItem,
+} from '../../../../design-system/components';
 import { GeneralTab } from './tabs/GeneralTab';
 import { PoliciesTab } from './tabs/PoliciesTab';
 import { RegularizationTab } from './tabs/RegularizationTab';
@@ -84,8 +89,19 @@ export interface AttendanceSettingsSectionProps {
   initialTab?: AttendanceCategoryId | string;
 }
 
+const ATTENDANCE_TABS: TabItem[] = [
+  { id: 'general', label: 'General' },
+  { id: 'policies', label: 'Policies' },
+  { id: 'regularization', label: 'Regularization' },
+  { id: 'overtime_compoff', label: 'Overtime' },
+  { id: 'shifts', label: 'Shifts' },
+  { id: 'capture_devices', label: 'Devices' },
+  { id: 'location_security', label: 'Security' },
+  { id: 'payroll_locking', label: 'Payroll' },
+  { id: 'audit_history', label: 'Audit' },
+];
+
 export function AttendanceSettingsSection({
-  onBack,
   initialTab = DEFAULT_CATEGORY,
 }: AttendanceSettingsSectionProps) {
   const [activeCategory, setActiveCategory] = useState<AttendanceCategoryId>(
@@ -124,16 +140,15 @@ export function AttendanceSettingsSection({
   };
 
   return (
-    <SettingsShell
-      moduleLabel="Attendance"
-      onBack={onBack}
-      groups={ATTENDANCE_SETTINGS_GROUPS}
-      activeId={activeCategory}
-      onChange={handleCategoryChange}
-      searchPlaceholder="Filter attendance settings..."
-    >
+    <Stack gap="lg">
+      <Tabs
+        items={ATTENDANCE_TABS}
+        activeId={activeCategory}
+        onChange={handleCategoryChange}
+        variant="underline"
+      />
       {renderCategory()}
-    </SettingsShell>
+    </Stack>
   );
 }
 
