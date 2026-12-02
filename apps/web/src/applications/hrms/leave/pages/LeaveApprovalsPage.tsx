@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
 import {
   Alert,
   Avatar,
@@ -22,11 +23,12 @@ import {
   TableRow,
   Tabs,
   Textarea,
+  Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useAuthorization } from '../../../../platform/auth';
 import { useToast } from '../../../../platform/toast';
-import { LeaveStatGrid } from '../../settings/leave/LeaveStatGrid';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { ApprovalQueueItem, ApprovalStats } from '../types/leaveOperations.types';
 import {
@@ -142,31 +144,7 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
 
   return (
     <Page>
-      <PageHeader
-        eyebrow="HRMS · Leave"
-        title="Leave Approvals"
-        subtitle="Requests and cancellations awaiting a decision, with their approval SLA"
-        actions={
-          <Inline gap="sm" align="center">
-            <Button
-              variant="secondary"
-              leftIcon={<BezentIcon name="sync" size={16} />}
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              Refresh
-            </Button>
-            <Button
-              variant="primary"
-              leftIcon={<BezentIcon name="check" size={16} />}
-              disabled={selected.size === 0 || busy}
-              onClick={() => void bulkApprove()}
-            >
-              Approve Selected{selected.size ? ` (${selected.size})` : ''}
-            </Button>
-          </Inline>
-        }
-      />
+      <PageHeader title="Leave Approvals" actions={<LeaveSectionTabs group="requests" />} />
 
       <Stack gap="lg">
         {error && (
@@ -176,47 +154,80 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
         )}
 
         {stats && (
-          <LeaveStatGrid
+          <RequestStatStrip
+            ariaLabel="Leave approvals summary"
             stats={[
               {
                 label: 'Awaiting Me',
                 value: stats.awaitingMe,
-                caption: 'Assigned To You',
-                tone: 'blue',
+                tone: 'info',
+                hint: 'Assigned to you',
               },
               {
                 label: 'Overdue',
                 value: stats.overdue,
-                caption: stats.overdue > 0 ? 'Past SLA' : 'On Track',
-                tone: stats.overdue > 0 ? 'red' : 'green',
+                tone: stats.overdue > 0 ? 'danger' : 'success',
+                hint: stats.overdue > 0 ? 'Past SLA' : 'On Track',
               },
               {
                 label: 'Cancellations',
                 value: stats.cancellations,
-                caption: 'Cancel Requests',
-                tone: 'purple',
+                tone: 'warning',
+                hint: 'Cancel requests',
               },
               {
                 label: 'Approved (24h)',
                 value: stats.approvedToday,
-                caption: 'Decisions',
-                tone: 'green',
+                tone: 'success',
+                hint: 'Decisions made in the last 24h',
               },
             ]}
           />
         )}
 
-        {canSeeAll && (
-          <Tabs
-            variant="pills"
-            activeId={scope}
-            onChange={(id) => setScope(id as Scope)}
-            items={[
-              { id: 'mine', label: 'Assigned to me' },
-              { id: 'all', label: 'All pending' },
-            ]}
-          />
-        )}
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center" wrap={false}>
+              {canSeeAll && (
+                <Tabs
+                  variant="pills"
+                  activeId={scope}
+                  onChange={(id) => setScope(id as Scope)}
+                  items={[
+                    { id: 'mine', label: 'Assigned to me' },
+                    { id: 'all', label: 'All pending' },
+                  ]}
+                />
+              )}
+              <Button
+                variant="outline"
+                size="md"
+                shape="rounded"
+                type="button"
+                onClick={() => void load()}
+                disabled={loading}
+                aria-label="Refresh approvals queue"
+                title="Refresh approvals queue"
+              >
+                <BezentIcon name="sync" size={16} />
+              </Button>
+            </Inline>
+          }
+          right={
+            <Inline gap="sm" align="center" wrap={false}>
+              <Button
+                variant="primary"
+                size="md"
+                leftIcon={<BezentIcon name="check" size={16} />}
+                disabled={selected.size === 0 || busy}
+                onClick={() => void bulkApprove()}
+              >
+                Approve Selected{selected.size ? ` (${selected.size})` : ''}
+              </Button>
+              <Badge variant="neutral">{queue.length} Pending</Badge>
+            </Inline>
+          }
+        />
 
         <Card padding="none">
           {loading && queue.length === 0 ? (

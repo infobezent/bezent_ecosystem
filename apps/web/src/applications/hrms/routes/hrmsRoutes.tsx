@@ -210,16 +210,10 @@ export const hrmsRoutes: RouteObject[] = [
                 <LeaveOverviewPage />
               ) : isLeave && child.id === 'requests' ? (
                 <LeaveRequestsPage />
-              ) : isLeave && child.id === 'approvals' ? (
-                <LeaveApprovalsPage />
               ) : isLeave && child.id === 'calendar' ? (
                 <LeaveTeamCalendarPage />
               ) : isLeave && child.id === 'balances' ? (
                 <LeaveBalancesPage />
-              ) : isLeave && child.id === 'holidays' ? (
-                <LeaveHolidayCalendarPage />
-              ) : isLeave && child.id === 'year-end' ? (
-                <LeaveYearEndPage />
               ) : isLeave && child.id === 'reports' ? (
                 <LeaveReportsPage />
               ) : (
@@ -272,6 +266,21 @@ export const hrmsRoutes: RouteObject[] = [
       {
         path: 'attendance/requests',
         element: <Navigate to="/hrms/attendance/regularization" replace />,
+      },
+      // Leave sub-nav consolidation (8 -> 5 flyout items): approvals, holidays,
+      // and year-end are grouped under Requests, Calendar, and Balances tabs,
+      // while preserving their direct URLs and bookmarks.
+      {
+        path: 'leave/approvals',
+        element: <LeaveApprovalsPage />,
+      },
+      {
+        path: 'leave/holidays',
+        element: <LeaveHolidayCalendarPage />,
+      },
+      {
+        path: 'leave/year-end',
+        element: <LeaveYearEndPage />,
       },
       // Bulk Employee Import & History
       {

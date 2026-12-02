@@ -81,7 +81,7 @@ export function EmploymentTypesTab({ initialEmploymentTypes, onReload }: Employm
       <Stack gap="sm">
         <CardHeader>
           <Toolbar
-            left={<CardTitle>Employment Types</CardTitle>}
+            left={<h2 className="bezent-att-trends-title">Employment Types</h2>}
             right={
               <Button
                 variant="primary"

@@ -40,35 +40,24 @@ vi.mock('../../../api/notificationSettingsApi', () => ({
 }));
 
 describe('Notifications & Reminders V1 UI Components', () => {
-  describe('1. Main Page UI & Supported Channels Banner', () => {
-    it('renders the top delivery channels banner with active and future indicator pills', () => {
+  describe('1. Main Page UI & Inline Sub-Tabs', () => {
+    it('renders the top delivery channels badges in the header', () => {
       const html = renderToStaticMarkup(<NotificationsRemindersManagement />);
 
-      expect(html).toContain('Supported Delivery Channels');
-      expect(html).toContain('Email');
-      expect(html).toContain('Enabled');
-      expect(html).toContain('In-App Notifications');
-      expect(html).toContain('SMS');
-      expect(html).toContain('WhatsApp');
-      expect(html).toContain('Future');
+      expect(html).toContain('Alerts &amp; Reminders');
+      expect(html).toContain('Email · Enabled');
+      expect(html).toContain('In-App · Enabled');
+      expect(html).toContain('SMS · Future');
+      expect(html).toContain('WhatsApp · Future');
     });
 
-    it('renders all three section cards with title, summary, count badge, and action button', () => {
+    it('renders inline sub-tabs for Notification Settings, Reminder Rules, and Notification History', () => {
       const html = renderToStaticMarkup(<NotificationsRemindersManagement />);
 
-      // Card 1: Notification Settings
       expect(html).toContain('Notification Settings');
-      expect(html).toContain('Event-driven alert triggers and dual-channel routing');
-      expect(html).toContain('Configure');
-
-      // Card 2: Reminder Rules
       expect(html).toContain('Reminder Rules');
-      expect(html).toContain('Automated scheduled reminders, inactivity timeouts');
-
-      // Card 3: Notification History
       expect(html).toContain('Notification History');
-      expect(html).toContain('Comprehensive audit log of sent emails');
-      expect(html).toContain('View History');
+      expect(html).toContain('Save Changes');
     });
   });
 
@@ -280,7 +269,7 @@ describe('Notifications & Reminders V1 UI Components', () => {
     it('renders Notifications & Reminders as a standalone Workforce settings category', () => {
       const html = renderToStaticMarkup(<NotificationsRemindersManagement />);
 
-      expect(html).toContain('Supported Delivery Channels');
+      expect(html).toContain('Alerts &amp; Reminders');
       expect(html).toContain('Notification Settings');
       expect(html).toContain('Reminder Rules');
       expect(html).toContain('Notification History');

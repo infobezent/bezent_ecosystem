@@ -1,17 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { Card } from '../../../../../../design-system/components/Card/Card';
-import { Button } from '../../../../../../design-system/components/Button/Button';
-import { Badge } from '../../../../../../design-system/components/Badge/Badge';
-import { Skeleton } from '../../../../../../design-system/components/Skeleton/Skeleton';
-import { Stack } from '../../../../../../design-system/components/Stack/Stack';
-import { Inline } from '../../../../../../design-system/components/Inline/Inline';
-import { Alert } from '../../../../../../design-system/components/Alert/Alert';
-import { BezentIcon } from '../../../../../../design-system/icons';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Inline,
+  Stack,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Tabs,
+  Toolbar,
+} from '../../../../../../design-system/components';
+import { useToast } from '../../../../../../platform/toast';
 import type {
   NotificationsOverviewDto,
   EventNotificationConfig,
   ReminderRule,
-  EmailTemplate,
   NotificationHistoryItem,
 } from '../../../types/notificationSettings.types';
 import {
@@ -23,14 +33,8 @@ import {
   updateReminderRule,
   deleteReminderRule,
   evaluateReminderRules,
-  fetchEmailTemplates,
-  createEmailTemplate,
-  updateEmailTemplate,
-  duplicateEmailTemplate,
-  deleteEmailTemplate,
   fetchNotificationHistory,
 } from '../../../api/notificationSettingsApi';
-import { NotificationSettingsModal } from './NotificationSettingsModal';
 import { ReminderRulesModal } from './ReminderRulesModal';
 import { NotificationHistoryModal } from './NotificationHistoryModal';
 
@@ -54,39 +58,36 @@ const DEFAULT_OVERVIEW: NotificationsOverviewDto = {
 export function NotificationsRemindersManagement({
   isEmbedded = false,
 }: NotificationsRemindersManagementProps) {
+  const toast = useToast();
   const [overview, setOverview] = useState<NotificationsOverviewDto>(DEFAULT_OVERVIEW);
   const [eventConfigs, setEventConfigs] = useState<EventNotificationConfig[]>([]);
   const [reminderRules, setReminderRules] = useState<ReminderRule[]>([]);
-  const [emailTemplates, setEmailTemplates] = useState<EmailTemplate[]>([]);
   const [historyItems, setHistoryItems] = useState<NotificationHistoryItem[]>([]);
   const [historyTotal, setHistoryTotal] = useState<number>(0);
 
-  const [loading, setLoading] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<'settings' | 'rules' | 'history'>('settings');
+  const [savingSettings, setSavingSettings] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Modals state
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRulesOpen, setIsRulesOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   const loadAllData = async () => {
     try {
-      const [ov, evs, rls, tpls, hist] = await Promise.all([
+      const [ov, evs, rls, hist] = await Promise.all([
         fetchNotificationsOverview(),
         fetchEventNotificationSettings(),
         fetchReminderRules(),
-        fetchEmailTemplates(),
         fetchNotificationHistory({ pageSize: 50 }),
       ]);
       setOverview(ov);
       setEventConfigs(evs);
       setReminderRules(rls);
-      setEmailTemplates(tpls);
       setHistoryItems(hist.items);
       setHistoryTotal(hist.total);
       setError(null);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load notifications configuration');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load notifications configuration');
     }
   };
 
@@ -94,11 +95,18 @@ export function NotificationsRemindersManagement({
     void loadAllData();
   }, []);
 
-  // Save Handlers
   const handleSaveSettings = async (configs: EventNotificationConfig[]) => {
-    const updated = await updateEventNotificationSettings(configs);
-    setEventConfigs(updated);
-    void loadAllData();
+    try {
+      setSavingSettings(true);
+      const updated = await updateEventNotificationSettings(configs);
+      setEventConfigs(updated);
+      toast.success('Notification settings saved.');
+      void loadAllData();
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to save notification settings');
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
   const handleCreateRule = async (rule: Partial<ReminderRule>) => {
@@ -123,49 +131,64 @@ export function NotificationsRemindersManagement({
 
   const handleEvaluateRules = async () => {
     await evaluateReminderRules();
+    toast.success('Reminder rules evaluated.');
     void loadAllData();
   };
 
   return (
-    <div
-      className={`bezent-notifrem-workspace ${isEmbedded ? 'bezent-notifrem-workspace--embedded' : ''}`}
-    >
-      {/* Top Header Banner: Supported Channels (Sleek Compact Strip) */}
-      <div className="bezent-notifrem-header-banner">
-        <Inline justify="between" align="center" className="bezent-notifrem-channels-bar">
-          <div className="bezent-notifrem-channels-title">
-            <span className="bezent-notifrem-channels-heading">Supported Delivery Channels</span>
-            <span className="bezent-notifrem-channels-sub bezent-sr-only">
-              Configured notification mechanisms and platform communication capabilities
-            </span>
-          </div>
-
-          <Inline gap="xs" align="center" className="bezent-notifrem-channels-pills">
-            <div className="bezent-notifrem-channel-pill bezent-notifrem-channel-pill--active">
-              <span className="bezent-notifrem-channel-indicator" />
-              <span>
-                Email &mdash; <strong>Enabled</strong>
-              </span>
-            </div>
-            <div className="bezent-notifrem-channel-pill bezent-notifrem-channel-pill--active">
-              <span className="bezent-notifrem-channel-indicator" />
-              <span>
-                In-App Notifications &mdash; <strong>Enabled</strong>
-              </span>
-            </div>
-            <div className="bezent-notifrem-channel-pill bezent-notifrem-channel-pill--future">
-              <span>
-                SMS &mdash; <em>Future</em>
-              </span>
-            </div>
-            <div className="bezent-notifrem-channel-pill bezent-notifrem-channel-pill--future">
-              <span>
-                WhatsApp &mdash; <em>Future</em>
-              </span>
-            </div>
+    <Stack gap="lg">
+      <Toolbar
+        left={
+          <Inline gap="sm" align="center" className={isEmbedded ? 'bezent-sr-only' : undefined}>
+            <h2 className="bezent-att-trends-title">Alerts &amp; Reminders</h2>
+            <Badge variant="success">Email · Enabled</Badge>
+            <Badge variant="success">In-App · Enabled</Badge>
+            <Badge variant="neutral">SMS · Future</Badge>
+            <Badge variant="neutral">WhatsApp · Future</Badge>
           </Inline>
-        </Inline>
-      </div>
+        }
+        right={
+          activeSubTab === 'settings' ? (
+            <Button
+              variant="primary"
+              size="sm"
+              type="button"
+              onClick={() => void handleSaveSettings(eventConfigs)}
+              disabled={savingSettings || eventConfigs.length === 0}
+            >
+              {savingSettings ? 'Saving...' : 'Save Changes'}
+            </Button>
+          ) : activeSubTab === 'rules' ? (
+            <Inline gap="sm" align="center">
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => void handleEvaluateRules()}
+              >
+                Evaluate Now
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                type="button"
+                onClick={() => setIsRulesOpen(true)}
+              >
+                Manage Rules
+              </Button>
+            </Inline>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => setIsHistoryOpen(true)}
+            >
+              Full History ({historyTotal})
+            </Button>
+          )
+        }
+      />
 
       {error && (
         <Alert variant="danger" title="Error">
@@ -173,144 +196,183 @@ export function NotificationsRemindersManagement({
         </Alert>
       )}
 
-      {/* 4 Modern Interactive Square Tiles Grid */}
-      <div className="bezent-notifrem-cards-grid bezent-notifrem-tiles-grid">
-        {/* Tile 1: Notification Settings */}
-        <div
-          className="bezent-notifrem-tile bezent-notifrem-card"
-          data-testid="card-notification-settings"
-          onClick={() => setIsSettingsOpen(true)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsSettingsOpen(true)}
-          title="Configure Notification Settings"
-          aria-label="Notification Settings"
-        >
-          <div
-            className="bezent-notifrem-tile__icon bezent-notifrem-tile__icon--settings"
-            aria-hidden="true"
-          >
-            <BezentIcon name="notifications" size={22} />
-          </div>
+      <Tabs
+        variant="pills"
+        activeId={activeSubTab}
+        onChange={(id) => setActiveSubTab(id as 'settings' | 'rules' | 'history')}
+        items={[
+          {
+            id: 'settings',
+            label: `Notification Settings (${overview.eventCounts.active}/${overview.eventCounts.total})`,
+          },
+          {
+            id: 'rules',
+            label: `Reminder Rules (${overview.reminderCounts.active})`,
+          },
+          {
+            id: 'history',
+            label: `Notification History (${overview.historyCounts.total})`,
+          },
+        ]}
+      />
 
-          <div className="bezent-notifrem-tile__content">
-            <h3 className="bezent-notifrem-card__title bezent-notifrem-tile__title">
-              Notification Settings
-            </h3>
-            <span className="bezent-notifrem-card__desc bezent-sr-only">
-              Event-driven alert triggers and dual-channel routing across candidate email deliveries
-              and in-app feed notifications.
-            </span>
-            <span className="bezent-notifrem-card__meta bezent-sr-only">
-              Independent email and in-app toggles with recipient role resolution
-            </span>
-            <span className="bezent-sr-only">Configure</span>
-          </div>
-
-          <div className="bezent-notifrem-tile__badge bezent-notifrem-tile__badge--settings">
-            <span className="bezent-notifrem-tile__badge-dot" />
-            <span className="bezent-notifrem-tile__badge-text">
-              {overview.eventCounts.active} of {overview.eventCounts.total} Active
-            </span>
-          </div>
-        </div>
-
-        {/* Tile 2: Reminder Rules */}
-        <div
-          className="bezent-notifrem-tile bezent-notifrem-card"
-          data-testid="card-reminder-rules"
-          onClick={() => setIsRulesOpen(true)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsRulesOpen(true)}
-          title="Configure Reminder Rules"
-          aria-label="Reminder Rules"
-        >
-          <div
-            className="bezent-notifrem-tile__icon bezent-notifrem-tile__icon--rules"
-            aria-hidden="true"
-          >
-            <BezentIcon name="calendar" size={22} />
-          </div>
-
-          <div className="bezent-notifrem-tile__content">
-            <h3 className="bezent-notifrem-card__title bezent-notifrem-tile__title">
-              Reminder Rules
-            </h3>
-            <span className="bezent-notifrem-card__desc bezent-sr-only">
-              Automated scheduled reminders, inactivity timeouts, repeat frequency limits, and
-              manager escalation policies.
-            </span>
-            <span className="bezent-notifrem-card__meta bezent-sr-only">
-              {overview.reminderCounts.total} rules configured (business &amp; calendar days)
-            </span>
-            <span className="bezent-sr-only">Configure</span>
-          </div>
-
-          <div className="bezent-notifrem-tile__badge bezent-notifrem-tile__badge--rules">
-            <span className="bezent-notifrem-tile__badge-dot" />
-            <span className="bezent-notifrem-tile__badge-text">
-              {overview.reminderCounts.active} Active Rules
-            </span>
-          </div>
-        </div>
-
-        {/* Tile 3: Notification History */}
-        <div
-          className="bezent-notifrem-tile bezent-notifrem-card"
-          data-testid="card-notification-history"
-          onClick={() => setIsHistoryOpen(true)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsHistoryOpen(true)}
-          title="View Notification History"
-          aria-label="Notification History"
-        >
-          <div
-            className="bezent-notifrem-tile__icon bezent-notifrem-tile__icon--history"
-            aria-hidden="true"
-          >
-            <BezentIcon name="checklist" size={22} />
-          </div>
-
-          <div className="bezent-notifrem-tile__content">
-            <h3 className="bezent-notifrem-card__title bezent-notifrem-tile__title">
-              Notification History
-            </h3>
-            <span className="bezent-notifrem-card__desc bezent-sr-only">
-              Comprehensive audit log of sent emails, in-app feed alerts, recipient delivery
-              statuses, and failure recovery.
-            </span>
-            <span className="bezent-notifrem-card__meta bezent-sr-only">
-              {overview.historyCounts.total} total logged notices &bull; Retry failed supported
-            </span>
-            <span className="bezent-sr-only">View History</span>
-          </div>
-
-          <div className="bezent-notifrem-tile__badge bezent-notifrem-tile__badge--history">
-            <span className="bezent-notifrem-tile__badge-dot" />
-            <span className="bezent-notifrem-tile__badge-text">
-              {overview.historyCounts.sent} Sent
-              {overview.historyCounts.failed > 0
-                ? ` (${overview.historyCounts.failed} Failed)`
-                : ''}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Modal 1: Notification Settings */}
-      {isSettingsOpen && (
-        <NotificationSettingsModal
-          isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
-          configs={eventConfigs}
-          templates={emailTemplates}
-          onSave={handleSaveSettings}
-        />
+      {activeSubTab === 'settings' && (
+        <Card variant="flat" padding="none">
+          <Table hoverable>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Event</TableHeaderCell>
+                <TableHeaderCell>Email</TableHeaderCell>
+                <TableHeaderCell>In-App</TableHeaderCell>
+                <TableHeaderCell>Status</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {eventConfigs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4}>
+                    <EmptyState
+                      title="No event notification rules loaded"
+                      description="Configured onboarding notification triggers will appear here."
+                    />
+                  </TableCell>
+                </TableRow>
+              ) : (
+                eventConfigs.map((ev) => (
+                  <TableRow key={ev.id}>
+                    <TableCell>
+                      <Stack gap="none">
+                        <strong>{ev.name}</strong>
+                        <span>{ev.description}</span>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Switch
+                        label=""
+                        aria-label={`Email for ${ev.name}`}
+                        checked={ev.emailEnabled}
+                        onChange={(e) =>
+                          setEventConfigs((prev) =>
+                            prev.map((item) =>
+                              item.id === ev.id
+                                ? { ...item, emailEnabled: e.target.checked }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Switch
+                        label=""
+                        aria-label={`In-App for ${ev.name}`}
+                        checked={ev.inAppEnabled}
+                        onChange={(e) =>
+                          setEventConfigs((prev) =>
+                            prev.map((item) =>
+                              item.id === ev.id
+                                ? { ...item, inAppEnabled: e.target.checked }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={ev.enabled ? 'success' : 'neutral'}>
+                        {ev.enabled ? 'Active' : 'Paused'}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Card>
       )}
 
-      {/* Modal 2: Reminder Rules */}
+      {activeSubTab === 'rules' && (
+        <Card variant="flat" padding="none">
+          <Table hoverable>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Rule</TableHeaderCell>
+                <TableHeaderCell>Trigger</TableHeaderCell>
+                <TableHeaderCell>Status</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {reminderRules.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={3}>
+                    <EmptyState
+                      title="No reminder rules configured"
+                      description="Click Manage Rules to create automated reminders."
+                    />
+                  </TableCell>
+                </TableRow>
+              ) : (
+                reminderRules.map((rule) => (
+                  <TableRow key={rule.id}>
+                    <TableCell>
+                      <strong>{rule.name}</strong>
+                    </TableCell>
+                    <TableCell>{rule.triggerType}</TableCell>
+                    <TableCell>
+                      <Badge variant={rule.isActive ? 'success' : 'neutral'}>
+                        {rule.isActive ? 'Active' : 'Paused'}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
+
+      {activeSubTab === 'history' && (
+        <Card variant="flat" padding="none">
+          <Table hoverable>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Event</TableHeaderCell>
+                <TableHeaderCell>Recipient</TableHeaderCell>
+                <TableHeaderCell>Channel</TableHeaderCell>
+                <TableHeaderCell>Status</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {historyItems.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4}>
+                    <EmptyState
+                      title="No notifications sent yet"
+                      description="Audit log of sent onboarding notifications will appear here."
+                    />
+                  </TableCell>
+                </TableRow>
+              ) : (
+                historyItems.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>{item.eventKey}</TableCell>
+                    <TableCell>{item.recipientEmail}</TableCell>
+                    <TableCell>
+                      <Badge variant="neutral">{item.channel}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={item.status === 'sent' ? 'success' : 'danger'}>
+                        {item.status}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
+
       {isRulesOpen && (
         <ReminderRulesModal
           isOpen={isRulesOpen}
@@ -323,7 +385,6 @@ export function NotificationsRemindersManagement({
         />
       )}
 
-      {/* Modal 3: Notification History */}
       {isHistoryOpen && (
         <NotificationHistoryModal
           isOpen={isHistoryOpen}
@@ -333,6 +394,8 @@ export function NotificationsRemindersManagement({
           onRefresh={loadAllData}
         />
       )}
-    </div>
+    </Stack>
   );
 }
+
+export default NotificationsRemindersManagement;

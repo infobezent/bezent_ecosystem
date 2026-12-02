@@ -1,8 +1,21 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Button } from '../../../../../../design-system/components/Button/Button';
-import { Badge } from '../../../../../../design-system/components/Badge/Badge';
-import { Alert } from '../../../../../../design-system/components/Alert/Alert';
-import { Skeleton } from '../../../../../../design-system/components/Skeleton/Skeleton';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  FormGrid,
+  Grid,
+  Inline,
+  Select,
+  Skeleton,
+  Stack,
+  Switch,
+  Toolbar,
+  type SelectOption,
+} from '../../../../../../design-system/components';
 import { BezentIcon } from '../../../../../../design-system/icons';
 import { useToast } from '../../../../../../platform/toast';
 import {
@@ -10,17 +23,17 @@ import {
   updateGeneralConfig,
   resetGeneralConfig,
 } from '../../../api/onboardingGeneralSettingsApi';
+import { fetchPipelines } from '../../../api/pipelineSettingsApi';
+import { fetchChecklistTemplates } from '../../../api/checklistSettingsApi';
 import type {
+  AssignedHrAccessScope,
+  CandidateInitialStatus,
+  DayCalculationMode,
+  ManagerVisibilityScope,
   OnboardingGeneralSettingsConfig,
-  OnboardingPreferencesConfig,
-  AccessPermissionsConfig,
-  WorkflowPreferencesConfig,
-  DateTimePreferencesConfig,
+  SupportedDateFormat,
+  TimeFormatMode,
 } from '../../../types/onboardingGeneralSettings.types';
-import { OnboardingPreferencesModal } from './OnboardingPreferencesModal';
-import { AccessPermissionsModal } from './AccessPermissionsModal';
-import { WorkflowPreferencesModal } from './WorkflowPreferencesModal';
-import { DateTimePreferencesModal } from './DateTimePreferencesModal';
 
 interface OnboardingGeneralSettingsManagementProps {
   isEmbedded?: boolean;
@@ -71,19 +84,75 @@ export const DEFAULT_GENERAL_CONFIG: OnboardingGeneralSettingsConfig = {
   updatedBy: 'system',
 };
 
+const CANDIDATE_STATUS_OPTIONS: SelectOption[] = [
+  { value: 'invited', label: 'Invited' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'under_review', label: 'Under Review' },
+  { value: 'approved', label: 'Approved' },
+];
+
+const HR_SCOPE_OPTIONS: SelectOption[] = [
+  { value: 'all_hr', label: 'All HR Team Members' },
+  { value: 'assigned_only', label: 'Assigned HR Coordinators Only' },
+];
+
+const MANAGER_SCOPE_OPTIONS: SelectOption[] = [
+  { value: 'assigned_reports_only', label: 'Direct & Indirect Reports Only' },
+  { value: 'department_wide', label: 'Department-Wide Candidates' },
+  { value: 'all', label: 'All Candidates Organization-Wide' },
+];
+
+const TIMEZONE_OPTIONS: SelectOption[] = [
+  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST, UTC+05:30)' },
+  { value: 'UTC', label: 'UTC (UTC+00:00)' },
+  { value: 'America/New_York', label: 'America/New_York (EST/EDT)' },
+  { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+  { value: 'Asia/Dubai', label: 'Asia/Dubai (GST)' },
+  { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT)' },
+];
+
+const DATE_FORMAT_OPTIONS: SelectOption[] = [
+  { value: 'DD/MM/YYYY', label: 'DD/MM/YYYY' },
+  { value: 'MM/DD/YYYY', label: 'MM/DD/YYYY' },
+  { value: 'YYYY-MM-DD', label: 'YYYY-MM-DD' },
+];
+
+const TIME_FORMAT_OPTIONS: SelectOption[] = [
+  { value: '12_hour', label: '12-Hour (02:30 PM)' },
+  { value: '24_hour', label: '24-Hour (14:30)' },
+];
+
+const DAY_CALCULATION_OPTIONS: SelectOption[] = [
+  { value: 'business_days', label: 'Business Days' },
+  { value: 'calendar_days', label: 'Calendar Days' },
+];
+
+const DAYS_OF_WEEK = [
+  { day: 1, label: 'Mon' },
+  { day: 2, label: 'Tue' },
+  { day: 3, label: 'Wed' },
+  { day: 4, label: 'Thu' },
+  { day: 5, label: 'Fri' },
+  { day: 6, label: 'Sat' },
+  { day: 7, label: 'Sun' },
+];
+
 export function OnboardingGeneralSettingsManagement({
   isEmbedded = false,
 }: OnboardingGeneralSettingsManagementProps) {
   const toast = useToast();
   const [config, setConfig] = useState<OnboardingGeneralSettingsConfig>(DEFAULT_GENERAL_CONFIG);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Modal visibility states
-  const [preferencesModalOpen, setPreferencesModalOpen] = useState(false);
-  const [accessModalOpen, setAccessModalOpen] = useState(false);
-  const [workflowModalOpen, setWorkflowModalOpen] = useState(false);
-  const [dateTimeModalOpen, setDateTimeModalOpen] = useState(false);
+  const [pipelineOptions, setPipelineOptions] = useState<SelectOption[]>([
+    { value: 'standard_onboarding', label: 'Standard Enterprise Onboarding Pipeline' },
+  ]);
+  const [templateOptions, setTemplateOptions] = useState<SelectOption[]>([
+    { value: 'standard_checklists', label: 'Standard New Hire Checklist' },
+  ]);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -102,49 +171,47 @@ export function OnboardingGeneralSettingsManagement({
 
   useEffect(() => {
     loadConfig();
+    fetchPipelines()
+      .then((pipelines) => {
+        if (Array.isArray(pipelines) && pipelines.length > 0) {
+          const opts = pipelines
+            .filter((p) => p.isActive)
+            .map((p) => ({
+              value: p.id,
+              label: p.isDefault ? `${p.name} (Default)` : p.name,
+            }));
+          if (opts.length > 0) setPipelineOptions(opts);
+        }
+      })
+      .catch(() => undefined);
+    fetchChecklistTemplates()
+      .then((templates) => {
+        if (Array.isArray(templates) && templates.length > 0) {
+          const opts = templates
+            .filter((t) => t.isActive)
+            .map((t) => ({ value: t.id, label: t.name }));
+          if (opts.length > 0) setTemplateOptions(opts);
+        }
+      })
+      .catch(() => undefined);
   }, [loadConfig]);
 
-  const showSuccessBanner = (msg: string) => {
-    toast.success(msg);
-  };
-
-  const handleSavePreferences = async (preferences: OnboardingPreferencesConfig) => {
+  const handleSaveAll = async () => {
     try {
-      const updated = await updateGeneralConfig({ preferences });
+      setSaving(true);
+      setError(null);
+      const updated = await updateGeneralConfig({
+        preferences: config.preferences,
+        access: config.access,
+        workflow: config.workflow,
+        dateTime: config.dateTime,
+      });
       setConfig(updated);
-      showSuccessBanner('Onboarding preferences updated successfully.');
+      toast.success('Onboarding general settings saved successfully.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update preferences');
-    }
-  };
-
-  const handleSaveAccess = async (access: AccessPermissionsConfig) => {
-    try {
-      const updated = await updateGeneralConfig({ access });
-      setConfig(updated);
-      showSuccessBanner('Access & permissions updated successfully.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update access permissions');
-    }
-  };
-
-  const handleSaveWorkflow = async (workflow: WorkflowPreferencesConfig) => {
-    try {
-      const updated = await updateGeneralConfig({ workflow });
-      setConfig(updated);
-      showSuccessBanner('Workflow preferences updated successfully.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update workflow preferences');
-    }
-  };
-
-  const handleSaveDateTime = async (dateTime: DateTimePreferencesConfig) => {
-    try {
-      const updated = await updateGeneralConfig({ dateTime });
-      setConfig(updated);
-      showSuccessBanner('Date & time preferences updated successfully.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update date & time preferences');
+      setError(err instanceof Error ? err.message : 'Failed to save general settings');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -158,7 +225,7 @@ export function OnboardingGeneralSettingsManagement({
       setLoading(true);
       const reset = await resetGeneralConfig();
       setConfig(reset);
-      showSuccessBanner('General settings reset to system defaults successfully.');
+      toast.success('General settings reset to system defaults successfully.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reset general settings');
     } finally {
@@ -166,389 +233,397 @@ export function OnboardingGeneralSettingsManagement({
     }
   };
 
-  // Helper formatting for status summary
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'invited':
-        return 'Invited';
-      case 'draft':
-        return 'Draft';
-      case 'in_progress':
-        return 'In Progress';
-      case 'submitted':
-        return 'Submitted';
-      case 'under_review':
-        return 'Under Review';
-      case 'approved':
-        return 'Approved';
-      default:
-        return status;
-    }
-  };
-
-  const formatDays = (days: number[]) => {
-    const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    if (days.length === 5 && days.every((d, i) => d === i + 1)) {
-      return 'Mon – Fri (5 Business Days)';
-    }
-    if (days.length === 6 && days.every((d, i) => d === i + 1)) {
-      return 'Mon – Sat (6 Business Days)';
-    }
-    return days.map((d) => dayNames[d - 1]).join(', ');
+  const toggleWorkingDay = (dayNumber: number) => {
+    setConfig((prev) => {
+      const exists = prev.dateTime.workingDays.includes(dayNumber);
+      if (exists && prev.dateTime.workingDays.length === 1) return prev;
+      const updated = exists
+        ? prev.dateTime.workingDays.filter((d) => d !== dayNumber)
+        : [...prev.dateTime.workingDays, dayNumber].sort((a, b) => a - b);
+      return { ...prev, dateTime: { ...prev.dateTime, workingDays: updated } };
+    });
   };
 
   return (
-    <div
-      className={`bezent-genpref-management ${
-        isEmbedded ? 'bezent-genpref-management--embedded' : ''
-      }`}
-    >
-      {/* 1. Header (Clean & Embedded-Aware) */}
-      <div
-        className={`bezent-genpref-header ${isEmbedded ? 'bezent-genpref-header--embedded' : ''}`}
-      >
-        <div className={`bezent-genpref-header-copy ${isEmbedded ? 'bezent-sr-only' : ''}`}>
-          <h2 className="bezent-genpref-header-title">General Settings</h2>
-          <p className="bezent-genpref-header-sub">
-            Configure overarching onboarding preferences, access boundaries, stage workflow rules,
-            and regional date/time formats.
-          </p>
-        </div>
+    <Stack gap="lg">
+      <Toolbar
+        left={
+          <Inline gap="sm" align="center" className={isEmbedded ? 'bezent-sr-only' : undefined}>
+            <h2 className="bezent-att-trends-title">General Settings</h2>
+            <Badge variant={config.preferences.onboardingEnabled ? 'success' : 'neutral'}>
+              {config.preferences.onboardingEnabled ? 'Module Active' : 'Paused'}
+            </Badge>
+          </Inline>
+        }
+        right={
+          <Inline gap="sm" align="center">
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={handleResetToDefaults}
+              leftIcon={<BezentIcon name="refresh" size={14} />}
+              disabled={loading || saving}
+            >
+              Reset to Defaults
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              type="button"
+              onClick={handleSaveAll}
+              disabled={loading || saving}
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </Inline>
+        }
+      />
 
-        <div className="bezent-genpref-header-actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleResetToDefaults}
-            leftIcon={<BezentIcon name="refresh" size={14} />}
-            disabled={loading}
-          >
-            Reset to Defaults
-          </Button>
-        </div>
-      </div>
-
-      {/* Notifications */}
       {error && (
-        <div className="bezent-genpref-banner">
-          <Alert variant="danger" title="Error">
-            {error}
-          </Alert>
-        </div>
+        <Alert variant="danger" title="Error">
+          {error}
+        </Alert>
       )}
 
-      {/* Zero-CLS Skeleton Loading */}
       {loading ? (
-        <div className="bezent-genpref-tiles-grid bezent-genpref-grid">
+        <Grid columns={2} gap="lg">
           {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="bezent-genpref-tile bezent-genpref-card bezent-genpref-tile--skeleton"
-            >
-              <div className="bezent-genpref-skeleton-icon">
-                <Skeleton width="100%" height="100%" />
-              </div>
-              <div className="bezent-genpref-skeleton-text-group">
-                <Skeleton width="75%" height="16px" />
-              </div>
-              <div className="bezent-genpref-skeleton-pill">
-                <Skeleton width="100%" height="100%" />
-              </div>
-            </div>
+            <Card key={i} variant="flat" padding="lg">
+              <Stack gap="md">
+                <Skeleton width="45%" height="20px" />
+                <Skeleton width="100%" height="38px" />
+                <Skeleton width="100%" height="38px" />
+              </Stack>
+            </Card>
           ))}
-        </div>
+        </Grid>
       ) : (
-        /* Four Section Cards in Modern Interactive Square Tiles Grid */
-        <div className="bezent-genpref-tiles-grid bezent-genpref-grid">
-          {/* Card 1: Onboarding Preferences */}
-          <div
-            className="bezent-genpref-tile bezent-genpref-card"
-            onClick={() => setPreferencesModalOpen(true)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setPreferencesModalOpen(true)}
-            title="Configure Onboarding Preferences"
-            aria-label="Onboarding Preferences"
-          >
-            <div
-              className="bezent-genpref-tile__icon bezent-genpref-tile__icon--preferences"
-              aria-hidden="true"
-            >
-              <BezentIcon name="settings" size={22} />
-            </div>
+        <Grid columns={2} gap="lg">
+          {/* 1. Onboarding Preferences */}
+          <Card variant="flat" padding="lg">
+            <Stack gap="md">
+              <CardHeader>
+                <CardTitle>Onboarding Preferences</CardTitle>
+              </CardHeader>
+              <FormGrid columns={2}>
+                <Select
+                  label="Default Pipeline"
+                  value={config.preferences.defaultPipelineId}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      preferences: { ...prev.preferences, defaultPipelineId: e.target.value },
+                    }))
+                  }
+                  options={pipelineOptions}
+                />
+                <Select
+                  label="Default Checklist"
+                  value={config.preferences.defaultChecklistTemplateId}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      preferences: {
+                        ...prev.preferences,
+                        defaultChecklistTemplateId: e.target.value,
+                      },
+                    }))
+                  }
+                  options={templateOptions}
+                />
+                <Select
+                  label="Initial Candidate Status"
+                  value={config.preferences.defaultCandidateStatus}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      preferences: {
+                        ...prev.preferences,
+                        defaultCandidateStatus: e.target.value as CandidateInitialStatus,
+                      },
+                    }))
+                  }
+                  options={CANDIDATE_STATUS_OPTIONS}
+                />
+              </FormGrid>
+              <FormGrid columns={2}>
+                <Switch
+                  label="Onboarding Module Active"
+                  checked={config.preferences.onboardingEnabled}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      preferences: { ...prev.preferences, onboardingEnabled: e.target.checked },
+                    }))
+                  }
+                />
+                <Switch
+                  label="Candidate Self-Registration"
+                  checked={config.preferences.candidateSelfRegistrationEnabled}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      preferences: {
+                        ...prev.preferences,
+                        candidateSelfRegistrationEnabled: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                <Switch
+                  label="HR Manual Creation"
+                  checked={config.preferences.hrManualCreationEnabled}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      preferences: {
+                        ...prev.preferences,
+                        hrManualCreationEnabled: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                <Switch
+                  label="Edit After Submission"
+                  checked={config.preferences.allowCandidateProfileEditingAfterSubmission}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      preferences: {
+                        ...prev.preferences,
+                        allowCandidateProfileEditingAfterSubmission: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+              </FormGrid>
+            </Stack>
+          </Card>
 
-            <div className="bezent-genpref-tile__content">
-              <h3 className="bezent-genpref-card__title bezent-genpref-tile__title">
-                Onboarding Preferences
-              </h3>
-              <div className="bezent-sr-only">
-                <span className="bezent-genpref-card__subtitle">
-                  Defaults, registration permissions, and module status
-                </span>
-                <span className="bezent-genpref-summary-label">
-                  Default Pipeline &amp; Checklist
-                </span>
-                <span className="bezent-genpref-summary-val">
-                  {config.preferences.defaultPipelineId} •{' '}
-                  {config.preferences.defaultChecklistTemplateId}
-                </span>
-                <span className="bezent-genpref-summary-label">Initial Status</span>
-                <span className="bezent-genpref-summary-val">
-                  {getStatusLabel(config.preferences.defaultCandidateStatus)}
-                </span>
-                <span className="bezent-genpref-summary-label">Candidate Registration</span>
-                <span className="bezent-genpref-summary-val">
-                  Self-registration{' '}
-                  {config.preferences.candidateSelfRegistrationEnabled ? 'enabled' : 'disabled'} •
-                  HR manual creation{' '}
-                  {config.preferences.hrManualCreationEnabled ? 'enabled' : 'disabled'}
-                </span>
-                <span className="bezent-genpref-summary-label">Profile Editing</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.preferences.allowCandidateProfileEditingAfterSubmission
-                    ? 'Allowed after submission'
-                    : 'Locked upon submission'}
-                </span>
-                <Button variant="secondary" size="sm" onClick={() => setPreferencesModalOpen(true)}>
-                  Configure
-                </Button>
-              </div>
-            </div>
+          {/* 2. Workflow Preferences */}
+          <Card variant="flat" padding="lg">
+            <Stack gap="md">
+              <CardHeader>
+                <CardTitle>Workflow Preferences</CardTitle>
+              </CardHeader>
+              <FormGrid columns={2}>
+                <Switch
+                  label="Allow Stage Skipping"
+                  checked={config.workflow.allowCandidateStageSkipping}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      workflow: {
+                        ...prev.workflow,
+                        allowCandidateStageSkipping: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                <Switch
+                  label="Require Backward Reason"
+                  checked={config.workflow.requireReasonForBackwardStageMovement}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      workflow: {
+                        ...prev.workflow,
+                        requireReasonForBackwardStageMovement: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                <Switch
+                  label="Allow Checklist Reassignment"
+                  checked={config.workflow.allowChecklistReassignment}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      workflow: {
+                        ...prev.workflow,
+                        allowChecklistReassignment: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                <Switch
+                  label="Allow Overdue Completion"
+                  checked={config.workflow.allowOverdueTaskCompletion}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      workflow: {
+                        ...prev.workflow,
+                        allowOverdueTaskCompletion: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                <Switch
+                  label="Require Action Approval"
+                  checked={config.workflow.requireApprovalForConfiguredActions}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      workflow: {
+                        ...prev.workflow,
+                        requireApprovalForConfiguredActions: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+                <Switch
+                  label="Allow Reopening Cases"
+                  checked={config.workflow.allowReopeningCompletedCases}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      workflow: {
+                        ...prev.workflow,
+                        allowReopeningCompletedCases: e.target.checked,
+                      },
+                    }))
+                  }
+                />
+              </FormGrid>
+            </Stack>
+          </Card>
 
-            <div className="bezent-genpref-tile__badge bezent-genpref-tile__badge--preferences">
-              <span className="bezent-genpref-tile__badge-dot" />
-              <span className="bezent-genpref-tile__badge-text">
-                {config.preferences.onboardingEnabled ? 'MODULE ACTIVE' : 'PAUSED'}
-              </span>
-            </div>
-          </div>
+          {/* 4. Date & Time Preferences */}
+          <Card variant="flat" padding="lg">
+            <Stack gap="md">
+              <CardHeader>
+                <CardTitle>Date &amp; Time Preferences</CardTitle>
+              </CardHeader>
+              <FormGrid columns={2}>
+                <Select
+                  label="Timezone"
+                  value={config.dateTime.timezone}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      dateTime: { ...prev.dateTime, timezone: e.target.value },
+                    }))
+                  }
+                  options={TIMEZONE_OPTIONS}
+                />
+                <Select
+                  label="Date Format"
+                  value={config.dateTime.dateFormat}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      dateTime: {
+                        ...prev.dateTime,
+                        dateFormat: e.target.value as SupportedDateFormat,
+                      },
+                    }))
+                  }
+                  options={DATE_FORMAT_OPTIONS}
+                />
+                <Select
+                  label="Time Format"
+                  value={config.dateTime.timeFormat}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      dateTime: {
+                        ...prev.dateTime,
+                        timeFormat: e.target.value as TimeFormatMode,
+                      },
+                    }))
+                  }
+                  options={TIME_FORMAT_OPTIONS}
+                />
+                <Select
+                  label="Day Calculation"
+                  value={config.dateTime.dayCalculation}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      dateTime: {
+                        ...prev.dateTime,
+                        dayCalculation: e.target.value as DayCalculationMode,
+                      },
+                    }))
+                  }
+                  options={DAY_CALCULATION_OPTIONS}
+                />
+              </FormGrid>
+              <Stack gap="xs">
+                <strong>Working Days</strong>
+                <Inline gap="xs" wrap>
+                  {DAYS_OF_WEEK.map((d) => {
+                    const active = config.dateTime.workingDays.includes(d.day);
+                    return (
+                      <Button
+                        key={d.day}
+                        variant={active ? 'primary' : 'secondary'}
+                        size="sm"
+                        type="button"
+                        onClick={() => toggleWorkingDay(d.day)}
+                      >
+                        {d.label}
+                      </Button>
+                    );
+                  })}
+                </Inline>
+              </Stack>
+            </Stack>
+          </Card>
 
-          {/* Card 2: Access & Permissions */}
-          <div
-            className="bezent-genpref-tile bezent-genpref-card"
-            onClick={() => setAccessModalOpen(true)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setAccessModalOpen(true)}
-            title="Configure Access & Permissions"
-            aria-label="Access & Permissions"
-          >
-            <div
-              className="bezent-genpref-tile__icon bezent-genpref-tile__icon--access"
-              aria-hidden="true"
-            >
-              <BezentIcon name="user" size={22} />
-            </div>
-
-            <div className="bezent-genpref-tile__content">
-              <h3 className="bezent-genpref-card__title bezent-genpref-tile__title">
-                Access &amp; Permissions
-              </h3>
-              <div className="bezent-sr-only">
-                <span className="bezent-genpref-card__subtitle">
-                  Portal access, HR scopes, and role permissions
-                </span>
-                <span className="bezent-genpref-summary-label">Candidate Portal</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.access.candidatePortalAccess
-                    ? 'Enabled for invited candidates'
-                    : 'Disabled / HR managed only'}
-                </span>
-                <span className="bezent-genpref-summary-label">HR Coordinator Scope</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.access.assignedHrAccessScope === 'all_hr'
-                    ? 'All organization candidates'
-                    : 'Assigned candidates only'}
-                </span>
-                <span className="bezent-genpref-summary-label">Manager Visibility</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.access.managerVisibilityScope === 'assigned_reports_only'
-                    ? 'Direct & indirect reports only'
-                    : config.access.managerVisibilityScope === 'department_wide'
-                      ? 'Department-wide candidates'
-                      : 'All organization candidates'}
-                </span>
-                <span className="bezent-genpref-summary-label">Role Permissions</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.access.hrOnboardingAccessRoles.length} HR roles •{' '}
-                  {config.access.documentAccessRoles.length} document viewers •{' '}
-                  {config.access.roleBasedOnboardingActions.length} transition roles
-                </span>
-                <Button variant="secondary" size="sm" onClick={() => setAccessModalOpen(true)}>
-                  Configure
-                </Button>
-              </div>
-            </div>
-
-            <div className="bezent-genpref-tile__badge bezent-genpref-tile__badge--access">
-              <span className="bezent-genpref-tile__badge-dot" />
-              <span className="bezent-genpref-tile__badge-text">
-                {config.access.candidatePortalAccess ? 'PORTAL ACTIVE' : 'PORTAL OFF'}
-              </span>
-            </div>
-          </div>
-
-          {/* Card 3: Workflow Preferences */}
-          <div
-            className="bezent-genpref-tile bezent-genpref-card"
-            onClick={() => setWorkflowModalOpen(true)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setWorkflowModalOpen(true)}
-            title="Configure Workflow Preferences"
-            aria-label="Workflow Preferences"
-          >
-            <div
-              className="bezent-genpref-tile__icon bezent-genpref-tile__icon--workflow"
-              aria-hidden="true"
-            >
-              <BezentIcon name="check" size={22} />
-            </div>
-
-            <div className="bezent-genpref-tile__content">
-              <h3 className="bezent-genpref-card__title bezent-genpref-tile__title">
-                Workflow Preferences
-              </h3>
-              <div className="bezent-sr-only">
-                <span className="bezent-genpref-card__subtitle">
-                  Stage skipping, backward justifications, and approvals
-                </span>
-                <span className="bezent-genpref-summary-label">Stage Progression</span>
-                <span className="bezent-genpref-summary-val">
-                  Stage skipping{' '}
-                  {config.workflow.allowCandidateStageSkipping ? 'permitted' : 'disallowed'} •
-                  Backward reasons{' '}
-                  {config.workflow.requireReasonForBackwardStageMovement ? 'mandatory' : 'optional'}
-                </span>
-                <span className="bezent-genpref-summary-label">Checklist Tasks</span>
-                <span className="bezent-genpref-summary-val">
-                  Reassignment {config.workflow.allowChecklistReassignment ? 'allowed' : 'locked'} •
-                  Overdue completion{' '}
-                  {config.workflow.allowOverdueTaskCompletion ? 'allowed' : 'restricted'}
-                </span>
-                <span className="bezent-genpref-summary-label">Action Approvals</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.workflow.requireApprovalForConfiguredActions
-                    ? 'Manager / HR approval required'
-                    : 'Immediate execution'}
-                </span>
-                <span className="bezent-genpref-summary-label">Case Lifecycle</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.workflow.allowReopeningCompletedCases
-                    ? 'Reopening completed cases allowed'
-                    : 'Completed cases permanently archived'}
-                </span>
-                <Button variant="secondary" size="sm" onClick={() => setWorkflowModalOpen(true)}>
-                  Configure
-                </Button>
-              </div>
-            </div>
-
-            <div className="bezent-genpref-tile__badge bezent-genpref-tile__badge--workflow">
-              <span className="bezent-genpref-tile__badge-dot" />
-              <span className="bezent-genpref-tile__badge-text">
-                {config.workflow.allowCandidateStageSkipping
-                  ? 'STAGE SKIPPING ON'
-                  : 'STRICT PIPELINE'}
-              </span>
-            </div>
-          </div>
-
-          {/* Card 4: Date & Time Preferences */}
-          <div
-            className="bezent-genpref-tile bezent-genpref-card"
-            onClick={() => setDateTimeModalOpen(true)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDateTimeModalOpen(true)}
-            title="Configure Date & Time Preferences"
-            aria-label="Date & Time Preferences"
-          >
-            <div
-              className="bezent-genpref-tile__icon bezent-genpref-tile__icon--datetime"
-              aria-hidden="true"
-            >
-              <BezentIcon name="calendar" size={22} />
-            </div>
-
-            <div className="bezent-genpref-tile__content">
-              <h3 className="bezent-genpref-card__title bezent-genpref-tile__title">
-                Date &amp; Time Preferences
-              </h3>
-              <div className="bezent-sr-only">
-                <span className="bezent-genpref-card__subtitle">
-                  Timezone, date formats, and working week
-                </span>
-                <span className="bezent-genpref-summary-label">Tenant Timezone</span>
-                <span className="bezent-genpref-summary-val">{config.dateTime.timezone}</span>
-                <span className="bezent-genpref-summary-label">Display Formats</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.dateTime.dateFormat} •{' '}
-                  {config.dateTime.timeFormat === '12_hour' ? '12h AM/PM' : '24h'}
-                </span>
-                <span className="bezent-genpref-summary-label">SLA Calculation</span>
-                <span className="bezent-genpref-summary-val">
-                  {config.dateTime.dayCalculation === 'business_days'
-                    ? 'Business Days (Excludes non-working days)'
-                    : 'Calendar Days (Continuous)'}
-                </span>
-                <span className="bezent-genpref-summary-label">Working Schedule</span>
-                <span className="bezent-genpref-summary-val">
-                  {formatDays(config.dateTime.workingDays)}
-                </span>
-                <Button variant="secondary" size="sm" onClick={() => setDateTimeModalOpen(true)}>
-                  Configure
-                </Button>
-              </div>
-            </div>
-
-            <div className="bezent-genpref-tile__badge bezent-genpref-tile__badge--datetime">
-              <span className="bezent-genpref-tile__badge-dot" />
-              <span className="bezent-genpref-tile__badge-text">
-                {config.dateTime.timezone.split('/')[1] || config.dateTime.timezone}
-              </span>
-            </div>
-          </div>
-        </div>
+          {/* 4. Access & Permissions */}
+          <Card variant="flat" padding="lg">
+            <Stack gap="md">
+              <CardHeader>
+                <CardTitle>Access &amp; Permissions</CardTitle>
+              </CardHeader>
+              <FormGrid columns={2}>
+                <Select
+                  label="HR Access Scope"
+                  value={config.access.assignedHrAccessScope}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      access: {
+                        ...prev.access,
+                        assignedHrAccessScope: e.target.value as AssignedHrAccessScope,
+                      },
+                    }))
+                  }
+                  options={HR_SCOPE_OPTIONS}
+                />
+                <Select
+                  label="Manager Visibility"
+                  value={config.access.managerVisibilityScope}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      access: {
+                        ...prev.access,
+                        managerVisibilityScope: e.target.value as ManagerVisibilityScope,
+                      },
+                    }))
+                  }
+                  options={MANAGER_SCOPE_OPTIONS}
+                />
+              </FormGrid>
+              <Switch
+                label="Candidate Portal Access"
+                checked={config.access.candidatePortalAccess}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    access: { ...prev.access, candidatePortalAccess: e.target.checked },
+                  }))
+                }
+              />
+            </Stack>
+          </Card>
+        </Grid>
       )}
-
-      {/* Popups */}
-      {preferencesModalOpen && (
-        <OnboardingPreferencesModal
-          isOpen={preferencesModalOpen}
-          onClose={() => setPreferencesModalOpen(false)}
-          initialConfig={config.preferences}
-          onSave={handleSavePreferences}
-        />
-      )}
-
-      {accessModalOpen && (
-        <AccessPermissionsModal
-          isOpen={accessModalOpen}
-          onClose={() => setAccessModalOpen(false)}
-          initialConfig={config.access}
-          onSave={handleSaveAccess}
-        />
-      )}
-
-      {workflowModalOpen && (
-        <WorkflowPreferencesModal
-          isOpen={workflowModalOpen}
-          onClose={() => setWorkflowModalOpen(false)}
-          initialConfig={config.workflow}
-          onSave={handleSaveWorkflow}
-        />
-      )}
-
-      {dateTimeModalOpen && (
-        <DateTimePreferencesModal
-          isOpen={dateTimeModalOpen}
-          onClose={() => setDateTimeModalOpen(false)}
-          initialConfig={config.dateTime}
-          onSave={handleSaveDateTime}
-        />
-      )}
-    </div>
+    </Stack>
   );
 }
 

@@ -4,9 +4,10 @@ import {
   Button,
   Card,
   LoadingState,
-  SettingsShell,
   Stack,
+  Tabs,
   type SettingsRailGroup,
+  type TabItem,
 } from '../../../../design-system/components';
 import type { WorkforceSettingsBundle, WorkforceCategoryId } from './types/workforceSettings.types';
 import { fetchWorkforceSettingsBundle } from './api/workforceSettingsApi';
@@ -108,8 +109,23 @@ function writeCategoryToUrl(category: WorkforceCategoryId) {
   window.history.replaceState(window.history.state, '', url);
 }
 
+const WORKFORCE_TABS: TabItem[] = [
+  { id: 'numbering', label: 'Numbering' },
+  { id: 'employment-types', label: 'Types' },
+  { id: 'designations', label: 'Designations' },
+  { id: 'joblevels', label: 'Grades' },
+  { id: 'ob-general', label: 'Onboarding' },
+  { id: 'ob-pipeline', label: 'Pipeline' },
+  { id: 'ob-checklist', label: 'Checklists' },
+  { id: 'ob-docs', label: 'Documents' },
+  { id: 'ob-conversion', label: 'Conversion' },
+  { id: 'ob-notify', label: 'Alerts' },
+  { id: 'lc-probation', label: 'Probation' },
+  { id: 'lc-transfer', label: 'Transfers' },
+  { id: 'lc-offboard', label: 'Offboarding' },
+];
+
 export function WorkforceSettingsSection({
-  onBack,
   initialTab = DEFAULT_CATEGORY,
 }: WorkforceSettingsSectionProps) {
   const [activeCategory, setActiveCategory] = useState<WorkforceCategoryId>(
@@ -213,16 +229,15 @@ export function WorkforceSettingsSection({
   };
 
   return (
-    <SettingsShell
-      moduleLabel="Workforce"
-      onBack={onBack}
-      groups={WORKFORCE_SETTINGS_GROUPS}
-      activeId={activeCategory}
-      onChange={handleCategoryChange}
-      searchPlaceholder="Filter workforce settings..."
-    >
+    <Stack gap="lg">
+      <Tabs
+        items={WORKFORCE_TABS}
+        activeId={activeCategory}
+        onChange={handleCategoryChange}
+        variant="underline"
+      />
       {renderCategory()}
-    </SettingsShell>
+    </Stack>
   );
 }
 

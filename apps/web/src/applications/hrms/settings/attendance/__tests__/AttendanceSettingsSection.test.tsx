@@ -33,13 +33,13 @@ describe('AttendanceSettingsSection on SettingsShell', () => {
     ]);
   });
 
-  it('renders the SettingsShell with breadcrumb and the default General category', () => {
+  it('renders top underline tabs and the default General category', () => {
     const html = renderToStaticMarkup(<AttendanceSettingsSection />);
 
-    expect(html).toContain('bezent-settings-shell');
-    expect(html).toContain('Attendance');
-    expect(html).toContain('Attendance Policies');
-    expect(html).toContain('Payroll &amp; Locking');
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('General');
+    expect(html).toContain('Policies');
+    expect(html).toContain('Payroll');
   });
 });
 

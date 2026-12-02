@@ -6,6 +6,7 @@ import { EssDashboardPage } from '../pages/EssDashboardPage';
 import { EssProfilePage } from '../pages/EssProfilePage';
 import { EssAttendancePage } from '../pages/EssAttendancePage';
 import { EssLeavePage } from '../pages/EssLeavePage';
+import { EssLeaveCalendarPage } from '../pages/EssLeaveCalendarPage';
 import { EssTimesheetsPage } from '../pages/EssTimesheetsPage';
 import { EssDocumentsPage } from '../pages/EssDocumentsPage';
 import { EssRequestsPage } from '../pages/EssRequestsPage';
@@ -62,6 +63,7 @@ export const essRoutes: RouteObject[] = [
       { path: 'profile', element: <EssProfilePage /> },
       { path: 'attendance', element: <EssAttendancePage /> },
       { path: 'leave', element: <EssLeavePage /> },
+      { path: 'leave/calendar', element: <EssLeaveCalendarPage /> },
       { path: 'timesheets', element: <EssTimesheetsPage /> },
       { path: 'documents', element: <EssDocumentsPage /> },
       { path: 'requests', element: <EssRequestsPage /> },

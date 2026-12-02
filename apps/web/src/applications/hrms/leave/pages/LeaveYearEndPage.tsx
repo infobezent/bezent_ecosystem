@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
 import {
   Alert,
   Badge,
@@ -23,11 +24,12 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useAuthorization } from '../../../../platform/auth';
 import { useToast } from '../../../../platform/toast';
-import { LeaveStatGrid } from '../../settings/leave/LeaveStatGrid';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { YearEndView } from '../types/leaveOperations.types';
 import { formatDate, formatDateTime } from '../components/leaveDisplay';
@@ -103,32 +105,7 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
 
   return (
     <Page>
-      <PageHeader
-        eyebrow="HRMS · Leave"
-        title="Year-End & Encashment"
-        subtitle="Carry forward, lapse and encashment when a leave year closes"
-        actions={
-          <Inline gap="sm" align="center">
-            <Select
-              aria-label="Leave year"
-              value={which}
-              onChange={(e) => setWhich(e.target.value as 'current' | 'previous')}
-              options={[
-                { value: 'current', label: 'Current leave year' },
-                { value: 'previous', label: 'Previous leave year' },
-              ]}
-            />
-            <Button
-              variant="secondary"
-              leftIcon={<BezentIcon name="sync" size={16} />}
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              Refresh
-            </Button>
-          </Inline>
-        }
-      />
+      <PageHeader title="Year-End & Encashment" actions={<LeaveSectionTabs group="balances" />} />
 
       <Stack gap="lg">
         {error && (
@@ -175,52 +152,85 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
               </Inline>
             </Card>
 
-            <LeaveStatGrid
+            <RequestStatStrip
+              ariaLabel="Year-end summary"
               stats={[
                 {
                   label: 'Employees',
                   value: data.totals.employees,
-                  caption: 'With Balances',
-                  tone: 'blue',
+                  tone: 'info',
+                  hint: 'Employees with balances',
                 },
                 {
                   label: 'Carry Forward',
                   value: data.totals.carryForward,
-                  caption: `Days Into ${data.nextCycle.label}`,
-                  tone: 'green',
+                  tone: 'success',
+                  hint: `Days into ${data.nextCycle.label}`,
                 },
                 {
                   label: 'Lapse',
                   value: data.totals.lapse,
-                  caption: 'Days Forfeited',
-                  tone: data.totals.lapse > 0 ? 'red' : 'purple',
+                  tone: data.totals.lapse > 0 ? 'warning' : 'neutral',
+                  hint: 'Days forfeited',
                 },
                 {
                   label: 'Encashment',
                   value: data.totals.encash,
-                  caption: 'Days To Payroll',
-                  tone: 'purple',
+                  tone: 'info',
+                  hint: 'Days to payroll',
                 },
               ]}
+            />
+
+            <Toolbar
+              left={
+                <Inline gap="sm" align="center" wrap={false}>
+                  <SearchInput
+                    value={search}
+                    placeholder="Search name or ID"
+                    onChange={(e) => setSearch(e.target.value)}
+                    onClear={() => setSearch('')}
+                    aria-label="Search year-end rows"
+                  />
+                  <Select
+                    aria-label="Leave year"
+                    value={which}
+                    onChange={(e) => setWhich(e.target.value as 'current' | 'previous')}
+                    options={[
+                      { value: 'current', label: 'Current leave year' },
+                      { value: 'previous', label: 'Previous leave year' },
+                    ]}
+                  />
+                  <Button
+                    variant="outline"
+                    size="md"
+                    shape="rounded"
+                    type="button"
+                    onClick={() => void load()}
+                    disabled={loading}
+                    aria-label="Refresh year-end data"
+                    title="Refresh year-end data"
+                  >
+                    <BezentIcon name="sync" size={16} />
+                  </Button>
+                </Inline>
+              }
+              right={
+                <Badge variant="neutral">
+                  {rows.length} {rows.length === 1 ? 'Record' : 'Records'}
+                </Badge>
+              }
             />
 
             {/* Preview */}
             <Card variant="flat" padding="lg">
               <CardHeader>
-                <Inline justify="between" align="center">
-                  <Stack gap="none">
-                    <CardTitle>{data.alreadyClosed ? 'Close result' : 'Close preview'}</CardTitle>
-                    <CardDescription>
-                      Per employee and leave type, from the accrual & carry-forward rules.
-                    </CardDescription>
-                  </Stack>
-                  <SearchInput
-                    value={search}
-                    placeholder="Search employee..."
-                    onChange={(e) => setSearch(e.target.value)}
-                    aria-label="Search year-end rows"
-                  />
-                </Inline>
+                <Stack gap="none">
+                  <CardTitle>{data.alreadyClosed ? 'Close result' : 'Close preview'}</CardTitle>
+                  <CardDescription>
+                    Per employee and leave type, from the accrual & carry-forward rules.
+                  </CardDescription>
+                </Stack>
               </CardHeader>
               {rows.length === 0 ? (
                 <EmptyState

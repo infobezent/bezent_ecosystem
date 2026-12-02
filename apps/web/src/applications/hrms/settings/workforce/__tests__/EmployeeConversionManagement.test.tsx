@@ -22,47 +22,34 @@ vi.mock('../../../api/employeeConversionApi', () => ({
 }));
 
 describe('Employee Conversion Settings & Management UI Components', () => {
-  describe('1. Main Page UI & Five Section Cards', () => {
-    it('renders the Employee Conversion main page with header, reset button, and description', () => {
+  describe('1. Main Page UI & Inline Configuration Cards', () => {
+    it('renders the Employee Conversion main page with header, reset button, and save button', () => {
       const html = renderToStaticMarkup(<EmployeeConversionManagement />);
 
       expect(html).toContain('Employee Conversion');
+      expect(html).toContain('Field Mapping');
       expect(html).toContain('Reset to Defaults');
-      expect(html).toContain('Configure criteria, field mappings, mandatory prerequisites');
+      expect(html).toContain('Save Changes');
     });
 
-    it('renders all five configuration section cards in responsive layout', () => {
+    it('renders all four inline configuration cards in a two-column grid', () => {
       const html = renderToStaticMarkup(<EmployeeConversionManagement />);
 
-      // Card 1
       expect(html).toContain('Conversion Settings');
-      expect(html).toContain('Mode, default trigger stage, and status defaults');
-
-      // Card 2
-      expect(html).toContain('Field Mapping');
-      expect(html).toContain('Candidate intake to employee directory mappings');
-
-      // Card 3
-      expect(html).toContain('Required Information');
-      expect(html).toContain('Prerequisite fields validated before conversion');
-
-      // Card 4
+      expect(html).toContain('Conversion Mode');
       expect(html).toContain('Post-Conversion Actions');
-      expect(html).toContain('Automated workflows triggered on employee creation');
-
-      // Card 5
+      expect(html).toContain('Create Employee Profile');
       expect(html).toContain('Conversion Rules &amp; Safeguards');
-      expect(html).toContain('Duplicate prevention, transactional integrity, and authorized roles');
+      expect(html).toContain('Prevent Duplicate Employee');
+      expect(html).toContain('Required Information');
+      expect(html).toContain('Full Name');
     });
 
-    it('displays summary badges and status values on the cards', () => {
+    it('displays mode badge and active field mapping count', () => {
       const html = renderToStaticMarkup(<EmployeeConversionManagement />);
 
       expect(html).toContain('BOTH');
-      expect(html).toContain('Active Mappings');
-      expect(html).toContain('Mandatory');
-      expect(html).toContain('Actions Active');
-      expect(html).toContain('Safeguards Protected');
+      expect(html).toContain('Field Mapping (6)');
     });
   });
 
