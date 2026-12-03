@@ -63,7 +63,9 @@ describe('BEZENT Common Portal Settings Center UI', () => {
     expect(settingsRoute?.element).toBeDefined();
 
     const html = renderToStaticMarkup(
-      <AuthProvider>{settingsRoute!.element as ReactElement}</AuthProvider>,
+      <AuthProvider>
+        <SettingsPage />
+      </AuthProvider>,
     );
     expect(html).toContain('Settings');
     expect(html).toContain('Configure and manage settings across the BEZENT portal.');

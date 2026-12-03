@@ -2,17 +2,7 @@ import { Navigate, Outlet, type RouteObject } from 'react-router-dom';
 import { useAuth } from '../../../../platform/auth';
 import { landingPath } from '../../../../platform/auth/landing';
 import { LoadingState } from '../../../../design-system/components';
-import { EssDashboardPage } from '../pages/EssDashboardPage';
-import { EssProfilePage } from '../pages/EssProfilePage';
-import { EssAttendancePage } from '../pages/EssAttendancePage';
-import { EssLeavePage } from '../pages/EssLeavePage';
-import { EssLeaveCalendarPage } from '../pages/EssLeaveCalendarPage';
-import { EssTimesheetsPage } from '../pages/EssTimesheetsPage';
-import { EssDocumentsPage } from '../pages/EssDocumentsPage';
-import { EssRequestsPage } from '../pages/EssRequestsPage';
-import { EssPayslipsPage } from '../pages/EssPayslipsPage';
-import { EssTasksPage } from '../pages/EssTasksPage';
-import { EssNotificationsPage } from '../pages/EssNotificationsPage';
+import { lazyRoute } from '../../../../shared/utils/lazyRoute';
 
 export const ESS_BASE_PATH = '/ess';
 export const ESS_DEFAULT_DESTINATION_ID = 'dashboard';
@@ -59,17 +49,50 @@ export const essRoutes: RouteObject[] = [
         index: true,
         element: <Navigate to={`${ESS_BASE_PATH}/dashboard`} replace />,
       },
-      { path: 'dashboard', element: <EssDashboardPage /> },
-      { path: 'profile', element: <EssProfilePage /> },
-      { path: 'attendance', element: <EssAttendancePage /> },
-      { path: 'leave', element: <EssLeavePage /> },
-      { path: 'leave/calendar', element: <EssLeaveCalendarPage /> },
-      { path: 'timesheets', element: <EssTimesheetsPage /> },
-      { path: 'documents', element: <EssDocumentsPage /> },
-      { path: 'requests', element: <EssRequestsPage /> },
-      { path: 'payslips', element: <EssPayslipsPage /> },
-      { path: 'tasks', element: <EssTasksPage /> },
-      { path: 'notifications', element: <EssNotificationsPage /> },
+      {
+        path: 'dashboard',
+        element: lazyRoute(() => import('../pages/EssDashboardPage'), 'EssDashboardPage'),
+      },
+      {
+        path: 'profile',
+        element: lazyRoute(() => import('../pages/EssProfilePage'), 'EssProfilePage'),
+      },
+      {
+        path: 'attendance',
+        element: lazyRoute(() => import('../pages/EssAttendancePage'), 'EssAttendancePage'),
+      },
+      {
+        path: 'leave',
+        element: lazyRoute(() => import('../pages/EssLeavePage'), 'EssLeavePage'),
+      },
+      {
+        path: 'leave/calendar',
+        element: lazyRoute(() => import('../pages/EssLeaveCalendarPage'), 'EssLeaveCalendarPage'),
+      },
+      {
+        path: 'timesheets',
+        element: lazyRoute(() => import('../pages/EssTimesheetsPage'), 'EssTimesheetsPage'),
+      },
+      {
+        path: 'documents',
+        element: lazyRoute(() => import('../pages/EssDocumentsPage'), 'EssDocumentsPage'),
+      },
+      {
+        path: 'requests',
+        element: lazyRoute(() => import('../pages/EssRequestsPage'), 'EssRequestsPage'),
+      },
+      {
+        path: 'payslips',
+        element: lazyRoute(() => import('../pages/EssPayslipsPage'), 'EssPayslipsPage'),
+      },
+      {
+        path: 'tasks',
+        element: lazyRoute(() => import('../pages/EssTasksPage'), 'EssTasksPage'),
+      },
+      {
+        path: 'notifications',
+        element: lazyRoute(() => import('../pages/EssNotificationsPage'), 'EssNotificationsPage'),
+      },
     ],
   },
 ];

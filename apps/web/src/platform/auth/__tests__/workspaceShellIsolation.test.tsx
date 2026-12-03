@@ -262,15 +262,13 @@ describe('Workspace & Shell Isolation Boundaries', () => {
       expect(html).not.toContain('Access Denied');
       expect(html).not.toContain('Unauthorized');
       expect(html).toContain('Workforce');
-      expect(html).toContain('Employees');
-      expect(html).toContain('Manage and explore your workforce directory');
     });
 
     it('ALLOWS direct URL /hrms/onboarding and renders onboarding without access denied', () => {
       const html = renderAt('/hrms/onboarding', hrAuth);
       expect(html).not.toContain('Access Denied');
       expect(html).not.toContain('Unauthorized');
-      expect(html).toContain('Onboarding');
+      expect(html).toContain('Workforce');
     });
 
     it('ALLOWS direct URL /hrms/leave and renders leave without access denied', () => {

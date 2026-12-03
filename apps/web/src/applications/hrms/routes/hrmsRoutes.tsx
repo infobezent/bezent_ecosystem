@@ -1,59 +1,9 @@
 import { Navigate, Outlet, type RouteObject } from 'react-router-dom';
 import { hrmsNavigation } from '../navigation';
 import { ModulePlaceholder } from '../pages/ModulePlaceholder';
-import { OnboardingPage } from '../onboarding';
-import { TransfersPage } from '../transfers';
-import { PromotionsPage } from '../promotions';
-import { OffboardingPage } from '../offboarding';
-import { EmployeeAdministrationPage } from '../employee-administration';
-import { DocumentsPage } from '../documents';
-import { RecordsPage } from '../records';
-import { WorkforceOverviewPage } from '../overview';
-import { SettingsPage } from '../settings';
-import { FormBuilderPage } from '../settings/forms/FormBuilderPage';
-import {
-  EmployeeDirectoryPage,
-  EmployeeProfilePage,
-  EmployeeImportPage,
-  EmployeeImportHistoryPage,
-  EMPLOYEES_PATH,
-} from '../employees';
-import {
-  AttendanceOverviewPage,
-  DailyAttendanceLogPage,
-  MonthlyAttendanceSummaryPage,
-  PunchLogsPage,
-  AttendanceRegularizationPage,
-  AttendanceOnDutyPage,
-  AttendanceOvertimePage,
-  AttendanceCompOffPage,
-  AttendanceExceptionsPage,
-  AttendanceReportsPage,
-} from '../attendance';
-import {
-  HiringOverviewPage,
-  JobOpeningsPage,
-  CandidatesPage,
-  HiringPipelinePage,
-  InterviewsPage,
-  AssessmentsPage,
-  OffersPage,
-  OnboardingHandoffPage,
-  TalentPoolPage,
-  HiringReportsPage,
-} from '../recruitment';
-import { ShiftsPage } from '../shifts/pages/ShiftsPage';
-import {
-  LeaveOverviewPage,
-  LeaveRequestsPage,
-  LeaveApprovalsPage,
-  LeaveTeamCalendarPage,
-  LeaveBalancesPage,
-  LeaveHolidayCalendarPage,
-  LeaveYearEndPage,
-  LeaveReportsPage,
-} from '../leave';
+import { EMPLOYEES_PATH } from '../employees/model/employeeModel';
 import { destinationPath } from '../../../shared/utils/navigation';
+import { lazyRoute } from '../../../shared/utils/lazyRoute';
 import { useAuth } from '../../../platform/auth';
 import { landingPath } from '../../../platform/auth/landing';
 import { LoadingState } from '../../../design-system/components';
@@ -140,7 +90,7 @@ export const hrmsRoutes: RouteObject[] = [
             element: isWorkforce ? (
               <Navigate to="/hrms/workforce/overview" replace />
             ) : isSettings ? (
-              <SettingsPage />
+              lazyRoute(() => import('../settings'), 'SettingsPage')
             ) : isAttendance ? (
               <Navigate to="/hrms/attendance/overview" replace />
             ) : isRecruitment ? (
@@ -148,7 +98,7 @@ export const hrmsRoutes: RouteObject[] = [
             ) : isLeave ? (
               <Navigate to="/hrms/leave/overview" replace />
             ) : isShifts ? (
-              <ShiftsPage />
+              lazyRoute(() => import('../shifts/pages/ShiftsPage'), 'ShiftsPage')
             ) : (
               <ModulePlaceholder
                 application={APPLICATION}
@@ -161,61 +111,63 @@ export const hrmsRoutes: RouteObject[] = [
             path: `${destination.segment}/${child.id}`,
             element:
               isWorkforce && child.id === 'overview' ? (
-                <WorkforceOverviewPage />
+                lazyRoute(() => import('../overview'), 'WorkforceOverviewPage')
               ) : isWorkforce && child.id === 'employees' ? (
-                <EmployeeDirectoryPage />
+                lazyRoute(() => import('../employees'), 'EmployeeDirectoryPage')
               ) : isWorkforce && child.id === 'onboarding' ? (
-                <OnboardingPage title="Onboarding" />
+                lazyRoute(() => import('../onboarding'), 'OnboardingPage', {
+                  title: 'Onboarding',
+                })
               ) : isWorkforce && child.id === 'transfers' ? (
-                <TransfersPage />
+                lazyRoute(() => import('../transfers'), 'TransfersPage')
               ) : isWorkforce && child.id === 'promotions' ? (
-                <PromotionsPage />
+                lazyRoute(() => import('../promotions'), 'PromotionsPage')
               ) : isWorkforce && child.id === 'offboarding' ? (
-                <OffboardingPage />
+                lazyRoute(() => import('../offboarding'), 'OffboardingPage')
               ) : isWorkforce && child.id === 'records' ? (
-                <RecordsPage />
+                lazyRoute(() => import('../records'), 'RecordsPage')
               ) : isSettings ? (
-                <SettingsPage />
+                lazyRoute(() => import('../settings'), 'SettingsPage')
               ) : isAttendance && child.id === 'overview' ? (
-                <AttendanceOverviewPage />
+                lazyRoute(() => import('../attendance'), 'AttendanceOverviewPage')
               ) : isAttendance && child.id === 'daily-log' ? (
-                <DailyAttendanceLogPage />
+                lazyRoute(() => import('../attendance'), 'DailyAttendanceLogPage')
               ) : isAttendance && child.id === 'regularization' ? (
-                <AttendanceRegularizationPage />
+                lazyRoute(() => import('../attendance'), 'AttendanceRegularizationPage')
               ) : isAttendance && child.id === 'exceptions' ? (
-                <AttendanceExceptionsPage />
+                lazyRoute(() => import('../attendance'), 'AttendanceExceptionsPage')
               ) : isAttendance && child.id === 'reports' ? (
-                <AttendanceReportsPage />
+                lazyRoute(() => import('../attendance'), 'AttendanceReportsPage')
               ) : isRecruitment && child.id === 'overview' ? (
-                <HiringOverviewPage />
+                lazyRoute(() => import('../recruitment'), 'HiringOverviewPage')
               ) : isRecruitment && child.id === 'job-openings' ? (
-                <JobOpeningsPage />
+                lazyRoute(() => import('../recruitment'), 'JobOpeningsPage')
               ) : isRecruitment && child.id === 'candidates' ? (
-                <CandidatesPage />
+                lazyRoute(() => import('../recruitment'), 'CandidatesPage')
               ) : isRecruitment && child.id === 'pipeline' ? (
-                <HiringPipelinePage />
+                lazyRoute(() => import('../recruitment'), 'HiringPipelinePage')
               ) : isRecruitment && child.id === 'interviews' ? (
-                <InterviewsPage />
+                lazyRoute(() => import('../recruitment'), 'InterviewsPage')
               ) : isRecruitment && child.id === 'assessments' ? (
-                <AssessmentsPage />
+                lazyRoute(() => import('../recruitment'), 'AssessmentsPage')
               ) : isRecruitment && child.id === 'offers' ? (
-                <OffersPage />
+                lazyRoute(() => import('../recruitment'), 'OffersPage')
               ) : isRecruitment && child.id === 'onboarding-handoff' ? (
-                <OnboardingHandoffPage />
+                lazyRoute(() => import('../recruitment'), 'OnboardingHandoffPage')
               ) : isRecruitment && child.id === 'talent-pool' ? (
-                <TalentPoolPage />
+                lazyRoute(() => import('../recruitment'), 'TalentPoolPage')
               ) : isRecruitment && child.id === 'reports' ? (
-                <HiringReportsPage />
+                lazyRoute(() => import('../recruitment'), 'HiringReportsPage')
               ) : isLeave && child.id === 'overview' ? (
-                <LeaveOverviewPage />
+                lazyRoute(() => import('../leave'), 'LeaveOverviewPage')
               ) : isLeave && child.id === 'requests' ? (
-                <LeaveRequestsPage />
+                lazyRoute(() => import('../leave'), 'LeaveRequestsPage')
               ) : isLeave && child.id === 'calendar' ? (
-                <LeaveTeamCalendarPage />
+                lazyRoute(() => import('../leave'), 'LeaveTeamCalendarPage')
               ) : isLeave && child.id === 'balances' ? (
-                <LeaveBalancesPage />
+                lazyRoute(() => import('../leave'), 'LeaveBalancesPage')
               ) : isLeave && child.id === 'reports' ? (
-                <LeaveReportsPage />
+                lazyRoute(() => import('../leave'), 'LeaveReportsPage')
               ) : (
                 <ModulePlaceholder
                   application={APPLICATION}
@@ -240,23 +192,23 @@ export const hrmsRoutes: RouteObject[] = [
       // their routes and page components are unchanged.
       {
         path: 'attendance/monthly-summary',
-        element: <MonthlyAttendanceSummaryPage />,
+        element: lazyRoute(() => import('../attendance'), 'MonthlyAttendanceSummaryPage'),
       },
       {
         path: 'attendance/punch-logs',
-        element: <PunchLogsPage />,
+        element: lazyRoute(() => import('../attendance'), 'PunchLogsPage'),
       },
       {
         path: 'attendance/on-duty',
-        element: <AttendanceOnDutyPage />,
+        element: lazyRoute(() => import('../attendance'), 'AttendanceOnDutyPage'),
       },
       {
         path: 'attendance/overtime',
-        element: <AttendanceOvertimePage />,
+        element: lazyRoute(() => import('../attendance'), 'AttendanceOvertimePage'),
       },
       {
         path: 'attendance/comp-off',
-        element: <AttendanceCompOffPage />,
+        element: lazyRoute(() => import('../attendance'), 'AttendanceCompOffPage'),
       },
       // Hub entry points for the "Attendance" and "Requests" nav items.
       {
@@ -272,33 +224,33 @@ export const hrmsRoutes: RouteObject[] = [
       // while preserving their direct URLs and bookmarks.
       {
         path: 'leave/approvals',
-        element: <LeaveApprovalsPage />,
+        element: lazyRoute(() => import('../leave'), 'LeaveApprovalsPage'),
       },
       {
         path: 'leave/holidays',
-        element: <LeaveHolidayCalendarPage />,
+        element: lazyRoute(() => import('../leave'), 'LeaveHolidayCalendarPage'),
       },
       {
         path: 'leave/year-end',
-        element: <LeaveYearEndPage />,
+        element: lazyRoute(() => import('../leave'), 'LeaveYearEndPage'),
       },
       // Bulk Employee Import & History
       {
         path: 'workforce/employees/import',
-        element: <EmployeeImportPage />,
+        element: lazyRoute(() => import('../employees'), 'EmployeeImportPage'),
       },
       {
         path: 'workforce/employees/import/history',
-        element: <EmployeeImportHistoryPage />,
+        element: lazyRoute(() => import('../employees'), 'EmployeeImportHistoryPage'),
       },
       // Canonical Employee Profile (under Workforce and legacy Administration)
       {
         path: 'workforce/employees/:employeeId',
-        element: <EmployeeProfilePage />,
+        element: lazyRoute(() => import('../employees'), 'EmployeeProfilePage'),
       },
       {
         path: 'administration/employees/:employeeId',
-        element: <EmployeeProfilePage />,
+        element: lazyRoute(() => import('../employees'), 'EmployeeProfilePage'),
       },
 
       // Legacy top-level Employees URL (redirects to canonical Workforce / Employees)
@@ -314,25 +266,29 @@ export const hrmsRoutes: RouteObject[] = [
       },
       {
         path: 'administration/employees',
-        element: <EmployeeDirectoryPage />,
+        element: lazyRoute(() => import('../employees'), 'EmployeeDirectoryPage'),
       },
       {
         path: 'administration/onboarding',
-        element: <OnboardingPage title="Onboarding" />,
+        element: lazyRoute(() => import('../onboarding'), 'OnboardingPage', {
+          title: 'Onboarding',
+        }),
       },
       {
         path: 'administration/employee-administration',
-        element: (
-          <EmployeeAdministrationPage
-            title="Employee Administration"
-            subtitle="Manage employee changes, confirmations, transfers and employment actions."
-            defaultCategory="all"
-          />
+        element: lazyRoute(
+          () => import('../employee-administration'),
+          'EmployeeAdministrationPage',
+          {
+            title: 'Employee Administration',
+            subtitle: 'Manage employee changes, confirmations, transfers and employment actions.',
+            defaultCategory: 'all',
+          },
         ),
       },
       {
         path: 'administration/documents',
-        element: <DocumentsPage />,
+        element: lazyRoute(() => import('../documents'), 'DocumentsPage'),
       },
       {
         path: 'administration/*',
@@ -342,15 +298,19 @@ export const hrmsRoutes: RouteObject[] = [
       // Backward-compatible routes for existing Onboarding and Administrative URLs
       {
         path: 'onboarding',
-        element: <OnboardingPage title="Onboarding" />,
+        element: lazyRoute(() => import('../onboarding'), 'OnboardingPage', {
+          title: 'Onboarding',
+        }),
       },
       {
         path: 'onboarding/new-hires',
-        element: <OnboardingPage title="Onboarding" />,
+        element: lazyRoute(() => import('../onboarding'), 'OnboardingPage', {
+          title: 'Onboarding',
+        }),
       },
       {
         path: 'onboarding/workflow-settings',
-        element: <SettingsPage />,
+        element: lazyRoute(() => import('../settings'), 'SettingsPage'),
       },
       {
         path: 'onboarding/*',
@@ -374,7 +334,7 @@ export const hrmsRoutes: RouteObject[] = [
       },
       {
         path: 'settings/forms/:formKey',
-        element: <FormBuilderPage />,
+        element: lazyRoute(() => import('../settings/forms/FormBuilderPage'), 'FormBuilderPage'),
       },
       {
         path: 'settings/forms',

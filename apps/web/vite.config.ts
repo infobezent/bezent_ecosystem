@@ -27,4 +27,36 @@ export default defineConfig({
       '@design-system': path.resolve(__dirname, 'src/design-system/components/index.ts'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/react-router')
+          ) {
+            return 'vendor-react';
+          }
+          if (
+            id.includes('node_modules/date-fns') ||
+            id.includes('node_modules/react-day-picker')
+          ) {
+            return 'vendor-dates';
+          }
+          if (
+            id.includes('node_modules/flag-icons') ||
+            id.includes('node_modules/i18n-iso-countries') ||
+            id.includes('node_modules/libphonenumber-js')
+          ) {
+            return 'vendor-intl';
+          }
+          if (id.includes('node_modules/@dnd-kit')) {
+            return 'vendor-dnd';
+          }
+        },
+      },
+    },
+  },
 });
