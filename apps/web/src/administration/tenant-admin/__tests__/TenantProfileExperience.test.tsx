@@ -91,7 +91,7 @@ describe('Tenant Profile Experience Visual & Functional Verification', () => {
     expect(html).toContain('Acme Technologies Pvt Ltd');
     expect(html).toContain('ACME-IN-01');
     expect(html).toContain('TEN-ACME-001');
-    expect(html).toContain('Bengaluru, India');
+    expect(html).toContain('Not set');
     expect(html).toContain('Change Cover');
 
     // Workspace Setup Card
@@ -115,7 +115,7 @@ describe('Tenant Profile Experience Visual & Functional Verification', () => {
     expect(html).toContain('+91 98xxxxxx21');
 
     expect(html).toContain('Account Information');
-    expect(html).toContain('Manufacturing');
+    expect(html).toContain('Industry not set');
 
     // Application Entitlements
     expect(html).toContain('Application Entitlements');

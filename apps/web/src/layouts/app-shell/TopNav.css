@@ -52,11 +52,31 @@
   transform: scale(1.08);
 }
 
+.top-nav__logo--custom {
+  width: auto;
+  max-width: 184px;
+  height: 36px;
+  border-radius: 6px;
+  justify-content: flex-start;
+}
+
+.top-nav__logo--custom:hover {
+  transform: none;
+}
+
 .top-nav__logo-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.top-nav__logo--custom .top-nav__logo-img {
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left center;
 }
 
 .top-nav__wordmark {

@@ -432,9 +432,8 @@ export function MonthlyAttendanceSummaryPage() {
         );
         const isOvertime = Boolean(
           match.classification === 'overtime' ||
-          (match.actualWorkedMinutes &&
-            match.scheduledMinutes &&
-            match.actualWorkedMinutes > match.scheduledMinutes),
+          match.isOvertime ||
+          (typeof match.overtimeMinutes === 'number' && match.overtimeMinutes > 0),
         );
 
         let finalClassification = match.classification;

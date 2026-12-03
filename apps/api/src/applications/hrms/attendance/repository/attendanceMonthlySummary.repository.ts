@@ -21,6 +21,8 @@ import {
   employeeNotifications,
   hrmsShifts,
   hrmsShiftAssignments,
+  attendanceOvertimePolicies,
+  attendanceOvertimeRequests,
   type AttendanceMonthlySummary,
   type NewAttendanceMonthlySummary,
   type AttendanceMonthlyReview,
@@ -630,6 +632,8 @@ export class AttendanceMonthlySummaryRepository {
       schedules,
       periods,
       punches,
+      overtimeRequests,
+      overtimePolicies,
     ] = await Promise.all([
       db
         .select()
@@ -731,6 +735,34 @@ export class AttendanceMonthlySummaryRepository {
             )!,
           ),
         ),
+      db
+        .select()
+        .from(attendanceOvertimeRequests)
+        .where(
+          and(
+            eq(attendanceOvertimeRequests.tenantId, tenantId),
+            eq(attendanceOvertimeRequests.companyId, companyId),
+            eq(attendanceOvertimeRequests.employeeId, employeeId),
+            eq(attendanceOvertimeRequests.status, 'approved'),
+            gte(attendanceOvertimeRequests.workDate, startDate),
+            lte(attendanceOvertimeRequests.workDate, endDate),
+          ),
+        ),
+      db
+        .select()
+        .from(attendanceOvertimePolicies)
+        .where(
+          and(
+            eq(attendanceOvertimePolicies.tenantId, tenantId),
+            eq(attendanceOvertimePolicies.companyId, companyId),
+            eq(attendanceOvertimePolicies.status, 'published'),
+            eq(attendanceOvertimePolicies.isEnabled, true),
+          ),
+        )
+        .orderBy(
+          desc(attendanceOvertimePolicies.overridesPriority),
+          desc(attendanceOvertimePolicies.version),
+        ),
     ]);
 
     return {
@@ -742,6 +774,8 @@ export class AttendanceMonthlySummaryRepository {
       schedule: schedules[0] ?? null,
       periods,
       punches,
+      overtimeRequests,
+      overtimePolicies,
     };
   }
 

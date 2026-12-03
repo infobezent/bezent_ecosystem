@@ -143,6 +143,10 @@ export class AccessResolverService {
 
     // Check effective module-level entitlements across applications
     const disabledApplicationModules = new Set<string>();
+    // Deny-by-default: if resolution fails for an application, we cannot know
+    // which of its modules would have been enabled, so every permission
+    // scoped to that application is denied below rather than left granted.
+    const entitlementResolutionFailedApps = new Set<string>();
     for (const appCode of enabledModules) {
       try {
         const eff = await effectiveEntitlementService.resolveEffectiveEntitlements(
@@ -155,8 +159,12 @@ export class AccessResolverService {
             disabledApplicationModules.add(`${appCode}:${m.moduleCode}`);
           }
         }
-      } catch {
-        // Safe fallback if tenant is not commercial
+      } catch (err) {
+        entitlementResolutionFailedApps.add(appCode);
+        console.error(
+          `[AccessResolverService] Failed to resolve effective entitlements for tenant=${tenantId} company=${companyId} app=${appCode}; denying all '${appCode}' module access for this request.`,
+          err,
+        );
       }
     }
 
@@ -165,10 +173,13 @@ export class AccessResolverService {
       .filter((id) => {
         const definition = findPermission(id);
         if (!definition) return false;
-        if (definition.moduleCode !== null && !enabledModules.has(definition.moduleCode)) {
-          return false;
-        }
         if (definition.moduleCode !== null) {
+          if (entitlementResolutionFailedApps.has(definition.moduleCode)) {
+            return false;
+          }
+          if (!enabledModules.has(definition.moduleCode)) {
+            return false;
+          }
           const modKey = definition.module === 'profile' ? 'employees' : definition.module;
           if (disabledApplicationModules.has(`${definition.moduleCode}:${modKey}`)) {
             return false;
@@ -191,12 +202,16 @@ export class AccessResolverService {
       workspaces.push('ess');
     }
 
+    const resolvedLogoUrl = company.logoUrl || tenant.logoUrl || null;
+
     return {
       tenantId,
       tenantName: tenant.name,
       companyId: company.id,
       companyName: company.name,
       companyCode: company.code,
+      logoUrl: resolvedLogoUrl,
+      brandingMode: company.brandingMode as 'own_logo' | 'tenant_logo' | 'initials' | undefined,
       isMember: Boolean(membership),
       isPlatformOversight: !membership && user.isSuperAdmin,
       isTenantAdmin: Boolean(isTenantAdmin),

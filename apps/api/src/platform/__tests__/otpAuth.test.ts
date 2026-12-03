@@ -46,6 +46,8 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     suspended: 'suspended',
     suspendedLater: 'suspendedlater',
     uat: 'uat',
+    cookieVerify: 'cookieverify',
+    cookieLogout: 'cookielogout',
   } as const;
   const UNKNOWN = email('nobody');
   const allEmails = [...Object.values(USERS).map(email), UNKNOWN];
@@ -110,6 +112,8 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
       [USERS.employee, 'role_sys_employee'],
       [USERS.custom, 'role_otp_custom'],
       [USERS.uat, 'role_sys_manager'],
+      [USERS.cookieVerify, 'role_sys_manager'],
+      [USERS.cookieLogout, 'role_sys_manager'],
     ];
     await db
       .insert(roles)
@@ -217,6 +221,61 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
       expect(stored).toHaveLength(1);
       const raw = await getDb().select().from(sessions).where(eq(sessions.token, token));
       expect(raw).toHaveLength(0);
+    });
+  });
+
+  describe('Session cookie (HttpOnly, cookie-hardening fix)', () => {
+    function sessionSetCookie(res: request.Response): string | undefined {
+      const header = res.headers['set-cookie'];
+      const values = Array.isArray(header) ? header : header ? [header] : [];
+      return values.find((c) => c.startsWith('bezent_session='));
+    }
+
+    it('sets an HttpOnly session cookie on verify, which alone authenticates further requests', async () => {
+      const agent = request.agent(app);
+      const requested = await agent
+        .post('/api/v1/platform/auth/otp/request')
+        .send({ email: email(USERS.cookieVerify) });
+      expect(requested.status).toBe(202);
+      const code = await codeSentTo(email(USERS.cookieVerify));
+      const verified = await agent
+        .post('/api/v1/platform/auth/otp/verify')
+        .send({ challengeId: requested.body.data.challengeId, code });
+      expect(verified.status).toBe(200);
+
+      const sessionCookie = sessionSetCookie(verified);
+      expect(sessionCookie).toBeDefined();
+      expect(sessionCookie).toMatch(/HttpOnly/i);
+      // The test environment is treated as local (same-site): Lax, not Secure.
+      // Every deployed environment (including cross-origin UAT) gets
+      // SameSite=None; Secure instead — see auth/cookies.ts.
+      expect(sessionCookie).toMatch(/SameSite=Lax/i);
+      expect(sessionCookie).not.toMatch(/Secure/i);
+
+      // The cookie alone (no Authorization header at all) authenticates.
+      const me = await agent.get('/api/v1/platform/access');
+      expect(me.status).toBe(200);
+      expect(me.body.data.companies[0].workspaces).toEqual(['hrms']);
+    });
+
+    it('clears the session cookie on logout; the cleared cookie no longer authenticates', async () => {
+      const agent = request.agent(app);
+      const requested = await agent
+        .post('/api/v1/platform/auth/otp/request')
+        .send({ email: email(USERS.cookieLogout) });
+      const code = await codeSentTo(email(USERS.cookieLogout));
+      await agent
+        .post('/api/v1/platform/auth/otp/verify')
+        .send({ challengeId: requested.body.data.challengeId, code });
+
+      const loggedOut = await agent.post('/api/v1/platform/auth/logout');
+      expect(loggedOut.status).toBe(200);
+      const clearedCookie = sessionSetCookie(loggedOut);
+      expect(clearedCookie).toBeDefined();
+      expect(clearedCookie).toMatch(/bezent_session=;/);
+
+      const me = await agent.get('/api/v1/platform/access');
+      expect(me.status).toBe(401);
     });
   });
 

@@ -565,7 +565,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                           <Inline gap="xs" wrap>
                             {(shift.workingDays ?? []).map((day) => (
                               <Badge key={day} variant="neutral" size="sm">
-                                {day.slice(0, 3)}
+                                {day === 'Saturday:2nd_4th_off'
+                                  ? 'Sat (1,3,5)'
+                                  : day === 'Saturday:1st_3rd_off'
+                                    ? 'Sat (2,4,5)'
+                                    : day.slice(0, 3)}
                               </Badge>
                             ))}
                           </Inline>
@@ -854,13 +858,32 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
             <label className="text-xs font-semibold text-slate-700">Working Days</label>
             <Inline gap="sm" wrap>
               {DAYS_OF_WEEK.map((day) => {
-                const isSelected = workingDays.includes(day);
+                const satToken = workingDays.find(
+                  (d) => d === 'Saturday' || d.startsWith('Saturday:'),
+                );
+                const isSelected =
+                  day === 'Saturday' ? Boolean(satToken) : workingDays.includes(day);
                 return (
                   <Checkbox
                     key={day}
                     label={day.slice(0, 3)}
                     checked={isSelected}
                     onChange={(checked) => {
+                      if (day === 'Saturday') {
+                        setWorkingDays(
+                          checked
+                            ? [
+                                ...workingDays.filter(
+                                  (d) => d !== 'Saturday' && !d.startsWith('Saturday:'),
+                                ),
+                                'Saturday',
+                              ]
+                            : workingDays.filter(
+                                (d) => d !== 'Saturday' && !d.startsWith('Saturday:'),
+                              ),
+                        );
+                        return;
+                      }
                       if (checked) {
                         setWorkingDays([...workingDays, day]);
                       } else {
@@ -871,6 +894,35 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                 );
               })}
             </Inline>
+            {(() => {
+              const satToken = workingDays.find(
+                (d) => d === 'Saturday' || d.startsWith('Saturday:'),
+              );
+              if (!satToken) return null;
+              return (
+                <Select
+                  value={satToken}
+                  onChange={(e) => {
+                    const nextToken = e.target.value;
+                    setWorkingDays([
+                      ...workingDays.filter((d) => d !== 'Saturday' && !d.startsWith('Saturday:')),
+                      nextToken,
+                    ]);
+                  }}
+                  options={[
+                    { value: 'Saturday', label: 'All Saturdays Working' },
+                    {
+                      value: 'Saturday:2nd_4th_off',
+                      label: '2nd & 4th Saturday Off (1st, 3rd, 5th Working)',
+                    },
+                    {
+                      value: 'Saturday:1st_3rd_off',
+                      label: '1st & 3rd Saturday Off (2nd, 4th, 5th Working)',
+                    },
+                  ]}
+                />
+              );
+            })()}
           </Stack>
 
           <Stack gap="xs">

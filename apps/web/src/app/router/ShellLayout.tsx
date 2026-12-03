@@ -302,7 +302,9 @@ export function ShellLayout() {
       <AppShell
         workspaceVariant={resolvedWorkspaceVariant}
         mobileEssMode={pathname.startsWith('/ess')}
-        companyLogo={activeCompany?.logoUrl || undefined}
+        companyLogo={
+          !pathname.startsWith('/super-admin') ? activeCompany?.logoUrl || undefined : undefined
+        }
         companyName="Bezent"
         isSettingsActive={activeId === 'settings' || pathname.includes('/settings')}
         topNavSearch={

@@ -29,6 +29,9 @@ export interface CompanyAccess {
   companyId: string;
   companyName: string;
   companyCode: string;
+  /** Resolved branding logo URL (company logo or tenant logo fallback). */
+  logoUrl?: string | null;
+  brandingMode?: 'own_logo' | 'tenant_logo' | 'initials';
   /** True when the user holds an active membership in the company. */
   isMember: boolean;
   /** True when access comes only from platform Super Admin oversight. */

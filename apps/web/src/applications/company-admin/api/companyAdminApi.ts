@@ -12,11 +12,10 @@ export type ModuleCode = 'hrms' | 'crm' | 'pm';
 const API_BASE = `${appConfig.apiBaseUrl}/company-admin`;
 
 export const ACTIVE_COMPANY_KEY = 'bezent_active_company_id';
-export const PLATFORM_TOKEN_KEY = 'bezent_platform_token';
 
+// Authentication travels via the HttpOnly session cookie (ADR-018), carried
+// automatically by authorizedFetch's credentials: 'include'.
 function getHeaders(companyId?: string): Record<string, string> {
-  const token =
-    typeof localStorage !== 'undefined' ? localStorage.getItem(PLATFORM_TOKEN_KEY) : null;
   const activeCompId =
     companyId ||
     (typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_COMPANY_KEY) : null);
@@ -24,10 +23,6 @@ function getHeaders(companyId?: string): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
   if (activeCompId) {
     headers['X-Company-Id'] = activeCompId;

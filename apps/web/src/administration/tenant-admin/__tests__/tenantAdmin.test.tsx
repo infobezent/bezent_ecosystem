@@ -405,7 +405,7 @@ describe('Tenant Admin Route Access & Workspace Boundaries', () => {
     );
 
     // Tenant details renders cleanly without requiring an active company
-    expect(html).toContain('Tenant Details');
+    expect(html).toContain('Tenant Profile');
     expect(html).toContain('Tenant Information');
   });
 

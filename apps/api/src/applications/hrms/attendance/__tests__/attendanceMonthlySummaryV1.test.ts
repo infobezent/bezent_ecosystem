@@ -67,6 +67,8 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
           updatedAt: new Date(),
         },
         periods: [],
+        overtimeRequests: [],
+        overtimePolicies: [],
       }),
       getSummaryByEmployeeMonth: async (_t, _c, empId, m) => {
         return summariesMap.get(`${empId}_${m}`) ?? null;
@@ -233,6 +235,8 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
           updatedAt: new Date(),
         },
         periods: [],
+        overtimeRequests: [],
+        overtimePolicies: [],
       });
 
       const result = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
@@ -301,6 +305,8 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
           updatedAt: new Date(),
         },
         periods: [],
+        overtimeRequests: [],
+        overtimePolicies: [],
       });
 
       const result = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
@@ -379,6 +385,8 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
           updatedAt: new Date(),
         },
         periods: [],
+        overtimeRequests: [],
+        overtimePolicies: [],
       });
 
       // Step 4: Recalculate
@@ -920,6 +928,8 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
             updatedAt: new Date(),
           },
           periods: [],
+          overtimeRequests: [],
+          overtimePolicies: [],
         } as unknown as Awaited<
           ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
         >;
@@ -1039,6 +1049,8 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
             updatedAt: new Date(),
           },
           periods: [],
+          overtimeRequests: [],
+          overtimePolicies: [],
         }) as unknown as Awaited<
           ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
         >;

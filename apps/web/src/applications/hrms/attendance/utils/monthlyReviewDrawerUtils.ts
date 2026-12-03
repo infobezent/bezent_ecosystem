@@ -262,28 +262,31 @@ export function computeCalendarLegendCounts(
 
     if (cls === 'weekly_off' || cls === 'holiday') {
       if (cls === 'weekly_off') weeklyOffFromDays += 1;
+    } else if (cls === 'on_leave') {
+      leaveFromDays += 1;
     } else if (rec.isFuture || cls === 'pending') {
       pendingCount += 1;
     } else if (cls === 'present' || cls === 'on_duty' || cls === 'work_from_home') {
       presentFromDays += 1;
     } else if (cls === 'half_day') {
       halfDayCount += 1;
-    } else if (cls === 'on_leave') {
-      leaveFromDays += 1;
     } else if (cls === 'absent' || cls === 'missing_punch' || cls === 'incomplete') {
       absentFromDays += 1;
     }
   }
 
-  // Reconcile Present / Absent / Weekly Off / Leave counts directly with the Summary tab when viewing summary month
+  // Reconcile Present / Absent / Weekly Off / Leave counts with the live days breakdown
   const matchesSummaryMonth = summary && summary.month === month;
+  const livePresent = presentFromDays + halfDayCount * 0.5;
   const presentCount = matchesSummaryMonth
-    ? Number(summary.presentDays || 0)
-    : presentFromDays + halfDayCount * 0.5;
+    ? Math.max(Number(summary.presentDays || 0), livePresent)
+    : livePresent;
   const absentCount = matchesSummaryMonth
     ? Number(summary.absentDays || 0)
     : absentFromDays + halfDayCount * 0.5;
-  const leaveCount = matchesSummaryMonth ? Number(summary.leaveDays || 0) : leaveFromDays;
+  const leaveCount = matchesSummaryMonth
+    ? Math.max(Number(summary.leaveDays || 0), leaveFromDays)
+    : leaveFromDays;
   const weeklyOffCount = matchesSummaryMonth
     ? Number(summary.weeklyOffDays || 0)
     : weeklyOffFromDays;
@@ -316,7 +319,7 @@ export function doesCalendarCellMatchLegend(
     case 'half_day':
       return !slot.isFuture && cls === 'half_day';
     case 'on_leave':
-      return !slot.isFuture && cls === 'on_leave';
+      return cls === 'on_leave';
     case 'weekly_off':
       return cls === 'weekly_off';
     case 'pending':

@@ -39,6 +39,36 @@ export const DEFAULT_WORK_SCHEDULE: ShiftSchedule = {
   scheduleRef: 'default_9_to_6',
 };
 
+/**
+ * Evaluates whether `dateStr` (YYYY-MM-DD) is a scheduled working day for the given `workingDays`
+ * configuration, supporting both weekday names and alternate-Saturday rules
+ * (`Saturday:2nd_4th_off` and `Saturday:1st_3rd_off`).
+ */
+export function isScheduledWorkingDay(
+  workingDays: Array<string | number>,
+  dateStr: string,
+): boolean {
+  const dt = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(dt.getTime())) return false;
+  const dayIndex = dt.getUTCDay(); // 0 = Sun .. 6 = Sat
+  const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const dayName = dayNames[dayIndex]!;
+  const nthOccurrence = Math.ceil(dt.getUTCDate() / 7);
+
+  return workingDays.some((d) => {
+    if (typeof d === 'number') {
+      return d === dayIndex || (d === 7 && dayIndex === 0);
+    }
+    const token = String(d).trim().toLowerCase();
+    if (dayName === 'saturday') {
+      if (token === 'saturday') return true;
+      if (token === 'saturday:2nd_4th_off') return nthOccurrence !== 2 && nthOccurrence !== 4;
+      if (token === 'saturday:1st_3rd_off') return nthOccurrence !== 1 && nthOccurrence !== 3;
+    }
+    return token === dayName;
+  });
+}
+
 export class AttendanceCalculationService {
   /**
    * Deterministically calculates daily worked duration, late/early flags,
@@ -66,13 +96,10 @@ export class AttendanceCalculationService {
     }
 
     const dayName = getDayOfWeekName(date);
-    const dayIndex = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-    const isWorkingDay = (schedule.workingDays as Array<string | number>).some((d) => {
-      if (typeof d === 'number') {
-        return d === dayIndex || (d === 7 && dayIndex === 0);
-      }
-      return String(d).toLowerCase() === dayName.toLowerCase();
-    });
+    const isWorkingDay = isScheduledWorkingDay(
+      schedule.workingDays as Array<string | number>,
+      date,
+    );
 
     // 2. Off-day / Public Holiday handling (Priority 2 & 3 when no punches present)
     if (!checkInTime && !checkOutTime) {

@@ -221,4 +221,38 @@ describe('EssAttendanceHero Component', () => {
     expect(nightHtml).toContain('Good evening, Priya');
     expect(nightHtml).toContain('data-period="night"');
   });
+
+  it('renders decorative HeroCityScene variants for morning, afternoon, evening, and night', () => {
+    const morningHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="morning" />,
+    );
+    expect(morningHtml).toContain('ess-city-scene--morning');
+    expect(morningHtml).toContain('ess-city-sun-wrap--morning');
+    expect(morningHtml).toContain('ess-city-birds');
+    expect(morningHtml).not.toContain('ess-city-moon-wrap');
+
+    const afternoonHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="afternoon" />,
+    );
+    expect(afternoonHtml).toContain('ess-city-scene--afternoon');
+    expect(afternoonHtml).toContain('ess-city-sun-wrap--afternoon');
+    expect(afternoonHtml).toContain('ess-city-birds');
+
+    const eveningHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="evening" />,
+    );
+    expect(eveningHtml).toContain('ess-city-scene--evening');
+    expect(eveningHtml).toContain('ess-city-sun-wrap--evening');
+    expect(eveningHtml).toContain('ess-city-birds');
+
+    const nightHtml = renderToStaticMarkup(
+      <EssAttendanceHero {...defaultProps} forcedTimePeriod="night" />,
+    );
+    expect(nightHtml).toContain('ess-city-scene--night');
+    expect(nightHtml).toContain('ess-city-moon-wrap');
+    expect(nightHtml).toContain('ess-city-stars');
+    expect(nightHtml).toContain('ess-city-shooting-star');
+    expect(nightHtml).toContain('ess-city-win--blink');
+    expect(nightHtml).not.toContain('ess-city-birds');
+  });
 });

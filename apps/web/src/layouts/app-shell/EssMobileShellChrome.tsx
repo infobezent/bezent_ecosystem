@@ -67,14 +67,17 @@ export function EssMobileShellChrome({
       {/* ── Mobile Top App Bar (60px, < 640px) ── */}
       <header className="ess-mobile-topbar" aria-label="Mobile navigation header">
         <div className="ess-mobile-topbar__brand">
-          <span className="ess-mobile-topbar__logo" aria-hidden="true">
+          <span
+            className={`ess-mobile-topbar__logo ${companyLogo ? 'ess-mobile-topbar__logo--custom' : ''}`.trim()}
+            aria-hidden={!companyLogo}
+          >
             <img
               src={companyLogo || bezentMark}
               alt={brandText}
               className="ess-mobile-topbar__logo-img"
             />
           </span>
-          <span className="ess-mobile-topbar__wordmark">{brandText}</span>
+          {!companyLogo && <span className="ess-mobile-topbar__wordmark">{brandText}</span>}
         </div>
 
         <div className="ess-mobile-topbar__actions">

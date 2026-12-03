@@ -47,8 +47,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
+  min-height: 134px;
   margin: -20px -28px 0;
-  padding: 22px 28px 26px;
+  padding: 28px 28px 30px;
   border-radius: var(--radius-card, 8px) var(--radius-card, 8px) 0 0;
   overflow: hidden;
   background: linear-gradient(
@@ -60,51 +61,409 @@
 }
 
 .ess-hero-top--morning {
-  background: linear-gradient(
-    135deg,
-    var(--accent-subtle) 0%,
-    var(--bg-surface, #ffffff) 58%,
-    #fef3c7 100%
-  );
+  background: linear-gradient(90deg, #ffffff 0%, #fffdf9 48%, #fef7ec 100%);
 }
 
 .ess-hero-top--afternoon {
-  background: linear-gradient(
-    135deg,
-    var(--accent-subtle) 0%,
-    var(--bg-surface, #ffffff) 58%,
-    var(--accent-soft) 100%
-  );
+  background: linear-gradient(90deg, #ffffff 0%, #f5f9ff 48%, #dcebff 100%);
 }
 
 .ess-hero-top--evening {
-  background: linear-gradient(135deg, #fff7ed 0%, var(--bg-surface, #ffffff) 56%, #ffedd5 100%);
+  background: linear-gradient(90deg, #fdfbff 0%, #f8effa 48%, #f1dfee 100%);
 }
 
 .ess-hero-top--night {
-  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 68%, var(--bg-surface, #ffffff) 100%);
+  background: linear-gradient(90deg, #131d36 0%, #162340 52%, #1b2c4e 100%);
 }
 
-.ess-hero-corner-tl {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 96px;
-  height: 76px;
-  pointer-events: none;
-  opacity: 0.72;
-  z-index: 0;
+.ess-hero-top--night .ess-hero-avatar {
+  background: #2b3757;
+  color: #f8fafc;
 }
 
-.ess-hero-banner-scene {
+.ess-city-scene {
   position: absolute;
   right: 0;
   top: 0;
   bottom: 0;
-  width: min(56%, 380px);
+  width: min(50%, 360px);
   height: 100%;
   pointer-events: none;
   z-index: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.72) 18%, #000 38%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.72) 18%, #000 38%);
+}
+
+.ess-city-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Skyline & ground colors per time of day */
+.ess-city-skyline-back {
+  fill: #dbe2ef;
+}
+.ess-city-bldg-main {
+  fill: #b4c0d4;
+}
+.ess-city-bldg-roof {
+  fill: #9aa9c4;
+}
+.ess-city-windows {
+  fill: #fef3c7;
+  opacity: 0.78;
+}
+.ess-city-ground {
+  fill: #e2e8f0;
+}
+.ess-city-trunk {
+  fill: #64748b;
+}
+
+.ess-city-scene--afternoon .ess-city-skyline-back {
+  fill: #cbd5e8;
+}
+.ess-city-scene--afternoon .ess-city-bldg-main {
+  fill: #98aac8;
+}
+.ess-city-scene--afternoon .ess-city-bldg-roof {
+  fill: #7f93b8;
+}
+
+.ess-city-scene--evening .ess-city-skyline-back {
+  fill: #b8adc9;
+}
+.ess-city-scene--evening .ess-city-bldg-main {
+  fill: #7f789a;
+}
+.ess-city-scene--evening .ess-city-bldg-roof {
+  fill: #6a6385;
+}
+.ess-city-scene--evening .ess-city-windows {
+  fill: #fde68a;
+  opacity: 0.92;
+}
+
+.ess-city-scene--night .ess-city-skyline-back {
+  fill: #273759;
+}
+.ess-city-scene--night .ess-city-bldg-main {
+  fill: #44577c;
+}
+.ess-city-scene--night .ess-city-bldg-roof {
+  fill: #37486a;
+}
+.ess-city-scene--night .ess-city-windows {
+  fill: #fde68a;
+  opacity: 0.95;
+}
+.ess-city-scene--night .ess-city-ground {
+  fill: #263554;
+}
+
+/* Sun positioning & rise/sink keyframes (GPU transforms only) */
+.ess-city-sun-wrap--morning {
+  transform: translate(286px, 84px);
+  animation: essCitySunRise 9s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+.ess-city-sun-wrap--afternoon {
+  transform: translate(296px, 60px);
+}
+
+.ess-city-sun-wrap--evening {
+  transform: translate(292px, 118px);
+  animation: essCitySunSet 9s ease-out 1 forwards;
+}
+
+.ess-city-sun-drift {
+  animation: essCitySunDrift 14s ease-in-out infinite;
+}
+
+.ess-city-sun-haze {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: essCityHazePulse 6s ease-in-out infinite;
+}
+
+.ess-city-sun-beams {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: essCityBeamRotate 40s linear infinite;
+}
+
+.ess-city-cloud--slow {
+  animation: essCityCloudDrift 95s linear infinite;
+}
+
+.ess-city-cloud--med {
+  animation: essCityCloudDrift 65s linear infinite;
+  animation-delay: -24s;
+}
+
+.ess-city-tree {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.ess-city-tree--1 {
+  animation: essCityTreeSway 7s ease-in-out infinite;
+}
+
+.ess-city-tree--2 {
+  animation: essCityTreeSway 8.5s ease-in-out infinite;
+  animation-delay: -2.2s;
+}
+
+.ess-city-tree--3 {
+  animation: essCityTreeSway 7.8s ease-in-out infinite;
+  animation-delay: -4.1s;
+}
+
+.ess-city-bird-flock--1 {
+  animation: essCityBirdFlight1 18s linear infinite;
+}
+
+.ess-city-bird-flock--2 {
+  animation: essCityBirdFlight2 24s linear infinite;
+  animation-delay: -9s;
+}
+
+.ess-city-bird-wing {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: essCityWingFlap 0.7s ease-in-out infinite;
+}
+
+.ess-city-bird-wing-alt {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: essCityWingFlap 0.85s ease-in-out infinite;
+  animation-delay: -0.25s;
+}
+
+.ess-city-star--1 {
+  animation: essCityStarTwinkle 3.4s ease-in-out infinite;
+}
+
+.ess-city-star--2 {
+  animation: essCityStarTwinkle 4.6s ease-in-out infinite;
+  animation-delay: -1.5s;
+}
+
+.ess-city-star--3 {
+  animation: essCityStarTwinkle 5.2s ease-in-out infinite;
+  animation-delay: -2.8s;
+}
+
+.ess-city-win--blink {
+  animation: essCityWindowBlink 7s steps(1, end) infinite;
+}
+
+.ess-city-win--blink-delay {
+  animation: essCityWindowBlink 9s steps(1, end) infinite;
+  animation-delay: -4.5s;
+}
+
+.ess-city-shooting-star {
+  opacity: 0;
+  animation: essCityShootingStar 11s ease-in infinite;
+}
+
+.ess-city-scene--paused * {
+  animation-play-state: paused !important;
+}
+
+@keyframes essCitySunRise {
+  0% {
+    transform: translate(286px, 148px);
+  }
+  100% {
+    transform: translate(286px, 84px);
+  }
+}
+
+@keyframes essCitySunSet {
+  0% {
+    transform: translate(292px, 82px);
+  }
+  100% {
+    transform: translate(292px, 118px);
+  }
+}
+
+@keyframes essCitySunDrift {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes essCityHazePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes essCityBeamRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes essCityCloudDrift {
+  0% {
+    transform: translateX(-110px);
+  }
+  100% {
+    transform: translateX(180px);
+  }
+}
+
+@keyframes essCityTreeSway {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.4deg);
+  }
+}
+
+@keyframes essCityBirdFlight1 {
+  0% {
+    transform: translate(85px, 44px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate(210px, 34px);
+  }
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(355px, 42px);
+    opacity: 0;
+  }
+}
+
+@keyframes essCityBirdFlight2 {
+  0% {
+    transform: translate(110px, 60px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.75;
+  }
+  50% {
+    transform: translate(235px, 52px);
+  }
+  88% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate(365px, 58px);
+    opacity: 0;
+  }
+}
+
+@keyframes essCityWingFlap {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.45);
+  }
+}
+
+@keyframes essCityStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes essCityWindowBlink {
+  0%,
+  72% {
+    opacity: 0.95;
+  }
+  73%,
+  88% {
+    opacity: 0.25;
+  }
+  89%,
+  100% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes essCityShootingStar {
+  0%,
+  78% {
+    transform: translate(310px, 16px);
+    opacity: 0;
+  }
+  80% {
+    opacity: 1;
+  }
+  87% {
+    transform: translate(195px, 62px);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(195px, 62px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ess-city-scene * {
+    animation: none !important;
+  }
+  .ess-city-sun-wrap--morning {
+    transform: translate(286px, 84px);
+  }
+  .ess-city-sun-wrap--evening {
+    transform: translate(292px, 118px);
+  }
+  .ess-city-shooting-star {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .ess-city-scene {
+    width: 44%;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0%,
+      rgba(0, 0, 0, 0.45) 30%,
+      #000 60%
+    );
+    mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.45) 30%, #000 60%);
+  }
 }
 
 .ess-hero-banner-shift {
@@ -6964,10 +7323,11 @@ button.ess-leave-balance-cta:hover .bezent-material-icon {
   }
 
   .ess-quick-actions-card {
-    padding: 0;
-    background: transparent;
-    border: none;
-    box-shadow: none;
+    padding: 16px 20px;
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border-subtle, #e6e8f0);
+    border-radius: var(--radius-card, 8px);
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
   }
 
   .ess-quick-actions-grid {
@@ -7011,8 +7371,8 @@ button.ess-leave-balance-cta:hover .bezent-material-icon {
   .ess-quick-action-tile--rose,
   .ess-quick-action-tile--indigo,
   .ess-quick-action-tile--plum {
-    background: linear-gradient(180deg, #f4f7ff 0%, #ffffff 100%);
-    border-color: #e2e8f0;
+    background: #f8f9fc;
+    border-color: #e6e8f0;
   }
 
   .ess-quick-action-tile--blue .ess-quick-action-icon-wrap {

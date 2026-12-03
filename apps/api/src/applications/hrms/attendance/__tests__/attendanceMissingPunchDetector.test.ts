@@ -12,7 +12,11 @@ import {
   employeeNotifications,
 } from '../../../../db/schema.js';
 import { hrmsTestHeaders } from '../../../../platform/__tests__/support/testSession.js';
-import { attendanceMissingPunchDetectorService } from '../service/attendanceMissingPunchDetector.service.js';
+import {
+  AttendanceMissingPunchDetectorService,
+  attendanceMissingPunchDetectorService,
+} from '../service/attendanceMissingPunchDetector.service.js';
+import { attendanceWorkdayService } from '../service/attendanceWorkday.service.js';
 
 describe.skipIf(!isDatabaseConfigured)(
   'BEZENT HRMS — Automated Missing Punch Detector & Sweeper Daemon Acceptance Suite',
@@ -246,6 +250,127 @@ describe.skipIf(!isDatabaseConfigured)(
       expect(res.body.data).toBeDefined();
       expect(res.body.data.companiesEvaluated).toBeGreaterThanOrEqual(1);
       expect(res.body.message).toContain('Missing punch sweep completed');
+    });
+
+    it('4. Aligns missing-punch cutoff with AttendanceWorkdayService (timezone & overnight dayBoundaryTime)', async () => {
+      const db = getDb();
+      const tzEmpId = 'emp_mp_tz_001';
+      const tzAttId = 'att_mp_tz_001';
+      const tzDate = '2026-10-12';
+
+      await db.delete(attendanceExceptions).where(eq(attendanceExceptions.employeeId, tzEmpId));
+      await db.delete(employeeAttendance).where(eq(employeeAttendance.employeeId, tzEmpId));
+      await db
+        .insert(employees)
+        .values({
+          id: tzEmpId,
+          tenantId,
+          companyId,
+          employeeNumber: 'EMP-MP-TZ-01',
+          firstName: 'Timezone',
+          lastName: 'Tester',
+          email: 'mp_tz@test.example',
+          joiningDate: '2025-01-01',
+          employmentStatus: 'active',
+          employmentType: 'full_time',
+        })
+        .onDuplicateKeyUpdate({ set: { employmentStatus: 'active' } });
+
+      await db.insert(employeeAttendance).values({
+        id: tzAttId,
+        tenantId,
+        companyId,
+        employeeId: tzEmpId,
+        date: tzDate,
+        checkInTime: '22:00',
+        checkOutTime: null,
+        status: 'present',
+        isMissingPunch: false,
+        isRegularized: false,
+      });
+
+      // When AttendanceWorkdayService resolves the employee's current workday as 2026-10-12
+      // (e.g., midnight-crossing shift with dayBoundaryTime or behind-UTC timezone),
+      // the open punch on 2026-10-12 must NOT be flagged prematurely.
+      const sameDayDetector = new AttendanceMissingPunchDetectorService(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { currentWorkday: async () => '2026-10-12' },
+      );
+      const prematureSweep = await sameDayDetector.runSweep({
+        tenantId,
+        companyId,
+        now: new Date('2026-10-13T02:30:00Z'),
+      });
+      const prematureExc = await db
+        .select()
+        .from(attendanceExceptions)
+        .where(eq(attendanceExceptions.sourceRecordId, tzAttId));
+      expect(prematureExc.length).toBe(0);
+      expect(prematureSweep.detectedCount).toBe(0);
+
+      // Once AttendanceWorkdayService rolls over to 2026-10-13, the open punch on 2026-10-12 IS flagged.
+      const nextDayDetector = new AttendanceMissingPunchDetectorService(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { currentWorkday: async () => '2026-10-13' },
+      );
+      const rolledSweep = await nextDayDetector.runSweep({
+        tenantId,
+        companyId,
+        now: new Date('2026-10-13T09:00:00Z'),
+      });
+      expect(rolledSweep.detectedCount).toBeGreaterThanOrEqual(1);
+      const detectedExc = await db
+        .select()
+        .from(attendanceExceptions)
+        .where(eq(attendanceExceptions.sourceRecordId, tzAttId));
+      expect(detectedExc.length).toBe(1);
+
+      // Also verify AttendanceWorkdayService.currentWorkday respects general settings timezone & dayBoundaryTime
+      const [prevSettings] = await db
+        .select()
+        .from(attendanceGeneralSettings)
+        .where(eq(attendanceGeneralSettings.companyId, companyId));
+      const putRes = await request(app)
+        .put('/api/v1/hrms/attendance/settings/general')
+        .set(headers)
+        .send({ timezone: 'America/Los_Angeles', dayBoundaryTime: '04:00:00' });
+      expect(putRes.status).toBe(200);
+      try {
+        // 2026-10-13T09:30:00Z = 2026-10-13 02:30 PDT (< 04:00 boundary -> workday is 2026-10-12)
+        const beforeBoundary = await attendanceWorkdayService.currentWorkday(
+          tenantId,
+          companyId,
+          new Date('2026-10-13T09:30:00Z'),
+          tzEmpId,
+        );
+        expect(beforeBoundary).toBe('2026-10-12');
+
+        // 2026-10-13T12:00:00Z = 2026-10-13 05:00 PDT (>= 04:00 boundary -> workday is 2026-10-13)
+        const afterBoundary = await attendanceWorkdayService.currentWorkday(
+          tenantId,
+          companyId,
+          new Date('2026-10-13T12:00:00Z'),
+          tzEmpId,
+        );
+        expect(afterBoundary).toBe('2026-10-13');
+      } finally {
+        if (prevSettings) {
+          await request(app).put('/api/v1/hrms/attendance/settings/general').set(headers).send({
+            timezone: prevSettings.timezone,
+            dayBoundaryTime: prevSettings.dayBoundaryTime,
+          });
+        }
+        await db.delete(attendanceExceptions).where(eq(attendanceExceptions.employeeId, tzEmpId));
+        await db.delete(employeeAttendance).where(eq(employeeAttendance.employeeId, tzEmpId));
+      }
     });
   },
 );

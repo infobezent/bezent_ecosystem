@@ -13,6 +13,7 @@ import {
   employeeRequests,
   employees,
   locations,
+  mediaAssets,
   memberships,
   users,
 } from '../../../../db/schema.js';
@@ -27,6 +28,7 @@ import {
   ipMatchesAllowlist,
   readCoordinates,
 } from '../service/attendanceSecurity.service.js';
+import { AttendanceService } from '../service/attendance.service.js';
 import {
   actorSettingsRoles,
   resolveManualEntryMethod,
@@ -223,6 +225,55 @@ describe('Attendance settings helpers (pure)', () => {
     expect(down.reachable).toBe(false);
     expect(down.error).toBe('refused');
   });
+
+  it('readCoordinates rejects null, NaN, Infinity, booleans, and out-of-range coordinates', () => {
+    expect(readCoordinates({ latitude: null, longitude: null })).toBeNull();
+    expect(readCoordinates({ latitude: '', longitude: '' })).toBeNull();
+    expect(readCoordinates({ latitude: true, longitude: false })).toBeNull();
+    expect(readCoordinates({ latitude: Number.NaN, longitude: 80 })).toBeNull();
+    expect(readCoordinates({ latitude: 12, longitude: Number.POSITIVE_INFINITY })).toBeNull();
+    expect(readCoordinates({ latitude: 90.001, longitude: 0 })).toBeNull();
+    expect(readCoordinates({ latitude: -90.001, longitude: 0 })).toBeNull();
+    expect(readCoordinates({ latitude: 0, longitude: 180.001 })).toBeNull();
+    expect(readCoordinates({ latitude: 0, longitude: -180.001 })).toBeNull();
+    expect(readCoordinates({ latitude: -90, longitude: 180 })).toEqual({
+      latitude: -90,
+      longitude: 180,
+    });
+  });
+
+  it('recordCheckIn never re-executes a failed transaction callback outside the transaction', async () => {
+    const checkInSpy = vi.fn().mockRejectedValue(new Error('DB_TX_ABORTED'));
+    const repoStub = {
+      getEmployeeRecord: vi.fn().mockResolvedValue({
+        id: 'emp_tx_1',
+        userId: 'usr_tx_1',
+        employmentStatus: 'active',
+        employeeNumber: 'E-1',
+        reportingManagerId: null,
+      }),
+      checkDateInLockedPeriod: vi.fn().mockResolvedValue(false),
+      transaction: vi.fn(async (cb: (tx?: unknown) => Promise<unknown>) => cb({ tx: true })),
+      checkIn: checkInSpy,
+    };
+    const securityStub = {
+      assertPunchAllowed: vi.fn().mockResolvedValue({ flags: [], deviceMetadata: {} }),
+    };
+    const svc = new AttendanceService(
+      repoStub as never,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      securityStub as never,
+    );
+
+    await expect(
+      svc.recordCheckIn('t1', 'c1', 'emp_tx_1', '2026-10-15', { workLocation: 'office' }),
+    ).rejects.toThrow('DB_TX_ABORTED');
+    expect(checkInSpy).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe.skipIf(!isDatabaseConfigured)(
@@ -281,57 +332,68 @@ describe.skipIf(!isDatabaseConfigured)(
         rapidPunchThrottlingSeconds: 0,
         detectMockLocation: true,
         detectImpossibleTravel: true,
+        allowWebPunch: true,
+        allowMobilePunch: true,
+        requireSelfiePunch: false,
+        allowPunchOutsideGeofence: false,
       });
     }
 
     beforeAll(async () => {
-      hr = await hrmsTestHeaders(companyId, tenantId);
       const db = getDb();
       const pass = hashPassword('not-used-by-otp');
-      await db.insert(users).ignore().values({
-        id: userId,
-        email,
-        passwordHash: pass.hash,
-        salt: pass.salt,
-        firstName: 'Enforce',
-        lastName: 'Tester',
-        status: 'active',
-        isSuperAdmin: false,
-      });
-      await db
-        .insert(employees)
-        .values({
-          id: employeeId,
-          tenantId,
-          companyId,
-          userId,
-          employeeNumber: 'EMP-ENF-01',
+      const [hrHeaders] = await Promise.all([
+        hrmsTestHeaders(companyId, tenantId),
+        db.insert(users).ignore().values({
+          id: userId,
+          email,
+          passwordHash: pass.hash,
+          salt: pass.salt,
           firstName: 'Enforce',
           lastName: 'Tester',
-          email,
-          joiningDate: '2024-01-01',
-          employmentStatus: 'active',
-          employmentType: 'full_time',
-        })
-        .onDuplicateKeyUpdate({ set: { employmentStatus: 'active' } });
-      await db
-        .insert(memberships)
-        .values({
-          id: 'mem_enf_emp_01',
-          tenantId,
-          companyId,
-          userId,
-          role: 'employee',
           status: 'active',
-        })
-        .onDuplicateKeyUpdate({ set: { status: 'active' } });
+          isSuperAdmin: false,
+        }),
+      ]);
+      hr = hrHeaders;
+
+      await Promise.all([
+        db
+          .insert(employees)
+          .values({
+            id: employeeId,
+            tenantId,
+            companyId,
+            userId,
+            employeeNumber: 'EMP-ENF-01',
+            firstName: 'Enforce',
+            lastName: 'Tester',
+            email,
+            joiningDate: '2024-01-01',
+            employmentStatus: 'active',
+            employmentType: 'full_time',
+          })
+          .onDuplicateKeyUpdate({ set: { employmentStatus: 'active', locationId: null } }),
+        db
+          .insert(memberships)
+          .values({
+            id: 'mem_enf_emp_01',
+            tenantId,
+            companyId,
+            userId,
+            role: 'employee',
+            status: 'active',
+          })
+          .onDuplicateKeyUpdate({ set: { status: 'active' } }),
+        resetSecurity(),
+        resetRegularizations(),
+      ]);
+
       essHeaders = {
         authorization: `Bearer ${(await signInForTest(email)).token}`,
         'x-company-id': companyId,
       };
-      await resetSecurity();
-      await resetRegularizations();
-    });
+    }, 30_000);
 
     afterAll(async () => {
       if (!isDatabaseConfigured) return;
@@ -648,12 +710,16 @@ describe.skipIf(!isDatabaseConfigured)(
         expect(noSelfie.status).toBe(400);
         expect(noSelfie.body.error.code).toBe('SELFIE_REQUIRED');
 
-        // With selfie
+        // With valid PNG data URI selfie
+        const validPngBase64 = Buffer.concat([
+          Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+          Buffer.alloc(64, 0x42),
+        ]).toString('base64');
         const withSelfie = await checkIn({
           workLocation: 'office',
           deviceMetadata: {
             ...inside,
-            selfieUrl: 'https://storage.bezent.internal/selfies/abc.jpg',
+            selfieUrl: `data:image/png;base64,${validPngBase64}`,
           },
         });
         expect(withSelfie.status).toBe(200);
@@ -700,6 +766,442 @@ describe.skipIf(!isDatabaseConfigured)(
           geofenceConfigs: [],
           allowPunchOutsideGeofence: false,
         });
+      });
+
+      it('rejects missing source metadata and spoofed kiosk source when channel restrictions are active', async () => {
+        await resetPunchesAndAttendance();
+        try {
+          await hrPut('security', {
+            allowWebPunch: false,
+            allowMobilePunch: true,
+          });
+
+          // Missing source metadata and no client headers -> rejected as untrusted
+          const missingSource = await request(app)
+            .post('/api/v1/ess/attendance/check-in')
+            .set(essHeaders)
+            .send({ workLocation: 'remote', deviceMetadata: { ...inside } });
+          expect(missingSource.status).toBe(403);
+          expect(missingSource.body.error.code).toBe('UNTRUSTED_PUNCH_SOURCE');
+
+          // Browser User-Agent spoofing deviceMetadata.source = 'kiosk' -> still detected as web & blocked
+          const spoofedKiosk = await request(app)
+            .post('/api/v1/ess/attendance/check-in')
+            .set(essHeaders)
+            .set('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0')
+            .set('Origin', 'https://app.bezent.test')
+            .send({ workLocation: 'remote', deviceMetadata: { ...inside, source: 'kiosk' } });
+          expect(spoofedKiosk.status).toBe(403);
+          expect(spoofedKiosk.body.error.code).toBe('WEB_PUNCH_DISABLED');
+
+          // Verified mobile client is allowed when allowMobilePunch=true
+          const mobileAllowed = await request(app)
+            .post('/api/v1/ess/attendance/check-in')
+            .set(essHeaders)
+            .set('x-bezent-client', 'mobile')
+            .send({ workLocation: 'remote', deviceMetadata: { ...inside } });
+          expect(mobileAllowed.status).toBe(200);
+
+          // Mobile punch disabled rejects mobile client
+          await resetPunchesAndAttendance();
+          await hrPut('security', { allowWebPunch: true, allowMobilePunch: false });
+          const mobileBlocked = await request(app)
+            .post('/api/v1/ess/attendance/check-in')
+            .set(essHeaders)
+            .set('User-Agent', 'BezentMobile/2.1.0')
+            .send({ workLocation: 'remote', deviceMetadata: { ...inside } });
+          expect(mobileBlocked.status).toBe(403);
+          expect(mobileBlocked.body.error.code).toBe('MOBILE_PUNCH_DISABLED');
+        } finally {
+          await resetSecurity();
+        }
+      });
+
+      it('rejects fake hasSelfie=true and accepts valid uploaded selfie reference', async () => {
+        await resetPunchesAndAttendance();
+        const db = getDb();
+        const selfieKey = `tenants/${tenantId}/selfies/selfie-123.png`;
+        await db.delete(mediaAssets).where(eq(mediaAssets.id, 'med_enf_legacy_selfie'));
+        try {
+          await hrPut('security', { requireSelfiePunch: true });
+
+          const fakeSelfie = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, hasSelfie: true },
+          });
+          expect(fakeSelfie.status).toBe(400);
+          expect(fakeSelfie.body.error.code).toBe('SELFIE_REQUIRED');
+
+          await db.insert(mediaAssets).values({
+            id: 'med_enf_legacy_selfie',
+            tenantId,
+            ownerType: 'company',
+            ownerId: companyId,
+            assetType: 'company_logo',
+            storageProvider: 'local-storage',
+            storageKey: selfieKey,
+            originalFilename: 'selfie-123.png',
+            mimeType: 'image/png',
+            sizeBytes: 512,
+            status: 'active',
+            createdBy: userId,
+            createdAt: new Date(),
+          });
+
+          const validSelfie = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, selfieUrl: `/api/v1/platform/media/${selfieKey}` },
+          });
+          expect(validSelfie.status).toBe(200);
+        } finally {
+          await db.delete(mediaAssets).where(eq(mediaAssets.id, 'med_enf_legacy_selfie'));
+          await resetSecurity();
+        }
+      });
+
+      it('skips geofence enforcement when enableGps is false even with strict geofence config', async () => {
+        await resetPunchesAndAttendance();
+        try {
+          await hrPut('security', {
+            enableGps: false,
+            geofenceConfigs: [{ ...campus, enforceStrict: true }],
+          });
+
+          const res = await checkIn({ workLocation: 'office', deviceMetadata: {} });
+          expect(res.status).toBe(200);
+        } finally {
+          await resetSecurity();
+        }
+      });
+
+      it('forwards notes and source on checkOut and enforces security on break-start/break-end', async () => {
+        await resetPunchesAndAttendance();
+        try {
+          await hrPut('security', {
+            enableGps: true,
+            geofenceConfigs: [{ ...campus, enforceStrict: true }],
+          });
+
+          const inRes = await checkIn({ workLocation: 'office', deviceMetadata: inside });
+          expect(inRes.status).toBe(200);
+
+          // break-start without location is blocked by strict geofence
+          const breakMissingLoc = await request(app)
+            .post('/api/v1/ess/attendance/break-start')
+            .set(essHeaders)
+            .send({});
+          expect(breakMissingLoc.status).toBe(400);
+          expect(breakMissingLoc.body.error.code).toBe('LOCATION_REQUIRED');
+
+          // break-start outside geofence is blocked
+          const breakOutside = await request(app)
+            .post('/api/v1/ess/attendance/break-start')
+            .set(essHeaders)
+            .send({ deviceMetadata: faraway });
+          expect(breakOutside.status).toBe(403);
+          expect(breakOutside.body.error.code).toBe('OUTSIDE_GEOFENCE');
+
+          // break-start and break-end inside geofence succeed
+          const breakStartOk = await request(app)
+            .post('/api/v1/ess/attendance/break-start')
+            .set(essHeaders)
+            .send({ deviceMetadata: inside });
+          expect(breakStartOk.status).toBe(200);
+
+          const breakEndOk = await request(app)
+            .post('/api/v1/ess/attendance/break-end')
+            .set(essHeaders)
+            .send({ deviceMetadata: inside });
+          expect(breakEndOk.status).toBe(200);
+
+          // checkOut forwards notes and source
+          const outRes = await request(app)
+            .post('/api/v1/ess/attendance/check-out')
+            .set(essHeaders)
+            .set('x-bezent-client', 'web')
+            .send({
+              notes: 'Wrapping up shift',
+              source: 'web',
+              deviceMetadata: inside,
+            });
+          expect(outRes.status).toBe(200);
+
+          const punches = await getDb()
+            .select()
+            .from(attendancePunches)
+            .where(eq(attendancePunches.employeeId, employeeId));
+          const [outPunch] = await Promise.resolve(punches.filter((p) => p.punchType === 'out'));
+          expect(outPunch?.source).toBe('web');
+          expect(outPunch?.notes).toContain('Wrapping up shift');
+        } finally {
+          await resetSecurity();
+        }
+      });
+
+      it('prioritizes browser indicators over spoofed x-bezent-client: mobile and persists verified source', async () => {
+        await resetPunchesAndAttendance();
+        try {
+          await hrPut('security', { allowWebPunch: false, allowMobilePunch: true });
+
+          // Browser Origin + sec-fetch-mode + Mozilla UA + spoofed x-bezent-client: mobile -> blocked as web
+          const browserSpoofHeader = await request(app)
+            .post('/api/v1/ess/attendance/check-in')
+            .set(essHeaders)
+            .set('Origin', 'https://app.bezent.test')
+            .set('sec-fetch-mode', 'cors')
+            .set('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0')
+            .set('x-bezent-client', 'mobile')
+            .send({ workLocation: 'remote', deviceMetadata: { ...inside } });
+          expect(browserSpoofHeader.status).toBe(403);
+          expect(browserSpoofHeader.body.error.code).toBe('WEB_PUNCH_DISABLED');
+
+          // Browser Origin + spoofed mobile User-Agent -> blocked as web
+          const browserSpoofUa = await request(app)
+            .post('/api/v1/ess/attendance/check-in')
+            .set(essHeaders)
+            .set('Origin', 'https://app.bezent.test')
+            .set('User-Agent', 'BezentMobile/1.0')
+            .send({ workLocation: 'remote', deviceMetadata: { ...inside } });
+          expect(browserSpoofUa.status).toBe(403);
+          expect(browserSpoofUa.body.error.code).toBe('WEB_PUNCH_DISABLED');
+
+          // Non-browser mobile client without body.source persists source='mobile' in audit trail
+          const mobileOk = await request(app)
+            .post('/api/v1/ess/attendance/check-in')
+            .set(essHeaders)
+            .set('x-bezent-client', 'mobile')
+            .send({ workLocation: 'remote', deviceMetadata: { ...inside } });
+          expect(mobileOk.status).toBe(200);
+
+          const punches = await getDb()
+            .select()
+            .from(attendancePunches)
+            .where(eq(attendancePunches.employeeId, employeeId));
+          expect(punches.find((p) => p.punchType === 'in')?.source).toBe('mobile');
+        } finally {
+          await resetSecurity();
+        }
+      });
+
+      it('enforces real selfie asset ownership, recency, magic bytes, and single-use replay prevention', async () => {
+        await resetPunchesAndAttendance();
+        const db = getDb();
+        const validKey = `tenants/${tenantId}/selfies/selfie_valid_01.png`;
+        const otherEmpKey = `tenants/${tenantId}/selfies/selfie_other_emp.png`;
+        const otherTenantKey = `tenants/other_tenant_99/selfies/selfie_other_tenant.png`;
+        const expiredKey = `tenants/${tenantId}/selfies/selfie_expired.png`;
+
+        await db.delete(mediaAssets).where(eq(mediaAssets.tenantId, tenantId));
+        await db.delete(mediaAssets).where(eq(mediaAssets.tenantId, 'other_tenant_99'));
+
+        try {
+          await hrPut('security', { requireSelfiePunch: true });
+
+          // 1. Arbitrary external URL rejected
+          const externalRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, selfieUrl: 'https://evil.example/selfie.jpg' },
+          });
+          expect(externalRes.status).toBe(400);
+          expect(externalRes.body.error.code).toBe('SELFIE_REQUIRED');
+
+          // 2. Fake/invalid base64 payload rejected
+          const fakeB64Res = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: {
+              ...inside,
+              selfieUrl: 'data:image/png;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+            },
+          });
+          expect(fakeB64Res.status).toBe(400);
+          expect(fakeB64Res.body.error.code).toBe('SELFIE_REQUIRED');
+
+          // 3. Nonexistent platform media path rejected
+          const missingAssetRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: {
+              ...inside,
+              selfieUrl: `/api/v1/platform/media/tenants/${tenantId}/selfies/does_not_exist.png`,
+            },
+          });
+          expect(missingAssetRes.status).toBe(400);
+          expect(missingAssetRes.body.error.code).toBe('SELFIE_REQUIRED');
+
+          // Seed media_assets rows for ownership, tenant, expiry, and valid tests
+          await db.insert(mediaAssets).values([
+            {
+              id: 'med_enf_valid',
+              tenantId,
+              ownerType: 'company',
+              ownerId: companyId,
+              assetType: 'company_logo',
+              storageProvider: 'local-storage',
+              storageKey: validKey,
+              originalFilename: 'selfie.png',
+              mimeType: 'image/png',
+              sizeBytes: 1024,
+              status: 'active',
+              createdBy: userId,
+              createdAt: new Date(),
+            },
+            {
+              id: 'med_enf_other_emp',
+              tenantId,
+              ownerType: 'company',
+              ownerId: companyId,
+              assetType: 'company_logo',
+              storageProvider: 'local-storage',
+              storageKey: otherEmpKey,
+              originalFilename: 'selfie.png',
+              mimeType: 'image/png',
+              sizeBytes: 1024,
+              status: 'active',
+              createdBy: 'usr_someone_else',
+              createdAt: new Date(),
+            },
+            {
+              id: 'med_enf_other_tenant',
+              tenantId: 'other_tenant_99',
+              ownerType: 'company',
+              ownerId: 'other_comp',
+              assetType: 'company_logo',
+              storageProvider: 'local-storage',
+              storageKey: otherTenantKey,
+              originalFilename: 'selfie.png',
+              mimeType: 'image/png',
+              sizeBytes: 1024,
+              status: 'active',
+              createdBy: userId,
+              createdAt: new Date(),
+            },
+            {
+              id: 'med_enf_expired',
+              tenantId,
+              ownerType: 'company',
+              ownerId: companyId,
+              assetType: 'company_logo',
+              storageProvider: 'local-storage',
+              storageKey: expiredKey,
+              originalFilename: 'selfie.png',
+              mimeType: 'image/png',
+              sizeBytes: 1024,
+              status: 'active',
+              createdBy: userId,
+              createdAt: new Date(Date.now() - 30 * 60 * 1000),
+            },
+          ]);
+
+          // 4. Another employee's asset rejected
+          const otherEmpRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, selfieUrl: `/api/v1/platform/media/${otherEmpKey}` },
+          });
+          expect(otherEmpRes.status).toBe(403);
+          expect(otherEmpRes.body.error.code).toBe('SELFIE_OWNERSHIP_INVALID');
+
+          // 5. Another tenant's asset rejected
+          const otherTenantRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, selfieUrl: `/api/v1/platform/media/${otherTenantKey}` },
+          });
+          expect(otherTenantRes.status).toBe(403);
+          expect(otherTenantRes.body.error.code).toBe('SELFIE_OWNERSHIP_INVALID');
+
+          // 6. Expired selfie rejected
+          const expiredRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, selfieUrl: `/api/v1/platform/media/${expiredKey}` },
+          });
+          expect(expiredRes.status).toBe(400);
+          expect(expiredRes.body.error.code).toBe('SELFIE_EXPIRED');
+
+          // 7. Valid owned asset accepted
+          const validRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, selfieUrl: `/api/v1/platform/media/${validKey}` },
+          });
+          expect(validRes.status).toBe(200);
+
+          // 8. Replaying the same selfie on check-out rejected
+          const replayRes = await checkOut({
+            deviceMetadata: { ...inside, selfieUrl: `/api/v1/platform/media/${validKey}` },
+          });
+          expect(replayRes.status).toBe(400);
+          expect(replayRes.body.error.code).toBe('SELFIE_REPLAYED');
+        } finally {
+          await db.delete(mediaAssets).where(eq(mediaAssets.tenantId, tenantId));
+          await db.delete(mediaAssets).where(eq(mediaAssets.tenantId, 'other_tenant_99'));
+          await resetSecurity();
+        }
+      });
+
+      it('prevents duplicate attendance records under concurrent check-in requests', async () => {
+        await resetPunchesAndAttendance();
+        await resetSecurity();
+
+        const [res1, res2] = await Promise.all([
+          checkIn({ workLocation: 'office', deviceMetadata: inside }),
+          checkIn({ workLocation: 'office', deviceMetadata: inside }),
+        ]);
+
+        const statuses = [res1.status, res2.status].sort((a, b) => a - b);
+        expect(statuses).toEqual([200, 409]);
+
+        const attRows = await getDb()
+          .select()
+          .from(employeeAttendance)
+          .where(eq(employeeAttendance.employeeId, employeeId));
+        expect(attRows).toHaveLength(1);
+      });
+
+      it('flags poor GPS accuracy and enforces company-wide strict geofence when employee location has no specific fence', async () => {
+        await resetPunchesAndAttendance();
+        const db = getDb();
+        const unconfiguredOfficeId = 'loc_enf_no_fence';
+
+        try {
+          await db.insert(locations).ignore().values({
+            id: unconfiguredOfficeId,
+            tenantId,
+            companyId,
+            name: 'Unfenced Branch',
+            type: 'office',
+          });
+          await db
+            .update(employees)
+            .set({ locationId: unconfiguredOfficeId })
+            .where(eq(employees.id, employeeId));
+
+          await hrPut('security', {
+            enableGps: true,
+            geofenceConfigs: [{ ...campus, enforceStrict: true }],
+          });
+
+          // Employee assigned to an office without a specific fence still falls back to company strict geofence
+          const blockedOutside = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: faraway,
+          });
+          expect(blockedOutside.status).toBe(403);
+          expect(blockedOutside.body.error.code).toBe('OUTSIDE_GEOFENCE');
+
+          // Poor GPS accuracy inside geofence is flagged
+          const poorAcc = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: { ...inside, accuracy: 1200 },
+          });
+          expect(poorAcc.status).toBe(200);
+          const [punch] = await db
+            .select()
+            .from(attendancePunches)
+            .where(eq(attendancePunches.employeeId, employeeId));
+          const flags =
+            (punch?.deviceMetadata as { securityFlags?: string[] } | null)?.securityFlags ?? [];
+          expect(flags).toContain('low_gps_accuracy');
+        } finally {
+          await db.update(employees).set({ locationId: null }).where(eq(employees.id, employeeId));
+          await resetSecurity();
+        }
       });
     });
 

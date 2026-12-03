@@ -181,6 +181,9 @@ export const MonthlyReviewDailyCalendar: React.FC<MonthlyReviewDailyCalendarProp
               const rec = slot.record;
               const isSelected = selectedSlot?.dateStr === slot.dateStr;
               const isFuture = Boolean(slot.isFuture);
+              const isScheduledLeaveOrHoliday =
+                rec.classification === 'on_leave' || rec.classification === 'holiday';
+              const showAsPendingFuture = isFuture && !isScheduledLeaveOrHoliday;
               const isLate = Boolean(rec.isLate && !isFuture);
               const isWfh = Boolean(rec.isWfh && !isFuture);
               const isMissed = Boolean(
@@ -205,9 +208,11 @@ export const MonthlyReviewDailyCalendar: React.FC<MonthlyReviewDailyCalendarProp
                 rec.actualWorkedMinutes > 0
                   ? formatMinutesToHours(rec.actualWorkedMinutes)
                   : '0h 0m';
-              const tooltipText = isFuture
+              const tooltipText = showAsPendingFuture
                 ? `${slot.dateStr} · Upcoming`
-                : `${slot.dateStr} · ${statusMeta.label} | In: ${inDisplay} · Out: ${outDisplay} · Hours: ${hrsDisplay}`;
+                : isFuture && isScheduledLeaveOrHoliday
+                  ? `${slot.dateStr} · ${statusMeta.label}`
+                  : `${slot.dateStr} · ${statusMeta.label} | In: ${inDisplay} · Out: ${outDisplay} · Hours: ${hrsDisplay}`;
 
               return (
                 <button
@@ -225,7 +230,7 @@ export const MonthlyReviewDailyCalendar: React.FC<MonthlyReviewDailyCalendarProp
                     'bezent-mr-cal-cell',
                     slot.isWeekend ? 'is-weekend' : '',
                     slot.isToday ? 'is-today' : '',
-                    isFuture ? 'is-future' : statusMeta.calendarClass,
+                    showAsPendingFuture ? 'is-future' : statusMeta.calendarClass,
                     isMissed ? 'has-missed-punch' : '',
                     isSelected ? 'is-selected' : '',
                     isDimmed ? 'is-dimmed' : '',
@@ -242,7 +247,7 @@ export const MonthlyReviewDailyCalendar: React.FC<MonthlyReviewDailyCalendarProp
                       aria-label={`Late by ${rec.lateMinutes} minutes`}
                     />
                   )}
-                  {!isFuture && (
+                  {!showAsPendingFuture && (
                     <span className="bezent-mr-cal-cell__code-row">
                       <span className="bezent-mr-cal-cell__code">{statusMeta.code}</span>
                       {isWfh && (

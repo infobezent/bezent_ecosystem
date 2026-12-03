@@ -394,7 +394,16 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
       setPunchError(null);
       setPunchSuccess(null);
       try {
-        await essApi.startBreak({ breakType: safeBreakType, notes: safeNotes });
+        await executePunchWithLocation((deviceMetadata) =>
+          essApi.startBreak({
+            breakType: safeBreakType,
+            notes: safeNotes,
+            deviceMetadata: {
+              ...(deviceMetadata ?? {}),
+              source: 'web',
+            },
+          }),
+        );
         setPunchSuccess(`Started ${safeBreakType} break.`);
         if (onRefresh) {
           await onRefresh();
@@ -417,7 +426,15 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
       setPunchError(null);
       setPunchSuccess(null);
       try {
-        await essApi.endBreak({ notes: safeNotes });
+        await executePunchWithLocation((deviceMetadata) =>
+          essApi.endBreak({
+            notes: safeNotes,
+            deviceMetadata: {
+              ...(deviceMetadata ?? {}),
+              source: 'web',
+            },
+          }),
+        );
         setPunchSuccess('Break ended. Back to work!');
         if (onRefresh) {
           await onRefresh();

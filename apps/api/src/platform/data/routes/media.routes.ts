@@ -1,18 +1,46 @@
 import { Router, type Request, type Response } from 'express';
 import { getStorageProvider } from '../files/fileStorage.js';
+import { requirePlatformAuth } from '../../auth/middleware/auth.middleware.js';
+import { tenantAdminRepository } from '../../../administration/tenant-admin/repository/tenantAdmin.repository.js';
+import { ForbiddenError, BadRequestError } from '../../../app/errors/AppError.js';
 
 export const mediaRouter = Router();
 
+/** Every key media.service.ts writes is shaped `tenants/<tenantId>/...`. */
+function extractOwnerTenantId(rawPath: string): string | null {
+  return /^tenants\/([^/]+)\//.exec(rawPath)?.[1] ?? null;
+}
+
 /**
  * GET /api/v1/platform/media/*
- * Serves media files when local storage provider is active.
+ * Serves media files when local storage provider is active. Requires a valid
+ * session and restricts access to users who belong to (or administer) the
+ * tenant that owns the asset, since the storage key embeds that tenant's id
+ * and the path is otherwise a free-form, guessable identifier.
  */
-mediaRouter.get('/*', async (req: Request, res: Response) => {
+mediaRouter.get('/*', requirePlatformAuth, async (req: Request, res: Response) => {
   try {
     const rawPath = req.params[0] || '';
     if (!rawPath || rawPath.includes('..')) {
       res.status(400).json({ error: 'Invalid media path' });
       return;
+    }
+
+    const ownerTenantId = extractOwnerTenantId(rawPath);
+    if (!ownerTenantId) {
+      throw new BadRequestError('Invalid media path');
+    }
+
+    const user = req.user!;
+    const isTenantMember = user.memberships.some(
+      (m) => m.tenantId === ownerTenantId && m.status === 'active',
+    );
+    const allowed =
+      user.isSuperAdmin ||
+      isTenantMember ||
+      (await tenantAdminRepository.hasActiveTenantAdmin(ownerTenantId, user.id));
+    if (!allowed) {
+      throw new ForbiddenError("No access to this tenant's media assets");
     }
 
     const provider = getStorageProvider();

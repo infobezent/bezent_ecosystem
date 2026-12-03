@@ -3,7 +3,6 @@ import { authorizedFetch } from '../../../../platform/auth';
 
 const API_BASE = `${appConfig.apiBaseUrl}/ess`;
 
-export const PLATFORM_TOKEN_KEY = 'bezent_platform_token';
 export const ACTIVE_COMPANY_KEY = 'bezent_active_company_id';
 
 /* ── Domain Types ─────────────────────────────────────────────────── */
@@ -560,14 +559,13 @@ export interface EssFullProfile {
 
 /* ── HTTP client ──────────────────────────────────────────────────── */
 
+// Authentication travels via the HttpOnly session cookie (ADR-018), carried
+// automatically by authorizedFetch's credentials: 'include'.
 function getHeaders(): Record<string, string> {
-  const token =
-    typeof localStorage !== 'undefined' ? localStorage.getItem(PLATFORM_TOKEN_KEY) : null;
   const companyId =
     typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_COMPANY_KEY) : null;
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
   if (companyId) headers['X-Company-Id'] = companyId;
   return headers;
 }
@@ -675,12 +673,16 @@ export const essApi = {
       method: 'POST',
       body: JSON.stringify(payload ?? {}),
     }),
-  startBreak: (payload: { breakType?: 'tea' | 'lunch' | 'personal'; notes?: string }) =>
+  startBreak: (payload: {
+    breakType?: 'tea' | 'lunch' | 'personal';
+    notes?: string;
+    deviceMetadata?: PunchDeviceMetadata;
+  }) =>
     req<{ message: string; punch: EssPunchEvent }>('/attendance/break-start', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  endBreak: (payload?: { notes?: string }) =>
+  endBreak: (payload?: { notes?: string; deviceMetadata?: PunchDeviceMetadata }) =>
     req<{ message: string; punch: EssPunchEvent }>('/attendance/break-end', {
       method: 'POST',
       body: JSON.stringify(payload || {}),
