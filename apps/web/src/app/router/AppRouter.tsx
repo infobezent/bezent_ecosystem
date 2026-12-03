@@ -1,15 +1,7 @@
 import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from 'react-router-dom';
 import { destinationPath } from '../../shared/utils/navigation';
-import { CalendarPage } from '../../platform/calendar';
-import { TasksPage } from '../../platform/tasks';
-import { ApprovalsPage } from '../../platform/approvals';
-import { NotesPage } from '../../platform/notes';
-import { EmployeeRegistrationPage } from '../../applications/hrms/onboarding';
-import { EmployeeEditPage } from '../../applications/hrms/employees/pages/EmployeeEditPage';
-import { FormsListPage } from '../../applications/hrms/settings/forms/FormsListPage';
-import { FormBuilderPage } from '../../applications/hrms/settings/forms/FormBuilderPage';
+import { lazyRoute } from '../../shared/utils/lazyRoute';
 import { DevPlaceholderPage } from './DevPlaceholderPage';
-import { DesignSystemShowcase } from './DesignSystemShowcase';
 import { NotFoundPage } from './NotFoundPage';
 import { ShellLayout } from './ShellLayout';
 import { LoginPage, RequireAuth, useAuth } from '../../platform/auth';
@@ -89,25 +81,49 @@ export const appRoutes: RouteObject[] = [
     ),
     errorElement: <RouteErrorBoundary />,
     children: [
-      { path: '/calendar', element: <CalendarPage /> },
-      { path: '/tasks', element: <TasksPage /> },
-      { path: '/approvals', element: <ApprovalsPage /> },
-      { path: '/notes', element: <NotesPage /> },
+      {
+        path: '/calendar',
+        element: lazyRoute(() => import('../../platform/calendar'), 'CalendarPage'),
+      },
+      {
+        path: '/tasks',
+        element: lazyRoute(() => import('../../platform/tasks'), 'TasksPage'),
+      },
+      {
+        path: '/approvals',
+        element: lazyRoute(() => import('../../platform/approvals'), 'ApprovalsPage'),
+      },
+      {
+        path: '/notes',
+        element: lazyRoute(() => import('../../platform/notes'), 'NotesPage'),
+      },
       {
         path: '/hrms/workforce/onboarding/registration',
-        element: <EmployeeRegistrationPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/onboarding'),
+          'EmployeeRegistrationPage',
+        ),
       },
       {
         path: '/hrms/workforce/onboarding/registration/:caseId',
-        element: <EmployeeRegistrationPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/onboarding'),
+          'EmployeeRegistrationPage',
+        ),
       },
       {
         path: '/hrms/administration/onboarding/registration',
-        element: <EmployeeRegistrationPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/onboarding'),
+          'EmployeeRegistrationPage',
+        ),
       },
       {
         path: '/hrms/administration/onboarding/registration/:caseId',
-        element: <EmployeeRegistrationPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/onboarding'),
+          'EmployeeRegistrationPage',
+        ),
       },
       {
         path: '/hrms/onboarding/registration',
@@ -115,11 +131,17 @@ export const appRoutes: RouteObject[] = [
       },
       {
         path: '/hrms/onboarding/registration/:caseId',
-        element: <EmployeeRegistrationPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/onboarding'),
+          'EmployeeRegistrationPage',
+        ),
       },
       {
         path: '/hrms/settings/forms/:formKey',
-        element: <FormBuilderPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/settings/forms/FormBuilderPage'),
+          'FormBuilderPage',
+        ),
       },
       {
         path: '/hrms/settings/forms',
@@ -127,11 +149,17 @@ export const appRoutes: RouteObject[] = [
       },
       {
         path: '/hrms/workforce/employees/:employeeId/edit',
-        element: <EmployeeEditPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/employees/pages/EmployeeEditPage'),
+          'EmployeeEditPage',
+        ),
       },
       {
         path: '/hrms/administration/employees/:employeeId/edit',
-        element: <EmployeeEditPage />,
+        element: lazyRoute(
+          () => import('../../applications/hrms/employees/pages/EmployeeEditPage'),
+          'EmployeeEditPage',
+        ),
       },
     ],
   },
@@ -232,7 +260,10 @@ export const appRoutes: RouteObject[] = [
           ),
           children: [
             { path: '/dev', element: <DevPlaceholderPage /> },
-            { path: '/dev/design-system', element: <DesignSystemShowcase /> },
+            {
+              path: '/dev/design-system',
+              element: lazyRoute(() => import('./DesignSystemShowcase'), 'DesignSystemShowcase'),
+            },
           ],
         },
       ]

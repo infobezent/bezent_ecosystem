@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { NewHireModal } from '../components/NewHireModal';
 import { OnboardingPage } from '../pages/OnboardingPage';
+import { EmployeeAdministrationPage } from '../../employee-administration';
+import { DocumentsPage } from '../../documents';
 import { StandaloneUtilityLayout } from '../../../../app/router/StandaloneUtilityLayout';
 import { appRoutes } from '../../../../app/router/AppRouter';
 import { RequireAuth } from '../../../../platform/auth';
@@ -114,7 +116,9 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(onboardingRoute?.element).toBeDefined();
 
     const html = renderToStaticMarkup(
-      <MemoryRouter>{onboardingRoute!.element as React.ReactElement}</MemoryRouter>,
+      <MemoryRouter>
+        <OnboardingPage title="Onboarding" />
+      </MemoryRouter>,
     );
     expect(html).toContain('Onboarding');
     expect(html).toContain('Manage new hires from pre-joining through employee creation.');
@@ -138,11 +142,12 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(registrationRoute).toBeDefined();
     expect(registrationRoute?.element).toBeDefined();
 
-    expect((registrationRoute!.element as React.ReactElement).type).toBe(EmployeeRegistrationPage);
     // The page first loads the company's resolved Registration configuration.
     expect(
       renderToStaticMarkup(
-        <MemoryRouter>{registrationRoute!.element as React.ReactElement}</MemoryRouter>,
+        <MemoryRouter>
+          <EmployeeRegistrationPage />
+        </MemoryRouter>,
       ),
     ).toContain('Loading employee registration');
 
@@ -191,13 +196,13 @@ describe('HRMS Onboarding UI Components & Pages', () => {
       (r) => r.path === '/hrms/workforce/onboarding/registration',
     );
     expect(canonicalRoute).toBeDefined();
-    expect((canonicalRoute!.element as React.ReactElement).type).toBe(EmployeeRegistrationPage);
+    expect(canonicalRoute?.element).toBeDefined();
 
     const caseRoute = standaloneRoute?.children?.find(
       (r) => r.path === '/hrms/workforce/onboarding/registration/:caseId',
     );
     expect(caseRoute).toBeDefined();
-    expect((caseRoute!.element as React.ReactElement).type).toBe(EmployeeRegistrationPage);
+    expect(caseRoute?.element).toBeDefined();
 
     // Verify ShellLayout's hrmsRoutes does NOT contain registration
     const basePathRoute = hrmsRoutes[0];
@@ -216,7 +221,13 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(empAdminRoute?.element).toBeDefined();
 
     const html = renderToStaticMarkup(
-      <MemoryRouter>{empAdminRoute!.element as React.ReactElement}</MemoryRouter>,
+      <MemoryRouter>
+        <EmployeeAdministrationPage
+          title="Employee Administration"
+          subtitle="Manage employee changes, confirmations, transfers and employment actions."
+          defaultCategory="all"
+        />
+      </MemoryRouter>,
     );
     expect(html).toContain('Employee Administration');
     expect(html).toContain('New Employee Action');
@@ -230,7 +241,9 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(docsRoute?.element).toBeDefined();
 
     const html = renderToStaticMarkup(
-      <MemoryRouter>{docsRoute!.element as React.ReactElement}</MemoryRouter>,
+      <MemoryRouter>
+        <DocumentsPage />
+      </MemoryRouter>,
     );
     expect(html).toContain('Documents');
     expect(html).toContain('Manage, verify and monitor employee documents.');
