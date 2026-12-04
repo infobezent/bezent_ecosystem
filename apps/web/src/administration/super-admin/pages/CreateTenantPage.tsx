@@ -16,6 +16,7 @@ import {
   Alert,
   LoadingState,
   Toolbar,
+  Divider,
   CountrySelect,
   TimezoneSelect,
   InternationalPhoneInput,
@@ -132,6 +133,7 @@ export function CreateTenantPage({
     logoUrl: initialCompanyData?.logoUrl || null,
   });
   const [companyErrors, setCompanyErrors] = useState<Record<string, string>>({});
+  const [displayNameTouched, setDisplayNameTouched] = useState(false);
 
   // Form State: Step 2 (Primary Administrator)
   const [adminData, setAdminData] = useState<Step2PrimaryAdminPayload>({
@@ -1183,7 +1185,7 @@ export function CreateTenantPage({
         subtitle="Set up a new customer organization, administrator, and application access."
         actions={
           currentStep !== 5 ? (
-            <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
+            <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
               Cancel
             </Button>
           ) : null
@@ -1208,9 +1210,8 @@ export function CreateTenantPage({
             </Stack>
 
             <Alert variant="info" title="Tenant ID will be generated automatically.">
-              Tenant ID will be generated automatically. Immutable system identifier assigned by the
-              platform backend upon creation. A designated Primary Company will be created inside
-              this new customer tenant.
+              Immutable system identifier assigned by the platform backend upon creation. A
+              designated Primary Company will be created inside this new customer tenant.
             </Alert>
 
             {/* Section A: Company Identity */}
@@ -1222,7 +1223,12 @@ export function CreateTenantPage({
                   placeholder="e.g. Acme Corporation Pvt Ltd"
                   value={companyData.legalName}
                   onChange={(e) => {
-                    setCompanyData({ ...companyData, legalName: e.target.value });
+                    const nextLegal = e.target.value;
+                    setCompanyData((prev) => ({
+                      ...prev,
+                      legalName: nextLegal,
+                      displayName: displayNameTouched ? prev.displayName : nextLegal,
+                    }));
                     invalidatePreflight();
                   }}
                   error={companyErrors.legalName}
@@ -1233,6 +1239,7 @@ export function CreateTenantPage({
                   placeholder="e.g. Acme Corp"
                   value={companyData.displayName}
                   onChange={(e) => {
+                    setDisplayNameTouched(e.target.value.trim().length > 0);
                     setCompanyData({ ...companyData, displayName: e.target.value });
                     invalidatePreflight();
                   }}
@@ -1355,9 +1362,16 @@ export function CreateTenantPage({
               </Grid>
             </Stack>
 
+            <Divider spacing="sm" />
+
             {/* Section C: Registration & Tax Numbers */}
             <Stack gap="md">
-              <h3 className="bezent-heading-sm">Corporate Identifiers</h3>
+              <Inline gap="sm" align="center">
+                <h3 className="bezent-heading-sm">Corporate Identifiers</h3>
+                <Badge variant="neutral" size="sm">
+                  Optional
+                </Badge>
+              </Inline>
               <Grid columns={2} gap="md">
                 <Input
                   label="Registration Number"
@@ -1380,11 +1394,13 @@ export function CreateTenantPage({
               </Grid>
             </Stack>
 
+            <Divider spacing="sm" />
+
             {/* Step Navigation Actions */}
             <Toolbar
               right={
                 <Inline gap="sm">
-                  <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
+                  <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
                     Cancel
                   </Button>
                   <Button variant="primary" onClick={handleValidateStep1}>
@@ -1427,18 +1443,38 @@ export function CreateTenantPage({
                 error={adminErrors.fullName}
                 required
               />
-              <Input
-                label="Work Email Address *"
-                type="email"
-                placeholder="admin@acme.com"
-                value={adminData.workEmail}
-                onChange={(e) => {
-                  setAdminData({ ...adminData, workEmail: e.target.value });
-                  invalidatePreflight();
-                }}
-                error={adminErrors.workEmail}
-                required
-              />
+              <Stack gap="xs">
+                <Input
+                  label="Work Email Address *"
+                  type="email"
+                  placeholder="admin@acme.com"
+                  value={adminData.workEmail}
+                  onChange={(e) => {
+                    setAdminData({ ...adminData, workEmail: e.target.value });
+                    invalidatePreflight();
+                  }}
+                  error={adminErrors.workEmail}
+                  required
+                />
+                {companyData.businessEmail.trim() &&
+                  adminData.workEmail.trim() !== companyData.businessEmail.trim() && (
+                    <Inline gap="xs" align="center">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setAdminData({
+                            ...adminData,
+                            workEmail: companyData.businessEmail.trim(),
+                          });
+                          invalidatePreflight();
+                        }}
+                      >
+                        Use business email ({companyData.businessEmail.trim()})
+                      </Button>
+                    </Inline>
+                  )}
+              </Stack>
               <Input
                 label="Phone Number"
                 type="tel"

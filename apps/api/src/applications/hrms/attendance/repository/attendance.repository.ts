@@ -1,4 +1,6 @@
 import { eq, and, desc, asc, sql, gte, lte, or, ne, isNull, inArray, type SQL } from 'drizzle-orm';
+import { ConflictError } from '../../../../app/errors/AppError.js';
+import { isScheduledWorkingDay } from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
   employeeAttendance,
@@ -16,6 +18,7 @@ import {
   attendancePunchAudits,
   attendanceExceptions,
   attendanceExceptionAudits,
+  mediaAssets,
   type EmployeeAttendance,
   type AttendancePunch,
   type AttendanceOnDutyRequest,
@@ -140,7 +143,7 @@ export class AttendanceRepository {
         db,
       );
       if (locked?.checkInTime) {
-        throw new Error('Attendance check-in already recorded for today');
+        throw new ConflictError('Attendance check-in already recorded for today');
       }
       await db
         .update(employeeAttendance)
@@ -1306,9 +1309,7 @@ export class AttendanceRepository {
         'Thursday',
         'Friday',
       ];
-      const isWorkingDay = workingDays.some(
-        (d) => String(d).toLowerCase() === dayOfWeek.toLowerCase(),
-      );
+      const isWorkingDay = isScheduledWorkingDay(workingDays, filter.date);
 
       const shiftStart = emp.scheduleStartTime || '09:00';
       const shiftEnd = emp.scheduleEndTime || '18:00';
@@ -3789,6 +3790,7 @@ export class AttendanceRepository {
     tx?: DbClient,
   ): Promise<{
     id: string;
+    userId: string | null;
     employmentStatus: string;
     employeeNumber: string;
     reportingManagerId: string | null;
@@ -3797,6 +3799,7 @@ export class AttendanceRepository {
     const [emp] = await db
       .select({
         id: employees.id,
+        userId: employees.userId,
         employmentStatus: employees.employmentStatus,
         employeeNumber: employees.employeeNumber,
         reportingManagerId: employees.reportingManagerId,
@@ -3812,6 +3815,52 @@ export class AttendanceRepository {
       .limit(1);
 
     return emp ?? null;
+  }
+
+  async getMediaAssetByStorageKey(storageKey: string): Promise<{
+    id: string;
+    tenantId: string;
+    createdBy: string | null;
+    status: string;
+    createdAt: Date;
+  } | null> {
+    const db = getDb();
+    const [asset] = await db
+      .select({
+        id: mediaAssets.id,
+        tenantId: mediaAssets.tenantId,
+        createdBy: mediaAssets.createdBy,
+        status: mediaAssets.status,
+        createdAt: mediaAssets.createdAt,
+      })
+      .from(mediaAssets)
+      .where(eq(mediaAssets.storageKey, storageKey))
+      .limit(1);
+    return asset ?? null;
+  }
+
+  async hasSelfieReferenceBeenUsed(
+    tenantId: string,
+    companyId: string,
+    selfieReference: string,
+  ): Promise<boolean> {
+    const db = getDb();
+    const rows = await db
+      .select({ id: attendancePunches.id })
+      .from(attendancePunches)
+      .where(
+        and(
+          eq(attendancePunches.tenantId, tenantId),
+          eq(attendancePunches.companyId, companyId),
+          or(
+            sql`JSON_UNQUOTE(JSON_EXTRACT(${attendancePunches.deviceMetadata}, '$.selfieUrl')) = ${selfieReference}`,
+            sql`JSON_UNQUOTE(JSON_EXTRACT(${attendancePunches.deviceMetadata}, '$.photoUrl')) = ${selfieReference}`,
+            sql`JSON_UNQUOTE(JSON_EXTRACT(${attendancePunches.deviceMetadata}, '$.selfieImage')) = ${selfieReference}`,
+          ),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 }
 

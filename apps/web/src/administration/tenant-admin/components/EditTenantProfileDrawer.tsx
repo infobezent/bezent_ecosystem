@@ -100,10 +100,11 @@ export function EditTenantProfileDrawer({
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
 
-  // Sync state whenever drawer opens
+  // Sync state only when drawer transitions from closed -> open
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       setFormData(initialData);
       setInitialSnapshot(initialData);
       setSelectedLogoFile(null);
@@ -116,6 +117,7 @@ export function EditTenantProfileDrawer({
       setEmailError(null);
       setNameError(null);
     }
+    wasOpenRef.current = isOpen;
   }, [isOpen, initialData]);
 
   // Check dirty state
@@ -285,9 +287,6 @@ export function EditTenantProfileDrawer({
 
       if (warnings.length > 0) {
         setErrorMessage(warnings.join(' | '));
-        if (onSaveSuccess) {
-          onSaveSuccess(updatedFormData);
-        }
         return;
       }
 

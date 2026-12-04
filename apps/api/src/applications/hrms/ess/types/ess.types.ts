@@ -360,20 +360,32 @@ export interface EssProfileChangeRequestDto {
 export interface CheckInInput {
   workLocation?: string;
   notes?: string;
+  source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
   /** Client-reported location/device details (latitude, longitude, accuracy, ...). */
   deviceMetadata?: Record<string, unknown>;
   /** Set by the server from the request, never from the client body. */
   clientIp?: string;
+  verifiedSource?: 'web' | 'mobile';
+  strictChannelValidation?: boolean;
 }
 
 export interface CheckOutInput {
+  notes?: string;
+  source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
   deviceMetadata?: Record<string, unknown>;
   clientIp?: string;
+  verifiedSource?: 'web' | 'mobile';
+  strictChannelValidation?: boolean;
 }
 
 export interface BreakPunchInput {
   breakType?: 'tea' | 'lunch' | 'personal';
   notes?: string;
+  source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
+  deviceMetadata?: Record<string, unknown>;
+  clientIp?: string;
+  verifiedSource?: 'web' | 'mobile';
+  strictChannelValidation?: boolean;
 }
 
 export interface RegularizeAttendanceInput {

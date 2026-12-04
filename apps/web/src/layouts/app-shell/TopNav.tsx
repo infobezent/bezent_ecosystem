@@ -60,16 +60,21 @@ export function TopNav({
   return (
     <header className="top-nav">
       <div className="top-nav__brand">
-        <div className="top-nav__logo" aria-hidden="true">
+        <div
+          className={`top-nav__logo ${companyLogo ? 'top-nav__logo--custom' : ''}`.trim()}
+          aria-hidden={!companyLogo}
+        >
           {companyLogo ? (
             <img src={companyLogo} alt={brandText} className="top-nav__logo-img" />
           ) : (
             <img src={bezentMark} alt="BEZENT" className="top-nav__logo-img" />
           )}
         </div>
-        <span className="top-nav__brand-name" aria-label={brandText}>
-          {brandText}
-        </span>
+        {!companyLogo && (
+          <span className="top-nav__brand-name" aria-label={brandText}>
+            {brandText}
+          </span>
+        )}
       </div>
 
       {/* Search is composed in by the host (platform/search); TopNav only owns its place. */}

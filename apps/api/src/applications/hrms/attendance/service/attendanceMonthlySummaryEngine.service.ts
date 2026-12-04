@@ -9,6 +9,7 @@ import type {
   AttendanceReviewState,
 } from '../types/attendanceMonthlySummary.types.js';
 import type { NewAttendanceMonthlySummary } from '../../../../db/schema.js';
+import { isScheduledWorkingDay } from './attendanceCalculation.service.js';
 
 export interface CalculatedEmployeeMonth {
   summaryData: NewAttendanceMonthlySummary;
@@ -179,6 +180,19 @@ export class AttendanceMonthlySummaryEngineService {
     const isPeriodLocked = sources.periods.some((p) => p.status === 'locked');
     const periodLockId = sources.periods.find((p) => p.status === 'locked')?.id ?? null;
 
+    // Overtime policy & approved overtime lookup
+    const otSources = sources as unknown as {
+      overtimeRequests?: Array<{ workDate: string; approvedOtMinutes: number }>;
+      overtimePolicies?: Array<{
+        minimumQualifyingMinutes?: number;
+        requiresPreApproval?: boolean;
+      }>;
+    };
+    const activeOtPolicy = otSources.overtimePolicies?.[0] ?? null;
+    const approvedOtByDate = new Map(
+      (otSources.overtimeRequests ?? []).map((ot) => [ot.workDate, ot]),
+    );
+
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${month}-${String(day).padStart(2, '0')}`;
       const dayDate = new Date(year, monthNum - 1, day);
@@ -191,7 +205,7 @@ export class AttendanceMonthlySummaryEngineService {
       }
 
       const isFuture = dateStr > todayStr;
-      const isWeeklyOff = !workingDaysConfig.includes(dayOfWeekName);
+      const isWeeklyOff = !isScheduledWorkingDay(workingDaysConfig, dateStr);
 
       // Sources for this day
       const dailyAtt = dailyByDate.get(dateStr);
@@ -309,6 +323,38 @@ export class AttendanceMonthlySummaryEngineService {
       scheduledMinutes += standardDailyScheduledMinutes;
 
       if (isFuture) {
+        if (leaveRequest && !dailyAtt?.checkInTime) {
+          leaveDays += 1.0;
+          dailyRecords.push({
+            date: dateStr,
+            dayOfWeek: dayOfWeekName,
+            shiftId: sources.schedule?.workSchedule ?? undefined,
+            shiftName: sources.schedule?.workSchedule ?? 'Standard',
+            scheduleStartTime: shiftStartTime,
+            scheduleEndTime: shiftEndTime,
+            scheduledMinutes: standardDailyScheduledMinutes,
+            classification: 'on_leave',
+            actualWorkedMinutes: 0,
+            policyCreditedMinutes: 0,
+            onDutyMinutes: 0,
+            checkInTime: dailyAtt?.checkInTime ?? null,
+            checkOutTime: dailyAtt?.checkOutTime ?? null,
+            source: normalizeDailySource(dateStr, dailyAtt),
+            workLocation: dailyAtt?.workLocation ?? null,
+            isWfh: resolveWfh(dateStr, dailyAtt),
+            isMissingPunch: false,
+            notes: dailyAtt?.notes ?? null,
+            isLate: false,
+            lateMinutes: 0,
+            isEarlyExit: false,
+            earlyExitMinutes: 0,
+            hasException: false,
+            hasPendingRegularization: false,
+            isLocked: isPeriodLocked,
+            isFuture: true,
+          });
+          continue;
+        }
         // Upcoming day - must NOT be marked absent
         dailyRecords.push({
           date: dateStr,
@@ -471,6 +517,19 @@ export class AttendanceMonthlySummaryEngineService {
         lateMinutes: dailyAtt?.lateMinutes ?? 0,
         isEarlyExit,
         earlyExitMinutes: dailyAtt?.earlyMinutes ?? 0,
+        ...(() => {
+          const approvedOt = approvedOtByDate.get(dateStr);
+          if (approvedOt && approvedOt.approvedOtMinutes > 0) {
+            return { isOvertime: true, overtimeMinutes: approvedOt.approvedOtMinutes };
+          }
+          if (activeOtPolicy?.requiresPreApproval) {
+            return { isOvertime: false, overtimeMinutes: 0 };
+          }
+          const minQualifyingOt = activeOtPolicy?.minimumQualifyingMinutes ?? 30;
+          const extraMins = Math.max(0, rawWorkedMins - standardDailyScheduledMinutes);
+          const qualified = extraMins >= minQualifyingOt;
+          return { isOvertime: qualified, overtimeMinutes: qualified ? extraMins : 0 };
+        })(),
         hasException: openExceptions.length > 0,
         exceptionTypes: openExceptions.map((e) => e.exceptionType),
         hasPendingRegularization: pendingRegs.length > 0,

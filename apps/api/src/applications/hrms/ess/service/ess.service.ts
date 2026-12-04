@@ -81,6 +81,21 @@ export class EssService {
     const leaveBalanceItems = balances.balances;
 
     const todayStr = new Date().toISOString().slice(0, 10);
+    const nextApproved = balances.requests
+      ?.filter(
+        (r) => r.status?.toLowerCase() === 'approved' && (r.endDate || r.startDate) >= todayStr,
+      )
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    let nextApprovedLeaveLabel = 'No upcoming leave';
+    if (nextApproved) {
+      const [ly, lm, ld] = nextApproved.startDate.split('-').map(Number);
+      if (ly && lm && ld) {
+        const lDate = new Date(Date.UTC(ly, lm - 1, ld));
+        const dayStr = String(ld).padStart(2, '0');
+        const monStr = lDate.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+        nextApprovedLeaveLabel = `${dayStr} ${monStr} · ${nextApproved.leaveTypeName}`;
+      }
+    }
     const upcomingHolidays = balances.holidays
       .filter((h) => h.date >= todayStr)
       .slice(0, 6)
@@ -307,7 +322,7 @@ export class EssService {
       monthlyAttendance,
       dailyBriefing,
       leaveBalances: leaveBalanceItems,
-      nextApprovedLeave: 'No upcoming leave',
+      nextApprovedLeave: nextApprovedLeaveLabel,
       pendingRequestsCount,
       assignedTasksCount,
       unreadNotificationsCount,
@@ -731,6 +746,63 @@ export class EssService {
     for (const h of targetMonthRecords) {
       recordsMap.set(h.date, h);
     }
+
+    // Merge approved leave dates for the target month so both Attendance KPIs and Calendar reflect scheduled leaves
+    const leaveWorkspace = await this.leave
+      .getWorkspace(ctx.tenantId, ctx.companyId, ctx.id)
+      .catch(() => null);
+    const syntheticLeaveRecords: EmployeeAttendance[] = [];
+    if (leaveWorkspace?.requests?.length) {
+      const holidaySet = new Set((leaveWorkspace.holidays ?? []).map((h) => h.date));
+      for (const req of leaveWorkspace.requests) {
+        if (req.status?.toLowerCase() !== 'approved') continue;
+        const start = req.startDate;
+        const end = req.endDate || req.startDate;
+        if (!start) continue;
+        const [sy, sm, sd] = start.split('-').map(Number);
+        const [ey, em, ed] = end.split('-').map(Number);
+        if (!sy || !sm || !sd || !ey || !em || !ed) continue;
+        const cursor = new Date(Date.UTC(sy, sm - 1, sd));
+        const endUtc = new Date(Date.UTC(ey, em - 1, ed));
+        while (cursor <= endUtc) {
+          const dateKey = cursor.toISOString().slice(0, 10);
+          if (
+            dateKey.startsWith(targetMonthPrefix) &&
+            !holidaySet.has(dateKey) &&
+            !recordsMap.has(dateKey)
+          ) {
+            const leaveRec: EmployeeAttendance = {
+              id: `leave_${req.id}_${dateKey}`,
+              tenantId: ctx.tenantId,
+              companyId: ctx.companyId,
+              employeeId: ctx.id,
+              date: dateKey,
+              checkInTime: null,
+              checkOutTime: null,
+              status: 'on_leave',
+              processingState: 'finalized',
+              workLocation: 'office',
+              notes: req.leaveTypeName ?? 'Approved Leave',
+              workedMinutes: 0,
+              lateMinutes: 0,
+              earlyMinutes: 0,
+              isLate: false,
+              isEarlyExit: false,
+              isMissingPunch: false,
+              isRegularized: false,
+              shiftScheduleRef: null,
+              calculationMetadata: null,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            };
+            recordsMap.set(dateKey, leaveRec);
+            syntheticLeaveRecords.push(leaveRec);
+          }
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
+        }
+      }
+    }
+
     const combinedRecords = Array.from(recordsMap.values());
     const currentMonthRecords = combinedRecords.filter((h) => h.date.startsWith(targetMonthPrefix));
 
@@ -877,13 +949,18 @@ export class EssService {
     }
 
     let returnedHistory = employeeView?.history ?? history;
-    if (month && targetMonthRecords.length > 0) {
+    if ((month && targetMonthRecords.length > 0) || syntheticLeaveRecords.length > 0) {
       const historyMap = new Map<string, EmployeeAttendance>();
       for (const rec of returnedHistory) {
         historyMap.set(rec.date, rec);
       }
       for (const rec of targetMonthRecords) {
         historyMap.set(rec.date, rec);
+      }
+      for (const rec of syntheticLeaveRecords) {
+        if (!historyMap.has(rec.date)) {
+          historyMap.set(rec.date, rec);
+        }
       }
       returnedHistory = Array.from(historyMap.values()).sort((a, b) =>
         b.date.localeCompare(a.date),
@@ -931,6 +1008,13 @@ export class EssService {
       today,
       input.breakType ?? 'tea',
       input.notes,
+      {
+        source: input.source,
+        deviceMetadata: input.deviceMetadata,
+        clientIp: input.clientIp,
+        verifiedSource: input.verifiedSource,
+        strictChannelValidation: input.strictChannelValidation,
+      },
     );
 
     await this.repo.createNotification({
@@ -946,7 +1030,17 @@ export class EssService {
     return result;
   }
 
-  async endBreak(ctx: EmployeeContext, input?: { notes?: string }) {
+  async endBreak(
+    ctx: EmployeeContext,
+    input?: {
+      notes?: string;
+      source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
+      deviceMetadata?: Record<string, unknown>;
+      clientIp?: string;
+      verifiedSource?: 'web' | 'mobile';
+      strictChannelValidation?: boolean;
+    },
+  ) {
     const today = await attendanceWorkdayService.currentWorkday(
       ctx.tenantId,
       ctx.companyId,
@@ -959,6 +1053,13 @@ export class EssService {
       ctx.id,
       today,
       input?.notes,
+      {
+        source: input?.source,
+        deviceMetadata: input?.deviceMetadata,
+        clientIp: input?.clientIp,
+        verifiedSource: input?.verifiedSource,
+        strictChannelValidation: input?.strictChannelValidation,
+      },
     );
 
     await this.repo.createNotification({

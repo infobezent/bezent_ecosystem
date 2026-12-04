@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { eq, and, or, sql, isNull } from 'drizzle-orm';
 import { authService } from '../service/auth.service.js';
+import { readSessionCookie } from '../cookies.js';
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -44,12 +45,13 @@ declare global {
 
 export async function requirePlatformAuth(req: Request, _res: Response, next: NextFunction) {
   try {
+    // The `Authorization: Bearer` header remains for API clients, scripts and
+    // tests; browser requests authenticate via the HttpOnly session cookie
+    // (ADR-018), which never reaches client-side JavaScript.
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedError('Authentication token required');
-    }
-
-    const token = authHeader.substring(7).trim();
+    const bearerToken =
+      authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : undefined;
+    const token = bearerToken || readSessionCookie(req);
     if (!token) {
       throw new UnauthorizedError('Authentication token required');
     }

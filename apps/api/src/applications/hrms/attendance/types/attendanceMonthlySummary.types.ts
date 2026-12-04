@@ -141,6 +141,8 @@ export interface MonthlySummaryDailyRecord {
   lateMinutes: number;
   isEarlyExit: boolean;
   earlyExitMinutes: number;
+  isOvertime?: boolean;
+  overtimeMinutes?: number;
   hasException: boolean;
   exceptionTypes?: string[];
   hasPendingRegularization: boolean;

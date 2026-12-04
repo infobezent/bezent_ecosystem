@@ -337,6 +337,7 @@ export const MATERIAL_SYMBOLS_MAP: Record<string, string> = {
   issues: 'report_problem',
   changes: 'published_with_changes',
   delivery: 'local_shipping',
+  camera: 'photo_camera',
 };
 
 /**

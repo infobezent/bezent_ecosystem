@@ -17,6 +17,7 @@ import {
   TableCell,
   Divider,
   Actions,
+  Badge,
 } from '../../../../../design-system/components';
 import { SettingsRow } from '../components/SettingsRow';
 import {
@@ -363,18 +364,22 @@ export function LocationSecurityTab() {
           <SettingsRow
             label="Device Binding Limit"
             icon="devices"
-            info="Max registered unique devices per employee."
+            info="Max registered unique devices per employee. (Not yet enforced — requires device registration)."
           >
-            <Select
-              value={String(maxDevicesPerEmployee)}
-              onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
-              options={[
-                { value: '1', label: '1 Device (Strict)' },
-                { value: '2', label: '2 Devices (Mobile + PC)' },
-                { value: '3', label: '3 Devices' },
-                { value: '5', label: '5 Devices' },
-              ]}
-            />
+            <Actions gap="sm">
+              <Badge variant="neutral">Not Yet Enforced</Badge>
+              <Select
+                disabled
+                value={String(maxDevicesPerEmployee)}
+                onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
+                options={[
+                  { value: '1', label: '1 Device (Strict)' },
+                  { value: '2', label: '2 Devices (Mobile + PC)' },
+                  { value: '3', label: '3 Devices' },
+                  { value: '5', label: '5 Devices' },
+                ]}
+              />
+            </Actions>
           </SettingsRow>
 
           <Divider spacing="sm" />
@@ -403,12 +408,16 @@ export function LocationSecurityTab() {
           <SettingsRow
             label="Allow Shared Kiosk Mode"
             icon="devices"
-            info="Permits multiple employees to punch in from a registered tablet kiosk."
+            info="Permits multiple employees to punch in from a registered tablet kiosk. (Not yet enforced — requires kiosk station auth)."
           >
-            <Switch
-              checked={allowSharedKiosk}
-              onChange={(e) => setAllowSharedKiosk(e.target.checked)}
-            />
+            <Actions gap="sm">
+              <Badge variant="neutral">Not Yet Enforced</Badge>
+              <Switch
+                disabled
+                checked={allowSharedKiosk}
+                onChange={(e) => setAllowSharedKiosk(e.target.checked)}
+              />
+            </Actions>
           </SettingsRow>
 
           <Divider spacing="sm" />
@@ -445,9 +454,16 @@ export function LocationSecurityTab() {
           <SettingsRow
             label="Flag Anonymous VPN / Residential Proxies"
             icon="security"
-            info="Audits punches submitted through suspicious proxy tunnels."
+            info="Audits punches submitted through suspicious proxy tunnels. (Not yet enforced — requires IP-intelligence feed)."
           >
-            <Switch checked={flagVpnProxy} onChange={(e) => setFlagVpnProxy(e.target.checked)} />
+            <Actions gap="sm">
+              <Badge variant="neutral">Not Yet Enforced</Badge>
+              <Switch
+                disabled
+                checked={flagVpnProxy}
+                onChange={(e) => setFlagVpnProxy(e.target.checked)}
+              />
+            </Actions>
           </SettingsRow>
         </Stack>
       </Card>

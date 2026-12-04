@@ -222,11 +222,25 @@
     flex-shrink: 0;
   }
 
+  .ess-mobile-topbar__logo--custom {
+    width: auto;
+    max-width: 160px;
+    height: 32px;
+    border-radius: 4px;
+    justify-content: flex-start;
+  }
+
   .ess-mobile-topbar__logo-img {
     width: 100%;
     height: 100%;
     object-fit: contain;
     display: block;
+  }
+
+  .ess-mobile-topbar__logo--custom .ess-mobile-topbar__logo-img {
+    width: auto;
+    max-width: 100%;
+    object-position: left center;
   }
 
   .ess-mobile-topbar__wordmark {

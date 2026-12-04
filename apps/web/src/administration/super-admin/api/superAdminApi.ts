@@ -13,16 +13,11 @@ import { authorizedFetch } from '../../../platform/auth';
 
 const API_BASE = `${appConfig.apiBaseUrl}/platform`;
 
-function getAuthHeader(): Record<string, string> {
-  const token =
-    typeof localStorage !== 'undefined' ? localStorage.getItem('bezent_platform_token') : null;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  // Authentication travels via the HttpOnly session cookie (ADR-018),
+  // carried automatically by authorizedFetch's credentials: 'include'.
   const headers = {
     'Content-Type': 'application/json',
-    ...getAuthHeader(),
     ...(options.headers || {}),
   };
 
@@ -1144,9 +1139,7 @@ export const superAdminApi = {
     if (params.startDate) query.set('startDate', params.startDate);
     if (params.endDate) query.set('endDate', params.endDate);
     const qs = query.toString() ? `?${query.toString()}` : '';
-    const res = await authorizedFetch(`${API_BASE}/tenants/${id}/activity/export${qs}`, {
-      headers: { ...getAuthHeader() },
-    });
+    const res = await authorizedFetch(`${API_BASE}/tenants/${id}/activity/export${qs}`);
     if (!res.ok) throw new Error(`Export failed with status ${res.status}`);
     return res.blob();
   },

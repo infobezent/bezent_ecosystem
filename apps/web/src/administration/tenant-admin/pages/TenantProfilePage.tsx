@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import {
   Page,
   PageHeader,
@@ -89,14 +90,49 @@ export interface TenantProfilePageProps {
   initialEditMode?: boolean;
 }
 
+function RouterSafeButton({
+  to,
+  variant = 'secondary',
+  size = 'sm',
+  children,
+}: {
+  to: string;
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+  size?: 'sm' | 'md' | 'lg';
+  children: ReactNode;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Button variant={variant} size={size} onClick={() => navigate(to)}>
+      {children}
+    </Button>
+  );
+}
+
 export function TenantProfilePage({ initialEditMode = false }: TenantProfilePageProps = {}) {
+  const inRouter = useInRouterContext();
   const handleNavigateToApps = () => {
     if (typeof window !== 'undefined') {
       window.location.href = '/tenant-admin/applications/access';
     }
   };
-  const { tenant, capacity, entitlements = [], isLoading, error, refresh } = useTenantAdmin();
+  const {
+    tenant,
+    user,
+    companies = [],
+    capacity,
+    entitlements = [],
+    isLoading,
+    error,
+    refresh,
+  } = useTenantAdmin();
   const toast = useToast();
+
+  const derivedAdminName =
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
+    tenant?.contactEmail?.split('@')[0] ||
+    'Tenant Administrator';
+  const derivedCountry = companies[0]?.country || '';
 
   // Canonical member count loaded from backend directory
   const [memberCount, setMemberCount] = useState<number | null>(null);
@@ -106,31 +142,33 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
 
   // Profile state synced with tenant and branding state
   const [profileData, setProfileData] = useState<ProfileGeneralData>({
-    name: tenant?.name || 'Acme Technologies Pvt Ltd',
-    industry: 'Manufacturing',
-    country: 'India',
-    state: 'Karnataka',
-    city: 'Bengaluru',
-    contactName: 'Arjun Kumar',
-    contactEmail: tenant?.contactEmail || 'arjun@acme.com',
-    contactPhone: tenant?.contactPhone || '+91 98xxxxxx21',
+    name: tenant?.name || '',
+    industry: '',
+    country: derivedCountry,
+    state: '',
+    city: '',
+    contactName: derivedAdminName,
+    contactEmail: tenant?.contactEmail || user?.email || '',
+    contactPhone: tenant?.contactPhone || '',
     logoUrl: tenant?.logoUrl ?? null,
     bannerUrl: tenant?.bannerUrl ?? null,
   });
 
-  // Sync profile data when tenant changes
+  // Sync profile data when tenant or user changes
   useEffect(() => {
-    if (tenant) {
+    if (tenant || user) {
       setProfileData((prev) => ({
         ...prev,
-        name: tenant.name || prev.name,
-        contactEmail: tenant.contactEmail || prev.contactEmail,
-        contactPhone: tenant.contactPhone || prev.contactPhone,
-        logoUrl: tenant.logoUrl !== undefined ? tenant.logoUrl : prev.logoUrl,
-        bannerUrl: tenant.bannerUrl !== undefined ? tenant.bannerUrl : prev.bannerUrl,
+        name: tenant?.name || prev.name,
+        country: prev.country || derivedCountry,
+        contactName: prev.contactName || derivedAdminName,
+        contactEmail: tenant?.contactEmail || user?.email || prev.contactEmail,
+        contactPhone: tenant?.contactPhone || prev.contactPhone,
+        logoUrl: tenant?.logoUrl !== undefined ? tenant.logoUrl : prev.logoUrl,
+        bannerUrl: tenant?.bannerUrl !== undefined ? tenant.bannerUrl : prev.bannerUrl,
       }));
     }
-  }, [tenant]);
+  }, [tenant, user, derivedAdminName, derivedCountry]);
 
   useEffect(() => {
     let active = true;
@@ -156,21 +194,23 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
     return <LoadingState label="Loading tenant profile..." fill />;
   }
 
-  // Graceful field fallbacks
-  const tenantName = profileData.name || tenant?.name || 'Acme Technologies Pvt Ltd';
-  const tenantCode = tenant?.code || 'ACME-IN-01';
+  // Graceful field fallbacks (never fabricate fake demo values)
+  const tenantName = profileData.name || tenant?.name || 'Tenant Account';
+  const tenantCode = tenant?.code || '—';
   const tenantStatus = tenant?.status || 'active';
-  const tenantId = tenant?.id || 'TEN-ACME-001';
-  const tenantEmail = profileData.contactEmail || tenant?.contactEmail || 'arjun@acme.com';
-  const tenantPhone = profileData.contactPhone || tenant?.contactPhone || '+91 98xxxxxx21';
-  const tenantCreated = tenant?.createdAt ? formatDate(tenant.createdAt) : '18 Sep 2026';
-  const locationString =
-    profileData.city && profileData.country
-      ? `${profileData.city}, ${profileData.country}`
-      : 'Bengaluru, India';
+  const tenantId = tenant?.id || '—';
+  const tenantEmail = profileData.contactEmail || tenant?.contactEmail || user?.email || '—';
+  const tenantPhone = profileData.contactPhone || tenant?.contactPhone || '—';
+  const tenantCreated = tenant?.createdAt ? formatDate(tenant.createdAt) : '—';
+  const locationParts = [profileData.city, profileData.country || derivedCountry]
+    .map((v) => v?.trim())
+    .filter(Boolean);
+  const locationString = locationParts.length > 0 ? locationParts.join(', ') : 'Not set';
+  const industryLabel = profileData.industry?.trim() || 'Industry not set';
+  const contactDisplayName = profileData.contactName?.trim() || derivedAdminName;
 
   // Capacity calculations
-  const capacityUsed = capacity?.used ?? 3;
+  const capacityUsed = capacity?.used ?? companies.length;
   const capacityMax = capacity?.max ?? 5;
   const capacityRemaining = capacity?.remaining ?? Math.max(0, capacityMax - capacityUsed);
 
@@ -187,16 +227,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
     <Page>
       {/* 1. PAGE HEADER */}
       <PageHeader
-        breadcrumbs={
-          <Inline gap="xs" align="center">
-            <BezentIcon name="organization" size={14} />
-            <span>Tenant</span>
-            <span>&gt;</span>
-            <strong>Tenant Profile</strong>
-          </Inline>
-        }
         title="Tenant Profile"
-        subtitle="Manage your BEZENT tenant account, subscription and organization setup. (Tenant Details)"
         actions={
           <Inline gap="sm" align="center">
             <Badge variant="info">Platform Governed</Badge>
@@ -208,7 +239,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
             >
               <Inline gap="xs" align="center">
                 <BezentIcon name="edit" size={16} />
-                <span>Edit Profile</span>
+                <span>Edit</span>
               </Inline>
             </Button>
           </Inline>
@@ -289,7 +320,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                       </Badge>
                     </div>
                     <p className="bezent-profile-hero__subtitle">
-                      Enterprise Workspace | {profileData.industry || 'Manufacturing'}
+                      Enterprise Workspace &bull; {industryLabel}
                     </p>
                     <div className="bezent-profile-hero__tags">
                       <span className="bezent-profile-hero__tag-item">
@@ -345,9 +376,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                         <span>Applications</span>
                       </span>
                       <span className="bezent-workspace-setup-item__val">
-                        {entitlements.length > 0
-                          ? `${entitlements.length} available`
-                          : '3 available'}
+                        {`${entitlements.length} available`}
                       </span>
                     </div>
 
@@ -359,7 +388,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                         <span>Access</span>
                       </span>
                       <span className="bezent-workspace-setup-item__val">
-                        {memberCount !== null ? `${memberCount} users` : '12 users'}
+                        {`${memberCount ?? 0} users`}
                       </span>
                     </div>
                   </div>
@@ -399,7 +428,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                   <span>Users</span>
                 </span>
               </div>
-              <h3 className="bezent-stat-card__num">{memberCount !== null ? memberCount : 128}</h3>
+              <h3 className="bezent-stat-card__num">{memberCount ?? 0}</h3>
               <span className="bezent-stat-card__subtext">
                 <BezentIcon name="clock" size={14} />
                 <span>Active members</span>
@@ -416,20 +445,28 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                   <span>Applications</span>
                 </span>
               </div>
-              <h3 className="bezent-stat-card__num">
-                {entitlements.length > 0 ? entitlements.length : 3}
-              </h3>
+              <h3 className="bezent-stat-card__num">{entitlements.length}</h3>
               <Inline gap="xs" align="center" wrap>
                 <span className="bezent-stat-card__subtext">Enabled</span>
-                <Badge variant="info" size="sm">
-                  HRMS
-                </Badge>
-                <Badge variant="success" size="sm">
-                  CRM
-                </Badge>
-                <Badge variant="warning" size="sm">
-                  PM
-                </Badge>
+                {entitlements.length > 0 ? (
+                  CANONICAL_APPLICATIONS.filter((app) => entitlements.includes(app.code)).map(
+                    (app) => (
+                      <Badge
+                        key={app.code}
+                        variant={
+                          app.code === 'hrms' ? 'info' : app.code === 'crm' ? 'success' : 'warning'
+                        }
+                        size="sm"
+                      >
+                        {app.shortName}
+                      </Badge>
+                    ),
+                  )
+                ) : (
+                  <Badge variant="neutral" size="sm">
+                    None
+                  </Badge>
+                )}
               </Inline>
             </div>
           </Card>
@@ -460,14 +497,10 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
               </Inline>
 
               <Inline gap="md" align="center">
-                <div className="bezent-contact-avatar">
-                  {getInitials(profileData.contactName || 'Arjun Kumar')}
-                </div>
+                <div className="bezent-contact-avatar">{getInitials(contactDisplayName)}</div>
                 <Stack gap="xs">
-                  <strong className="bezent-contact-name">
-                    {profileData.contactName || 'Arjun Kumar'}
-                  </strong>
-                  <span className="bezent-contact-role">Operations Manager</span>
+                  <strong className="bezent-contact-name">{contactDisplayName}</strong>
+                  <span className="bezent-contact-role">Primary Tenant Administrator</span>
                 </Stack>
               </Inline>
 
@@ -548,23 +581,12 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
 
                 <div className="bezent-keyvalue-row">
                   <span className="bezent-keyvalue-key">Industry</span>
-                  <span className="bezent-keyvalue-val">
-                    {profileData.industry || 'Manufacturing'}
-                  </span>
+                  <span className="bezent-keyvalue-val">{industryLabel}</span>
                 </div>
 
                 <div className="bezent-keyvalue-row">
                   <span className="bezent-keyvalue-key">Account Created</span>
                   <span className="bezent-keyvalue-val">{tenantCreated}</span>
-                </div>
-
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Status</span>
-                  <span className="bezent-keyvalue-val">
-                    <Badge variant={tenantStatus === 'active' ? 'success' : 'neutral'} showDot>
-                      {statusLabel}
-                    </Badge>
-                  </span>
                 </div>
               </div>
 
@@ -585,23 +607,33 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
           }
           subtitle="Applications enabled for this tenant. Access and assignment can be managed from Application Access."
           actions={
-            <Button variant="secondary" size="sm" onClick={handleNavigateToApps}>
-              <Inline gap="xs" align="center">
-                <BezentIcon name="openInNew" size={15} />
-                <span>Manage Applications</span>
-              </Inline>
-            </Button>
+            inRouter ? (
+              <RouterSafeButton
+                to="/tenant-admin/applications/access"
+                variant="secondary"
+                size="sm"
+              >
+                <Inline gap="xs" align="center">
+                  <BezentIcon name="openInNew" size={15} />
+                  <span>Manage Applications</span>
+                </Inline>
+              </RouterSafeButton>
+            ) : (
+              <Button variant="secondary" size="sm" onClick={handleNavigateToApps}>
+                <Inline gap="xs" align="center">
+                  <BezentIcon name="openInNew" size={15} />
+                  <span>Manage Applications</span>
+                </Inline>
+              </Button>
+            )
           }
         >
           <Grid columns={3} gap="md">
-            {CANONICAL_APPLICATIONS.map((app, index) => {
-              const isEntitled = entitlements.length === 0 ? true : entitlements.includes(app.code);
-              const companyCountText =
-                index === 0
-                  ? `${capacityUsed} Companies`
-                  : index === 1
-                    ? '2 Companies'
-                    : '1 Company';
+            {CANONICAL_APPLICATIONS.map((app) => {
+              const isEntitled = entitlements.includes(app.code);
+              const companyCountText = isEntitled
+                ? `${capacityUsed} ${capacityUsed === 1 ? 'Company' : 'Companies'}`
+                : '0 Companies';
 
               return (
                 <Card

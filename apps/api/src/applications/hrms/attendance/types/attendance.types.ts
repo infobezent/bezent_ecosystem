@@ -49,6 +49,8 @@ export interface CheckInInput {
   deviceMetadata?: Record<string, unknown>;
   /** Set by the server from the request, never from the client body. */
   clientIp?: string;
+  verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+  strictChannelValidation?: boolean;
 }
 
 export interface RegularizeAttendanceInput {

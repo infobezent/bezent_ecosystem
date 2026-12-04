@@ -75,6 +75,9 @@ export function createApp(options?: AppOptions): Express {
         }
         callback(null, false);
       },
+      // Required for the HttpOnly session cookie (ADR-018) to travel on
+      // cross-origin requests (e.g. bezent-uat-web <-> bezent-uat-api).
+      credentials: true,
       allowedHeaders: [
         'Content-Type',
         'Authorization',

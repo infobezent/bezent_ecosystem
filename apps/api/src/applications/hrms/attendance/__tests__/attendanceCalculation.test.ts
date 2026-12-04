@@ -4,6 +4,7 @@ import {
   timeToMinutes,
   minutesToTime,
   getDayOfWeekName,
+  isScheduledWorkingDay,
   DEFAULT_WORK_SCHEDULE,
 } from '../service/attendanceCalculation.service.js';
 import { FALLBACK_ATTENDANCE_POLICY } from '../service/attendancePolicy.service.js';
@@ -298,6 +299,54 @@ describe('AttendanceCalculationService', () => {
       expect(result.status).toBe('on_leave');
       expect(result.workedMinutes).toBe(0);
       expect(result.isLate).toBe(false);
+    });
+
+    it('supports Alternate Saturday rules (2nd & 4th Saturday Off / 1st & 3rd Saturday Off)', () => {
+      const sat24Off = [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday:2nd_4th_off',
+      ];
+      // Dec 2026 Saturdays: 05 (1st), 12 (2nd), 19 (3rd), 26 (4th)
+      expect(isScheduledWorkingDay(sat24Off, '2026-12-05')).toBe(true);
+      expect(isScheduledWorkingDay(sat24Off, '2026-12-12')).toBe(false);
+      expect(isScheduledWorkingDay(sat24Off, '2026-12-19')).toBe(true);
+      expect(isScheduledWorkingDay(sat24Off, '2026-12-26')).toBe(false);
+      expect(isScheduledWorkingDay(sat24Off, '2026-12-06')).toBe(false); // Sunday off
+
+      const sat13Off = [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday:1st_3rd_off',
+      ];
+      expect(isScheduledWorkingDay(sat13Off, '2026-12-05')).toBe(false);
+      expect(isScheduledWorkingDay(sat13Off, '2026-12-12')).toBe(true);
+      expect(isScheduledWorkingDay(sat13Off, '2026-12-19')).toBe(false);
+      expect(isScheduledWorkingDay(sat13Off, '2026-12-26')).toBe(true);
+
+      const calc2ndSat = service.calculate({
+        date: '2026-12-12',
+        checkInTime: null,
+        checkOutTime: null,
+        schedule: { ...DEFAULT_WORK_SCHEDULE, workingDays: sat24Off },
+        policy: FALLBACK_ATTENDANCE_POLICY,
+      });
+      expect(calc2ndSat.status).toBe('weekly_off');
+
+      const calc1stSat = service.calculate({
+        date: '2026-12-05',
+        checkInTime: null,
+        checkOutTime: null,
+        schedule: { ...DEFAULT_WORK_SCHEDULE, workingDays: sat24Off },
+        policy: FALLBACK_ATTENDANCE_POLICY,
+      });
+      expect(calc1stSat.status).toBe('absent');
     });
   });
 });

@@ -651,7 +651,9 @@ export function EssDashboardPage() {
                 Next planned:{' '}
                 <strong>
                   {(() => {
-                    if (data.nextApprovedLeave) return data.nextApprovedLeave;
+                    if (data.nextApprovedLeave && data.nextApprovedLeave !== 'No upcoming leave') {
+                      return data.nextApprovedLeave;
+                    }
                     if (nextPlannedLeave) return nextPlannedLeave;
                     const todayKey = getLocalCalendarDateKey();
                     const futureLeave = monthHistory

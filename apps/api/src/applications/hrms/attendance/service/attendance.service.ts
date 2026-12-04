@@ -138,6 +138,8 @@ export class AttendanceService {
         punchType: 'in',
         clientIp: input.clientIp,
         deviceMetadata: input.deviceMetadata,
+        verifiedSource: input.verifiedSource,
+        strictChannelValidation: input.strictChannelValidation,
       },
     );
 
@@ -146,12 +148,16 @@ export class AttendanceService {
         if (typeof (this.repo as any).transaction === 'function') {
           return (this.repo as any).transaction(cb);
         }
+        let db: ReturnType<typeof getDb> | null = null;
         try {
-          const db = getDb();
-          return await db.transaction(cb);
+          db = getDb();
         } catch {
-          return await cb();
+          db = null;
         }
+        if (db) {
+          return await db.transaction(cb);
+        }
+        return await cb();
       };
 
       const { updated, lateArrivalAlert } = await executeTx(async (tx) => {
@@ -168,12 +174,16 @@ export class AttendanceService {
         );
 
         // 2. Audit punch event
+        const auditSource =
+          input.verifiedSource === 'web' || input.verifiedSource === 'mobile'
+            ? input.verifiedSource
+            : (input.source ?? 'web');
         await this.repo.recordPunch(
           tenantId,
           companyId,
           employeeId,
           'in',
-          input.source ?? 'web',
+          auditSource,
           input.workLocation ?? 'office',
           input.notes,
           security.deviceMetadata,
@@ -273,6 +283,8 @@ export class AttendanceService {
       notes?: string;
       clientIp?: string;
       deviceMetadata?: Record<string, unknown>;
+      verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+      strictChannelValidation?: boolean;
     },
   ): Promise<{ updated: EmployeeAttendance; checkOutTime: string }> {
     // 1. Check payroll lock before mutation
@@ -300,6 +312,8 @@ export class AttendanceService {
         punchType: 'out',
         clientIp: input?.clientIp,
         deviceMetadata: input?.deviceMetadata,
+        verifiedSource: input?.verifiedSource,
+        strictChannelValidation: input?.strictChannelValidation,
       },
     );
 
@@ -352,13 +366,17 @@ export class AttendanceService {
             autoBreakConfig?: { autoEndBreakOnCheckOut?: boolean };
           } | null
         )?.autoBreakConfig;
+        const outAuditSource =
+          input?.verifiedSource === 'web' || input?.verifiedSource === 'mobile'
+            ? input.verifiedSource
+            : (input?.source ?? 'web');
         if (openBreakStartMs !== null && autoBreakConfig?.autoEndBreakOnCheckOut !== false) {
           await this.repo.recordPunch(
             tenantId,
             companyId,
             employeeId,
             'break_in',
-            input?.source ?? 'web',
+            outAuditSource,
             todayAtt.workLocation,
             'Auto-ended on check-out',
             security.deviceMetadata,
@@ -375,7 +393,7 @@ export class AttendanceService {
           companyId,
           employeeId,
           'out',
-          input?.source ?? 'web',
+          outAuditSource,
           todayAtt.workLocation,
           input?.notes,
           security.deviceMetadata,
@@ -468,6 +486,13 @@ export class AttendanceService {
     date: string,
     breakType: 'tea' | 'lunch' | 'personal' = 'tea',
     notes?: string,
+    securityInput?: {
+      source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
+      deviceMetadata?: Record<string, unknown>;
+      clientIp?: string;
+      verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+      strictChannelValidation?: boolean;
+    },
   ) {
     const isLocked = await this.repo.checkDateInLockedPeriod(tenantId, companyId, date, date);
     if (isLocked) {
@@ -483,6 +508,19 @@ export class AttendanceService {
       employeeId,
     );
     const startTime = this.getCurrentTimeString(now, effectiveTz);
+
+    const security = await this.securityService.assertPunchAllowed(
+      tenantId,
+      companyId,
+      employeeId,
+      {
+        punchType: 'break_out',
+        clientIp: securityInput?.clientIp,
+        deviceMetadata: securityInput?.deviceMetadata,
+        verifiedSource: securityInput?.verifiedSource,
+        strictChannelValidation: securityInput?.strictChannelValidation,
+      },
+    );
 
     const db = getDb();
     const breakPunch = await db.transaction(async (tx) => {
@@ -514,15 +552,19 @@ export class AttendanceService {
         throw new ConflictError('Already on a break');
       }
 
+      const breakStartSource =
+        securityInput?.verifiedSource === 'web' || securityInput?.verifiedSource === 'mobile'
+          ? securityInput.verifiedSource
+          : (securityInput?.source ?? 'web');
       return await this.repo.recordPunch(
         tenantId,
         companyId,
         employeeId,
         'break_out',
-        'web',
+        breakStartSource,
         todayAtt.workLocation,
         notes ? `${breakType}: ${notes}` : breakType,
-        undefined,
+        security.deviceMetadata,
         now,
         date,
         tx,
@@ -538,6 +580,13 @@ export class AttendanceService {
     employeeId: string,
     date: string,
     notes?: string,
+    securityInput?: {
+      source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
+      deviceMetadata?: Record<string, unknown>;
+      clientIp?: string;
+      verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+      strictChannelValidation?: boolean;
+    },
   ) {
     const isLocked = await this.repo.checkDateInLockedPeriod(tenantId, companyId, date, date);
     if (isLocked) {
@@ -553,6 +602,19 @@ export class AttendanceService {
       employeeId,
     );
     const endTime = this.getCurrentTimeString(now, effectiveTz);
+
+    const security = await this.securityService.assertPunchAllowed(
+      tenantId,
+      companyId,
+      employeeId,
+      {
+        punchType: 'break_in',
+        clientIp: securityInput?.clientIp,
+        deviceMetadata: securityInput?.deviceMetadata,
+        verifiedSource: securityInput?.verifiedSource,
+        strictChannelValidation: securityInput?.strictChannelValidation,
+      },
+    );
 
     const db = getDb();
     const breakPunch = await db.transaction(async (tx) => {
@@ -584,15 +646,19 @@ export class AttendanceService {
         throw new BadRequestError('Not currently on a break');
       }
 
+      const breakEndSource =
+        securityInput?.verifiedSource === 'web' || securityInput?.verifiedSource === 'mobile'
+          ? securityInput.verifiedSource
+          : (securityInput?.source ?? 'web');
       return await this.repo.recordPunch(
         tenantId,
         companyId,
         employeeId,
         'break_in',
-        'web',
+        breakEndSource,
         todayAtt.workLocation,
         notes,
-        undefined,
+        security.deviceMetadata,
         now,
         date,
         tx,

@@ -10,6 +10,7 @@ import {
   getHourMinuteInTimezone,
   type TimeOfDayPeriod,
 } from './TimeOfDayIcon';
+import { HeroCityScene } from './HeroCityScene';
 
 export interface EssHeroEmployee {
   firstName: string;
@@ -529,7 +530,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
       ? 'morning'
       : currentHour >= 12 && currentHour < 17
         ? 'afternoon'
-        : currentHour >= 17 && currentHour < 21
+        : currentHour >= 17 && currentHour < 19
           ? 'evening'
           : 'night');
 
@@ -539,214 +540,13 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
     isShiftAssigned && attendance.shift?.startTime && attendance.shift?.endTime
       ? `Shift: ${shiftName} • ${formatDisplayTime(attendance.shift.startTime)} - ${formatDisplayTime(attendance.shift.endTime)}`
       : 'Shift: Unassigned';
-  const isNightBanner = heroTimePeriod === 'night';
-  const isEveningBanner = heroTimePeriod === 'evening';
-  const isAfternoonBanner = heroTimePeriod === 'afternoon';
 
   return (
     <section className="ess-attendance-hero" aria-label="Employee Greeting and Attendance Hero">
       {/* ── Row 1: Header ── */}
       <header className={`ess-hero-top ess-hero-top--${heroTimePeriod}`}>
-        {/* Top-left subtle decorative curve */}
-        <svg className="ess-hero-corner-tl" viewBox="0 0 120 96" fill="none" aria-hidden="true">
-          <path d="M0 0H116C68 14 28 48 0 92V0Z" fill="var(--accent-soft)" />
-        </svg>
-
-        {/* Right-side panoramic sunrise/skyline scene */}
-        <svg
-          className="ess-hero-banner-scene"
-          viewBox="0 0 360 132"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          preserveAspectRatio="xMaxYMax meet"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient
-              id="essHeroDomeGrad"
-              x1="230"
-              y1="8"
-              x2="230"
-              y2="124"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.18" />
-              <stop offset="65%" stopColor="var(--accent-soft)" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient
-              id="essHeroSunGrad"
-              x1="234"
-              y1="38"
-              x2="234"
-              y2="98"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor={isEveningBanner ? '#fb923c' : '#fde047'} />
-              <stop offset="100%" stopColor={isEveningBanner ? '#ea580c' : '#f59e0b'} />
-            </linearGradient>
-            <linearGradient
-              id="essHeroCityGrad"
-              x1="240"
-              y1="42"
-              x2="240"
-              y2="112"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.42" />
-              <stop offset="100%" stopColor="var(--accent-soft)" stopOpacity="0.72" />
-            </linearGradient>
-            <linearGradient
-              id="essHeroHillBack"
-              x1="190"
-              y1="78"
-              x2="190"
-              y2="132"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor="var(--primary-accent)" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0.05" />
-            </linearGradient>
-            <linearGradient
-              id="essHeroHillFront"
-              x1="190"
-              y1="92"
-              x2="190"
-              y2="132"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor="var(--accent-soft)" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0.96" />
-            </linearGradient>
-          </defs>
-
-          {/* Soft sky dome */}
-          <circle cx="234" cy="96" r="88" fill="url(#essHeroDomeGrad)" />
-
-          {/* Soft cloud (left of dome) */}
-          <path
-            d="M142 54H178C181.8 54 185 51 185 47.2C185 43.7 182.3 40.9 178.9 40.5C177.5 35.4 172.9 31.6 167.3 31.6C161.1 31.6 156 36.4 155.5 42.5C151.3 43 148 46.5 148 50.8C148 52.7 146.2 54 142 54Z"
-            fill="var(--bg-surface)"
-            fillOpacity="0.78"
-          />
-
-          {/* Subtle birds */}
-          <path
-            d="M274 34C276.5 31.5 279 31.5 281 34C283 31.5 285.5 31.5 288 34"
-            stroke="var(--primary-accent)"
-            strokeOpacity="0.45"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M294 45C296 43 298 43 299.5 45C301 43 303 43 305 45"
-            stroke="var(--primary-accent)"
-            strokeOpacity="0.38"
-            strokeWidth="1.35"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-
-          {/* Sun or Moon */}
-          {isNightBanner ? (
-            <g>
-              <circle cx="234" cy="64" r="24" fill="#6366f1" fillOpacity="0.16" />
-              <path
-                d="M240 46C229 46 220 55 220 66C220 77 229 86 240 86C244 86 248 84.7 251 82.5C244.5 82.2 239.5 77 239.5 70.5C239.5 64 244.5 58.8 251 58.5C248 56.3 244 46 240 46Z"
-                fill="#a5b4fc"
-              />
-            </g>
-          ) : (
-            <g>
-              <circle
-                cx="234"
-                cy={isAfternoonBanner ? 62 : isEveningBanner ? 82 : 74}
-                r="32"
-                fill={isEveningBanner ? '#fb923c' : '#fbbf24'}
-                fillOpacity="0.16"
-              />
-              <g
-                stroke={isEveningBanner ? '#fb923c' : '#fbbf24'}
-                strokeWidth="2"
-                strokeLinecap="round"
-                opacity="0.82"
-              >
-                <line
-                  x1="234"
-                  y1={isAfternoonBanner ? 24 : 36}
-                  x2="234"
-                  y2={isAfternoonBanner ? 31 : 43}
-                />
-                <line
-                  x1="206"
-                  y1={isAfternoonBanner ? 34 : 46}
-                  x2="211"
-                  y2={isAfternoonBanner ? 39 : 51}
-                />
-                <line
-                  x1="262"
-                  y1={isAfternoonBanner ? 34 : 46}
-                  x2="257"
-                  y2={isAfternoonBanner ? 39 : 51}
-                />
-                <line
-                  x1="194"
-                  y1={isAfternoonBanner ? 62 : 74}
-                  x2="201"
-                  y2={isAfternoonBanner ? 62 : 74}
-                />
-                <line
-                  x1="267"
-                  y1={isAfternoonBanner ? 62 : 74}
-                  x2="274"
-                  y2={isAfternoonBanner ? 62 : 74}
-                />
-                <line
-                  x1="198"
-                  y1={isAfternoonBanner ? 47 : 59}
-                  x2="204"
-                  y2={isAfternoonBanner ? 50 : 62}
-                />
-                <line
-                  x1="264"
-                  y1={isAfternoonBanner ? 50 : 62}
-                  x2="270"
-                  y2={isAfternoonBanner ? 47 : 59}
-                />
-              </g>
-              <circle
-                cx="234"
-                cy={isAfternoonBanner ? 62 : isEveningBanner ? 82 : 74}
-                r="21"
-                fill="url(#essHeroSunGrad)"
-              />
-            </g>
-          )}
-
-          {/* City skyline silhouettes (left & right of sun) */}
-          <g fill="url(#essHeroCityGrad)" opacity="0.68">
-            <rect x="148" y="80" width="9" height="24" rx="1.5" />
-            <rect x="160" y="68" width="12" height="36" rx="1.5" />
-            <rect x="175" y="76" width="9" height="28" rx="1.5" />
-
-            <rect x="278" y="74" width="11" height="34" rx="1.5" />
-            <rect x="292" y="62" width="14" height="46" rx="1.5" />
-            <rect x="309" y="70" width="12" height="38" rx="1.5" />
-            <rect x="324" y="54" width="15" height="54" rx="1.5" />
-            <rect x="342" y="68" width="12" height="40" rx="1.5" />
-          </g>
-
-          {/* Rolling hills */}
-          <path
-            d="M72 114C128 88 184 94 238 108C288 120 328 92 360 104V132H72V114Z"
-            fill="url(#essHeroHillBack)"
-          />
-          <path
-            d="M28 122C102 98 176 106 244 120C298 130 336 108 360 116V132H28V122Z"
-            fill="url(#essHeroHillFront)"
-          />
-        </svg>
+        {/* Decorative right-half animated city skyline scene (fades left via CSS mask) */}
+        <HeroCityScene period={heroTimePeriod} />
         <div className="ess-hero-identity">
           {onAvatarClick ? (
             <button

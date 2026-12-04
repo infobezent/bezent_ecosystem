@@ -71,6 +71,8 @@ export const DEFAULT_LEAVE_TYPES: Array<{
 export const STANDARD_POLICY_CODE = 'STD_LEAVE';
 
 export class LeaveDefaultsService {
+  private readonly inflight = new Map<string, Promise<void>>();
+
   constructor(
     private readonly typesRepo: Pick<
       LeaveTypesRepository,
@@ -85,12 +87,36 @@ export class LeaveDefaultsService {
   /**
    * Idempotent: a company with no leave types gets the four defaults, and a company with no
    * policies gets the Standard Leave Policy over whichever of the default codes it has.
+   * Coalesces concurrent calls per company so a concurrent reader never observes partial defaults.
    */
   async ensureDefaultLeaveSetup(tenantId: string, companyId: string): Promise<void> {
-    let types = await this.typesRepo.findAllForCompany(tenantId, companyId);
+    const key = `${tenantId}:${companyId}`;
+    const existing = this.inflight.get(key);
+    if (existing) {
+      return existing;
+    }
 
-    if (types.length === 0) {
+    const task = this.runEnsureDefaultLeaveSetup(tenantId, companyId).finally(() => {
+      if (this.inflight.get(key) === task) {
+        this.inflight.delete(key);
+      }
+    });
+    this.inflight.set(key, task);
+    return task;
+  }
+
+  private async runEnsureDefaultLeaveSetup(tenantId: string, companyId: string): Promise<void> {
+    let types = await this.typesRepo.findAllForCompany(tenantId, companyId);
+    const initialCounts = await this.policiesRepo.getStatusCounts(tenantId, companyId);
+
+    if (
+      types.length === 0 ||
+      (initialCounts.total === 0 &&
+        DEFAULT_LEAVE_TYPES.some((def) => !types.some((t) => t.code === def.code)))
+    ) {
+      const existingCodes = new Set(types.map((t) => t.code));
       for (const def of DEFAULT_LEAVE_TYPES) {
+        if (existingCodes.has(def.code)) continue;
         try {
           await this.typesRepo.create({
             id: generateSurrogateId('lvt'),
