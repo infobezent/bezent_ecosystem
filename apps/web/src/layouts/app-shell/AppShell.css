@@ -243,6 +243,25 @@
     object-position: left center;
   }
 
+  .ess-mobile-topbar__logo-placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding: 0 10px;
+    border: 1.5px dashed var(--border-strong, #cbd5e1);
+    border-radius: 6px;
+    background: var(--bg-subtle, rgba(148, 163, 184, 0.08));
+    user-select: none;
+  }
+
+  .ess-mobile-topbar__logo-placeholder-text {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-tertiary, #64748b);
+    white-space: nowrap;
+  }
+
   .ess-mobile-topbar__wordmark {
     font-size: 17px;
     font-weight: 700;
