@@ -27,6 +27,40 @@ class SmtpTransport implements EmailTransport {
   }
 }
 
+/** Delivers over Resend HTTPS API (port 443; works on hosts that block SMTP). */
+class ResendTransport implements EmailTransport {
+  async send(message: EmailMessage): Promise<void> {
+    const apiKey = env.email.resend.apiKey;
+    if (!apiKey) {
+      throw new Error('RESEND_API_KEY is required when EMAIL_TRANSPORT=resend');
+    }
+    if (!env.email.from) {
+      throw new Error('MAIL_FROM is required when EMAIL_TRANSPORT=resend');
+    }
+
+    const response = await fetch(env.email.resend.apiUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.email.from,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+      }),
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(
+        `Resend email delivery failed (${response.status}): ${detail || response.statusText}`,
+      );
+    }
+  }
+}
+
 /** Stores messages in `email_outbox` (development and tests only). */
 class OutboxTransport implements EmailTransport {
   constructor(private readonly outbox: EmailOutboxRepository) {}
@@ -44,8 +78,9 @@ class OutboxTransport implements EmailTransport {
 
 /**
  * Platform email delivery (ADR-018). The transport is chosen by
- * EMAIL_TRANSPORT; `assertProductionAuthConfig` guarantees SMTP in production.
- * Failures propagate to the caller — delivery is never silently skipped.
+ * EMAIL_TRANSPORT; `assertProductionAuthConfig` guarantees SMTP or Resend in
+ * production. Failures propagate to the caller — delivery is never silently
+ * skipped.
  */
 export class EmailService {
   private transport: EmailTransport | undefined;
@@ -57,9 +92,14 @@ export class EmailService {
     this.transport = transport;
   }
 
+  private resolveTransport(): EmailTransport {
+    if (env.email.transport === 'smtp') return new SmtpTransport();
+    if (env.email.transport === 'resend') return new ResendTransport();
+    return new OutboxTransport(this.outbox);
+  }
+
   async send(message: EmailMessage): Promise<void> {
-    this.transport ??=
-      env.email.transport === 'smtp' ? new SmtpTransport() : new OutboxTransport(this.outbox);
+    this.transport ??= this.resolveTransport();
     await this.transport.send(message);
   }
 

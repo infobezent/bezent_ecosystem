@@ -306,6 +306,9 @@ export function ShellLayout() {
           !pathname.startsWith('/super-admin') ? activeCompany?.logoUrl || undefined : undefined
         }
         companyName="Bezent"
+        showLogoPlaceholder={
+          !pathname.startsWith('/super-admin') && Boolean(activeCompany) && !activeCompany?.logoUrl
+        }
         isSettingsActive={activeId === 'settings' || pathname.includes('/settings')}
         topNavSearch={
           <GlobalSearch

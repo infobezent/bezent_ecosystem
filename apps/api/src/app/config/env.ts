@@ -30,7 +30,7 @@ export const env = {
   },
   /** Email delivery (ADR-018). `outbox` writes to a local table: development/tests only. */
   email: {
-    transport: required('EMAIL_TRANSPORT', 'outbox') as 'smtp' | 'outbox',
+    transport: required('EMAIL_TRANSPORT', 'outbox') as 'smtp' | 'resend' | 'outbox',
     from: optional('MAIL_FROM'),
     smtp: {
       host: optional('SMTP_HOST'),
@@ -38,6 +38,10 @@ export const env = {
       secure: optional('SMTP_SECURE') === 'true',
       user: optional('SMTP_USER'),
       password: optional('SMTP_PASSWORD'),
+    },
+    resend: {
+      apiKey: optional('RESEND_API_KEY'),
+      apiUrl: required('RESEND_API_URL', 'https://api.resend.com/emails'),
     },
   },
   /** Key for OTP code digests (ADR-018). Must be a long random secret in production. */
@@ -115,9 +119,10 @@ export function isReviewPasswordAuthEnabled(): boolean {
 }
 
 /**
- * Production must deliver OTP codes over SMTP with a real OTP secret; it never
- * falls back to the development outbox. Called once at API startup.
- * Fails closed if review authentication or fixed OTP flags are active in production.
+ * Production must deliver OTP codes over SMTP or Resend HTTPS API with a real
+ * OTP secret; it never falls back to the development outbox. Called once at API
+ * startup. Fails closed if review authentication or fixed OTP flags are active
+ * in production.
  */
 export function assertProductionAuthConfig(): void {
   const currentEnv = getDeploymentEnv();
@@ -137,8 +142,13 @@ export function assertProductionAuthConfig(): void {
   if (!isProduction) return;
 
   const missing: string[] = [];
-  if (env.email.transport !== 'smtp') missing.push('EMAIL_TRANSPORT=smtp');
-  if (!env.email.smtp.host) missing.push('SMTP_HOST');
+  if (env.email.transport === 'smtp') {
+    if (!env.email.smtp.host) missing.push('SMTP_HOST');
+  } else if (env.email.transport === 'resend') {
+    if (!env.email.resend.apiKey) missing.push('RESEND_API_KEY');
+  } else {
+    missing.push('EMAIL_TRANSPORT=smtp|resend');
+  }
   if (!env.email.from) missing.push('MAIL_FROM');
   if (!env.otpSecret || env.otpSecret.length < 32) missing.push('OTP_SECRET (32+ chars)');
   if (process.env.ENABLE_UAT_FIXED_OTP === 'true' || process.env.UAT_FIXED_OTP) {

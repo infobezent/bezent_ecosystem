@@ -16,6 +16,8 @@ export interface TopNavProps {
   companyLogo?: string | null;
   /** Custom name of the tenant / purchasing company. Falls back to 'bezent'. */
   companyName?: string | null;
+  /** Show a neutral dashed "Your Logo Here" placeholder when no companyLogo is set. */
+  showLogoPlaceholder?: boolean;
   /** Global Search (or any replacement), supplied by the host. */
   search?: ReactNode;
   /** Notifications panel (rendered by the host) and its open state / toggle. */
@@ -44,6 +46,7 @@ export function TopNav({
   notificationCount,
   companyLogo,
   companyName,
+  showLogoPlaceholder = false,
   search,
   notificationsPanel,
   notificationsOpen,
@@ -60,20 +63,23 @@ export function TopNav({
   return (
     <header className="top-nav">
       <div className="top-nav__brand">
-        <div
-          className={`top-nav__logo ${companyLogo ? 'top-nav__logo--custom' : ''}`.trim()}
-          aria-hidden={!companyLogo}
-        >
-          {companyLogo ? (
+        {companyLogo ? (
+          <div className="top-nav__logo top-nav__logo--custom">
             <img src={companyLogo} alt={brandText} className="top-nav__logo-img" />
-          ) : (
-            <img src={bezentMark} alt="BEZENT" className="top-nav__logo-img" />
-          )}
-        </div>
-        {!companyLogo && (
-          <span className="top-nav__brand-name" aria-label={brandText}>
-            {brandText}
-          </span>
+          </div>
+        ) : showLogoPlaceholder ? (
+          <div className="top-nav__logo-placeholder" aria-label="Your Logo Here">
+            <span className="top-nav__logo-placeholder-text">Your Logo Here</span>
+          </div>
+        ) : (
+          <>
+            <div className="top-nav__logo" aria-hidden="true">
+              <img src={bezentMark} alt="BEZENT" className="top-nav__logo-img" />
+            </div>
+            <span className="top-nav__brand-name" aria-label={brandText}>
+              {brandText}
+            </span>
+          </>
         )}
       </div>
 

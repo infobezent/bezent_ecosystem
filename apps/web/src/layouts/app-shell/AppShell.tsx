@@ -23,6 +23,8 @@ export interface AppShellProps {
   companyLogo?: string | null;
   /** Custom name of the purchasing company / tenant. */
   companyName?: string | null;
+  /** Show a neutral dashed "Your Logo Here" placeholder instead of the BEZENT mark when no companyLogo is set. */
+  showLogoPlaceholder?: boolean;
   /** Initials shown in the profile avatar. */
   userInitials: string;
   userName?: string;
@@ -83,6 +85,7 @@ export function AppShell({
   launcher,
   companyLogo,
   companyName,
+  showLogoPlaceholder = false,
   userInitials,
   userName,
   userEmail,
@@ -143,6 +146,7 @@ export function AppShell({
         <EssMobileShellChrome
           companyLogo={companyLogo}
           companyName={companyName}
+          showLogoPlaceholder={showLogoPlaceholder}
           topNavSearch={topNavSearch}
           navItems={navItems}
           activeNavId={activeNavId}
@@ -159,6 +163,7 @@ export function AppShell({
       <TopNav
         companyLogo={companyLogo}
         companyName={companyName}
+        showLogoPlaceholder={showLogoPlaceholder}
         userInitials={userInitials}
         userName={userName}
         userEmail={userEmail}

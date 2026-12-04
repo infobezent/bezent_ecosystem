@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Card,
   Grid,
+  Inline,
   Input,
   Select,
   Switch,
@@ -19,6 +20,8 @@ import {
   Actions,
   Badge,
 } from '../../../../../design-system/components';
+import { BezentIcon } from '../../../../../design-system/icons';
+import { readCurrentPosition } from '../../../../../shared/utils/geolocation';
 import { SettingsRow } from '../components/SettingsRow';
 import {
   fetchSecuritySettings,
@@ -33,6 +36,33 @@ import {
   type WorkLocationRecord,
 } from '../../../api/organizationMastersApi';
 import { useToast } from '../../../../../platform/toast';
+
+function parseCoordinatesInput(raw: string): { lat: string; lng: string } | null {
+  const text = raw.trim();
+  if (!text) return null;
+
+  // Google Maps !3d<lat>!4d<lng>
+  const d3Match = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  // Google Maps @lat,lng or ?q=lat,lng or ?ll=lat,lng or plain "lat, lng"
+  const pairMatch =
+    d3Match ||
+    text.match(/@(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/) ||
+    text.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/) ||
+    text.match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+
+  if (!pairMatch?.[1] || !pairMatch?.[2]) return null;
+  const latNum = Number(pairMatch[1]);
+  const lngNum = Number(pairMatch[2]);
+  if (
+    !Number.isFinite(latNum) ||
+    !Number.isFinite(lngNum) ||
+    Math.abs(latNum) > 90 ||
+    Math.abs(lngNum) > 180
+  ) {
+    return null;
+  }
+  return { lat: String(latNum), lng: String(lngNum) };
+}
 
 export function LocationSecurityTab() {
   const toast = useToast();
@@ -63,6 +93,8 @@ export function LocationSecurityTab() {
   const [geoLng, setGeoLng] = useState('77.5946');
   const [geoRadius, setGeoRadius] = useState(100);
   const [geoStrict] = useState(true);
+  const [locating, setLocating] = useState(false);
+  const [mapLinkInput, setMapLinkInput] = useState('');
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -124,6 +156,44 @@ export function LocationSecurityTab() {
   const handleRemoveGeofence = (idx: number) => {
     setGeofences((prev) => prev.filter((_, i) => i !== idx));
   };
+
+  const handleUseCurrentLocation = async () => {
+    setLocating(true);
+    try {
+      const coords = await readCurrentPosition({ enableHighAccuracy: true, timeout: 10000 });
+      setGeoLat(coords.latitude.toFixed(6));
+      setGeoLng(coords.longitude.toFixed(6));
+      toast.success('Current location captured into Latitude & Longitude.');
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Unable to capture current location. Please allow browser location access.',
+      );
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleMapLinkChange = (raw: string) => {
+    setMapLinkInput(raw);
+    const parsed = parseCoordinatesInput(raw);
+    if (parsed) {
+      setGeoLat(parsed.lat);
+      setGeoLng(parsed.lng);
+      toast.success('Latitude & Longitude extracted from Google Maps link.');
+    }
+  };
+
+  const hasValidPreviewCoords =
+    Boolean(geoLat.trim()) &&
+    Boolean(geoLng.trim()) &&
+    Number.isFinite(Number(geoLat)) &&
+    Number.isFinite(Number(geoLng));
+
+  const previewMapUrl = hasValidPreviewCoords
+    ? `https://www.google.com/maps?q=${encodeURIComponent(`${geoLat.trim()},${geoLng.trim()}`)}`
+    : null;
 
   const handleSave = async () => {
     setSaving(true);
@@ -253,7 +323,18 @@ export function LocationSecurityTab() {
                             <strong>{g.name}</strong>
                           </TableCell>
                           <TableCell>
-                            {g.latitude}, {g.longitude}
+                            <Inline gap="xs" align="center">
+                              <span>
+                                {Number(g.latitude).toFixed(6)}, {Number(g.longitude).toFixed(6)}
+                              </span>
+                              <a
+                                href={`https://www.google.com/maps?q=${encodeURIComponent(`${g.latitude},${g.longitude}`)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <BezentIcon name="openInNew" size={13} />
+                              </a>
+                            </Inline>
                           </TableCell>
                           <TableCell>{g.radiusMeters}m</TableCell>
                           <TableCell>{g.enforceStrict ? 'Strict' : 'Advisory'}</TableCell>
@@ -271,6 +352,15 @@ export function LocationSecurityTab() {
                     </TableBody>
                   )}
                 </Table>
+
+                {/* Quick-fill from Google Maps Link */}
+                <Input
+                  label="Google Maps Link or Coordinates (Optional)"
+                  value={mapLinkInput}
+                  onChange={(e) => handleMapLinkChange(e.target.value)}
+                  placeholder="Paste Google Maps link (https://maps.google.com/...) or '12.9716, 77.5946'"
+                  helperText="Automatically extracts Latitude & Longitude when pasted"
+                />
 
                 {/* Add geofence inline */}
                 <Grid columns={3} gap="sm">
@@ -314,8 +404,26 @@ export function LocationSecurityTab() {
                     value={String(geoRadius)}
                     onChange={(e) => setGeoRadius(Number(e.target.value))}
                   />
-                  <div>
-                    <label className="bezent-label">&nbsp;</label>
+                  <Inline gap="sm" align="end" wrap>
+                    <Button
+                      variant="secondary"
+                      onClick={handleUseCurrentLocation}
+                      loading={locating}
+                      leftIcon={<BezentIcon name="pin" size={14} />}
+                    >
+                      Use My Current Location
+                    </Button>
+                    {previewMapUrl && (
+                      <a href={previewMapUrl} target="_blank" rel="noopener noreferrer">
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          leftIcon={<BezentIcon name="openInNew" size={14} />}
+                        >
+                          View on Map
+                        </Button>
+                      </a>
+                    )}
                     <Button
                       variant="outline"
                       onClick={handleAddGeofence}
@@ -323,7 +431,7 @@ export function LocationSecurityTab() {
                     >
                       Add Geofence Boundary
                     </Button>
-                  </div>
+                  </Inline>
                 </Grid>
               </Stack>
             </Card>

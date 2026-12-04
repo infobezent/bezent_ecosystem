@@ -6,6 +6,7 @@ import type { ShellLauncher, ShellNavItem } from './types';
 export interface EssMobileShellChromeProps {
   companyLogo?: string | null;
   companyName?: string | null;
+  showLogoPlaceholder?: boolean;
   topNavSearch?: ReactNode;
   navItems: ShellNavItem[];
   activeNavId?: string;
@@ -38,6 +39,7 @@ const TAB_ICONS: Record<string, string> = {
 export function EssMobileShellChrome({
   companyLogo,
   companyName,
+  showLogoPlaceholder = false,
   topNavSearch,
   navItems,
   activeNavId,
@@ -67,17 +69,22 @@ export function EssMobileShellChrome({
       {/* ── Mobile Top App Bar (60px, < 640px) ── */}
       <header className="ess-mobile-topbar" aria-label="Mobile navigation header">
         <div className="ess-mobile-topbar__brand">
-          <span
-            className={`ess-mobile-topbar__logo ${companyLogo ? 'ess-mobile-topbar__logo--custom' : ''}`.trim()}
-            aria-hidden={!companyLogo}
-          >
-            <img
-              src={companyLogo || bezentMark}
-              alt={brandText}
-              className="ess-mobile-topbar__logo-img"
-            />
-          </span>
-          {!companyLogo && <span className="ess-mobile-topbar__wordmark">{brandText}</span>}
+          {companyLogo ? (
+            <span className="ess-mobile-topbar__logo ess-mobile-topbar__logo--custom">
+              <img src={companyLogo} alt={brandText} className="ess-mobile-topbar__logo-img" />
+            </span>
+          ) : showLogoPlaceholder ? (
+            <span className="ess-mobile-topbar__logo-placeholder" aria-label="Your Logo Here">
+              <span className="ess-mobile-topbar__logo-placeholder-text">Your Logo Here</span>
+            </span>
+          ) : (
+            <>
+              <span className="ess-mobile-topbar__logo" aria-hidden="true">
+                <img src={bezentMark} alt={brandText} className="ess-mobile-topbar__logo-img" />
+              </span>
+              <span className="ess-mobile-topbar__wordmark">{brandText}</span>
+            </>
+          )}
         </div>
 
         <div className="ess-mobile-topbar__actions">
