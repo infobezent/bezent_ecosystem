@@ -84,6 +84,12 @@
   grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
 }
 
+/* Opt out of the default grid-item stretch so each cell hugs its own
+   content height instead of matching the tallest sibling in the row. */
+.bezent-grid--align-start {
+  align-items: start;
+}
+
 .bezent-grid--gap-none {
   gap: var(--space-0);
 }

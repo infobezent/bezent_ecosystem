@@ -131,9 +131,7 @@ describe('Super Admin — Phase 03B Create Tenant Wizard UI', () => {
       );
 
       expect(html).toContain('Create Tenant');
-      expect(html).toContain(
-        'Set up a new customer organization, administrator, and application access.',
-      );
+      expect(html).toContain('Cancel');
     });
 
     it('renders All Tenants CTA buttons linking to Create Tenant', () => {
@@ -147,29 +145,17 @@ describe('Super Admin — Phase 03B Create Tenant Wizard UI', () => {
     });
   });
 
-  /* ── 2. Four-Step Stepper Progress Indicator ───────────────────────────── */
-  describe('Stepper Progress Indicator', () => {
-    it('renders all four step labels in the stepper', () => {
+  /* ── 2. Step 1 Form Entry ──────────────────────────────────────────────── */
+  describe('Step 1 Entry', () => {
+    it('renders Company Identity section directly below header', () => {
       const html = renderToStaticMarkup(
         <MemoryRouter>
           <CreateTenantPage initialStep={1} initialPlans={mockPlans} />
         </MemoryRouter>,
       );
 
-      expect(html).toContain('Company Information');
-      expect(html).toContain('Primary Administrator');
-      expect(html).toContain('Applications &amp; Subscriptions');
-      expect(html).toContain('Review &amp; Create');
-    });
-
-    it('marks Step 1 as current and steps 2-4 as pending initially', () => {
-      const html = renderToStaticMarkup(
-        <MemoryRouter>
-          <CreateTenantPage initialStep={1} initialPlans={mockPlans} />
-        </MemoryRouter>,
-      );
-
-      expect(html).toContain('Step 1 of 4');
+      expect(html).toContain('Company Identity');
+      expect(html).toContain('Continue to Primary Administrator');
     });
   });
 

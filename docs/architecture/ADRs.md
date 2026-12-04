@@ -380,6 +380,17 @@ make the dashboard look populated"), not a regression from the previous
 **Approval:** _pending — awaiting explicit user approval per Article 4
 before any implementation begins._
 
+---
+
+### ADR-021 — Dedicated Tenant / Super-Admin Stylesheet under `design-system/styles/tenant/`
+
+**Status:** Accepted  
+**Context:** The Zero Application CSS rule (AGENTS.md Article 7.2) prohibits `.css` files under `apps/web/src/applications/**` and `administration/**`, and Article 7.3 restricts `design-system/styles/applications/hrms/` to legacy HRMS module styles while disallowing new `.css` files without an ADR. Platform Tenant / Super-Admin screens (such as `CreateTenantPage`) require domain-specific polish (split-preview sticky card accents, stepper pills, and visual hierarchy refinements) that go beyond generic Design System primitives.  
+**Decision:** Permit a dedicated stylesheet directory `apps/web/src/design-system/styles/tenant/` (`tenant.css`) using only design-system CSS tokens (`--bg-*`, `--border-*`, `--space-*`, `--radius-*`, `--teal-*`, `--blue-*`) and `bezent-tenant-*` prefixed selectors, imported via `design-system/styles/globals.css` while keeping `apps/web/src/applications/**` and `administration/**` free of `.css` files and inline `style={{ ... }}`.  
+**Consequences:** Preserves the Zero Application CSS and No Inline CSS invariants (ADR-011) while giving Tenant / Super-Admin administration screens a clean, isolated home for domain-specific polish without polluting generic Design System primitives or `hrms/` stylesheets.
+
+**Approval:** Approved by user on 2026-12-04.
+
 ## Recording a new ADR
 
 Adding ADR-017 and beyond follows the process defined in

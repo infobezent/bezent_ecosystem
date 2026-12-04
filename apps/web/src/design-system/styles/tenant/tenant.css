@@ -1,0 +1,214 @@
+/*
+ * BEZENT Platform Tenant & Super-Admin Styles (ADR-021)
+ *
+ * Scoped with `bezent-tenant-*` prefixes and built strictly on Design System
+ * tokens. Designed for a calm, high-craft enterprise SaaS provisioning console.
+ */
+
+.bezent-tenant-form-card {
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border-radius: 12px;
+}
+
+.bezent-tenant-form-card .bezent-stack--gap-md {
+  gap: var(--space-3, 12px);
+}
+
+.bezent-tenant-form-card .bezent-stack--gap-sm {
+  gap: 6px;
+}
+
+.bezent-tenant-form-card .bezent-grid {
+  align-items: start;
+  gap: 10px 14px;
+}
+
+.bezent-tenant-form-card .bezent-heading-sm {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.bezent-tenant-form-card .bezent-input-label,
+.bezent-tenant-form-card .bezent-select-label,
+.bezent-tenant-form-card .bezent-intl-phone-label,
+.bezent-tenant-form-card label {
+  font-size: 12px;
+  line-height: 1.25;
+  margin-bottom: 3px;
+}
+
+.bezent-tenant-form-card .bezent-input-box,
+.bezent-tenant-form-card .bezent-select-trigger,
+.bezent-tenant-form-card .bezent-intl-phone-box {
+  min-height: 34px;
+  height: 34px;
+  font-size: 13px;
+}
+
+.bezent-tenant-form-card .bezent-input-field {
+  font-size: 13px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.bezent-tenant-preview-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-tertiary, #64748b);
+}
+
+/* Subtle 4-stage inline progress indicator */
+.bezent-tenant-progress-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.bezent-tenant-progress-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary, #64748b);
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.bezent-tenant-progress-item--active {
+  color: var(--text-primary, #0f172a);
+  font-weight: 600;
+  border-color: var(--purple-500, #7c3aed);
+  background: rgba(124, 58, 237, 0.06);
+}
+
+.bezent-tenant-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-strong, #cbd5e1);
+}
+
+.bezent-tenant-progress-item--active .bezent-tenant-progress-dot {
+  background: var(--purple-600, #7c3aed);
+}
+
+/* Application configuration panels */
+.bezent-tenant-app-panel {
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 12px;
+  background: var(--bg-surface, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.bezent-tenant-app-panel--inactive {
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.bezent-tenant-app-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-subtle, #f1f5f9);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  color: var(--text-primary, #0f172a);
+  flex-shrink: 0;
+}
+
+/* Compact contextual Commercial Agreement box */
+.bezent-tenant-agreement-box {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #fde68a;
+  border-left: 3px solid #d97706;
+  background: #fffbeb;
+}
+
+.bezent-tenant-agreement-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.bezent-tenant-agreement-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #78350f;
+}
+
+/* Grouped Module Entitlements */
+.bezent-tenant-module-group {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.bezent-tenant-module-group-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, #64748b);
+}
+
+.bezent-tenant-module-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.bezent-tenant-module-item--selected {
+  border-color: rgba(124, 58, 237, 0.35);
+}
+
+.bezent-tenant-module-item--mandatory {
+  background: #f8fafc;
+  border-color: var(--border-subtle, #e2e8f0);
+}
+
+.bezent-tenant-module-item--unavailable {
+  background: #f8fafc;
+  opacity: 0.88;
+}
+
+.bezent-tenant-module-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-tertiary, #64748b);
+}
+
+/* Restrained Subscription Summary Card */
+.bezent-tenant-summary-card {
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 12px;
+  background: var(--bg-surface, #ffffff);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.bezent-tenant-summary-label {
+  font-size: 12px;
+  color: var(--text-tertiary, #64748b);
+}
+
+.bezent-tenant-summary-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+  text-align: right;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

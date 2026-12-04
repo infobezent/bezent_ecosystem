@@ -197,3 +197,10 @@ tenantAdminRouter.get(
   requireTenantAdminCompanyContext,
   tenantAdminController.getCompanyRolesOverview,
 );
+
+// =========================================================================
+// Tenant-wide Access: Invitations & Roles Directory (across all companies)
+// =========================================================================
+
+tenantAdminRouter.get('/access/invitations', tenantAdminController.listTenantInvitations);
+tenantAdminRouter.get('/access/roles', tenantAdminController.listTenantRoles);

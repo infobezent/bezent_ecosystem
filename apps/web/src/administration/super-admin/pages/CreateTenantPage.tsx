@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Page,
@@ -17,6 +17,7 @@ import {
   LoadingState,
   Toolbar,
   Divider,
+  Pane,
   CountrySelect,
   TimezoneSelect,
   InternationalPhoneInput,
@@ -101,7 +102,7 @@ export function CreateTenantPage({
 
   // Wizard Step Management (1: Company, 2: Primary Admin, 3: Applications, 4: Review, 5: Success)
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(initialStep);
-  const [completedSteps, setCompletedSteps] = useState<Set<number>>(() => {
+  const [, setCompletedSteps] = useState<Set<number>>(() => {
     const s = new Set<number>();
     for (let i = 1; i < initialStep; i++) {
       s.add(i);
@@ -134,6 +135,108 @@ export function CreateTenantPage({
   });
   const [companyErrors, setCompanyErrors] = useState<Record<string, string>>({});
   const [displayNameTouched, setDisplayNameTouched] = useState(false);
+  const [postalLookupStatus, setPostalLookupStatus] = useState<'idle' | 'loading' | 'filled'>(
+    'idle',
+  );
+  const postalAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      postalAbortRef.current?.abort();
+    };
+  }, []);
+
+  const lookupPostalCode = useCallback(async (rawPin: string, rawCountry: string) => {
+    const pin = rawPin.trim();
+    if (!pin) {
+      postalAbortRef.current?.abort();
+      setPostalLookupStatus('idle');
+      return;
+    }
+
+    const normalizedCountry = rawCountry.trim().toLowerCase();
+    const isIndia =
+      normalizedCountry === 'in' || normalizedCountry === 'india' || /^\d{6}$/.test(pin);
+
+    if (isIndia && !/^\d{6}$/.test(pin)) {
+      setPostalLookupStatus('idle');
+      return;
+    }
+    if (!isIndia && pin.length < 4) {
+      setPostalLookupStatus('idle');
+      return;
+    }
+
+    postalAbortRef.current?.abort();
+    const controller = new AbortController();
+    postalAbortRef.current = controller;
+    setPostalLookupStatus('loading');
+
+    try {
+      if (isIndia) {
+        const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error('PIN lookup failed');
+        const json = (await res.json()) as Array<{
+          Status?: string;
+          PostOffice?: Array<{ Name?: string; District?: string; Block?: string; State?: string }>;
+        }>;
+        const entry = json?.[0];
+        const po = entry?.Status === 'Success' ? entry.PostOffice?.[0] : undefined;
+        if (!po) {
+          setPostalLookupStatus('idle');
+          return;
+        }
+        setCompanyData((prev) => ({
+          ...prev,
+          city: po.District || po.Block || prev.city,
+          state: po.State || prev.state,
+          address: prev.address?.trim() ? prev.address : po.Name || prev.address,
+        }));
+        setPostalLookupStatus('filled');
+        return;
+      }
+
+      const isoMap: Record<string, string> = {
+        'united states': 'us',
+        'united kingdom': 'gb',
+        canada: 'ca',
+        australia: 'au',
+        singapore: 'sg',
+        germany: 'de',
+        france: 'fr',
+      };
+      const iso =
+        normalizedCountry.length === 2 ? normalizedCountry : isoMap[normalizedCountry] || 'us';
+      const res = await fetch(
+        `https://api.zippopotam.us/${encodeURIComponent(iso)}/${encodeURIComponent(pin)}`,
+        { signal: controller.signal },
+      );
+      if (!res.ok) {
+        setPostalLookupStatus('idle');
+        return;
+      }
+      const json = (await res.json()) as {
+        places?: Array<{ 'place name'?: string; state?: string }>;
+      };
+      const place = json.places?.[0];
+      if (!place) {
+        setPostalLookupStatus('idle');
+        return;
+      }
+      setCompanyData((prev) => ({
+        ...prev,
+        city: place['place name'] || prev.city,
+        state: place.state || prev.state,
+      }));
+      setPostalLookupStatus('filled');
+    } catch {
+      if (!controller.signal.aborted) {
+        setPostalLookupStatus('idle');
+      }
+    }
+  }, []);
 
   // Form State: Step 2 (Primary Administrator)
   const [adminData, setAdminData] = useState<Step2PrimaryAdminPayload>({
@@ -766,6 +869,53 @@ export function CreateTenantPage({
     }
   };
 
+  const groupEntitlementModules = (modules: PlanModuleEligibility[]) => {
+    const groups: Array<{ title: string; match: (m: PlanModuleEligibility) => boolean }> = [
+      {
+        title: 'Foundation',
+        match: (m) => ['organization', 'employees'].includes(m.moduleKey),
+      },
+      {
+        title: 'Workforce Operations',
+        match: (m) => ['attendance', 'leave', 'timesheets'].includes(m.moduleKey),
+      },
+      {
+        title: 'Talent & People',
+        match: (m) => ['onboarding', 'recruitment', 'performance'].includes(m.moduleKey),
+      },
+      {
+        title: 'Administration',
+        match: (m) =>
+          ['policies', 'hr_policies', 'documents'].includes(m.moduleKey) ||
+          m.name.toLowerCase().includes('polic') ||
+          m.name.toLowerCase().includes('document'),
+      },
+      {
+        title: 'Financial Operations',
+        match: (m) => m.moduleKey === 'payroll' || m.name.toLowerCase().includes('payroll'),
+      },
+    ];
+
+    const assigned = new Set<string>();
+    const result = groups
+      .map((g) => {
+        const items = modules.filter((m) => {
+          if (assigned.has(m.moduleKey)) return false;
+          const ok = g.match(m);
+          if (ok) assigned.add(m.moduleKey);
+          return ok;
+        });
+        return { title: g.title, items };
+      })
+      .filter((g) => g.items.length > 0);
+
+    const remaining = modules.filter((m) => !assigned.has(m.moduleKey));
+    if (remaining.length > 0) {
+      result.push({ title: 'Additional Modules', items: remaining });
+    }
+    return result;
+  };
+
   // Render Application Subscription & Module Entitlements Card (Step 3)
   const renderAppSubscriptionCard = (
     appCode: 'hrms' | 'crm' | 'project_management',
@@ -790,22 +940,29 @@ export function CreateTenantPage({
     const overrides = moduleOverridesByApp[appCode];
 
     return (
-      <Card key={appCode} variant={isAppEnabled ? 'default' : 'flat'} padding="md">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
+      <Card
+        key={appCode}
+        variant={isAppEnabled ? 'default' : 'flat'}
+        padding="sm"
+        className={`bezent-tenant-app-panel ${!isAppEnabled ? 'bezent-tenant-app-panel--inactive' : ''}`.trim()}
+      >
+        <Stack gap="sm">
+          <Inline justify="between" align="center" wrap>
             <Inline gap="sm" align="center">
-              <BezentIcon
-                name={iconName as Parameters<typeof BezentIcon>[0]['name']}
-                size={24}
-                color="currentColor"
-              />
-              <Stack gap="xs">
+              <span className="bezent-tenant-app-icon" aria-hidden="true">
+                <BezentIcon
+                  name={iconName as Parameters<typeof BezentIcon>[0]['name']}
+                  size={18}
+                  color="currentColor"
+                />
+              </span>
+              <Stack gap="none">
                 <strong>{appTitle}</strong>
                 <span className="bezent-caption">{appDescription}</span>
               </Stack>
             </Inline>
             <Button
-              variant={isAppEnabled ? 'secondary' : 'primary'}
+              variant={isAppEnabled ? 'outline' : 'primary'}
               size="sm"
               onClick={() => {
                 setSelectedApps({ ...selectedApps, [appCode]: !isAppEnabled });
@@ -952,9 +1109,21 @@ export function CreateTenantPage({
               )}
 
               {requiresCommercialAgreement && (
-                <Alert variant="warning" title="Authorized Commercial Agreement Required">
+                <div
+                  className="bezent-tenant-agreement-box"
+                  role="region"
+                  aria-label="Authorized Commercial Agreement"
+                >
                   <Stack gap="xs">
-                    <span>
+                    <Inline justify="between" align="center" wrap>
+                      <span className="bezent-tenant-agreement-title">
+                        Authorized Commercial Agreement Required
+                      </span>
+                      <Badge variant="warning" size="sm">
+                        Authorization Needed
+                      </Badge>
+                    </Inline>
+                    <span className="bezent-tenant-agreement-desc">
                       Standard catalog pricing is not yet approved or configured for plan &apos;
                       {plan?.name ?? 'selected plan'}&apos;. An authorized commercial agreement
                       reference is required to activate.
@@ -974,12 +1143,12 @@ export function CreateTenantPage({
                       required
                     />
                   </Stack>
-                </Alert>
+                </div>
               )}
 
               {/* 3. Module Access & Entitlements Section */}
               <Stack gap="sm">
-                <Inline justify="between" align="center">
+                <Inline justify="between" align="center" wrap>
                   <Inline gap="sm" align="center">
                     <strong>Module Entitlements</strong>
                     <Badge variant="neutral" size="sm">
@@ -1007,102 +1176,129 @@ export function CreateTenantPage({
                     Select a plan above to view and configure eligible modules.
                   </span>
                 ) : (
-                  <Grid columns={2} gap="sm">
-                    {eligibleModules.map((mod) => {
-                      const isSelected = selectedModules.includes(mod.moduleKey);
-                      const isMandatory = mod.isMandatory;
-                      const isIncluded = mod.isIncludedInPlan;
-                      const override = overrides.find(
-                        (o) => o.moduleCode === mod.moduleKey && o.overrideType === 'enable',
-                      );
+                  <Stack gap="sm">
+                    {groupEntitlementModules(eligibleModules).map((group) => (
+                      <div key={group.title} className="bezent-tenant-module-group">
+                        <Stack gap="xs">
+                          <span className="bezent-tenant-module-group-title">{group.title}</span>
+                          <Grid columns={2} gap="xs">
+                            {group.items.map((mod) => {
+                              const isSelected = selectedModules.includes(mod.moduleKey);
+                              const isMandatory = mod.isMandatory;
+                              const isIncluded = mod.isIncludedInPlan;
+                              const override = overrides.find(
+                                (o) =>
+                                  o.moduleCode === mod.moduleKey && o.overrideType === 'enable',
+                              );
+                              const itemClass = [
+                                'bezent-tenant-module-item',
+                                isMandatory
+                                  ? 'bezent-tenant-module-item--mandatory'
+                                  : isSelected
+                                    ? 'bezent-tenant-module-item--selected'
+                                    : !isIncluded && !override
+                                      ? 'bezent-tenant-module-item--unavailable'
+                                      : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ');
 
-                      return (
-                        <Card key={mod.moduleKey} variant="flat" padding="sm">
-                          <Stack gap="xs">
-                            <Inline justify="between" align="center">
-                              <Checkbox
-                                checked={isSelected}
-                                disabled={isMandatory || (!isIncluded && !override)}
-                                onChange={() => handleToggleModule(appCode, mod.moduleKey)}
-                                label={mod.name}
-                              />
-                              <Inline gap="xs" align="center">
-                                {isMandatory && (
-                                  <Badge variant="info" size="sm">
-                                    Mandatory
-                                  </Badge>
-                                )}
-                                {override && (
-                                  <Badge variant="warning" size="sm">
-                                    Authorized Override
-                                  </Badge>
-                                )}
-                                {!override && isIncluded && (
-                                  <Badge variant="success" size="sm">
-                                    Included in Plan
-                                  </Badge>
-                                )}
-                                {!override && !isIncluded && (
-                                  <Badge variant="neutral" size="sm">
-                                    Not in Plan
-                                  </Badge>
-                                )}
-                              </Inline>
-                            </Inline>
-                            <span className="bezent-caption">{mod.description}</span>
-                            {mod.dependencies?.length > 0 && (
-                              <span className="bezent-caption">
-                                Requires:{' '}
-                                {mod.dependencies
-                                  .map(
-                                    (d) =>
-                                      eligibleModules.find((m) => m.moduleKey === d)?.name || d,
-                                  )
-                                  .join(', ')}
-                              </span>
-                            )}
-                            {!isIncluded && (
-                              <Inline justify="between" align="center">
-                                {!override ? (
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={() =>
-                                      handleOpenOverride(appCode, mod.moduleKey, mod.name)
-                                    }
-                                  >
-                                    + Authorize Override
-                                  </Button>
-                                ) : (
-                                  <Inline gap="xs" align="center">
-                                    <span className="bezent-caption">
-                                      Reason: &quot;<strong>{override.reason}</strong>&quot;
+                              return (
+                                <div key={mod.moduleKey} className={itemClass}>
+                                  <Stack gap="xs">
+                                    <Inline justify="between" align="center" gap="xs">
+                                      <Checkbox
+                                        checked={isSelected}
+                                        disabled={isMandatory || (!isIncluded && !override)}
+                                        onChange={() => handleToggleModule(appCode, mod.moduleKey)}
+                                        label={mod.name}
+                                      />
+                                      <Inline gap="xs" align="center">
+                                        {isMandatory && (
+                                          <Badge variant="info" size="sm">
+                                            Mandatory
+                                          </Badge>
+                                        )}
+                                        {override && (
+                                          <Badge variant="warning" size="sm">
+                                            Authorized Override
+                                          </Badge>
+                                        )}
+                                        {!override && isIncluded && (
+                                          <Badge variant="success" size="sm">
+                                            Included in Plan
+                                          </Badge>
+                                        )}
+                                        {!override && !isIncluded && (
+                                          <Badge variant="neutral" size="sm">
+                                            Not in Plan
+                                          </Badge>
+                                        )}
+                                      </Inline>
+                                    </Inline>
+                                    <span className="bezent-tenant-module-desc">
+                                      {mod.description}
                                     </span>
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() =>
-                                        handleOpenOverride(appCode, mod.moduleKey, mod.name)
-                                      }
-                                    >
-                                      Edit
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="danger"
-                                      onClick={() => handleRemoveOverride(appCode, mod.moduleKey)}
-                                    >
-                                      Revoke
-                                    </Button>
-                                  </Inline>
-                                )}
-                              </Inline>
-                            )}
-                          </Stack>
-                        </Card>
-                      );
-                    })}
-                  </Grid>
+                                    {mod.dependencies?.length > 0 && (
+                                      <span className="bezent-tenant-module-desc">
+                                        Requires:{' '}
+                                        {mod.dependencies
+                                          .map(
+                                            (d) =>
+                                              eligibleModules.find((m) => m.moduleKey === d)
+                                                ?.name || d,
+                                          )
+                                          .join(', ')}
+                                      </span>
+                                    )}
+                                    {!isIncluded && (
+                                      <Inline justify="between" align="center">
+                                        {!override ? (
+                                          <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() =>
+                                              handleOpenOverride(appCode, mod.moduleKey, mod.name)
+                                            }
+                                          >
+                                            + Authorize Override
+                                          </Button>
+                                        ) : (
+                                          <Inline gap="xs" align="center">
+                                            <span className="bezent-caption">
+                                              Reason: &quot;<strong>{override.reason}</strong>&quot;
+                                            </span>
+                                            <Button
+                                              size="sm"
+                                              variant="ghost"
+                                              onClick={() =>
+                                                handleOpenOverride(appCode, mod.moduleKey, mod.name)
+                                              }
+                                            >
+                                              Edit
+                                            </Button>
+                                            <Button
+                                              size="sm"
+                                              variant="danger"
+                                              onClick={() =>
+                                                handleRemoveOverride(appCode, mod.moduleKey)
+                                              }
+                                            >
+                                              Revoke
+                                            </Button>
+                                          </Inline>
+                                        )}
+                                      </Inline>
+                                    )}
+                                  </Stack>
+                                </div>
+                              );
+                            })}
+                          </Grid>
+                        </Stack>
+                      </div>
+                    ))}
+                  </Stack>
                 )}
               </Stack>
 
@@ -1129,52 +1325,107 @@ export function CreateTenantPage({
     );
   };
 
-  // Stepper Header renderer
-  const renderStepper = () => {
-    const steps = [
-      { num: 1, label: 'Company Info', fullLabel: 'Company Information' },
-      { num: 2, label: 'Primary Admin', fullLabel: 'Primary Administrator' },
-      { num: 3, label: 'Applications', fullLabel: 'Applications & Subscriptions' },
-      { num: 4, label: 'Review', fullLabel: 'Review & Create' },
-    ];
+  const renderStep3Summary = () => {
+    const enabledAppKeys = (['hrms', 'crm', 'project_management'] as const).filter(
+      (k) => selectedApps[k],
+    );
+    const appLabelMap: Record<'hrms' | 'crm' | 'project_management', string> = {
+      hrms: 'HRMS',
+      crm: 'CRM',
+      project_management: 'PM',
+    };
+    const primaryApp = enabledAppKeys[0] ?? 'hrms';
+    const primaryCfg = subscriptionsConfig[primaryApp];
+    const primaryPlan = availablePlans.find((p) => p.id === primaryCfg.planId);
+    const totalSelectedModules = enabledAppKeys.reduce(
+      (sum, k) => sum + selectedModulesByApp[k].length,
+      0,
+    );
+    const totalEligibleModules = enabledAppKeys.reduce(
+      (sum, k) => sum + eligibleModulesByApp[k].length,
+      0,
+    );
+    const needsAgreement = enabledAppKeys.some((k) => {
+      const cfg = subscriptionsConfig[k];
+      const plan = availablePlans.find((p) => p.id === cfg.planId);
+      const price = plan?.prices?.find((pr) => pr.billingCycle === cfg.billingCycle);
+      const hasApprovedPrice = Boolean(price && price.amount > 0 && price.status === 'active');
+      return cfg.accessMode !== 'trial' && Boolean(plan) && !hasApprovedPrice;
+    });
+    const agreementProvided = enabledAppKeys.every((k) => {
+      const cfg = subscriptionsConfig[k];
+      const plan = availablePlans.find((p) => p.id === cfg.planId);
+      const price = plan?.prices?.find((pr) => pr.billingCycle === cfg.billingCycle);
+      const hasApprovedPrice = Boolean(price && price.amount > 0 && price.status === 'active');
+      const req = cfg.accessMode !== 'trial' && Boolean(plan) && !hasApprovedPrice;
+      return !req || commercialAgreementNotesByApp[k].trim().length > 0;
+    });
 
     return (
-      <nav aria-label="Tenant Creation Steps">
-        <Stack gap="xs">
-          <span className="bezent-caption" aria-live="polite">
-            Step {currentStep} of 4 — {steps[Math.min(currentStep - 1, 3)]?.fullLabel}
-          </span>
-          <Inline gap="md" align="center" justify="between">
-            {steps.map((s) => {
-              const isActive = currentStep === s.num;
-              const isDone = completedSteps.has(s.num);
-              const canNavigate = isDone || s.num < currentStep;
+      <Card padding="sm" className="bezent-tenant-summary-card">
+        <Stack gap="sm">
+          <Inline justify="between" align="center">
+            <strong className="bezent-heading-sm">Subscription Summary</strong>
+            <Badge variant={enabledAppKeys.length > 0 ? 'info' : 'neutral'} size="sm">
+              {enabledAppKeys.length} App{enabledAppKeys.length === 1 ? '' : 's'}
+            </Badge>
+          </Inline>
 
-              return (
-                <Inline
-                  key={s.num}
-                  gap="xs"
-                  align="center"
-                  aria-current={isActive ? 'step' : undefined}
-                  aria-label={`Step ${s.num} of 4: ${s.fullLabel}`}
-                  onClick={() => {
-                    if (canNavigate && currentStep !== 5) {
-                      setCurrentStep(s.num as 1 | 2 | 3 | 4);
-                    }
-                  }}
-                >
-                  <Badge variant={isActive ? 'info' : isDone ? 'success' : 'neutral'} size="md">
-                    {isDone ? '✓' : String(s.num)}
-                  </Badge>
-                  <span className={isActive ? 'bezent-heading-sm' : 'bezent-caption'}>
-                    {s.label}
-                  </span>
-                </Inline>
-              );
-            })}
+          <Divider spacing="none" />
+
+          <Stack gap="xs">
+            <Inline justify="between" align="center">
+              <span className="bezent-tenant-summary-label">Enabled Applications</span>
+              <span className="bezent-tenant-summary-value">
+                {enabledAppKeys.length > 0
+                  ? enabledAppKeys.map((k) => appLabelMap[k]).join(', ')
+                  : 'None'}
+              </span>
+            </Inline>
+            <Inline justify="between" align="center">
+              <span className="bezent-tenant-summary-label">Selected Plan</span>
+              <span className="bezent-tenant-summary-value">
+                {enabledAppKeys.length > 0 ? primaryPlan?.name || 'Not selected' : '—'}
+              </span>
+            </Inline>
+            <Inline justify="between" align="center">
+              <span className="bezent-tenant-summary-label">Licensed Seats</span>
+              <span className="bezent-tenant-summary-value">
+                {enabledAppKeys.length > 0 ? `${primaryCfg.licensedSeats} seats` : '—'}
+              </span>
+            </Inline>
+            <Inline justify="between" align="center">
+              <span className="bezent-tenant-summary-label">Billing Cycle</span>
+              <span className="bezent-tenant-summary-value">
+                {enabledAppKeys.length > 0
+                  ? primaryCfg.billingCycle.charAt(0).toUpperCase() +
+                    primaryCfg.billingCycle.slice(1)
+                  : '—'}
+              </span>
+            </Inline>
+            <Inline justify="between" align="center">
+              <span className="bezent-tenant-summary-label">Selected Modules</span>
+              <span className="bezent-tenant-summary-value">
+                {totalEligibleModules > 0
+                  ? `${totalSelectedModules} of ${totalEligibleModules}`
+                  : '—'}
+              </span>
+            </Inline>
+          </Stack>
+
+          <Divider spacing="none" />
+
+          <Inline justify="between" align="center">
+            <span className="bezent-tenant-summary-label">Commercial Agreement</span>
+            <Badge
+              variant={!needsAgreement ? 'success' : agreementProvided ? 'success' : 'warning'}
+              size="sm"
+            >
+              {!needsAgreement ? 'Not Required' : agreementProvided ? 'Provided' : 'Required'}
+            </Badge>
           </Inline>
         </Stack>
-      </nav>
+      </Card>
     );
   };
 
@@ -1182,42 +1433,51 @@ export function CreateTenantPage({
     <Page>
       <PageHeader
         title="Create Tenant"
-        subtitle="Set up a new customer organization, administrator, and application access."
+        subtitle={
+          currentStep === 3
+            ? 'Configure applications, subscriptions and tenant entitlements.'
+            : undefined
+        }
         actions={
           currentStep !== 5 ? (
-            <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
+            <Button variant="outline" size="sm" onClick={() => navigate('/super-admin/tenants')}>
               Cancel
             </Button>
           ) : null
         }
       />
 
-      {currentStep !== 5 && (
-        <Card variant="flat" padding="sm">
-          {renderStepper()}
-        </Card>
+      {currentStep === 3 && (
+        <div
+          className="bezent-tenant-progress-strip"
+          role="navigation"
+          aria-label="Provisioning Progress"
+        >
+          {[
+            { label: '1. Applications', active: true },
+            { label: '2. Licensing', active: true },
+            { label: '3. Modules', active: true },
+            { label: '4. Review', active: false },
+          ].map((item) => (
+            <span
+              key={item.label}
+              className={`bezent-tenant-progress-item ${item.active ? 'bezent-tenant-progress-item--active' : ''}`.trim()}
+            >
+              <span className="bezent-tenant-progress-dot" aria-hidden="true" />
+              {item.label}
+            </span>
+          ))}
+        </div>
       )}
 
       {/* ── STEP 1: COMPANY INFORMATION ─────────────────────────────────── */}
       {currentStep === 1 && (
-        <Card>
-          <Stack gap="lg">
-            <Stack gap="xs">
-              <h2 className="bezent-heading-md">Step 1 — Company Information</h2>
-              <span className="bezent-caption">
-                Specify legal entity details, primary location, and business contact information.
-              </span>
-            </Stack>
-
-            <Alert variant="info" title="Tenant ID will be generated automatically.">
-              Immutable system identifier assigned by the platform backend upon creation. A
-              designated Primary Company will be created inside this new customer tenant.
-            </Alert>
-
+        <Card padding="sm" className="bezent-tenant-form-card">
+          <Stack gap="md">
             {/* Section A: Company Identity */}
-            <Stack gap="md">
+            <Stack gap="sm">
               <h3 className="bezent-heading-sm">Company Identity</h3>
-              <Grid columns={2} gap="md">
+              <Grid columns={3} gap="sm">
                 <Input
                   label="Legal Company Name *"
                   placeholder="e.g. Acme Corporation Pvt Ltd"
@@ -1296,11 +1556,11 @@ export function CreateTenantPage({
             </Stack>
 
             {/* Section B: Location & Timezone */}
-            <Stack gap="md">
+            <Stack gap="sm">
               <h3 className="bezent-heading-sm">Location & Regional Settings</h3>
-              <Grid columns={2} gap="md">
+              <Grid columns={3} gap="sm">
                 <CountrySelect
-                  label="Country *"
+                  label="Country"
                   value={companyData.country}
                   onChange={(code, country) => {
                     setCompanyData({
@@ -1314,7 +1574,7 @@ export function CreateTenantPage({
                   required
                 />
                 <TimezoneSelect
-                  label="IANA Timezone *"
+                  label="IANA Timezone"
                   value={companyData.timeZone}
                   onChange={(tz) => {
                     setCompanyData({ ...companyData, timeZone: tz });
@@ -1351,28 +1611,36 @@ export function CreateTenantPage({
                   }}
                 />
                 <Input
-                  label="Postal Code"
-                  placeholder="e.g. 10001, 600001"
+                  label={
+                    postalLookupStatus === 'loading'
+                      ? 'Postal Code (Looking up...)'
+                      : postalLookupStatus === 'filled'
+                        ? 'Postal Code (Auto-filled)'
+                        : 'Postal Code'
+                  }
+                  placeholder="e.g. 609110, 10001"
                   value={companyData.postalCode || ''}
                   onChange={(e) => {
-                    setCompanyData({ ...companyData, postalCode: e.target.value });
+                    const nextPin = e.target.value;
+                    setCompanyData((prev) => ({ ...prev, postalCode: nextPin }));
                     invalidatePreflight();
+                    void lookupPostalCode(nextPin, companyData.country);
                   }}
                 />
               </Grid>
             </Stack>
 
-            <Divider spacing="sm" />
+            <Divider spacing="none" />
 
             {/* Section C: Registration & Tax Numbers */}
-            <Stack gap="md">
+            <Stack gap="sm">
               <Inline gap="sm" align="center">
                 <h3 className="bezent-heading-sm">Corporate Identifiers</h3>
                 <Badge variant="neutral" size="sm">
                   Optional
                 </Badge>
               </Inline>
-              <Grid columns={2} gap="md">
+              <Grid columns={2} gap="sm">
                 <Input
                   label="Registration Number"
                   placeholder="CIN / Commercial registration identifier"
@@ -1398,6 +1666,12 @@ export function CreateTenantPage({
 
             {/* Step Navigation Actions */}
             <Toolbar
+              left={
+                <span className="bezent-tenant-preview-note">
+                  Tenant ID will be generated automatically. Immutable system identifier assigned by
+                  the platform backend upon creation.
+                </span>
+              }
               right={
                 <Inline gap="sm">
                   <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
@@ -1415,8 +1689,8 @@ export function CreateTenantPage({
 
       {/* ── STEP 2: PRIMARY ADMINISTRATOR ───────────────────────────────── */}
       {currentStep === 2 && (
-        <Card>
-          <Stack gap="lg">
+        <Card padding="sm" className="bezent-tenant-form-card">
+          <Stack gap="md">
             <Stack gap="xs">
               <h2 className="bezent-heading-md">Step 2 — Primary Administrator</h2>
               <span className="bezent-caption">
@@ -1520,77 +1794,76 @@ export function CreateTenantPage({
 
       {/* ── STEP 3: APPLICATIONS & SUBSCRIPTIONS ─────────────────────────── */}
       {currentStep === 3 && (
-        <Card>
-          <Stack gap="lg">
-            <Stack gap="xs">
-              <h2 className="bezent-heading-md">Step 3 — Applications & Subscriptions</h2>
-              <span className="bezent-caption">
-                Choose which BEZENT Applications this customer can access and configure their
-                subscriptions.
-              </span>
-            </Stack>
-
-            {!selectedApps.hrms && !selectedApps.crm && !selectedApps.project_management && (
-              <Alert variant="warning" title="No Applications Selected">
-                You can create this tenant without enabling applications. Applications can be
-                configured later. The customer tenant will remain in Pending Setup state.
-              </Alert>
-            )}
-
-            {loadingPlans && <LoadingState label="Loading commercial plan catalog..." />}
-
-            {!loadingPlans && (
+        <Inline gap="md" align="start" wrap>
+          <Pane size="fluid">
+            <Card padding="sm" className="bezent-tenant-form-card">
               <Stack gap="md">
-                {renderAppSubscriptionCard(
-                  'hrms',
-                  'Human Resource Management System (HRMS)',
-                  'Workforce directories, attendance, leave, dynamic onboarding, and employee self-service.',
-                  'organization',
-                  hrmsPlans,
+                {!selectedApps.hrms && !selectedApps.crm && !selectedApps.project_management && (
+                  <Alert variant="warning" title="No Applications Selected">
+                    You can create this tenant without enabling applications. Applications can be
+                    configured later. The customer tenant will remain in Pending Setup state.
+                  </Alert>
                 )}
-                {renderAppSubscriptionCard(
-                  'crm',
-                  'Customer Relationship Management (CRM)',
-                  'Pipelines, deal tracking, lead lifecycle, customer contacts, and account executives.',
-                  'users',
-                  crmPlans,
-                )}
-                {renderAppSubscriptionCard(
-                  'project_management',
-                  'Project Management (PM)',
-                  'Task boards, milestone planning, sprint allocation, project budgets, and burndowns.',
-                  'checklist',
-                  pmPlans,
-                )}
-              </Stack>
-            )}
 
-            {/* Step Navigation Actions */}
-            <Toolbar
-              left={
-                <Button variant="secondary" onClick={() => setCurrentStep(2)}>
-                  ← Back to Primary Admin
-                </Button>
-              }
-              right={
-                <Inline gap="sm">
-                  <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
-                    Cancel
-                  </Button>
-                  <Button variant="primary" onClick={handleValidateStep3}>
-                    Review & Preflight Validation →
-                  </Button>
-                </Inline>
-              }
-            />
-          </Stack>
-        </Card>
+                {loadingPlans && <LoadingState label="Loading commercial plan catalog..." />}
+
+                {!loadingPlans && (
+                  <Stack gap="sm">
+                    {renderAppSubscriptionCard(
+                      'hrms',
+                      'Human Resource Management System (HRMS)',
+                      'Workforce directories, attendance, leave, dynamic onboarding, and employee self-service.',
+                      'organization',
+                      hrmsPlans,
+                    )}
+                    {renderAppSubscriptionCard(
+                      'crm',
+                      'Customer Relationship Management (CRM)',
+                      'Pipelines, deal tracking, lead lifecycle, customer contacts, and account executives.',
+                      'users',
+                      crmPlans,
+                    )}
+                    {renderAppSubscriptionCard(
+                      'project_management',
+                      'Project Management (PM)',
+                      'Task boards, milestone planning, sprint allocation, project budgets, and burndowns.',
+                      'checklist',
+                      pmPlans,
+                    )}
+                  </Stack>
+                )}
+
+                {/* Step Navigation Actions */}
+                <Toolbar
+                  left={
+                    <Button variant="secondary" onClick={() => setCurrentStep(2)}>
+                      ← Back to Primary Admin
+                    </Button>
+                  }
+                  right={
+                    <Inline gap="sm">
+                      <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
+                        Cancel
+                      </Button>
+                      <Button variant="primary" onClick={handleValidateStep3}>
+                        Review & Preflight Validation →
+                      </Button>
+                    </Inline>
+                  }
+                />
+              </Stack>
+            </Card>
+          </Pane>
+          <Pane size="inspector" sticky>
+            {renderStep3Summary()}
+          </Pane>
+        </Inline>
       )}
 
       {/* ── STEP 4: REVIEW & CREATE ─────────────────────────────────────── */}
       {currentStep === 4 && (
-        <Card>
-          <Stack gap="lg">
+        <Card padding="sm" className="bezent-tenant-form-card">
+          <Stack gap="md">
             <Stack gap="xs">
               <h2 className="bezent-heading-md">Step 4 — Review & Create</h2>
               <span className="bezent-caption">
@@ -1813,7 +2086,8 @@ export function CreateTenantPage({
                                   return (
                                     <span key={ovr.moduleCode} className="bezent-caption">
                                       • <strong>{modDef?.name || ovr.moduleCode}</strong>:{' '}
-                                      {ovr.overrideType.toUpperCase()} — &quot;{ovr.reason}&quot;
+                                      {ovr.overrideType.toUpperCase()} — &quot;{ovr.reason}
+                                      &quot;
                                     </span>
                                   );
                                 })}

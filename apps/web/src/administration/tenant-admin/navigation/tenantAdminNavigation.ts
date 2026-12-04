@@ -101,7 +101,7 @@ export const TENANT_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
     ],
   },
 
-  // 03. Access — two children → SubNavFlyout
+  // 03. Access — three children → SubNavFlyout
   {
     id: 'access',
     label: 'Access',
@@ -118,6 +118,12 @@ export const TENANT_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
         label: 'Users',
         icon: 'employees',
         path: 'access/users/members',
+      },
+      {
+        id: 'invitations',
+        label: 'Invitations',
+        icon: 'mail',
+        path: 'access/users/invitations',
       },
       {
         id: 'roles',

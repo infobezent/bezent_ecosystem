@@ -1,6 +1,7 @@
 import {
   tenantAdminRepository,
   TenantAdminRepository,
+  type TenantRoleDirectoryRow,
 } from '../repository/tenantAdmin.repository.js';
 import {
   platformUserRepository,
@@ -51,6 +52,9 @@ import type {
   AssignCompanyUserDto,
   InviteCompanyUserDto,
   CompanyRoleOverviewItem,
+  TenantInvitationItem,
+  TenantRoleItem,
+  TenantRolePermissionItem,
 } from '../types/tenantAdmin.types.js';
 import {
   validateInviteTenantMember,
@@ -64,7 +68,12 @@ import { getDb } from '../../../db/connection.js';
 import { memberships, roleAssignments, roles, invitations } from '../../../db/schema.js';
 import { and, eq, or, count } from 'drizzle-orm';
 import crypto from 'node:crypto';
-import { systemRoleIdForCode } from '../../../platform/access/catalog/accessCatalog.js';
+import {
+  systemRoleIdForCode,
+  findSystemRole,
+  findPermission,
+  PERMISSION_GROUP_LABELS,
+} from '../../../platform/access/catalog/accessCatalog.js';
 import { emailService, EmailService } from '../../../platform/email/service/email.service.js';
 
 export class TenantAdminService {
@@ -1809,6 +1818,68 @@ export class TenantAdminService {
       },
     ];
   }
+
+  /** Every invitation issued across every company in the tenant. */
+  async listTenantInvitations(tenantId: string): Promise<TenantInvitationItem[]> {
+    const items = await this.repo.listTenantInvitations(tenantId);
+    return items.map((item) => ({
+      ...item,
+      roleLabel: INVITATION_ROLE_LABELS[item.role] ?? item.role,
+    }));
+  }
+
+  /** Every role usable in the tenant: system role templates plus each company's custom roles. */
+  async listTenantRoles(tenantId: string): Promise<TenantRoleItem[]> {
+    const rows = await this.repo.listTenantRoles(tenantId);
+    return rows.map((row) => this.toTenantRoleItem(row));
+  }
+
+  private toTenantRoleItem(row: TenantRoleDirectoryRow): TenantRoleItem {
+    const permissionIds = row.isSystem
+      ? (findSystemRole(row.id)?.permissions ?? [])
+      : row.rawPermissionIds;
+    return {
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      description: row.description,
+      moduleCode: row.moduleCode,
+      isSystem: row.isSystem,
+      status: row.status,
+      companyId: row.companyId,
+      companyName: row.companyName,
+      activeAssignmentCount: row.activeAssignmentCount,
+      permissions: resolvePermissionItems(permissionIds),
+    };
+  }
 }
+
+function resolvePermissionItems(ids: readonly string[]): TenantRolePermissionItem[] {
+  const seen = new Set<string>();
+  const items: TenantRolePermissionItem[] = [];
+  for (const id of ids) {
+    const def = findPermission(id);
+    if (!def || seen.has(def.id)) continue;
+    seen.add(def.id);
+    items.push({
+      id: def.id,
+      label: def.label,
+      description: def.description,
+      group: def.group,
+      groupLabel: PERMISSION_GROUP_LABELS[def.group],
+      moduleCode: def.moduleCode,
+    });
+  }
+  return items.sort(
+    (a, b) => a.groupLabel.localeCompare(b.groupLabel) || a.label.localeCompare(b.label),
+  );
+}
+
+const INVITATION_ROLE_LABELS: Record<string, string> = {
+  company_admin: 'Company Administrator',
+  hr_manager: 'HR Manager',
+  employee: 'Employee',
+  user: 'User',
+};
 
 export const tenantAdminService = new TenantAdminService();

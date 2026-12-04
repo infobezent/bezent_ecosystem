@@ -1,4 +1,4 @@
-import { eq, and, count, or, inArray, desc, like } from 'drizzle-orm';
+import { eq, and, count, or, inArray, desc, like, isNull } from 'drizzle-orm';
 import { getDb } from '../../../db/connection.js';
 import {
   tenantAdmins,
@@ -8,6 +8,7 @@ import {
   companies,
   roles,
   roleAssignments,
+  rolePermissions,
   invitations,
   type NewTenantAdmin,
   type User,
@@ -22,6 +23,8 @@ import type {
   CompanyAccessUserItem,
   AvailableTenantUserItem,
   CompanyAccessRole,
+  TenantInvitationItem,
+  TenantRoleItem,
 } from '../types/tenantAdmin.types.js';
 
 export class TenantAdminRepository {
@@ -739,6 +742,146 @@ export class TenantAdminRepository {
     const [updated] = await db.select().from(invitations).where(eq(invitations.id, invitationId));
     return updated ?? null;
   }
+
+  /* ── Tenant-wide Access Directory ────────────────────────────────────── */
+
+  /** Every invitation issued across every company in the tenant, newest first. */
+  async listTenantInvitations(
+    tenantId: string,
+    db: DbExecutor = getDb(),
+  ): Promise<TenantInvitationItem[]> {
+    const rows = await db
+      .select({
+        id: invitations.id,
+        email: invitations.email,
+        role: invitations.role,
+        status: invitations.status,
+        companyId: invitations.companyId,
+        companyName: companies.name,
+        createdAt: invitations.createdAt,
+        expiresAt: invitations.expiresAt,
+      })
+      .from(invitations)
+      .innerJoin(companies, eq(invitations.companyId, companies.id))
+      .where(eq(invitations.tenantId, tenantId))
+      .orderBy(desc(invitations.createdAt));
+
+    return rows.map((r) => ({
+      id: r.id,
+      email: r.email,
+      role: r.role,
+      roleLabel: r.role,
+      status: r.status,
+      companyId: r.companyId,
+      companyName: r.companyName,
+      invitedAt: r.createdAt.toISOString(),
+      expiresAt: r.expiresAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Every role usable in the tenant: global system role templates (not tied
+   * to one company) plus each company's own custom roles, with the active
+   * assignment count summed across every company in the tenant. System role
+   * permissions live in the code-defined catalog, not the database, so this
+   * returns raw custom-role permission ids only; the service layer resolves
+   * both into the public, catalog-enriched permission list.
+   */
+  async listTenantRoles(
+    tenantId: string,
+    db: DbExecutor = getDb(),
+  ): Promise<TenantRoleDirectoryRow[]> {
+    const [systemRoleRows, customRoleRows, assignmentCountRows] = await Promise.all([
+      db
+        .select()
+        .from(roles)
+        .where(and(eq(roles.isSystem, true), isNull(roles.companyId))),
+      db
+        .select({
+          id: roles.id,
+          code: roles.code,
+          name: roles.name,
+          description: roles.description,
+          moduleCode: roles.moduleCode,
+          status: roles.status,
+          companyId: roles.companyId,
+          companyName: companies.name,
+        })
+        .from(roles)
+        .innerJoin(companies, eq(roles.companyId, companies.id))
+        .where(and(eq(roles.tenantId, tenantId), eq(roles.isSystem, false))),
+      db
+        .select({ roleId: roleAssignments.roleId, total: count() })
+        .from(roleAssignments)
+        .where(and(eq(roleAssignments.tenantId, tenantId), eq(roleAssignments.status, 'active')))
+        .groupBy(roleAssignments.roleId),
+    ]);
+
+    const assignmentCounts = new Map(assignmentCountRows.map((r) => [r.roleId, Number(r.total)]));
+
+    const customRoleIds = customRoleRows.map((r) => r.id);
+    const customPermissionRows =
+      customRoleIds.length > 0
+        ? await db
+            .select({ roleId: rolePermissions.roleId, permissionId: rolePermissions.permissionId })
+            .from(rolePermissions)
+            .where(
+              and(
+                eq(rolePermissions.tenantId, tenantId),
+                inArray(rolePermissions.roleId, customRoleIds),
+              ),
+            )
+        : [];
+    const customPermissionsByRole = new Map<string, string[]>();
+    for (const row of customPermissionRows) {
+      const list = customPermissionsByRole.get(row.roleId) ?? [];
+      list.push(row.permissionId);
+      customPermissionsByRole.set(row.roleId, list);
+    }
+
+    const systemItems: TenantRoleDirectoryRow[] = systemRoleRows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      description: r.description,
+      moduleCode: r.moduleCode,
+      isSystem: true,
+      status: r.status,
+      companyId: null,
+      companyName: 'All Companies',
+      activeAssignmentCount: assignmentCounts.get(r.id) ?? 0,
+      rawPermissionIds: [],
+    }));
+
+    const customItems: TenantRoleDirectoryRow[] = customRoleRows
+      .map((r) => ({
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        description: r.description,
+        moduleCode: r.moduleCode,
+        isSystem: false,
+        status: r.status,
+        companyId: r.companyId,
+        companyName: r.companyName,
+        activeAssignmentCount: assignmentCounts.get(r.id) ?? 0,
+        rawPermissionIds: customPermissionsByRole.get(r.id) ?? [],
+      }))
+      .sort((a, b) => a.companyName.localeCompare(b.companyName) || a.name.localeCompare(b.name));
+
+    return [...systemItems, ...customItems];
+  }
 }
+
+/**
+ * Repository-internal transport shape for `listTenantRoles`: everything the
+ * public `TenantRoleItem` carries except the catalog-resolved `permissions`
+ * list, plus the raw permission ids a custom role holds in the database (a
+ * system role's ids live in the code catalog instead, so this is empty for
+ * one). The service layer turns this into the public DTO.
+ */
+export type TenantRoleDirectoryRow = Omit<TenantRoleItem, 'permissions'> & {
+  rawPermissionIds: string[];
+};
 
 export const tenantAdminRepository = new TenantAdminRepository();

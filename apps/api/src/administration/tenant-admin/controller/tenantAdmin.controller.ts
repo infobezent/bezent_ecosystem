@@ -953,6 +953,34 @@ export class TenantAdminController {
       next(err);
     }
   };
+
+  listTenantInvitations = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.tenantAdminContext) {
+        throw new UnauthorizedError('Tenant Admin authority required');
+      }
+      const invitations = await this.service.listTenantInvitations(req.tenantAdminContext.tenantId);
+      res.json({ data: invitations });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listTenantRoles = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.tenantAdminContext) {
+        throw new UnauthorizedError('Tenant Admin authority required');
+      }
+      const roles = await this.service.listTenantRoles(req.tenantAdminContext.tenantId);
+      res.json({ data: roles });
+    } catch (err) {
+      next(err);
+    }
+  };
 }
 
 export const tenantAdminController = new TenantAdminController();

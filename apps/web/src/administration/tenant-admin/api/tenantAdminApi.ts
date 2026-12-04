@@ -26,6 +26,8 @@ import type {
   InviteCompanyUserPayload,
   UpdateCompanyUserRolePayload,
   CompanyRoleOverviewItem,
+  TenantInvitationSummary,
+  TenantRoleSummary,
 } from '../types/tenantAdmin.types';
 
 const API_BASE = `${appConfig.apiBaseUrl}/tenant-admin`;
@@ -195,6 +197,22 @@ export const tenantAdminApi = {
     if (params?.companyId) query.set('companyId', params.companyId);
     const qs = query.toString();
     return request<TenantMemberSummary[]>(`/members${qs ? `?${qs}` : ''}`);
+  },
+
+  /** Invites a new tenant member: a Tenant Administrator, or a Standard user with company access */
+  async inviteMember(payload: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    phone?: string;
+    authority?: 'standard' | 'tenant_admin';
+    companyId?: string;
+    roleCodes?: string[];
+  }): Promise<{ member: TenantMemberSummary; message: string }> {
+    return request<{ member: TenantMemberSummary; message: string }>('/members', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   /** Reads organization master and structure counts for a managed company */
@@ -743,6 +761,16 @@ export const tenantAdminApi = {
       `/companies/${encodeURIComponent(companyId)}/access/roles-overview`,
     );
     return (res as { data?: CompanyRoleOverviewItem[] }).data || (res as CompanyRoleOverviewItem[]);
+  },
+
+  /** Every invitation issued across every company in the tenant */
+  async listTenantInvitations(): Promise<TenantInvitationSummary[]> {
+    return request<TenantInvitationSummary[]>('/access/invitations');
+  },
+
+  /** Every system and custom role usable anywhere in the tenant */
+  async listTenantRoles(): Promise<TenantRoleSummary[]> {
+    return request<TenantRoleSummary[]>('/access/roles');
   },
 };
 

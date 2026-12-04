@@ -259,11 +259,11 @@ describe('Phase 04 — Tenant Module Entitlements UI Suite', () => {
         </MemoryRouter>,
       );
 
-      // Wizard steps header
-      expect(html).toContain('Company Info');
-      expect(html).toContain('Primary Admin');
-      expect(html).toContain('Applications');
-      expect(html).toContain('Review');
+      // Step 3 subtle provisioning progress indicator
+      expect(html).toContain('1. Applications');
+      expect(html).toContain('2. Licensing');
+      expect(html).toContain('3. Modules');
+      expect(html).toContain('4. Review');
 
       // Step 3 application subscription cards
       expect(html).toContain('HRMS');

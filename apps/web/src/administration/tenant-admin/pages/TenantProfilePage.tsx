@@ -109,6 +109,68 @@ function RouterSafeButton({
   );
 }
 
+/** A compact icon tile inside the "Quick Actions" card that navigates via the
+ * router. Kept separate from the non-router tile so the navigate hook only
+ * mounts when a Router is actually present. */
+function QuickActionTileRouter({
+  to,
+  icon,
+  children,
+}: {
+  to: string;
+  icon: string;
+  children: ReactNode;
+}) {
+  const navigate = useNavigate();
+  return (
+    <button type="button" className="bezent-quick-action-tile" onClick={() => navigate(to)}>
+      <span className="bezent-quick-action-tile__icon">
+        <BezentIcon name={icon} size={18} />
+      </span>
+      <span className="bezent-quick-action-tile__label">{children}</span>
+    </button>
+  );
+}
+
+/** A single compact icon tile inside the "Quick Actions" card. Router-safe:
+ * the hook that performs navigation only mounts when a Router is present. */
+function QuickActionNav({
+  to,
+  icon,
+  inRouter,
+  children,
+}: {
+  to: string;
+  icon: string;
+  inRouter: boolean;
+  children: ReactNode;
+}) {
+  if (inRouter) {
+    return (
+      <QuickActionTileRouter to={to} icon={icon}>
+        {children}
+      </QuickActionTileRouter>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className="bezent-quick-action-tile"
+      onClick={() => {
+        if (typeof window !== 'undefined') {
+          window.location.href = to;
+        }
+      }}
+    >
+      <span className="bezent-quick-action-tile__icon">
+        <BezentIcon name={icon} size={18} />
+      </span>
+      <span className="bezent-quick-action-tile__label">{children}</span>
+    </button>
+  );
+}
+
 export function TenantProfilePage({ initialEditMode = false }: TenantProfilePageProps = {}) {
   const inRouter = useInRouterContext();
   const handleNavigateToApps = () => {
@@ -401,198 +463,242 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
         {/* 3. FOUR SUMMARY CARDS */}
         <Grid columns={4} gap="md">
           {/* Card 1: Companies */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="organization" size={16} />
-                  <span>Companies</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">
-                {capacityUsed} / {capacityMax}
-              </h3>
-              <ProgressBar value={capacityUsed} max={capacityMax} size="sm" variant="primary" />
-              <span className="bezent-stat-card__subtext">
-                {capacityUsed} companies used • {capacityRemaining} remaining capacity
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="organization" size={16} />
+                <span>Companies</span>
               </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">
+              {capacityUsed} / {capacityMax}
+            </h3>
+            <ProgressBar value={capacityUsed} max={capacityMax} size="sm" variant="primary" />
+            <span className="bezent-stat-card__subtext">
+              {capacityUsed} companies used • {capacityRemaining} remaining capacity
+            </span>
+          </div>
 
           {/* Card 2: Users */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="user" size={16} />
-                  <span>Users</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">{memberCount ?? 0}</h3>
-              <span className="bezent-stat-card__subtext">
-                <BezentIcon name="clock" size={14} />
-                <span>Active members</span>
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="user" size={16} />
+                <span>Users</span>
               </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">{memberCount ?? 0}</h3>
+            <span className="bezent-stat-card__subtext">
+              <BezentIcon name="clock" size={14} />
+              <span>Active members</span>
+            </span>
+          </div>
 
           {/* Card 3: Applications */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="apps" size={16} />
-                  <span>Applications</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">{entitlements.length}</h3>
-              <Inline gap="xs" align="center" wrap>
-                <span className="bezent-stat-card__subtext">Enabled</span>
-                {entitlements.length > 0 ? (
-                  CANONICAL_APPLICATIONS.filter((app) => entitlements.includes(app.code)).map(
-                    (app) => (
-                      <Badge
-                        key={app.code}
-                        variant={
-                          app.code === 'hrms' ? 'info' : app.code === 'crm' ? 'success' : 'warning'
-                        }
-                        size="sm"
-                      >
-                        {app.shortName}
-                      </Badge>
-                    ),
-                  )
-                ) : (
-                  <Badge variant="neutral" size="sm">
-                    None
-                  </Badge>
-                )}
-              </Inline>
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="apps" size={16} />
+                <span>Applications</span>
+              </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">{entitlements.length}</h3>
+            <Inline gap="xs" align="center" wrap>
+              <span className="bezent-stat-card__subtext">Enabled</span>
+              {entitlements.length > 0 ? (
+                CANONICAL_APPLICATIONS.filter((app) => entitlements.includes(app.code)).map(
+                  (app) => (
+                    <Badge
+                      key={app.code}
+                      variant={
+                        app.code === 'hrms' ? 'info' : app.code === 'crm' ? 'success' : 'warning'
+                      }
+                      size="sm"
+                    >
+                      {app.shortName}
+                    </Badge>
+                  ),
+                )
+              ) : (
+                <Badge variant="neutral" size="sm">
+                  None
+                </Badge>
+              )}
+            </Inline>
+          </div>
 
           {/* Card 4: Since */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="clock" size={16} />
-                  <span>Since</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">{tenantCreated}</h3>
-              <span className="bezent-stat-card__subtext">Customer since</span>
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="clock" size={16} />
+                <span>Since</span>
+              </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">{tenantCreated}</h3>
+            <span className="bezent-stat-card__subtext">Customer since</span>
+          </div>
         </Grid>
 
         {/* 4. MIDDLE SECTION: PRIMARY CONTACT & ACCOUNT INFORMATION */}
         <Grid columns={2} gap="lg">
-          {/* Left: Primary Contact */}
-          <Card padding="lg">
-            <Stack gap="md">
-              <Inline gap="sm" align="center">
-                <BezentIcon name="user" size={18} />
-                <h3>Primary Contact</h3>
-              </Inline>
+          {/* Left column: Primary Contact + Quick Actions */}
+          <Stack gap="lg">
+            <Card padding="lg">
+              <Stack gap="md">
+                <Inline gap="sm" align="center">
+                  <BezentIcon name="user" size={18} />
+                  <h3>Primary Contact</h3>
+                </Inline>
 
-              <Inline gap="md" align="center">
-                <div className="bezent-contact-avatar">{getInitials(contactDisplayName)}</div>
-                <Stack gap="xs">
-                  <strong className="bezent-contact-name">{contactDisplayName}</strong>
-                  <span className="bezent-contact-role">Primary Tenant Administrator</span>
+                <Inline gap="md" align="center">
+                  <div className="bezent-contact-avatar">{getInitials(contactDisplayName)}</div>
+                  <Stack gap="xs">
+                    <strong className="bezent-contact-name">{contactDisplayName}</strong>
+                    <span className="bezent-contact-role">Primary Tenant Administrator</span>
+                  </Stack>
+                </Inline>
+
+                <div className="bezent-info-list">
+                  <div className="bezent-info-item">
+                    <span className="bezent-info-item__icon">
+                      <BezentIcon name="mail" size={16} />
+                    </span>
+                    <span>{tenantEmail}</span>
+                  </div>
+
+                  <div className="bezent-info-item">
+                    <span className="bezent-info-item__icon">
+                      <BezentIcon name="phone" size={16} />
+                    </span>
+                    <span>{tenantPhone}</span>
+                  </div>
+
+                  <div className="bezent-info-item">
+                    <span className="bezent-info-item__icon">
+                      <BezentIcon name="pin" size={16} />
+                    </span>
+                    <span>{locationString}</span>
+                  </div>
+                </div>
+              </Stack>
+            </Card>
+
+            <Card padding="lg" className="bezent-col-fill">
+              <Stack gap="md" className="bezent-col-fill-body">
+                <Inline gap="sm" align="center">
+                  <BezentIcon name="settings" size={18} />
+                  <h3>Quick Actions</h3>
+                </Inline>
+
+                <Stack gap="md" justify="center" className="bezent-col-fill">
+                  <Grid columns={4} gap="sm">
+                    <button
+                      type="button"
+                      className="bezent-quick-action-tile"
+                      onClick={() => setIsDrawerOpen(true)}
+                    >
+                      <span className="bezent-quick-action-tile__icon">
+                        <BezentIcon name="edit" size={18} />
+                      </span>
+                      <span className="bezent-quick-action-tile__label">Edit Profile</span>
+                    </button>
+
+                    <QuickActionNav
+                      to="/tenant-admin/tenant/companies"
+                      icon="organization"
+                      inRouter={inRouter}
+                    >
+                      Companies
+                    </QuickActionNav>
+
+                    <QuickActionNav
+                      to="/tenant-admin/access/users/members"
+                      icon="user"
+                      inRouter={inRouter}
+                    >
+                      Members
+                    </QuickActionNav>
+
+                    <QuickActionNav
+                      to="/tenant-admin/governance/audit-logs"
+                      icon="history"
+                      inRouter={inRouter}
+                    >
+                      Audit Log
+                    </QuickActionNav>
+                  </Grid>
                 </Stack>
-              </Inline>
-
-              <div className="bezent-info-list">
-                <div className="bezent-info-item">
-                  <span className="bezent-info-item__icon">
-                    <BezentIcon name="mail" size={16} />
-                  </span>
-                  <span>{tenantEmail}</span>
-                </div>
-
-                <div className="bezent-info-item">
-                  <span className="bezent-info-item__icon">
-                    <BezentIcon name="phone" size={16} />
-                  </span>
-                  <span>{tenantPhone}</span>
-                </div>
-
-                <div className="bezent-info-item">
-                  <span className="bezent-info-item__icon">
-                    <BezentIcon name="pin" size={16} />
-                  </span>
-                  <span>{locationString}</span>
-                </div>
-              </div>
-            </Stack>
-          </Card>
+              </Stack>
+            </Card>
+          </Stack>
 
           {/* Right: Account Information */}
           <Card padding="lg">
-            <Stack gap="md">
+            <Stack gap="md" className="bezent-col-fill-body">
               <Inline gap="sm" align="center">
                 <BezentIcon name="documents" size={18} />
                 <h3>Account Information</h3>
               </Inline>
 
-              <div className="bezent-keyvalue-table">
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Tenant Name</span>
-                  <span className="bezent-keyvalue-val">{tenantName}</span>
-                </div>
+              <Stack gap="md" justify="center" className="bezent-col-fill">
+                <div className="bezent-keyvalue-table">
+                  <div className="bezent-keyvalue-row">
+                    <span className="bezent-keyvalue-key">Tenant Name</span>
+                    <span className="bezent-keyvalue-val">{tenantName}</span>
+                  </div>
 
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Tenant Code (Read-Only)</span>
-                  <span className="bezent-keyvalue-val">
-                    <strong>{tenantCode}</strong>
-                    <span className="bezent-profile-hero__tag-label">
-                      Controlled by Super Admin
+                  <div className="bezent-keyvalue-row">
+                    <span className="bezent-keyvalue-key">Tenant Code (Read-Only)</span>
+                    <span className="bezent-keyvalue-val">
+                      <strong>{tenantCode}</strong>
+                      <span className="bezent-profile-hero__tag-label">
+                        Controlled by Super Admin
+                      </span>
                     </span>
-                  </span>
-                </div>
+                  </div>
 
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Tenant Status (Read-Only)</span>
-                  <span className="bezent-keyvalue-val">
-                    <Badge variant={tenantStatus === 'active' ? 'success' : 'neutral'} showDot>
-                      {statusLabel}
-                    </Badge>
-                    <span className="bezent-profile-hero__tag-label">
-                      Platform provisioning state
+                  <div className="bezent-keyvalue-row">
+                    <span className="bezent-keyvalue-key">Tenant Status (Read-Only)</span>
+                    <span className="bezent-keyvalue-val">
+                      <Badge variant={tenantStatus === 'active' ? 'success' : 'neutral'} showDot>
+                        {statusLabel}
+                      </Badge>
+                      <span className="bezent-profile-hero__tag-label">
+                        Platform provisioning state
+                      </span>
                     </span>
-                  </span>
+                  </div>
+
+                  <div className="bezent-keyvalue-row">
+                    <span className="bezent-keyvalue-key">Company Capacity (Read-Only)</span>
+                    <span className="bezent-keyvalue-val">
+                      {capacityUsed} of {capacityMax} used ({capacityRemaining} remaining)
+                    </span>
+                  </div>
+
+                  <div className="bezent-keyvalue-row">
+                    <span className="bezent-keyvalue-key">Tenant ID</span>
+                    <span className="bezent-keyvalue-val">
+                      <code>{tenantId}</code>
+                    </span>
+                  </div>
+
+                  <div className="bezent-keyvalue-row">
+                    <span className="bezent-keyvalue-key">Industry</span>
+                    <span className="bezent-keyvalue-val">{industryLabel}</span>
+                  </div>
+
+                  <div className="bezent-keyvalue-row">
+                    <span className="bezent-keyvalue-key">Account Created</span>
+                    <span className="bezent-keyvalue-val">{tenantCreated}</span>
+                  </div>
                 </div>
 
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Company Capacity (Read-Only)</span>
-                  <span className="bezent-keyvalue-val">
-                    {capacityUsed} of {capacityMax} used ({capacityRemaining} remaining)
-                  </span>
-                </div>
-
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Tenant ID</span>
-                  <span className="bezent-keyvalue-val">
-                    <code>{tenantId}</code>
-                  </span>
-                </div>
-
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Industry</span>
-                  <span className="bezent-keyvalue-val">{industryLabel}</span>
-                </div>
-
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Account Created</span>
-                  <span className="bezent-keyvalue-val">{tenantCreated}</span>
-                </div>
-              </div>
-
-              <span className="bezent-profile-hero__tag-label">
-                Platform Information (Super Admin Governed)
-              </span>
+                <span className="bezent-profile-hero__tag-label">
+                  Platform Information (Super Admin Governed)
+                </span>
+              </Stack>
             </Stack>
           </Card>
         </Grid>
@@ -638,7 +744,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
               return (
                 <Card
                   key={app.code}
-                  variant={app.variant}
+                  variant={isEntitled ? app.variant : 'flat'}
                   padding="md"
                   hoverable
                   onClick={handleNavigateToApps}
@@ -646,7 +752,9 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                   <Stack gap="md">
                     <Inline justify="between" align="start">
                       <div className="bezent-entitlement-box">
-                        <div className={`bezent-entitlement-icon-box ${app.iconBoxClass}`}>
+                        <div
+                          className={`bezent-entitlement-icon-box ${isEntitled ? app.iconBoxClass : 'bezent-entitlement-icon-box--muted'}`}
+                        >
                           <BezentIcon name={app.icon} size={22} />
                         </div>
                         <Stack gap="xs">
@@ -668,12 +776,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                       <BezentIcon name="chevronRight" size={18} color="#94a3b8" />
                     </Inline>
 
-                    <Inline justify="between" align="center">
-                      <span className="bezent-entitlement-meta">{companyCountText}</span>
-                      <span className="bezent-entitlement-status">
-                        {isEntitled ? 'Entitled' : 'Not Entitled'}
-                      </span>
-                    </Inline>
+                    <span className="bezent-entitlement-meta">{companyCountText}</span>
                   </Stack>
                 </Card>
               );

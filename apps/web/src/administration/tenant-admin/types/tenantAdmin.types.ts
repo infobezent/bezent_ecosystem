@@ -328,3 +328,42 @@ export interface CompanyRoleOverviewItem {
   administrativeCapabilities: string[];
   disclaimer: string;
 }
+
+// =========================================================================
+// Tenant-wide Access: Invitations & Roles Directory
+// =========================================================================
+
+export interface TenantInvitationSummary {
+  id: string;
+  email: string;
+  role: string;
+  roleLabel: string;
+  status: 'pending' | 'accepted' | 'expired' | 'cancelled';
+  companyId: string;
+  companyName: string;
+  invitedAt: string;
+  expiresAt: string;
+}
+
+export interface TenantRolePermissionSummary {
+  id: string;
+  label: string;
+  description: string;
+  group: string;
+  groupLabel: string;
+  moduleCode: string | null;
+}
+
+export interface TenantRoleSummary {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  moduleCode: string | null;
+  isSystem: boolean;
+  status: string;
+  companyId: string | null;
+  companyName: string;
+  activeAssignmentCount: number;
+  permissions: TenantRolePermissionSummary[];
+}

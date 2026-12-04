@@ -393,6 +393,88 @@
   color: var(--text-primary, #f8fafc);
 }
 
+/* ── Equal-height profile columns ──
+   The two-column Primary Contact / Account Information row stretches both
+   grid items to the row's natural (tallest-content) height. These two
+   utilities let whichever side has less content absorb the leftover height
+   gracefully (centered), instead of leaving a dead gap below either card. */
+.bezent-col-fill-body {
+  height: 100%;
+}
+
+.bezent-col-fill {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ── Quick Actions (compact icon tiles) ── */
+.bezent-quick-action-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 16px 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 14px;
+  background: var(--bg-surface-secondary, #f8fafc);
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+  transition:
+    background-color 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bezent-quick-action-tile:hover {
+  background: #ffffff;
+  border-color: var(--border-subtle, #e2e8f0);
+  box-shadow:
+    0 12px 26px -8px rgba(32, 45, 75, 0.12),
+    0 2px 6px rgba(32, 45, 75, 0.04);
+  transform: translateY(-2px);
+}
+
+.bezent-quick-action-tile__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e0f2fe;
+  color: #0369a1;
+  flex-shrink: 0;
+}
+
+.bezent-quick-action-tile__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #1e293b);
+  line-height: 1.25;
+}
+
+[data-theme='dark'] .bezent-quick-action-tile {
+  background: var(--bg-card, #1e293b);
+  border-color: #334155;
+}
+
+[data-theme='dark'] .bezent-quick-action-tile:hover {
+  background: #233046;
+  box-shadow: 0 12px 26px -8px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .bezent-quick-action-tile__icon {
+  background: rgba(14, 165, 233, 0.16);
+  color: #7dd3fc;
+}
+
+[data-theme='dark'] .bezent-quick-action-tile__label {
+  color: var(--text-primary, #f8fafc);
+}
+
 /* ── Contact Info List ── */
 .bezent-contact-avatar {
   width: 52px;
@@ -490,6 +572,11 @@
 .bezent-entitlement-icon-box--amber {
   background: #fef3c7;
   color: #b45309;
+}
+
+.bezent-entitlement-icon-box--muted {
+  background: var(--bg-surface-secondary, #f1f5f9);
+  color: var(--text-muted, #94a3b8);
 }
 
 /* ── Drawer Sections & Branding Preview ── */

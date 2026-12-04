@@ -162,7 +162,7 @@ describe('Tenant Admin Navigation Catalog — Frozen V1 IA & Integrity', () => {
     expect(canItemOpenFlyout(tenantItem)).toBe(true);
 
     const accessItem = shellItems.find((item) => item.id === 'access')!;
-    expect(access.children?.length).toBe(2);
+    expect(access.children?.length).toBe(3);
     expect(canItemOpenFlyout(accessItem)).toBe(true);
 
     const applicationsItem = shellItems.find((item) => item.id === 'applications')!;

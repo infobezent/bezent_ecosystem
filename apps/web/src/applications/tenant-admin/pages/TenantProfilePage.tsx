@@ -382,85 +382,77 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
         {/* 3. FOUR SUMMARY CARDS */}
         <Grid columns={4} gap="md">
           {/* Card 1: Companies */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="organization" size={16} />
-                  <span>Companies</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">
-                {capacityUsed} / {capacityMax}
-              </h3>
-              <ProgressBar value={capacityUsed} max={capacityMax} size="sm" variant="primary" />
-              <span className="bezent-stat-card__subtext">
-                {capacityUsed} companies used • {capacityRemaining} remaining capacity
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="organization" size={16} />
+                <span>Companies</span>
               </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">
+              {capacityUsed} / {capacityMax}
+            </h3>
+            <ProgressBar value={capacityUsed} max={capacityMax} size="sm" variant="primary" />
+            <span className="bezent-stat-card__subtext">
+              {capacityUsed} companies used • {capacityRemaining} remaining capacity
+            </span>
+          </div>
 
           {/* Card 2: Users */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="user" size={16} />
-                  <span>Users</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">{memberCount !== null ? memberCount : 128}</h3>
-              <span className="bezent-stat-card__subtext">
-                <BezentIcon name="clock" size={14} />
-                <span>Active members</span>
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="user" size={16} />
+                <span>Users</span>
               </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">{memberCount !== null ? memberCount : 128}</h3>
+            <span className="bezent-stat-card__subtext">
+              <BezentIcon name="clock" size={14} />
+              <span>Active members</span>
+            </span>
+          </div>
 
           {/* Card 3: Applications */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="apps" size={16} />
-                  <span>Applications</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">
-                {entitlements.length > 0 ? entitlements.length : 3}
-              </h3>
-              <Inline gap="xs" align="center" wrap>
-                <span className="bezent-stat-card__subtext">Enabled</span>
-                <Badge variant="info" size="sm">
-                  HRMS
-                </Badge>
-                <Badge variant="success" size="sm">
-                  CRM
-                </Badge>
-                <Badge variant="warning" size="sm">
-                  PM
-                </Badge>
-              </Inline>
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="apps" size={16} />
+                <span>Applications</span>
+              </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">
+              {entitlements.length > 0 ? entitlements.length : 3}
+            </h3>
+            <Inline gap="xs" align="center" wrap>
+              <span className="bezent-stat-card__subtext">Enabled</span>
+              <Badge variant="info" size="sm">
+                HRMS
+              </Badge>
+              <Badge variant="success" size="sm">
+                CRM
+              </Badge>
+              <Badge variant="warning" size="sm">
+                PM
+              </Badge>
+            </Inline>
+          </div>
 
           {/* Card 4: Since */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="clock" size={16} />
-                  <span>Since</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">{tenantCreated}</h3>
-              <span className="bezent-stat-card__subtext">Customer since</span>
+          <div className="bezent-stat-card">
+            <div className="bezent-stat-card__header">
+              <span className="bezent-stat-card__title">
+                <BezentIcon name="clock" size={16} />
+                <span>Since</span>
+              </span>
             </div>
-          </Card>
+            <h3 className="bezent-stat-card__num">{tenantCreated}</h3>
+            <span className="bezent-stat-card__subtext">Customer since</span>
+          </div>
         </Grid>
 
         {/* 4. MIDDLE SECTION: PRIMARY CONTACT & ACCOUNT INFORMATION */}
-        <Grid columns={2} gap="lg">
+        <Grid columns={2} gap="lg" className="bezent-grid--align-start">
           {/* Left: Primary Contact */}
           <Card padding="lg">
             <Stack gap="md">
