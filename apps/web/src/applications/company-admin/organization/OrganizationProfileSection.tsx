@@ -146,6 +146,13 @@ export function validateOrganizationProfile(
     errors.displayName = 'Display name must not exceed 255 characters';
   }
 
+  if (form.logoUrl && form.logoUrl.trim()) {
+    const logoUrlRegex = /^https?:\/\/[^\s]+$/;
+    if (!logoUrlRegex.test(form.logoUrl.trim())) {
+      errors.logoUrl = 'Please enter a valid image URL starting with http:// or https://';
+    }
+  }
+
   if (!form.organizationType.trim()) {
     errors.organizationType = 'Organization type is required';
   }
@@ -241,6 +248,7 @@ export const PROFILE_FIELD_ORDER: (keyof OrganizationProfileFormValues)[] = [
   'organizationType',
   'industry',
   'website',
+  'logoUrl',
   'primaryEmail',
   'phoneNumber',
   'alternateEmail',
@@ -259,7 +267,7 @@ export const PROFILE_FIELD_ELEMENT_IDS: Record<keyof OrganizationProfileFormValu
   organizationType: 'org-type',
   industry: 'org-industry',
   website: 'org-website',
-  logoUrl: 'org-logo-upload',
+  logoUrl: 'org-logo-url',
   primaryEmail: 'org-primary-email',
   phoneNumber: 'org-phone-number',
   alternateEmail: 'org-alternate-email',
@@ -650,6 +658,20 @@ export function OrganizationProfileSection({
                 <span className="bezent-form-field__helper">
                   Recommended size: 200 x 200 px. PNG, JPG or SVG. Max 2 MB.
                 </span>
+                <FormField
+                  label="Logo URL"
+                  error={fieldErrors.logoUrl}
+                  htmlFor="org-logo-url"
+                  helperText="Direct file upload isn't available yet — paste a link to an already-hosted image instead. Shown in the top navigation and in email/letter template previews."
+                >
+                  <Input
+                    id="org-logo-url"
+                    value={form.logoUrl ?? ''}
+                    onChange={(e) => updateField('logoUrl', e.target.value || null)}
+                    disabled={!canEdit}
+                    placeholder="https://cdn.example.com/logo.png"
+                  />
+                </FormField>
               </Stack>
 
               {/* Right Column: Organization Details */}
