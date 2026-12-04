@@ -96,6 +96,7 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
         status: 'draft',
         triggerEvent: 'Configurable event trigger',
         mergeTags: ['{{employee.name}}', '{{company.name}}', '{{effective.date}}'],
+        showCompanyLogo: true,
       };
       setEmailTemplates((prev) => [...prev, newEmail]);
       showNotice(`Email Template "${name}" added.`);
@@ -116,6 +117,7 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
           '{{reference_number}}',
           '{{current_date}}',
         ],
+        showCompanyLogo: true,
       };
       setLetterFormats((prev) => [...prev, newLetter]);
       showNotice(`Letter Format "${name}" registered.`);

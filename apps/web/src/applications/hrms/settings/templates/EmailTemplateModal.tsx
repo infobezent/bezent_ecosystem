@@ -3,14 +3,17 @@ import {
   Modal,
   Button,
   Input,
-  Textarea,
   FormField,
   Inline,
   Stack,
   Alert,
+  Switch,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useOptionalAuth } from '../../../../platform/auth';
 import type { EmailTemplateItem } from './types';
+import { TemplateBodyEditor } from './components/TemplateBodyEditor';
+import { renderTemplateBodyHtml } from './components/templateMarkdown';
 
 interface EmailTemplateModalProps {
   isOpen: boolean;
@@ -45,15 +48,21 @@ function EmailTemplateModalInner({
 }) {
   const [subject, setSubject] = useState(template.subject);
   const [body, setBody] = useState(template.body);
+  const [showCompanyLogo, setShowCompanyLogo] = useState(template.showCompanyLogo);
   const [previewMode, setPreviewMode] = useState(false);
   const [testSent, setTestSent] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+
+  const activeCompany = useOptionalAuth()?.activeCompany;
+  const companyLogoUrl = activeCompany?.logoUrl;
+  const companyName = activeCompany?.companyName;
 
   const handleSave = () => {
     onSave({
       ...template,
       subject,
       body,
+      showCompanyLogo,
     });
     setIsSaved(true);
     setTimeout(() => {
@@ -67,16 +76,34 @@ function EmailTemplateModalInner({
     setTimeout(() => setTestSent(false), 3000);
   };
 
-  const insertTag = (tag: string) => {
-    setBody((prev) => prev + ' ' + tag);
-  };
-
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      variant="drawer"
+      size="drawer"
       title={`Email Template: ${template.name}`}
-      size="lg"
+      description={`${template.triggerEvent} · ${template.category}`}
+      headerBottom={
+        <Inline gap="xs">
+          <Button
+            size="sm"
+            variant={!previewMode ? 'primary' : 'secondary'}
+            onClick={() => setPreviewMode(false)}
+            type="button"
+          >
+            Editor
+          </Button>
+          <Button
+            size="sm"
+            variant={previewMode ? 'primary' : 'secondary'}
+            onClick={() => setPreviewMode(true)}
+            type="button"
+          >
+            Live Preview
+          </Button>
+        </Inline>
+      }
       footer={
         <Inline gap="sm" justify="between" align="center" className="w-full">
           <Button variant="secondary" onClick={handleSendTest} type="button">
@@ -109,40 +136,6 @@ function EmailTemplateModalInner({
           </Alert>
         )}
 
-        {/* Trigger Event Banner */}
-        <div className="bezent-template-meta-strip">
-          <div className="bezent-template-meta-item">
-            <span className="bezent-template-meta-label">Trigger Event:</span>
-            <span className="bezent-template-meta-val">{template.triggerEvent}</span>
-          </div>
-          <div className="bezent-template-meta-item">
-            <span className="bezent-template-meta-label">Category:</span>
-            <span className="bezent-template-meta-val bezent-template-meta-tag">
-              {template.category}
-            </span>
-          </div>
-        </div>
-
-        {/* Mode Toggle */}
-        <Inline gap="xs" justify="end">
-          <Button
-            size="sm"
-            variant={!previewMode ? 'primary' : 'secondary'}
-            onClick={() => setPreviewMode(false)}
-            type="button"
-          >
-            Editor
-          </Button>
-          <Button
-            size="sm"
-            variant={previewMode ? 'primary' : 'secondary'}
-            onClick={() => setPreviewMode(true)}
-            type="button"
-          >
-            Live Preview
-          </Button>
-        </Inline>
-
         {previewMode ? (
           <div className="bezent-email-preview-container">
             <div className="bezent-email-preview-header">
@@ -156,10 +149,23 @@ function EmailTemplateModalInner({
             <div className="bezent-email-preview-body">
               <div className="bezent-email-preview-card">
                 <div className="bezent-email-preview-brand">
-                  <span className="bezent-email-brand-text">BEZENT HRMS</span>
+                  {showCompanyLogo && companyLogoUrl ? (
+                    <img
+                      src={companyLogoUrl}
+                      alt={companyName || 'Company logo'}
+                      className="bezent-email-brand-logo"
+                    />
+                  ) : (
+                    <span className="bezent-email-brand-text">
+                      {(companyName || 'BEZENT HRMS').toUpperCase()}
+                    </span>
+                  )}
                 </div>
                 <div className="bezent-email-preview-text">
-                  <pre className="bezent-email-pre">{body}</pre>
+                  <div
+                    className="bezent-email-pre"
+                    dangerouslySetInnerHTML={{ __html: renderTemplateBodyHtml(body) }}
+                  />
                 </div>
                 <div className="bezent-email-preview-footer">
                   <p>&copy; 2026 BEZENT Business Ecosystem Zentram. All rights reserved.</p>
@@ -178,30 +184,24 @@ function EmailTemplateModalInner({
               />
             </FormField>
 
-            <div>
-              <label className="bezent-template-tags-title">
-                Available Dynamic Merge Tags (Click to insert):
-              </label>
-              <div className="bezent-template-tags-list">
-                {template.mergeTags.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className="bezent-template-tag-chip"
-                    onClick={() => insertTag(tag)}
-                    title="Click to insert at cursor"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <Inline justify="between" align="center">
+              <span>Show company logo in header</span>
+              <Switch
+                checked={showCompanyLogo}
+                onChange={(e) => setShowCompanyLogo(e.target.checked)}
+                aria-label="Show company logo in header"
+              />
+            </Inline>
 
-            <FormField label="Email Body (Markdown / Plaintext)" required>
-              <Textarea
-                rows={10}
+            <FormField label="Email Body" required>
+              <TemplateBodyEditor
+                id="email-template-body"
                 value={body}
-                onChange={(e) => setBody(e.target.value)}
+                onChange={setBody}
+                mergeTags={template.mergeTags}
+                tagsLabel="Available Dynamic Merge Tags (Click to insert):"
+                tagVariant="blue"
+                rows={10}
                 placeholder="Compose template message..."
               />
             </FormField>
