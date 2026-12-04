@@ -99,7 +99,6 @@
   color: var(--text-tertiary, #64748b);
   white-space: nowrap;
 }
-
 .top-nav__wordmark {
   display: flex;
   align-items: center;

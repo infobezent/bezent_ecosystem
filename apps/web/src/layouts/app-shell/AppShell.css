@@ -261,7 +261,6 @@
     color: var(--text-tertiary, #64748b);
     white-space: nowrap;
   }
-
   .ess-mobile-topbar__wordmark {
     font-size: 17px;
     font-weight: 700;
