@@ -1895,7 +1895,6 @@ export function TenantDetailsPage({
             </Stack>
           </Modal>
         )}
-
         {/* 6. Invite / Change Primary Administrator Email Modal */}
         <Modal
           isOpen={isPrimaryAdminModalOpen}
