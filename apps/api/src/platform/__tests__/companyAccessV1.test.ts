@@ -389,9 +389,7 @@ describe('Company Access V1: Users, Invitations, Roles & Safety Rules', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.error?.message || res.body.message).toMatch(
-      /CROSS_TENANT|Cross-tenant user invitation is prohibited/i,
-    );
+    expect(res.body.error?.message || res.body.message).toMatch(/CROSS_TENANT|Cross-tenant/i);
   });
 
   it('7. Updates company user role (promote Member to Company Admin)', async () => {

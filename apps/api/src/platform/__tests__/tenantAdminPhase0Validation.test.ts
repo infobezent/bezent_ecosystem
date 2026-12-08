@@ -89,11 +89,18 @@ describe('Tenant Admin Phase 0: Validation & Service Security Unit Tests', () =>
         findById: overrides.findById ?? vi.fn(),
         findByEmail: vi.fn(),
       };
-      const tenantRepo = { findById: vi.fn().mockResolvedValue({ id: 'tent_a' }) };
+      const tenantRepo = {
+        findById: vi.fn().mockResolvedValue({ id: 'tent_a', status: 'active' }),
+      };
       const companyRepo = {
         findById:
           overrides.findCompanyById ??
-          vi.fn().mockResolvedValue({ id: 'comp_a', tenantId: 'tent_a', name: 'Comp A' }),
+          vi.fn().mockResolvedValue({
+            id: 'comp_a',
+            tenantId: 'tent_a',
+            name: 'Comp A',
+            status: 'active',
+          }),
       };
 
       return new TenantAdminService(
