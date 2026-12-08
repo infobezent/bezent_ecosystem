@@ -489,9 +489,7 @@ export function TenantDetailsPage({
       setIsPrimaryAdminModalOpen(false);
       await fetchTenantOverview();
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Failed to invite primary administrator',
-      );
+      toast.error(err instanceof Error ? err.message : 'Failed to invite primary administrator');
     } finally {
       setIsSubmittingPrimaryAdmin(false);
     }
