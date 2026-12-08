@@ -249,6 +249,50 @@ export interface UpdateCompanyUserRoleDto {
   role: CompanyAccessRole;
 }
 
+export interface TenantAuditLogFilter {
+  search?: string;
+  action?: string;
+  companyId?: string;
+  limit?: number;
+  offset?: number;
+  page?: number;
+}
+
+export interface TenantAuditLogItem {
+  id: string;
+  actorUserId: string | null;
+  actorEmail: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  tenantId: string | null;
+  companyId: string | null;
+  companyName: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface TenantInvitationFilter {
+  search?: string;
+  status?: 'pending' | 'accepted' | 'expired' | 'cancelled';
+  companyId?: string;
+  limit?: number;
+  offset?: number;
+  page?: number;
+}
+
+export interface TenantInvitationItem {
+  id: string;
+  email: string;
+  companyId: string;
+  companyName: string;
+  role: CompanyAccessRole;
+  roleLabel: string;
+  status: 'pending' | 'accepted' | 'expired' | 'cancelled';
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface CompanyRoleOverviewItem {
   code: string;
   name: string;

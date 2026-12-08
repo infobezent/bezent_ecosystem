@@ -5,6 +5,7 @@ import {
   Avatar,
   Badge,
   Button,
+  Card,
   EmptyState,
   FormField,
   Inline,
@@ -12,7 +13,6 @@ import {
   LoadingState,
   Modal,
   Page,
-  PageHeader,
   Select,
   Stack,
   Table,
@@ -21,6 +21,7 @@ import {
   TableHeaderCell,
   TableHead,
   TableRow,
+  TableSkeleton,
   Tabs,
   Toolbar,
 } from '../../../design-system/components';
@@ -79,12 +80,16 @@ export function CompanyAccessPage() {
   const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
 
   // Users data state
+  const PAGE_LIMIT = 50;
   const [users, setUsers] = useState<CompanyAccessUserItem[]>([]);
+  const [total, setTotal] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
   const [loadingUsers, setLoadingUsers] = useState<boolean>(true);
   const [usersError, setUsersError] = useState<string | null>(null);
 
   // Filters & search
   const [search, setSearch] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
   // Modal states
@@ -109,20 +114,40 @@ export function CompanyAccessPage() {
   // Resending invitation state (loading spinner for row)
   const [resendingId, setResendingId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const loadUsers = useCallback(async () => {
     if (!companyId) return;
     try {
       setLoadingUsers(true);
       setUsersError(null);
-      const data = await tenantAdminApi.getCompanyAccessUsers(companyId);
-      setUsers(data);
+      const mappedStatus =
+        statusFilter === 'pending'
+          ? 'pending_invitation'
+          : statusFilter === 'all'
+            ? undefined
+            : statusFilter;
+      const res = await tenantAdminApi.getCompanyAccessUsersPaged(companyId, {
+        search: debouncedSearch.trim() || undefined,
+        status: mappedStatus,
+        limit: PAGE_LIMIT,
+        offset: (page - 1) * PAGE_LIMIT,
+      });
+      setUsers(res.items);
+      setTotal(res.total);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load company users';
       setUsersError(msg);
     } finally {
       setLoadingUsers(false);
     }
-  }, [companyId]);
+  }, [companyId, debouncedSearch, statusFilter, page]);
 
   useEffect(() => {
     if (company) {
@@ -130,21 +155,8 @@ export function CompanyAccessPage() {
     }
   }, [company, loadUsers]);
 
-  // Filtered users list
-  const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
-      if (statusFilter !== 'all') {
-        if (u.status !== statusFilter) return false;
-      }
-      if (search.trim()) {
-        const query = search.trim().toLowerCase();
-        const matchesName = u.name.toLowerCase().includes(query);
-        const matchesEmail = u.email.toLowerCase().includes(query);
-        if (!matchesName && !matchesEmail) return false;
-      }
-      return true;
-    });
-  }, [users, statusFilter, search]);
+  const filteredUsers = users;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 
   // Handlers for Change Role
   const handleOpenChangeRole = (item: CompanyAccessUserItem) => {
@@ -283,12 +295,6 @@ export function CompanyAccessPage() {
         {/* Canonical Selected-Company Workspace Header */}
         <CompanyWorkspaceHeader company={company} activeSection="access" />
 
-        {/* Section Page Header */}
-        <PageHeader
-          title="Access"
-          subtitle="Manage company users, pending invitations, and delegated administrative permissions."
-        />
-
         {/* Access Workspace Tabs */}
         <Tabs
           items={[
@@ -314,8 +320,12 @@ export function CompanyAccessPage() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                   <Select
+                    aria-label="Filter by user status"
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
                     options={[
                       { value: 'all', label: 'All Statuses' },
                       { value: 'active', label: 'Active Members' },
@@ -336,11 +346,37 @@ export function CompanyAccessPage() {
               }
             />
 
-            {usersError && <Alert variant="danger">{usersError}</Alert>}
+            {usersError && (
+              <Alert variant="danger">
+                <Inline gap="sm" align="center" justify="between">
+                  <span>{usersError}</span>
+                  <Button variant="secondary" size="sm" onClick={loadUsers} type="button">
+                    Retry
+                  </Button>
+                </Inline>
+              </Alert>
+            )}
 
             {/* Users Table or Empty States */}
             {loadingUsers ? (
-              <LoadingState label="Loading company users and invitations..." />
+              <Card>
+                <Table hoverable>
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>User</TableHeaderCell>
+                      <TableHeaderCell>Company Role</TableHeaderCell>
+                      <TableHeaderCell>Status</TableHeaderCell>
+                      <TableHeaderCell>Date</TableHeaderCell>
+                      <TableHeaderCell>Actions</TableHeaderCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableSkeleton
+                    rows={6}
+                    columns={5}
+                    label="Loading company users and invitations..."
+                  />
+                </Table>
+              </Card>
             ) : users.length === 0 ? (
               <EmptyState
                 title="No Users in this Company"
@@ -363,107 +399,155 @@ export function CompanyAccessPage() {
                 }}
               />
             ) : (
-              <Table hoverable>
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell>User</TableHeaderCell>
-                    <TableHeaderCell>Company Role</TableHeaderCell>
-                    <TableHeaderCell>Status</TableHeaderCell>
-                    <TableHeaderCell>Date</TableHeaderCell>
-                    <TableHeaderCell>Actions</TableHeaderCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredUsers.map((item, index) => (
-                    <TableRow key={`${item.id}-${index}`}>
-                      {/* User Cell */}
-                      <TableCell>
-                        <Inline gap="sm" align="center">
-                          <Avatar initials={getInitials(item.name)} size="sm" />
-                          <Stack gap="none">
-                            <strong>{item.name}</strong>
-                            <span>{item.email}</span>
-                          </Stack>
-                        </Inline>
-                      </TableCell>
-
-                      {/* Company Role Cell */}
-                      <TableCell>
-                        <Badge variant={item.role === 'company_admin' ? 'info' : 'neutral'}>
-                          {item.roleLabel}
-                        </Badge>
-                      </TableCell>
-
-                      {/* Status Cell */}
-                      <TableCell>
-                        <Badge status={item.status} showDot>
-                          {item.status === 'active'
-                            ? 'Active'
-                            : item.status === 'pending'
-                              ? 'Pending'
-                              : item.status}
-                        </Badge>
-                      </TableCell>
-
-                      {/* Date Cell */}
-                      <TableCell>
-                        <Stack gap="none">
-                          <span>{formatDate(item.addedAt)}</span>
-                          {item.status === 'pending' && item.expiresAt && (
-                            <small>Expires {formatDate(item.expiresAt)}</small>
-                          )}
-                        </Stack>
-                      </TableCell>
-
-                      {/* Actions Cell */}
-                      <TableCell>
-                        <Inline gap="xs" align="center">
-                          {item.type === 'member' ? (
-                            <>
-                              <Button
-                                variant="secondary"
+              <>
+                <Card>
+                  <Table hoverable>
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell>User</TableHeaderCell>
+                        <TableHeaderCell>Company Role</TableHeaderCell>
+                        <TableHeaderCell>Status</TableHeaderCell>
+                        <TableHeaderCell>Date</TableHeaderCell>
+                        <TableHeaderCell>Actions</TableHeaderCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {filteredUsers.map((item, index) => (
+                        <TableRow
+                          key={`${item.invitationId || item.userId || item.email}-${index}`}
+                        >
+                          {/* User Cell */}
+                          <TableCell>
+                            <Inline gap="sm" align="center">
+                              <Avatar
+                                initials={getInitials(item.fullName || item.email)}
                                 size="sm"
-                                onClick={() => handleOpenChangeRole(item)}
-                                type="button"
-                              >
-                                Change Role
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => handleOpenRevoke(item)}
-                                type="button"
-                              >
-                                Revoke
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => handleResendInvitation(item)}
-                                loading={resendingId === item.invitationId}
-                                type="button"
-                              >
-                                Resend
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => handleOpenCancelInvitation(item)}
-                                type="button"
-                              >
-                                Cancel
-                              </Button>
-                            </>
-                          )}
-                        </Inline>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                              />
+                              <Stack gap="none">
+                                <strong>{item.fullName || item.email}</strong>
+                                <span>{item.email}</span>
+                              </Stack>
+                            </Inline>
+                          </TableCell>
+
+                          {/* Company Role Cell */}
+                          <TableCell>
+                            <Badge variant={item.role === 'company_admin' ? 'info' : 'neutral'}>
+                              {item.roleLabel}
+                            </Badge>
+                          </TableCell>
+
+                          {/* Status Cell */}
+                          <TableCell>
+                            <Badge
+                              status={
+                                item.status === 'pending_invitation'
+                                  ? 'pending'
+                                  : item.status === 'revoked'
+                                    ? 'inactive'
+                                    : item.status
+                              }
+                              showDot
+                            >
+                              {item.statusLabel ||
+                                (item.status === 'active'
+                                  ? 'Active'
+                                  : item.status === 'pending_invitation'
+                                    ? 'Pending Invitation'
+                                    : item.status)}
+                            </Badge>
+                          </TableCell>
+
+                          {/* Date Cell */}
+                          <TableCell>
+                            <Stack gap="none">
+                              <span>
+                                {formatDate(item.isInvitation ? item.invitedAt : item.joinedAt)}
+                              </span>
+                              {item.status === 'pending_invitation' && item.expiresAt && (
+                                <small>Expires {formatDate(item.expiresAt)}</small>
+                              )}
+                            </Stack>
+                          </TableCell>
+
+                          {/* Actions Cell */}
+                          <TableCell>
+                            <Inline gap="xs" align="center">
+                              {!item.isInvitation ? (
+                                <>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleOpenChangeRole(item)}
+                                    type="button"
+                                  >
+                                    Change Role
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleOpenRevoke(item)}
+                                    type="button"
+                                  >
+                                    Revoke
+                                  </Button>
+                                </>
+                              ) : (
+                                <>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleResendInvitation(item)}
+                                    loading={resendingId === item.invitationId}
+                                    type="button"
+                                  >
+                                    Resend
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleOpenCancelInvitation(item)}
+                                    type="button"
+                                  >
+                                    Cancel
+                                  </Button>
+                                </>
+                              )}
+                            </Inline>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Card>
+                {totalPages > 1 && (
+                  <Inline gap="sm" justify="between" align="center">
+                    <span className="bezent-text-muted">
+                      Page {page} of {totalPages} ({total} total)
+                    </span>
+                    <Inline gap="xs">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={page <= 1 || loadingUsers}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        type="button"
+                      >
+                        Previous
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={page >= totalPages || loadingUsers}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        type="button"
+                      >
+                        Next
+                      </Button>
+                    </Inline>
+                  </Inline>
+                )}
+              </>
             )}
           </Stack>
         )}
@@ -491,7 +575,7 @@ export function CompanyAccessPage() {
             }
           }}
           title="Change Company Role"
-          description={`Update delegated company role for ${changeRoleTarget.name}.`}
+          description={`Update delegated company role for ${changeRoleTarget.fullName || changeRoleTarget.email}.`}
           size="sm"
           footer={
             <Inline gap="sm" justify="end">
@@ -520,7 +604,7 @@ export function CompanyAccessPage() {
             <Stack gap="xs">
               <strong>User:</strong>
               <span>
-                {changeRoleTarget.name} ({changeRoleTarget.email})
+                {changeRoleTarget.fullName || changeRoleTarget.email} ({changeRoleTarget.email})
               </span>
             </Stack>
 
@@ -555,7 +639,7 @@ export function CompanyAccessPage() {
             }
           }}
           title="Revoke Company Access"
-          description={`Are you sure you want to remove ${revokeTarget.name}'s access to this company?`}
+          description={`Are you sure you want to remove ${revokeTarget.fullName || revokeTarget.email}'s access to this company?`}
           size="sm"
           footer={
             <Inline gap="sm" justify="end">

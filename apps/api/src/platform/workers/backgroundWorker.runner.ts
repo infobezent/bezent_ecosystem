@@ -6,7 +6,7 @@ import { provisioningJobService } from '../provisioning/service/provisioningJob.
 import { emailService } from '../email/service/email.service.js';
 import { auditService } from '../audit/service/audit.service.js';
 
-class BackgroundWorkerRunner {
+export class BackgroundWorkerRunner {
   private outboxTimer: NodeJS.Timeout | null = null;
   private subscriptionTimer: NodeJS.Timeout | null = null;
   private provisioningTimer: NodeJS.Timeout | null = null;
@@ -92,7 +92,8 @@ class BackgroundWorkerRunner {
       });
       this.stats.outboxDispatchedCount += result.succeeded;
       return result.succeeded;
-    } catch {
+    } catch (err) {
+      console.error('[BackgroundWorkerRunner] Outbox dispatch batch failed:', err);
       return 0;
     }
   }
@@ -187,8 +188,8 @@ class BackgroundWorkerRunner {
 
       this.stats.subscriptionsActivatedCount += activated;
       this.stats.subscriptionsExpiredCount += expired;
-    } catch {
-      // Safe sweep failure catch
+    } catch (err) {
+      console.error('[BackgroundWorkerRunner] Subscription sweep failed:', err);
     }
 
     return { activated, expired };
@@ -206,8 +207,8 @@ class BackgroundWorkerRunner {
         this.stats.jobsProcessedCount++;
         return 1;
       }
-    } catch {
-      // Safe catch
+    } catch (err) {
+      console.error('[BackgroundWorkerRunner] Provisioning job processing failed:', err);
     }
     return 0;
   }

@@ -3,14 +3,17 @@ import {
   Modal,
   Button,
   Input,
-  Textarea,
   FormField,
   Inline,
   Stack,
   Alert,
+  Switch,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useOptionalAuth } from '../../../../platform/auth';
 import type { LetterFormatItem } from './types';
+import { TemplateBodyEditor } from './components/TemplateBodyEditor';
+import { renderTemplateBodyHtml } from './components/templateMarkdown';
 
 interface LetterFormatModalProps {
   isOpen: boolean;
@@ -42,9 +45,14 @@ function LetterFormatModalInner({
   const [referencePattern, setReferencePattern] = useState(letter.referencePattern);
   const [authorizerRole, setAuthorizerRole] = useState(letter.authorizerRole);
   const [bodyContent, setBodyContent] = useState(letter.bodyContent);
+  const [showCompanyLogo, setShowCompanyLogo] = useState(letter.showCompanyLogo);
   const [previewMode, setPreviewMode] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+
+  const activeCompany = useOptionalAuth()?.activeCompany;
+  const companyLogoUrl = activeCompany?.logoUrl;
+  const companyName = activeCompany?.companyName;
 
   const handleSave = () => {
     onSave({
@@ -53,6 +61,7 @@ function LetterFormatModalInner({
       referencePattern,
       authorizerRole,
       bodyContent,
+      showCompanyLogo,
     });
     setIsSaved(true);
     setTimeout(() => {
@@ -69,16 +78,34 @@ function LetterFormatModalInner({
     }, 400);
   };
 
-  const insertTag = (tag: string) => {
-    setBodyContent((prev) => prev + ' ' + tag);
-  };
-
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      variant="drawer"
+      size="drawer"
       title={`Official Letter Format: ${letter.name}`}
-      size="lg"
+      description={`${letter.type.replace(/_/g, ' ')} · ${authorizerRole}`}
+      headerBottom={
+        <Inline gap="xs">
+          <Button
+            size="sm"
+            variant={!previewMode ? 'primary' : 'secondary'}
+            onClick={() => setPreviewMode(false)}
+            type="button"
+          >
+            Format Editor
+          </Button>
+          <Button
+            size="sm"
+            variant={previewMode ? 'primary' : 'secondary'}
+            onClick={() => setPreviewMode(true)}
+            type="button"
+          >
+            Letterhead Preview
+          </Button>
+        </Inline>
+      }
       footer={
         <Inline gap="sm" justify="between" align="center" className="w-full">
           <Button variant="secondary" onClick={handlePrint} type="button" disabled={isPrinting}>
@@ -104,44 +131,21 @@ function LetterFormatModalInner({
           </Alert>
         )}
 
-        {/* Top Meta info */}
-        <div className="bezent-template-meta-strip">
-          <div className="bezent-template-meta-item">
-            <span className="bezent-template-meta-label">Document Type:</span>
-            <span className="bezent-template-meta-val bezent-template-meta-tag">{letter.type}</span>
-          </div>
-          <div className="bezent-template-meta-item">
-            <span className="bezent-template-meta-label">Authorizing Signatory:</span>
-            <span className="bezent-template-meta-val">{authorizerRole}</span>
-          </div>
-        </div>
-
-        {/* Mode Toggle */}
-        <Inline gap="xs" justify="end">
-          <Button
-            size="sm"
-            variant={!previewMode ? 'primary' : 'secondary'}
-            onClick={() => setPreviewMode(false)}
-            type="button"
-          >
-            Format Editor
-          </Button>
-          <Button
-            size="sm"
-            variant={previewMode ? 'primary' : 'secondary'}
-            onClick={() => setPreviewMode(true)}
-            type="button"
-          >
-            Letterhead Preview
-          </Button>
-        </Inline>
-
         {previewMode ? (
           <div className="bezent-letter-preview-sheet">
             {/* Corporate Letterhead */}
             <div className="bezent-letter-head">
+              {showCompanyLogo && companyLogoUrl && (
+                <img
+                  src={companyLogoUrl}
+                  alt={companyName || 'Company logo'}
+                  className="bezent-letter-head__logo"
+                />
+              )}
               <div className="bezent-letter-head__brand">
-                <h2 className="bezent-letter-head__company">BEZENT DEMO PRIVATE LIMITED</h2>
+                <h2 className="bezent-letter-head__company">
+                  {(companyName || 'BEZENT DEMO PRIVATE LIMITED').toUpperCase()}
+                </h2>
                 <p className="bezent-letter-head__address">
                   Zentram Towers, Tech Corridor, OMR, Chennai, Tamil Nadu - 600096, India
                 </p>
@@ -155,7 +159,10 @@ function LetterFormatModalInner({
 
             {/* Letter Content Preview */}
             <div className="bezent-letter-body">
-              <pre className="bezent-letter-pre">{bodyContent}</pre>
+              <div
+                className="bezent-letter-pre"
+                dangerouslySetInnerHTML={{ __html: renderTemplateBodyHtml(bodyContent) }}
+              />
             </div>
 
             {/* Formal Seal & Signatory Block */}
@@ -201,30 +208,24 @@ function LetterFormatModalInner({
               />
             </FormField>
 
-            <div>
-              <label className="bezent-template-tags-title">
-                Available Document Placeholders (Click to insert):
-              </label>
-              <div className="bezent-template-tags-list">
-                {letter.mergeTags.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className="bezent-template-tag-chip bezent-template-tag-chip--purple"
-                    onClick={() => insertTag(tag)}
-                    title="Click to insert at cursor"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <Inline justify="between" align="center">
+              <span>Show company logo on letterhead</span>
+              <Switch
+                checked={showCompanyLogo}
+                onChange={(e) => setShowCompanyLogo(e.target.checked)}
+                aria-label="Show company logo on letterhead"
+              />
+            </Inline>
 
             <FormField label="Official Letter Text & Clauses" required>
-              <Textarea
-                rows={12}
+              <TemplateBodyEditor
+                id="letter-template-body"
                 value={bodyContent}
-                onChange={(e) => setBodyContent(e.target.value)}
+                onChange={setBodyContent}
+                mergeTags={letter.mergeTags}
+                tagsLabel="Available Document Placeholders (Click to insert):"
+                tagVariant="purple"
+                rows={12}
                 placeholder="Enter formal letter text..."
               />
             </FormField>

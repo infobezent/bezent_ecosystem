@@ -61,12 +61,6 @@ export const SUPER_ADMIN_NAV_CATEGORIES: readonly NavCategory[] = [
     description: 'Support cases and controlled time-bound customer access.',
     icon: 'support',
   },
-  {
-    id: 'settings',
-    label: 'Settings',
-    description: 'Global platform configuration and environment parameters.',
-    icon: 'settings',
-  },
 ];
 
 export const SUPER_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
@@ -102,10 +96,10 @@ export const SUPER_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
     sidebar: true,
   },
 
-  // 03. Subscriptions
+  // 03. Subscriptions / Billing
   {
     id: 'subscriptions',
-    label: 'Subscriptions',
+    label: 'Billing',
     flyoutTitle: 'Subscriptions',
     subtitle: 'Plans, tenant subscriptions, and entitlements',
     icon: 'documents',
@@ -240,27 +234,6 @@ export const SUPER_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
         label: 'Controlled Support Access',
         icon: 'security',
         path: 'support/access',
-      },
-    ],
-  },
-
-  // 08. Settings
-  {
-    id: 'settings',
-    label: 'Settings',
-    flyoutTitle: 'Settings',
-    subtitle: 'Platform Configuration',
-    icon: 'settings',
-    segment: 'settings',
-    description: 'Platform configuration and environment settings.',
-    categoryId: 'settings',
-    sidebar: true,
-    children: [
-      {
-        id: 'platform-config',
-        label: 'Platform Configuration',
-        icon: 'settings',
-        path: 'settings',
       },
     ],
   },

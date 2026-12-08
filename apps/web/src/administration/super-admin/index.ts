@@ -1,3 +1,4 @@
+import '../../design-system/styles/applications/super-admin/super-admin.css';
 import type { BezentApplication } from '../../shared/types/application';
 import { superAdminNavigation } from './navigation/superAdminNavigation';
 import {

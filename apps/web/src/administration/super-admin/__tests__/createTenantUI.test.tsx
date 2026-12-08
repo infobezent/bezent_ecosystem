@@ -122,7 +122,7 @@ describe('Super Admin — Phase 03B Create Tenant Wizard UI', () => {
       expect(tenantsGroup?.children).toBeUndefined();
     });
 
-    it('renders CreateTenantPage header and subtitle under /super-admin/tenants/create', () => {
+    it('renders CreateTenantPage header under /super-admin/tenants/create', () => {
       const html = renderToStaticMarkup(
         <MemoryRouter initialEntries={['/super-admin/tenants/create']}>
           <Routes>
@@ -135,7 +135,7 @@ describe('Super Admin — Phase 03B Create Tenant Wizard UI', () => {
       );
 
       expect(html).toContain('Create Tenant');
-      expect(html).toContain(
+      expect(html).not.toContain(
         'Set up a new customer organization, administrator, and application access.',
       );
     });
@@ -193,28 +193,25 @@ describe('Super Admin — Phase 03B Create Tenant Wizard UI', () => {
       expect(html).toContain('IANA Timezone');
     });
 
-    it('displays server-generated immutable Tenant ID notification', () => {
+    it('displays auto-generated Tenant ID preview hint', () => {
       const html = renderToStaticMarkup(
         <MemoryRouter>
           <CreateTenantPage initialStep={1} initialPlans={mockPlans} />
         </MemoryRouter>,
       );
 
-      expect(html).toContain('Tenant ID will be generated automatically.');
-      expect(html).toContain(
-        'Immutable system identifier assigned by the platform backend upon creation.',
-      );
+      expect(html).toContain('Auto-generated Tenant ID');
     });
 
-    it('renders location and registration sections with proper IANA timezone options', () => {
+    it('renders location and registration fields with proper IANA timezone options', () => {
       const html = renderToStaticMarkup(
         <MemoryRouter>
           <CreateTenantPage initialStep={1} initialPlans={mockPlans} />
         </MemoryRouter>,
       );
 
-      expect(html).toContain('Location &amp; Regional Settings');
-      expect(html).toContain('Corporate Identifiers');
+      expect(html).toContain('Registration Number');
+      expect(html).toContain('Tax Identifier');
       expect(html).toContain('America/New_York');
       expect(html).toContain('UTC');
     });

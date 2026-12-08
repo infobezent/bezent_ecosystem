@@ -5,16 +5,18 @@ import {
   Card,
   Stack,
   Inline,
+  StatStrip,
   Table,
   TableHead,
   TableBody,
   TableRow,
   TableHeaderCell,
   TableCell,
+  TableSkeleton,
   Button,
+  IconButton,
   Select,
   Alert,
-  LoadingState,
   EmptyState,
   Modal,
   Toolbar,
@@ -103,61 +105,88 @@ export function AuditLogsPage() {
 
   return (
     <Page>
-      <PageHeader
-        title="Administrative Audit Logs"
-        subtitle="Review administrative actions, access changes, customer lifecycle events, and application entitlement activity across BEZENT."
-      />
+      <Stack gap="lg">
+        <PageHeader
+          title="Administrative Audit Logs"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={fetchLogs}
+              leftIcon={<BezentIcon name="refresh" size={14} color="currentColor" />}
+            >
+              Refresh
+            </Button>
+          }
+        />
 
-      {error && (
-        <Alert variant="error" title="Error" onDismiss={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+        <StatStrip
+          columns={4}
+          loading={loading}
+          aria-label="Audit logs summary"
+          items={[
+            {
+              key: 'total-events',
+              label: 'Total Events',
+              tone: 'neutral',
+              value: total,
+            },
+            {
+              key: 'showing-events',
+              label: 'Showing',
+              tone: 'blue',
+              value: logs.length,
+            },
+            {
+              key: 'current-page',
+              label: 'Current Page',
+              tone: 'teal',
+              value: page,
+            },
+            {
+              key: 'total-pages',
+              label: 'Total Pages',
+              tone: 'success',
+              value: totalPages,
+            },
+          ]}
+        />
 
-      <Card>
-        <Stack gap="md">
-          {/* Toolbar */}
-          <Toolbar
-            left={
-              <Inline gap="md" align="center">
-                <Select
-                  value={selectedTenantId}
-                  onChange={(e) => handleTenantChange(e.target.value)}
-                  options={[
-                    { value: 'all', label: 'All Customers' },
-                    ...tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` })),
-                  ]}
-                />
-                <Select
-                  value={selectedAction}
-                  onChange={(e) => handleActionChange(e.target.value)}
-                  options={CANONICAL_AUDIT_FILTER_OPTIONS}
-                />
-              </Inline>
-            }
-            right={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={fetchLogs}
-                leftIcon={<BezentIcon name="refresh" size={14} color="currentColor" />}
-              >
-                Refresh
-              </Button>
-            }
-          />
+        {/* Single-row Filter Toolbar */}
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center">
+              <Select
+                value={selectedTenantId}
+                onChange={(e) => handleTenantChange(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Customers' },
+                  ...tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` })),
+                ]}
+              />
+              <Select
+                value={selectedAction}
+                onChange={(e) => handleActionChange(e.target.value)}
+                options={CANONICAL_AUDIT_FILTER_OPTIONS}
+              />
+            </Inline>
+          }
+          right={
+            <Badge variant="neutral" size="md">
+              {total} Records
+            </Badge>
+          }
+        />
 
-          {loading && <LoadingState label="Loading audit logs..." />}
+        {error && (
+          <Alert variant="error" title="Error" onDismiss={() => setError(null)}>
+            {error}
+          </Alert>
+        )}
 
-          {!loading && logs.length === 0 && (
-            <EmptyState
-              title="No audit events found"
-              description="No administrative activities have been recorded matching this filter."
-            />
-          )}
-
-          {!loading && logs.length > 0 && (
-            <Table>
+        <Card>
+          <Stack gap="md">
+            <Table compact hoverable>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>Event</TableHeaderCell>
@@ -165,208 +194,219 @@ export function AuditLogsPage() {
                   <TableHeaderCell>Customer / Scope</TableHeaderCell>
                   <TableHeaderCell>Actor</TableHeaderCell>
                   <TableHeaderCell>Timestamp</TableHeaderCell>
-                  <TableHeaderCell>Details</TableHeaderCell>
+                  <TableHeaderCell align="right">Details</TableHeaderCell>
                 </TableRow>
               </TableHead>
-              <TableBody>
-                {logs.map((log) => {
-                  const target = resolveAuditTarget(log, tenantMap);
-                  const context = resolveAuditContext(log, tenantMap);
-                  const timestamp = formatAuditTimestamp(log.createdAt);
-
-                  return (
-                    <TableRow key={log.id}>
-                      {/* EVENT */}
-                      <TableCell>
-                        <Stack gap="xs">
-                          <Inline gap="xs" align="center">
-                            <Badge variant={getAuditActionBadgeVariant(log.action)}>
-                              {formatAuditAction(log.action)}
-                            </Badge>
-                          </Inline>
-                        </Stack>
-                      </TableCell>
-
-                      {/* TARGET */}
-                      <TableCell>
-                        <Stack gap="xs">
-                          <strong>{target.label}</strong>
-                          <span className="bezent-caption">{target.type}</span>
-                        </Stack>
-                      </TableCell>
-
-                      {/* CUSTOMER / SCOPE */}
-                      <TableCell>
-                        <Stack gap="xs">
-                          <span>{context.customer}</span>
-                          {context.company && (
-                            <span className="bezent-caption">{context.company}</span>
-                          )}
-                        </Stack>
-                      </TableCell>
-
-                      {/* ACTOR */}
-                      <TableCell>
-                        <Stack gap="xs">
-                          <span>{log.actorEmail || 'System'}</span>
-                          {log.actorUserId && (
-                            <span className="bezent-caption">{log.actorUserId}</span>
-                          )}
-                        </Stack>
-                      </TableCell>
-
-                      {/* TIMESTAMP */}
-                      <TableCell>
-                        <Stack gap="xs">
-                          <span>{timestamp.date}</span>
-                          <span className="bezent-caption">{timestamp.time}</span>
-                        </Stack>
-                      </TableCell>
-
-                      {/* DETAILS */}
-                      <TableCell>
-                        <Button variant="ghost" size="sm" onClick={() => setActiveLog(log)}>
-                          View Details
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-
-          {/* Server-Side Pagination */}
-          {!loading && total > 0 && (
-            <Toolbar
-              left={
-                <span className="bezent-caption">
-                  Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of{' '}
-                  {total} records
-                </span>
-              }
-              right={
-                <Inline gap="sm" align="center">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Previous
-                  </Button>
-                  <span className="bezent-caption">
-                    Page {page} of {totalPages}
-                  </span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Next
-                  </Button>
-                </Inline>
-              }
-            />
-          )}
-        </Stack>
-      </Card>
-
-      {/* Structured Details Modal */}
-      {activeLog && (
-        <Modal
-          isOpen={Boolean(activeLog)}
-          onClose={() => setActiveLog(null)}
-          title="Audit Event Details"
-          description="Sanitized administrative event parameters and operational context"
-          footer={
-            <Button variant="secondary" onClick={() => setActiveLog(null)}>
-              Close
-            </Button>
-          }
-        >
-          <Stack gap="md">
-            {/* Event Summary */}
-            <Inline gap="sm" align="center">
-              <Badge variant={getAuditActionBadgeVariant(activeLog.action)}>
-                {formatAuditAction(activeLog.action)}
-              </Badge>
-              <code>{activeLog.action}</code>
-            </Inline>
-
-            <Divider />
-
-            {/* Context Fields */}
-            <Stack gap="sm">
-              <Inline gap="sm" justify="between">
-                <span className="bezent-caption">Timestamp:</span>
-                <strong>{formatAuditTimestamp(activeLog.createdAt).full}</strong>
-              </Inline>
-
-              <Inline gap="sm" justify="between">
-                <span className="bezent-caption">Actor:</span>
-                <span>
-                  {activeLog.actorEmail || 'System Process'}{' '}
-                  {activeLog.actorUserId ? `(${activeLog.actorUserId})` : ''}
-                </span>
-              </Inline>
-
-              <Inline gap="sm" justify="between">
-                <span className="bezent-caption">Customer Scope:</span>
-                <span>{resolveAuditContext(activeLog, tenantMap).customer}</span>
-              </Inline>
-
-              {resolveAuditContext(activeLog, tenantMap).company && (
-                <Inline gap="sm" justify="between">
-                  <span className="bezent-caption">Company Scope:</span>
-                  <span>{resolveAuditContext(activeLog, tenantMap).company}</span>
-                </Inline>
-              )}
-
-              <Inline gap="sm" justify="between">
-                <span className="bezent-caption">Target:</span>
-                <span>
-                  <strong>{resolveAuditTarget(activeLog, tenantMap).label}</strong>{' '}
-                  <span className="bezent-caption">
-                    ({resolveAuditTarget(activeLog, tenantMap).type}: {activeLog.targetId})
-                  </span>
-                </span>
-              </Inline>
-
-              <Inline gap="sm" justify="between">
-                <span className="bezent-caption">Event ID:</span>
-                <code>{activeLog.id}</code>
-              </Inline>
-            </Stack>
-
-            <Divider />
-
-            {/* Safe Structured Metadata */}
-            <Stack gap="xs">
-              <strong>Event Parameters & Metadata</strong>
-              {activeLog.metadata && Object.keys(activeLog.metadata).length > 0 ? (
-                <Stack gap="xs">
-                  {Object.entries(activeLog.metadata).map(([key, val]) => (
-                    <Inline key={key} gap="sm" justify="between" align="center">
-                      <code className="bezent-caption">{key}</code>
-                      {val === '[REDACTED]' ? (
-                        <Badge variant="warning">Redacted</Badge>
-                      ) : typeof val === 'object' && val !== null ? (
-                        <code className="bezent-caption">{JSON.stringify(val)}</code>
-                      ) : (
-                        <span>{String(val)}</span>
-                      )}
-                    </Inline>
-                  ))}
-                </Stack>
+              {loading ? (
+                <TableSkeleton rows={8} columns={6} label="Loading audit logs..." />
+              ) : logs.length === 0 ? (
+                <TableBody>
+                  <TableRow>
+                    <TableCell colSpan={6}>
+                      <EmptyState
+                        title="No audit events found"
+                        description="No administrative activities have been recorded matching this filter."
+                      />
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
               ) : (
-                <span className="bezent-caption">No additional metadata recorded</span>
+                <TableBody>
+                  {logs.map((log) => {
+                    const target = resolveAuditTarget(log, tenantMap);
+                    const context = resolveAuditContext(log, tenantMap);
+                    const timestamp = formatAuditTimestamp(log.createdAt);
+
+                    return (
+                      <TableRow key={log.id}>
+                        {/* EVENT */}
+                        <TableCell>
+                          <Badge variant={getAuditActionBadgeVariant(log.action)}>
+                            {formatAuditAction(log.action)}
+                          </Badge>
+                        </TableCell>
+
+                        {/* TARGET */}
+                        <TableCell>
+                          <Stack gap="xs">
+                            <strong>{target.label}</strong>
+                            <span className="bezent-caption">{target.type}</span>
+                          </Stack>
+                        </TableCell>
+
+                        {/* CUSTOMER / SCOPE */}
+                        <TableCell>
+                          <Stack gap="xs">
+                            <span>{context.customer}</span>
+                            {context.company && (
+                              <span className="bezent-caption">{context.company}</span>
+                            )}
+                          </Stack>
+                        </TableCell>
+
+                        {/* ACTOR */}
+                        <TableCell>
+                          <Stack gap="xs">
+                            <span>{log.actorEmail || 'System'}</span>
+                            {log.actorUserId && (
+                              <span className="bezent-caption">{log.actorUserId}</span>
+                            )}
+                          </Stack>
+                        </TableCell>
+
+                        {/* TIMESTAMP */}
+                        <TableCell>
+                          <Stack gap="xs">
+                            <span>{timestamp.date}</span>
+                            <span className="bezent-caption">{timestamp.time}</span>
+                          </Stack>
+                        </TableCell>
+
+                        {/* DETAILS */}
+                        <TableCell align="right">
+                          <IconButton label="View Details" onClick={() => setActiveLog(log)}>
+                            <BezentIcon name="eye" size={16} color="currentColor" />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
               )}
-            </Stack>
+            </Table>
+
+            {/* Server-Side Pagination */}
+            {!loading && total > 0 && (
+              <Toolbar
+                left={
+                  <span className="bezent-caption">
+                    Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of{' '}
+                    {total} records
+                  </span>
+                }
+                right={
+                  <Inline gap="sm" align="center">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span className="bezent-caption">
+                      Page {page} of {totalPages}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                    >
+                      Next
+                    </Button>
+                  </Inline>
+                }
+              />
+            )}
           </Stack>
-        </Modal>
-      )}
+        </Card>
+
+        {/* Structured Details Modal */}
+        {activeLog && (
+          <Modal
+            isOpen={Boolean(activeLog)}
+            onClose={() => setActiveLog(null)}
+            title="Audit Event Details"
+            description="Sanitized administrative event parameters and operational context"
+            footer={
+              <Button variant="secondary" onClick={() => setActiveLog(null)}>
+                Close
+              </Button>
+            }
+          >
+            <Stack gap="md">
+              {/* Event Summary */}
+              <Inline gap="sm" align="center">
+                <Badge variant={getAuditActionBadgeVariant(activeLog.action)}>
+                  {formatAuditAction(activeLog.action)}
+                </Badge>
+                <code>{activeLog.action}</code>
+              </Inline>
+
+              <Divider />
+
+              {/* Context Fields */}
+              <Stack gap="sm">
+                <Inline gap="sm" justify="between">
+                  <span className="bezent-caption">Timestamp:</span>
+                  <strong>{formatAuditTimestamp(activeLog.createdAt).full}</strong>
+                </Inline>
+
+                <Inline gap="sm" justify="between">
+                  <span className="bezent-caption">Actor:</span>
+                  <span>
+                    {activeLog.actorEmail || 'System Process'}{' '}
+                    {activeLog.actorUserId ? `(${activeLog.actorUserId})` : ''}
+                  </span>
+                </Inline>
+
+                <Inline gap="sm" justify="between">
+                  <span className="bezent-caption">Customer Scope:</span>
+                  <span>{resolveAuditContext(activeLog, tenantMap).customer}</span>
+                </Inline>
+
+                {resolveAuditContext(activeLog, tenantMap).company && (
+                  <Inline gap="sm" justify="between">
+                    <span className="bezent-caption">Company Scope:</span>
+                    <span>{resolveAuditContext(activeLog, tenantMap).company}</span>
+                  </Inline>
+                )}
+
+                <Inline gap="sm" justify="between">
+                  <span className="bezent-caption">Target:</span>
+                  <span>
+                    <strong>{resolveAuditTarget(activeLog, tenantMap).label}</strong>{' '}
+                    <span className="bezent-caption">
+                      ({resolveAuditTarget(activeLog, tenantMap).type}: {activeLog.targetId})
+                    </span>
+                  </span>
+                </Inline>
+
+                <Inline gap="sm" justify="between">
+                  <span className="bezent-caption">Event ID:</span>
+                  <code>{activeLog.id}</code>
+                </Inline>
+              </Stack>
+
+              <Divider />
+
+              {/* Safe Structured Metadata */}
+              <Stack gap="xs">
+                <strong>Event Parameters & Metadata</strong>
+                {activeLog.metadata && Object.keys(activeLog.metadata).length > 0 ? (
+                  <Stack gap="xs">
+                    {Object.entries(activeLog.metadata).map(([key, val]) => (
+                      <Inline key={key} gap="sm" justify="between" align="center">
+                        <code className="bezent-caption">{key}</code>
+                        {val === '[REDACTED]' ? (
+                          <Badge variant="warning">Redacted</Badge>
+                        ) : typeof val === 'object' && val !== null ? (
+                          <code className="bezent-caption">{JSON.stringify(val)}</code>
+                        ) : (
+                          <span>{String(val)}</span>
+                        )}
+                      </Inline>
+                    ))}
+                  </Stack>
+                ) : (
+                  <span className="bezent-caption">No additional metadata recorded</span>
+                )}
+              </Stack>
+            </Stack>
+          </Modal>
+        )}
+      </Stack>
     </Page>
   );
 }

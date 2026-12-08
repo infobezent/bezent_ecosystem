@@ -23,7 +23,6 @@ import type {
   WorkspaceId,
 } from '../../../platform/auth/authApi';
 import { TenantAdminDashboardPage } from '../pages/TenantAdminDashboardPage';
-import { TenantDetailsPage } from '../pages/TenantDetailsPage';
 import { TenantProfilePage } from '../pages/TenantProfilePage';
 import { TenantAdminContext, type TenantAdminContextValue } from '../context/TenantAdminContext';
 import { tenantAdminApi, TenantAdminApiError } from '../api/tenantAdminApi';
@@ -131,18 +130,30 @@ describe('Tenant Admin Navigation Catalog — Frozen V1 IA & Integrity', () => {
     }
   });
 
-  it('3. navigation renders exactly the 5 frozen V1 sections', () => {
+  it('3. navigation renders the 5 canonical Tenant Admin sections', () => {
     const categoryIds = TENANT_ADMIN_NAV_CATEGORIES.map((c) => c.id);
-    expect(categoryIds).toEqual(['overview', 'tenant', 'access', 'applications', 'governance']);
+    expect(categoryIds).toEqual([
+      'overview',
+      'organization',
+      'workforce-access',
+      'applications',
+      'governance',
+    ]);
 
     const destinationIds = TENANT_ADMIN_NAV_DESTINATIONS.map((d) => d.id);
-    expect(destinationIds).toEqual(['overview', 'tenant', 'access', 'applications', 'governance']);
+    expect(destinationIds).toEqual([
+      'overview',
+      'organization',
+      'workforce-access',
+      'applications',
+      'governance',
+    ]);
   });
 
   it('satisfies single-destination vs flyout rules', () => {
     const overview = destinations.find((d) => d.id === 'overview')!;
-    const tenant = destinations.find((d) => d.id === 'tenant')!;
-    const access = destinations.find((d) => d.id === 'access')!;
+    const organization = destinations.find((d) => d.id === 'organization')!;
+    const access = destinations.find((d) => d.id === 'workforce-access')!;
     const applications = destinations.find((d) => d.id === 'applications')!;
     const governance = destinations.find((d) => d.id === 'governance')!;
 
@@ -156,13 +167,13 @@ describe('Tenant Admin Navigation Catalog — Frozen V1 IA & Integrity', () => {
     expect(governance.children?.length).toBe(1);
     expect(canItemOpenFlyout(governanceItem)).toBe(false);
 
-    // Tenant, Access, Applications have >= 2 children -> open SubNavFlyout
-    const tenantItem = shellItems.find((item) => item.id === 'tenant')!;
-    expect(tenant.children?.length).toBe(2);
-    expect(canItemOpenFlyout(tenantItem)).toBe(true);
+    // Organization, Access, Applications have >= 2 children -> open SubNavFlyout
+    const orgItem = shellItems.find((item) => item.id === 'organization')!;
+    expect(organization.children?.length).toBe(2);
+    expect(canItemOpenFlyout(orgItem)).toBe(true);
 
-    const accessItem = shellItems.find((item) => item.id === 'access')!;
-    expect(access.children?.length).toBe(2);
+    const accessItem = shellItems.find((item) => item.id === 'workforce-access')!;
+    expect(access.children?.length).toBe(3);
     expect(canItemOpenFlyout(accessItem)).toBe(true);
 
     const applicationsItem = shellItems.find((item) => item.id === 'applications')!;
@@ -185,31 +196,31 @@ describe('Tenant Admin Navigation Catalog — Frozen V1 IA & Integrity', () => {
     expect(r1?.destinationId).toBe('overview');
     expect(r1?.childId).toBe('dashboard');
 
-    // Tenant / Details
+    // Organization / Details
     const r2 = resolveActiveNavigation(
       app.navigation,
       app.basePath,
       '/tenant-admin/tenant/details',
     );
-    expect(r2?.destinationId).toBe('tenant');
+    expect(r2?.destinationId).toBe('organization');
     expect(r2?.childId).toBe('tenant-details');
 
-    // Tenant / Companies
+    // Organization / Companies
     const r3 = resolveActiveNavigation(
       app.navigation,
       app.basePath,
       '/tenant-admin/tenant/companies',
     );
-    expect(r3?.destinationId).toBe('tenant');
+    expect(r3?.destinationId).toBe('organization');
     expect(r3?.childId).toBe('companies');
 
-    // Access / Users
+    // Workforce & Access / Members
     const r4 = resolveActiveNavigation(
       app.navigation,
       app.basePath,
       '/tenant-admin/access/users/members',
     );
-    expect(r4?.destinationId).toBe('access');
+    expect(r4?.destinationId).toBe('workforce-access');
     expect(r4?.childId).toBe('users');
 
     // Applications / Access
@@ -230,65 +241,59 @@ describe('Tenant Admin Navigation Catalog — Frozen V1 IA & Integrity', () => {
     expect(r6?.destinationId).toBe('governance');
     expect(r6?.childId).toBe('audit-logs');
 
-    // Deep-links across Tenant hierarchy
+    // Deep-links across Organization hierarchy
     expect(
       resolveActiveNavigation(app.navigation, app.basePath, '/tenant-admin/tenant/companies/new')
         ?.destinationId,
-    ).toBe('tenant');
+    ).toBe('organization');
     expect(
       resolveActiveNavigation(
         app.navigation,
         app.basePath,
         '/tenant-admin/tenant/companies/comp_001/overview',
       )?.destinationId,
-    ).toBe('tenant');
+    ).toBe('organization');
     expect(
       resolveActiveNavigation(
         app.navigation,
         app.basePath,
         '/tenant-admin/tenant/companies/comp_001/details',
       )?.destinationId,
-    ).toBe('tenant');
+    ).toBe('organization');
     expect(
       resolveActiveNavigation(
         app.navigation,
         app.basePath,
         '/tenant-admin/tenant/companies/comp_001/organization/structure',
       )?.destinationId,
-    ).toBe('tenant');
+    ).toBe('organization');
     expect(
       resolveActiveNavigation(
         app.navigation,
         app.basePath,
         '/tenant-admin/tenant/companies/comp_001/organization/departments',
       )?.destinationId,
-    ).toBe('tenant');
+    ).toBe('organization');
     expect(
       resolveActiveNavigation(
         app.navigation,
         app.basePath,
         '/tenant-admin/tenant/companies/comp_001/organization/locations',
       )?.destinationId,
-    ).toBe('tenant');
+    ).toBe('organization');
 
-    // Deep-links across Access hierarchy
+    // Deep-links across Workforce & Access hierarchy
     expect(
       resolveActiveNavigation(
         app.navigation,
         app.basePath,
         '/tenant-admin/access/users/invitations',
       )?.destinationId,
-    ).toBe('access');
+    ).toBe('workforce-access');
     expect(
       resolveActiveNavigation(app.navigation, app.basePath, '/tenant-admin/access/roles')
         ?.destinationId,
-    ).toBe('access');
-
-    // Deep-links across Applications hierarchy
-    expect(
-      resolveActiveNavigation(app.navigation, app.basePath, '/tenant-admin/applications/setup')
-        ?.destinationId,
-    ).toBe('applications');
+    ).toBe('workforce-access');
 
     // Deep-links across Governance hierarchy
     expect(
@@ -301,7 +306,7 @@ describe('Tenant Admin Navigation Catalog — Frozen V1 IA & Integrity', () => {
     ).toBe('governance');
   });
 
-  it('5. canonical default route resolution matches all 5 main navigation destinations', () => {
+  it('5. canonical default route resolution matches all 6 main navigation destinations', () => {
     const app = tenantAdminApplication;
     const destinations = app.navigation.destinations;
 
@@ -309,15 +314,15 @@ describe('Tenant Admin Navigation Catalog — Frozen V1 IA & Integrity', () => {
     const overview = destinations.find((d) => d.id === 'overview')!;
     expect(destinationPath(app.basePath, overview, 'dashboard')).toBe('/tenant-admin/dashboard');
 
-    // Tenant -> /tenant-admin/tenant (redirects to /tenant-admin/tenant/details)
-    const tenant = destinations.find((d) => d.id === 'tenant')!;
-    expect(destinationPath(app.basePath, tenant)).toBe('/tenant-admin/tenant');
+    // Organization -> /tenant-admin/tenant
+    const organization = destinations.find((d) => d.id === 'organization')!;
+    expect(destinationPath(app.basePath, organization)).toBe('/tenant-admin/tenant');
 
-    // Access -> /tenant-admin/access (redirects to /tenant-admin/access/users/members)
-    const access = destinations.find((d) => d.id === 'access')!;
+    // Workforce & Access -> /tenant-admin/access
+    const access = destinations.find((d) => d.id === 'workforce-access')!;
     expect(destinationPath(app.basePath, access)).toBe('/tenant-admin/access');
 
-    // Applications -> /tenant-admin/applications (redirects to /tenant-admin/applications/access)
+    // Applications -> /tenant-admin/applications
     const applications = destinations.find((d) => d.id === 'applications')!;
     expect(destinationPath(app.basePath, applications)).toBe('/tenant-admin/applications');
 
@@ -464,7 +469,8 @@ describe('Tenant Admin Route Access & Workspace Boundaries', () => {
       </ThemeProvider>,
     );
 
-    expect(html).toContain('Companies (1)');
+    expect(html).toContain('Companies');
+    expect(html).toContain('1 / 5');
     expect(html).toContain('Sole Entity Ltd');
   });
 
@@ -520,7 +526,8 @@ describe('Tenant Admin Route Access & Workspace Boundaries', () => {
       </ThemeProvider>,
     );
 
-    expect(html).toContain('Companies (2)');
+    expect(html).toContain('Companies');
+    expect(html).toContain('2 / 5');
     expect(html).toContain('Company Alpha');
     expect(html).toContain('Company Beta');
   });
@@ -689,7 +696,7 @@ function renderDetailsWithMockContext(ctx: TenantAdminContextValue, initialEditM
         path: '/tenant-admin/tenant/details',
         element: (
           <TenantAdminContext.Provider value={ctx}>
-            <TenantDetailsPage initialEditMode={initialEditMode} />
+            <TenantProfilePage initialEditMode={initialEditMode} />
           </TenantAdminContext.Provider>
         ),
       },
@@ -1052,8 +1059,7 @@ describe('Tenant Admin Phase 3B — Compatibility & Platform Invariants (21-24)'
     expect(html).not.toContain('Access Denied');
   });
 
-  it('24. Existing Tenant Admin Phase 3A tests remain passing', () => {
-    // Verified by running all navigation and workspace boundary tests
+  it('24. Existing Tenant Admin Phase 3A & Phase 4 IA tests remain passing', () => {
     expect(destinations.length).toBe(5);
     expect(categories.length).toBe(5);
   });
@@ -1171,16 +1177,16 @@ describe('Tenant Admin Dashboard & Application Contract Regression Tests', () =>
 });
 
 describe('Tenant Profile Workspace & Navigation Tests', () => {
-  it('1. Tenant sub-navigation displays "Tenant Profile" and "Companies"', () => {
-    const tenantDest = destinations.find((d) => d.id === 'tenant')!;
-    expect(tenantDest.children).toHaveLength(2);
+  it('1. Organization sub-navigation displays "Tenant Profile" and "Companies"', () => {
+    const orgDest = destinations.find((d) => d.id === 'organization')!;
+    expect(orgDest.children).toHaveLength(2);
 
-    const profileSub = tenantDest.children!.find((c) => c.id === 'tenant-details')!;
+    const profileSub = orgDest.children!.find((c) => c.id === 'tenant-details')!;
     expect(profileSub).toBeDefined();
     expect(profileSub.label).toBe('Tenant Profile');
     expect(profileSub.path).toBe('tenant/details');
 
-    const companiesSub = tenantDest.children!.find((c) => c.id === 'companies')!;
+    const companiesSub = orgDest.children!.find((c) => c.id === 'companies')!;
     expect(companiesSub).toBeDefined();
     expect(companiesSub.label).toBe('Companies');
     expect(companiesSub.path).toBe('tenant/companies');
@@ -1272,7 +1278,7 @@ describe('Tenant Profile Workspace & Navigation Tests', () => {
     expect(html).toContain('Not Entitled');
   });
 
-  it('3. TenantDetailsPage alias renders identically without runtime errors', () => {
+  it('3. TenantProfilePage renders fallback state without runtime errors', () => {
     const mockContext: TenantAdminContextValue = {
       tenantId: 'tnt_acme_corp',
       tenantName: 'Acme Global Corporation',
@@ -1310,7 +1316,7 @@ describe('Tenant Profile Workspace & Navigation Tests', () => {
 
     const html = renderToStaticMarkup(
       <TenantAdminContext.Provider value={mockContext}>
-        <TenantDetailsPage />
+        <TenantProfilePage />
       </TenantAdminContext.Provider>,
     );
 

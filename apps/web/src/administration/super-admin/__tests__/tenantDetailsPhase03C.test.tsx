@@ -979,9 +979,7 @@ describe('BEZENT Phase 03C — Super Admin Tenant Details Automated Test Suite',
       );
 
       expect(html).toContain('Create Tenant');
-      expect(html).toContain(
-        'Set up a new customer organization, administrator, and application access.',
-      );
+      expect(html).toContain('Company Information');
     });
 
     it('23. Super Admin Navigation includes Customer Tenants item', () => {

@@ -279,8 +279,10 @@ export class CompanyAdminRepository {
     id: string,
     status: 'pending' | 'accepted' | 'expired' | 'cancelled',
     acceptedAt?: Date,
+    db:
+      | ReturnType<typeof getDb>
+      | Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0] = getDb(),
   ) {
-    const db = getDb();
     await db
       .update(invitations)
       .set({
@@ -288,7 +290,8 @@ export class CompanyAdminRepository {
         acceptedAt: acceptedAt ?? null,
       })
       .where(eq(invitations.id, id));
-    return this.findInvitationById(id);
+    const [row] = await db.select().from(invitations).where(eq(invitations.id, id));
+    return row ?? null;
   }
 
   async resendInvitation(id: string, newExpiresAt: Date) {

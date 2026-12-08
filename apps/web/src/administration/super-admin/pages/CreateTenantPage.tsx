@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Page,
@@ -16,7 +16,6 @@ import {
   Alert,
   LoadingState,
   Toolbar,
-  Divider,
   CountrySelect,
   TimezoneSelect,
   InternationalPhoneInput,
@@ -770,7 +769,7 @@ export function CreateTenantPage({
   const renderAppSubscriptionCard = (
     appCode: 'hrms' | 'crm' | 'project_management',
     appTitle: string,
-    appDescription: string,
+    _appDescription: string,
     iconName: string,
     plans: PlanRecord[],
   ) => {
@@ -790,19 +789,16 @@ export function CreateTenantPage({
     const overrides = moduleOverridesByApp[appCode];
 
     return (
-      <Card key={appCode} variant={isAppEnabled ? 'default' : 'flat'} padding="md">
-        <Stack gap="md">
+      <Card key={appCode} variant={isAppEnabled ? 'default' : 'flat'} padding="sm">
+        <Stack gap="sm">
           <Inline justify="between" align="center">
             <Inline gap="sm" align="center">
               <BezentIcon
                 name={iconName as Parameters<typeof BezentIcon>[0]['name']}
-                size={24}
+                size={20}
                 color="currentColor"
               />
-              <Stack gap="xs">
-                <strong>{appTitle}</strong>
-                <span className="bezent-caption">{appDescription}</span>
-              </Stack>
+              <strong>{appTitle}</strong>
             </Inline>
             <Button
               variant={isAppEnabled ? 'secondary' : 'primary'}
@@ -819,9 +815,9 @@ export function CreateTenantPage({
           </Inline>
 
           {isAppEnabled && (
-            <Stack gap="md">
+            <Stack gap="sm">
               {/* 1. Subscription Configuration */}
-              <Grid columns={3} gap="md">
+              <Grid columns={3} gap="sm">
                 <Select
                   label={`${appTitle.split(' ')[0]} Plan *`}
                   value={cfg.planId}
@@ -952,29 +948,20 @@ export function CreateTenantPage({
               )}
 
               {requiresCommercialAgreement && (
-                <Alert variant="warning" title="Authorized Commercial Agreement Required">
-                  <Stack gap="xs">
-                    <span>
-                      Standard catalog pricing is not yet approved or configured for plan &apos;
-                      {plan?.name ?? 'selected plan'}&apos;. An authorized commercial agreement
-                      reference is required to activate.
-                    </span>
-                    <Input
-                      label="Commercial Agreement Notes *"
-                      placeholder="e.g. Approved Contract #2026-098 / Signed Order Form"
-                      value={commercialAgreementNotesByApp[appCode]}
-                      onChange={(e) => {
-                        setCommercialAgreementNotesByApp((prev) => ({
-                          ...prev,
-                          [appCode]: e.target.value,
-                        }));
-                        invalidatePreflight();
-                      }}
-                      error={subscriptionsErrors[`${appCode}Agreement`]}
-                      required
-                    />
-                  </Stack>
-                </Alert>
+                <Input
+                  label="Commercial Agreement Notes *"
+                  placeholder="Contract or order form reference"
+                  value={commercialAgreementNotesByApp[appCode]}
+                  onChange={(e) => {
+                    setCommercialAgreementNotesByApp((prev) => ({
+                      ...prev,
+                      [appCode]: e.target.value,
+                    }));
+                    invalidatePreflight();
+                  }}
+                  error={subscriptionsErrors[`${appCode}Agreement`]}
+                  required
+                />
               )}
 
               {/* 3. Module Access & Entitlements Section */}
@@ -1007,7 +994,7 @@ export function CreateTenantPage({
                     Select a plan above to view and configure eligible modules.
                   </span>
                 ) : (
-                  <Grid columns={2} gap="sm">
+                  <Grid columns={3} gap="xs">
                     {eligibleModules.map((mod) => {
                       const isSelected = selectedModules.includes(mod.moduleKey);
                       const isMandatory = mod.isMandatory;
@@ -1034,12 +1021,7 @@ export function CreateTenantPage({
                                 )}
                                 {override && (
                                   <Badge variant="warning" size="sm">
-                                    Authorized Override
-                                  </Badge>
-                                )}
-                                {!override && isIncluded && (
-                                  <Badge variant="success" size="sm">
-                                    Included in Plan
+                                    Override
                                   </Badge>
                                 )}
                                 {!override && !isIncluded && (
@@ -1049,18 +1031,6 @@ export function CreateTenantPage({
                                 )}
                               </Inline>
                             </Inline>
-                            <span className="bezent-caption">{mod.description}</span>
-                            {mod.dependencies?.length > 0 && (
-                              <span className="bezent-caption">
-                                Requires:{' '}
-                                {mod.dependencies
-                                  .map(
-                                    (d) =>
-                                      eligibleModules.find((m) => m.moduleKey === d)?.name || d,
-                                  )
-                                  .join(', ')}
-                              </span>
-                            )}
                             {!isIncluded && (
                               <Inline justify="between" align="center">
                                 {!override ? (
@@ -1129,60 +1099,84 @@ export function CreateTenantPage({
     );
   };
 
-  // Stepper Header renderer
+  // Stepper Header renderer (matching Tenant Admin CreateCompanyPage wizard pattern)
   const renderStepper = () => {
     const steps = [
-      { num: 1, label: 'Company Info', fullLabel: 'Company Information' },
-      { num: 2, label: 'Primary Admin', fullLabel: 'Primary Administrator' },
-      { num: 3, label: 'Applications', fullLabel: 'Applications & Subscriptions' },
-      { num: 4, label: 'Review', fullLabel: 'Review & Create' },
+      { num: 1, label: 'Company Information' },
+      { num: 2, label: 'Primary Administrator' },
+      { num: 3, label: 'Applications & Subscriptions' },
+      { num: 4, label: 'Review & Create' },
     ];
 
     return (
-      <nav aria-label="Tenant Creation Steps">
-        <Stack gap="xs">
-          <span className="bezent-caption" aria-live="polite">
-            Step {currentStep} of 4 — {steps[Math.min(currentStep - 1, 3)]?.fullLabel}
-          </span>
-          <Inline gap="md" align="center" justify="between">
-            {steps.map((s) => {
-              const isActive = currentStep === s.num;
-              const isDone = completedSteps.has(s.num);
-              const canNavigate = isDone || s.num < currentStep;
+      <div className="bezent-wizard-stepper" role="navigation" aria-label="Tenant Creation Steps">
+        {steps.map((s, idx) => {
+          const isDone = completedSteps.has(s.num) && s.num < currentStep;
+          const isActive = s.num === currentStep;
+          const canNavigate = isDone || s.num < currentStep;
 
-              return (
-                <Inline
-                  key={s.num}
-                  gap="xs"
-                  align="center"
-                  aria-current={isActive ? 'step' : undefined}
-                  aria-label={`Step ${s.num} of 4: ${s.fullLabel}`}
-                  onClick={() => {
-                    if (canNavigate && currentStep !== 5) {
-                      setCurrentStep(s.num as 1 | 2 | 3 | 4);
-                    }
-                  }}
-                >
-                  <Badge variant={isActive ? 'info' : isDone ? 'success' : 'neutral'} size="md">
-                    {isDone ? '✓' : String(s.num)}
-                  </Badge>
-                  <span className={isActive ? 'bezent-heading-sm' : 'bezent-caption'}>
-                    {s.label}
-                  </span>
-                </Inline>
-              );
-            })}
-          </Inline>
-        </Stack>
-      </nav>
+          return (
+            <Fragment key={s.num}>
+              <button
+                type="button"
+                className={`bezent-wizard-stepper__step ${
+                  isActive ? 'bezent-wizard-stepper__step--active' : ''
+                } ${isDone ? 'bezent-wizard-stepper__step--completed' : ''}`}
+                onClick={() => {
+                  if (canNavigate && currentStep !== 5) {
+                    setCurrentStep(s.num as 1 | 2 | 3 | 4);
+                  }
+                }}
+                aria-current={isActive ? 'step' : undefined}
+                aria-label={`Step ${s.num} of 4: ${s.label}`}
+              >
+                <div className="bezent-wizard-stepper__circle">
+                  {isDone ? <BezentIcon name="checkCircle" size={16} /> : <span>{s.num}</span>}
+                </div>
+                <span className="bezent-wizard-stepper__label">{s.label}</span>
+              </button>
+
+              {idx < steps.length - 1 && (
+                <div
+                  className={`bezent-wizard-stepper__line ${
+                    isDone
+                      ? 'bezent-wizard-stepper__line--completed'
+                      : isActive
+                        ? 'bezent-wizard-stepper__line--active'
+                        : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+            </Fragment>
+          );
+        })}
+      </div>
     );
   };
+
+  const tenantInitials = useMemo(() => {
+    const raw = (companyData.displayName || companyData.legalName || '').trim();
+    if (!raw) return 'NT';
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase() || 'NT';
+    }
+    return raw.slice(0, 2).toUpperCase();
+  }, [companyData.displayName, companyData.legalName]);
+
+  const selectedAppLabels = useMemo(() => {
+    const labels: string[] = [];
+    if (selectedApps.hrms) labels.push('HRMS');
+    if (selectedApps.crm) labels.push('CRM');
+    if (selectedApps.project_management) labels.push('PM');
+    return labels;
+  }, [selectedApps]);
 
   return (
     <Page>
       <PageHeader
         title="Create Tenant"
-        subtitle="Set up a new customer organization, administrator, and application access."
         actions={
           currentStep !== 5 ? (
             <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
@@ -1193,681 +1187,713 @@ export function CreateTenantPage({
       />
 
       {currentStep !== 5 && (
-        <Card variant="flat" padding="sm">
+        <Stack gap="sm" className="bezent-sa-wizard">
           {renderStepper()}
-        </Card>
-      )}
 
-      {/* ── STEP 1: COMPANY INFORMATION ─────────────────────────────────── */}
-      {currentStep === 1 && (
-        <Card>
-          <Stack gap="lg">
-            <Stack gap="xs">
-              <h2 className="bezent-heading-md">Step 1 — Company Information</h2>
-              <span className="bezent-caption">
-                Specify legal entity details, primary location, and business contact information.
-              </span>
-            </Stack>
+          <div className="bezent-wizard-layout">
+            <div className="bezent-wizard-card">
+              {/* ── STEP 1: COMPANY INFORMATION ─────────────────────────────────── */}
+              {currentStep === 1 && (
+                <Stack gap="sm">
+                  <div className="bezent-wizard-section-header">
+                    <div className="bezent-wizard-section-header__icon" aria-hidden="true">
+                      <BezentIcon name="organization" size={20} />
+                    </div>
+                    <h3 className="bezent-wizard-section-header__title">Company Information</h3>
+                  </div>
 
-            <Alert variant="info" title="Tenant ID will be generated automatically.">
-              Immutable system identifier assigned by the platform backend upon creation. A
-              designated Primary Company will be created inside this new customer tenant.
-            </Alert>
+                  {/* Section A: Company Identity */}
+                  <Stack gap="xs">
+                    <Grid columns={3} gap="sm">
+                      <Input
+                        label="Legal Company Name *"
+                        value={companyData.legalName}
+                        onChange={(e) => {
+                          const nextLegal = e.target.value;
+                          setCompanyData((prev) => ({
+                            ...prev,
+                            legalName: nextLegal,
+                            displayName: displayNameTouched ? prev.displayName : nextLegal,
+                          }));
+                          invalidatePreflight();
+                        }}
+                        error={companyErrors.legalName}
+                        required
+                      />
+                      <Input
+                        label="Display Name *"
+                        value={companyData.displayName}
+                        onChange={(e) => {
+                          setDisplayNameTouched(e.target.value.trim().length > 0);
+                          setCompanyData({ ...companyData, displayName: e.target.value });
+                          invalidatePreflight();
+                        }}
+                        error={companyErrors.displayName}
+                        required
+                      />
+                      <Input
+                        label="Business Email *"
+                        type="email"
+                        value={companyData.businessEmail}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, businessEmail: e.target.value });
+                          invalidatePreflight();
+                        }}
+                        error={companyErrors.businessEmail}
+                        required
+                      />
+                      <InternationalPhoneInput
+                        label="Contact Phone"
+                        value={companyData.contactPhone || ''}
+                        onChange={(val) => {
+                          setCompanyData({ ...companyData, contactPhone: val });
+                          invalidatePreflight();
+                        }}
+                      />
+                      <Input
+                        label="Website URL"
+                        type="url"
+                        value={companyData.website || ''}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, website: e.target.value });
+                          invalidatePreflight();
+                        }}
+                      />
+                      <Select
+                        label="Company Size"
+                        value={companyData.companySize || '11-50'}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, companySize: e.target.value });
+                          invalidatePreflight();
+                        }}
+                        options={[
+                          { value: '1-10', label: '1–10 employees' },
+                          { value: '11-50', label: '11–50 employees' },
+                          { value: '51-200', label: '51–200 employees' },
+                          { value: '201-500', label: '201–500 employees' },
+                          { value: '501-1000', label: '501–1,000 employees' },
+                          { value: '1000+', label: '1,000+ enterprise employees' },
+                        ]}
+                      />
+                    </Grid>
+                  </Stack>
 
-            {/* Section A: Company Identity */}
-            <Stack gap="md">
-              <h3 className="bezent-heading-sm">Company Identity</h3>
-              <Grid columns={2} gap="md">
-                <Input
-                  label="Legal Company Name *"
-                  placeholder="e.g. Acme Corporation Pvt Ltd"
-                  value={companyData.legalName}
-                  onChange={(e) => {
-                    const nextLegal = e.target.value;
-                    setCompanyData((prev) => ({
-                      ...prev,
-                      legalName: nextLegal,
-                      displayName: displayNameTouched ? prev.displayName : nextLegal,
-                    }));
-                    invalidatePreflight();
-                  }}
-                  error={companyErrors.legalName}
-                  required
-                />
-                <Input
-                  label="Display Name *"
-                  placeholder="e.g. Acme Corp"
-                  value={companyData.displayName}
-                  onChange={(e) => {
-                    setDisplayNameTouched(e.target.value.trim().length > 0);
-                    setCompanyData({ ...companyData, displayName: e.target.value });
-                    invalidatePreflight();
-                  }}
-                  error={companyErrors.displayName}
-                  required
-                />
-                <Input
-                  label="Business Email *"
-                  type="email"
-                  placeholder="admin@acme.com"
-                  value={companyData.businessEmail}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, businessEmail: e.target.value });
-                    invalidatePreflight();
-                  }}
-                  error={companyErrors.businessEmail}
-                  required
-                />
-                <InternationalPhoneInput
-                  label="Contact Phone"
-                  value={companyData.contactPhone || ''}
-                  onChange={(val) => {
-                    setCompanyData({ ...companyData, contactPhone: val });
-                    invalidatePreflight();
-                  }}
-                />
-                <Input
-                  label="Website URL"
-                  type="url"
-                  placeholder="https://acme.com"
-                  value={companyData.website || ''}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, website: e.target.value });
-                    invalidatePreflight();
-                  }}
-                />
-                <Select
-                  label="Company Size"
-                  value={companyData.companySize || '11-50'}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, companySize: e.target.value });
-                    invalidatePreflight();
-                  }}
-                  options={[
-                    { value: '1-10', label: '1–10 employees' },
-                    { value: '11-50', label: '11–50 employees' },
-                    { value: '51-200', label: '51–200 employees' },
-                    { value: '201-500', label: '201–500 employees' },
-                    { value: '501-1000', label: '501–1,000 employees' },
-                    { value: '1000+', label: '1,000+ enterprise employees' },
-                  ]}
-                />
-              </Grid>
-            </Stack>
-
-            {/* Section B: Location & Timezone */}
-            <Stack gap="md">
-              <h3 className="bezent-heading-sm">Location & Regional Settings</h3>
-              <Grid columns={2} gap="md">
-                <CountrySelect
-                  label="Country *"
-                  value={companyData.country}
-                  onChange={(code, country) => {
-                    setCompanyData({
-                      ...companyData,
-                      country: code,
-                      timeZone: country?.defaultTimezone || companyData.timeZone,
-                    });
-                    invalidatePreflight();
-                  }}
-                  error={companyErrors.country}
-                  required
-                />
-                <TimezoneSelect
-                  label="IANA Timezone *"
-                  value={companyData.timeZone}
-                  onChange={(tz) => {
-                    setCompanyData({ ...companyData, timeZone: tz });
-                    invalidatePreflight();
-                  }}
-                  error={companyErrors.timeZone}
-                  required
-                />
-                <Input
-                  label="City"
-                  placeholder="e.g. New York, Chennai"
-                  value={companyData.city || ''}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, city: e.target.value });
-                    invalidatePreflight();
-                  }}
-                />
-                <Input
-                  label="State / Province"
-                  placeholder="e.g. California, Tamil Nadu"
-                  value={companyData.state || ''}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, state: e.target.value });
-                    invalidatePreflight();
-                  }}
-                />
-                <Input
-                  label="Address Line 1"
-                  placeholder="Street address or building"
-                  value={companyData.address || ''}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, address: e.target.value });
-                    invalidatePreflight();
-                  }}
-                />
-                <Input
-                  label="Postal Code"
-                  placeholder="e.g. 10001, 600001"
-                  value={companyData.postalCode || ''}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, postalCode: e.target.value });
-                    invalidatePreflight();
-                  }}
-                />
-              </Grid>
-            </Stack>
-
-            <Divider spacing="sm" />
-
-            {/* Section C: Registration & Tax Numbers */}
-            <Stack gap="md">
-              <Inline gap="sm" align="center">
-                <h3 className="bezent-heading-sm">Corporate Identifiers</h3>
-                <Badge variant="neutral" size="sm">
-                  Optional
-                </Badge>
-              </Inline>
-              <Grid columns={2} gap="md">
-                <Input
-                  label="Registration Number"
-                  placeholder="CIN / Commercial registration identifier"
-                  value={companyData.registrationNumber || ''}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, registrationNumber: e.target.value });
-                    invalidatePreflight();
-                  }}
-                />
-                <Input
-                  label="Tax Identifier (GSTIN / EIN / VAT)"
-                  placeholder="Corporate tax number"
-                  value={companyData.taxIdentifier || ''}
-                  onChange={(e) => {
-                    setCompanyData({ ...companyData, taxIdentifier: e.target.value });
-                    invalidatePreflight();
-                  }}
-                />
-              </Grid>
-            </Stack>
-
-            <Divider spacing="sm" />
-
-            {/* Step Navigation Actions */}
-            <Toolbar
-              right={
-                <Inline gap="sm">
-                  <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
-                    Cancel
-                  </Button>
-                  <Button variant="primary" onClick={handleValidateStep1}>
-                    Continue to Primary Administrator →
-                  </Button>
-                </Inline>
-              }
-            />
-          </Stack>
-        </Card>
-      )}
-
-      {/* ── STEP 2: PRIMARY ADMINISTRATOR ───────────────────────────────── */}
-      {currentStep === 2 && (
-        <Card>
-          <Stack gap="lg">
-            <Stack gap="xs">
-              <h2 className="bezent-heading-md">Step 2 — Primary Administrator</h2>
-              <span className="bezent-caption">
-                Invite the person who will manage this customer&apos;s company and application
-                access.
-              </span>
-            </Stack>
-
-            <Alert variant="info" title="Passwordless Email OTP Security (72-Hour Validity)">
-              An invitation will be sent to this email address after the tenant is created. The
-              administrator must sign in and accept the invitation before receiving access.
-              Invitation validity: 72 hours. No temporary passwords are used.
-            </Alert>
-
-            <Grid columns={2} gap="md">
-              <Input
-                label="Full Name *"
-                placeholder="e.g. Jane Doe"
-                value={adminData.fullName}
-                onChange={(e) => {
-                  setAdminData({ ...adminData, fullName: e.target.value });
-                  invalidatePreflight();
-                }}
-                error={adminErrors.fullName}
-                required
-              />
-              <Stack gap="xs">
-                <Input
-                  label="Work Email Address *"
-                  type="email"
-                  placeholder="admin@acme.com"
-                  value={adminData.workEmail}
-                  onChange={(e) => {
-                    setAdminData({ ...adminData, workEmail: e.target.value });
-                    invalidatePreflight();
-                  }}
-                  error={adminErrors.workEmail}
-                  required
-                />
-                {companyData.businessEmail.trim() &&
-                  adminData.workEmail.trim() !== companyData.businessEmail.trim() && (
-                    <Inline gap="xs" align="center">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setAdminData({
-                            ...adminData,
-                            workEmail: companyData.businessEmail.trim(),
+                  {/* Section B: Location & Timezone */}
+                  <Stack gap="xs">
+                    <Grid columns={3} gap="sm">
+                      <CountrySelect
+                        label="Country"
+                        value={companyData.country}
+                        onChange={(code, country) => {
+                          setCompanyData({
+                            ...companyData,
+                            country: code,
+                            timeZone: country?.defaultTimezone || companyData.timeZone,
                           });
                           invalidatePreflight();
                         }}
-                      >
-                        Use business email ({companyData.businessEmail.trim()})
+                        error={companyErrors.country}
+                        required
+                      />
+                      <TimezoneSelect
+                        label="IANA Timezone"
+                        value={companyData.timeZone}
+                        onChange={(tz) => {
+                          setCompanyData({ ...companyData, timeZone: tz });
+                          invalidatePreflight();
+                        }}
+                        error={companyErrors.timeZone}
+                        required
+                      />
+                      <Input
+                        label="City"
+                        value={companyData.city || ''}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, city: e.target.value });
+                          invalidatePreflight();
+                        }}
+                      />
+                      <Input
+                        label="State / Province"
+                        value={companyData.state || ''}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, state: e.target.value });
+                          invalidatePreflight();
+                        }}
+                      />
+                      <Input
+                        label="Address Line 1"
+                        value={companyData.address || ''}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, address: e.target.value });
+                          invalidatePreflight();
+                        }}
+                      />
+                      <Input
+                        label="Postal Code"
+                        value={companyData.postalCode || ''}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, postalCode: e.target.value });
+                          invalidatePreflight();
+                        }}
+                      />
+                    </Grid>
+                  </Stack>
+
+                  {/* Section C: Registration & Tax Numbers */}
+                  <Stack gap="xs">
+                    <Grid columns={2} gap="sm">
+                      <Input
+                        label="Registration Number"
+                        value={companyData.registrationNumber || ''}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, registrationNumber: e.target.value });
+                          invalidatePreflight();
+                        }}
+                      />
+                      <Input
+                        label="Tax Identifier"
+                        value={companyData.taxIdentifier || ''}
+                        onChange={(e) => {
+                          setCompanyData({ ...companyData, taxIdentifier: e.target.value });
+                          invalidatePreflight();
+                        }}
+                      />
+                    </Grid>
+                  </Stack>
+
+                  {/* Step Navigation Actions */}
+                  <div className="bezent-wizard-footer">
+                    <Button variant="outline" onClick={() => navigate('/super-admin/tenants')}>
+                      Cancel
+                    </Button>
+                    <Button variant="primary" onClick={handleValidateStep1}>
+                      Next →
+                    </Button>
+                  </div>
+                </Stack>
+              )}
+
+              {/* ── STEP 2: PRIMARY ADMINISTRATOR ───────────────────────────────── */}
+              {currentStep === 2 && (
+                <Stack gap="sm">
+                  <div className="bezent-wizard-section-header">
+                    <div className="bezent-wizard-section-header__icon" aria-hidden="true">
+                      <BezentIcon name="user" size={20} />
+                    </div>
+                    <h3 className="bezent-wizard-section-header__title">Primary Administrator</h3>
+                  </div>
+
+                  <span className="bezent-caption">
+                    Passwordless Email OTP • Invitation validity: 72 hours.
+                  </span>
+
+                  <Grid columns={2} gap="sm">
+                    <Input
+                      label="Full Name *"
+                      value={adminData.fullName}
+                      onChange={(e) => {
+                        setAdminData({ ...adminData, fullName: e.target.value });
+                        invalidatePreflight();
+                      }}
+                      error={adminErrors.fullName}
+                      required
+                    />
+                    <Stack gap="xs">
+                      <Input
+                        label="Work Email Address *"
+                        type="email"
+                        value={adminData.workEmail}
+                        onChange={(e) => {
+                          setAdminData({ ...adminData, workEmail: e.target.value });
+                          invalidatePreflight();
+                        }}
+                        error={adminErrors.workEmail}
+                        required
+                      />
+                      {companyData.businessEmail.trim() &&
+                        adminData.workEmail.trim() !== companyData.businessEmail.trim() && (
+                          <Inline gap="xs" align="center">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setAdminData({
+                                  ...adminData,
+                                  workEmail: companyData.businessEmail.trim(),
+                                });
+                                invalidatePreflight();
+                              }}
+                            >
+                              Use business email ({companyData.businessEmail.trim()})
+                            </Button>
+                          </Inline>
+                        )}
+                    </Stack>
+                    <Input
+                      label="Phone Number"
+                      type="tel"
+                      value={adminData.phone || ''}
+                      onChange={(e) => {
+                        setAdminData({ ...adminData, phone: e.target.value });
+                        invalidatePreflight();
+                      }}
+                    />
+                    <Input
+                      label="Job Title"
+                      value={adminData.jobTitle || ''}
+                      onChange={(e) => {
+                        setAdminData({ ...adminData, jobTitle: e.target.value });
+                        invalidatePreflight();
+                      }}
+                    />
+                  </Grid>
+
+                  {/* Step Navigation Actions */}
+                  <div className="bezent-wizard-footer">
+                    <Button variant="secondary" onClick={() => setCurrentStep(1)}>
+                      ← Back
+                    </Button>
+                    <Inline gap="sm">
+                      <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
+                        Cancel
+                      </Button>
+                      <Button variant="primary" onClick={handleValidateStep2}>
+                        Next →
                       </Button>
                     </Inline>
+                  </div>
+                </Stack>
+              )}
+
+              {/* ── STEP 3: APPLICATIONS & SUBSCRIPTIONS ─────────────────────────── */}
+              {currentStep === 3 && (
+                <Stack gap="sm">
+                  <div className="bezent-wizard-section-header">
+                    <div className="bezent-wizard-section-header__icon" aria-hidden="true">
+                      <BezentIcon name="apps" size={20} />
+                    </div>
+                    <h3 className="bezent-wizard-section-header__title">
+                      Applications & Subscriptions
+                    </h3>
+                  </div>
+
+                  {!selectedApps.hrms && !selectedApps.crm && !selectedApps.project_management && (
+                    <Alert variant="warning" title="No Applications Selected">
+                      You can create this tenant without enabling applications. Applications can be
+                      configured later. The customer tenant will remain in Pending Setup state.
+                    </Alert>
                   )}
-              </Stack>
-              <Input
-                label="Phone Number"
-                type="tel"
-                placeholder="+1-555-0100"
-                value={adminData.phone || ''}
-                onChange={(e) => {
-                  setAdminData({ ...adminData, phone: e.target.value });
-                  invalidatePreflight();
-                }}
-              />
-              <Input
-                label="Job Title"
-                placeholder="e.g. VP of Human Resources, Managing Director"
-                value={adminData.jobTitle || ''}
-                onChange={(e) => {
-                  setAdminData({ ...adminData, jobTitle: e.target.value });
-                  invalidatePreflight();
-                }}
-              />
-            </Grid>
 
-            {/* Step Navigation Actions */}
-            <Toolbar
-              left={
-                <Button variant="secondary" onClick={() => setCurrentStep(1)}>
-                  ← Back to Company Info
-                </Button>
-              }
-              right={
-                <Inline gap="sm">
-                  <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
-                    Cancel
-                  </Button>
-                  <Button variant="primary" onClick={handleValidateStep2}>
-                    Continue to Applications & Subscriptions →
-                  </Button>
-                </Inline>
-              }
-            />
-          </Stack>
-        </Card>
-      )}
+                  {loadingPlans && <LoadingState label="Loading commercial plan catalog..." />}
 
-      {/* ── STEP 3: APPLICATIONS & SUBSCRIPTIONS ─────────────────────────── */}
-      {currentStep === 3 && (
-        <Card>
-          <Stack gap="lg">
-            <Stack gap="xs">
-              <h2 className="bezent-heading-md">Step 3 — Applications & Subscriptions</h2>
-              <span className="bezent-caption">
-                Choose which BEZENT Applications this customer can access and configure their
-                subscriptions.
-              </span>
-            </Stack>
+                  {!loadingPlans && (
+                    <Stack gap="md">
+                      {renderAppSubscriptionCard(
+                        'hrms',
+                        'Human Resource Management System (HRMS)',
+                        'Workforce directories, attendance, leave, dynamic onboarding, and employee self-service.',
+                        'organization',
+                        hrmsPlans,
+                      )}
+                      {renderAppSubscriptionCard(
+                        'crm',
+                        'Customer Relationship Management (CRM)',
+                        'Pipelines, deal tracking, lead lifecycle, customer contacts, and account executives.',
+                        'users',
+                        crmPlans,
+                      )}
+                      {renderAppSubscriptionCard(
+                        'project_management',
+                        'Project Management (PM)',
+                        'Task boards, milestone planning, sprint allocation, project budgets, and burndowns.',
+                        'checklist',
+                        pmPlans,
+                      )}
+                    </Stack>
+                  )}
 
-            {!selectedApps.hrms && !selectedApps.crm && !selectedApps.project_management && (
-              <Alert variant="warning" title="No Applications Selected">
-                You can create this tenant without enabling applications. Applications can be
-                configured later. The customer tenant will remain in Pending Setup state.
-              </Alert>
-            )}
+                  {/* Step Navigation Actions */}
+                  <div className="bezent-wizard-footer">
+                    <Button variant="secondary" onClick={() => setCurrentStep(2)}>
+                      ← Back
+                    </Button>
+                    <Inline gap="sm">
+                      <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
+                        Cancel
+                      </Button>
+                      <Button variant="primary" onClick={handleValidateStep3}>
+                        Review →
+                      </Button>
+                    </Inline>
+                  </div>
+                </Stack>
+              )}
 
-            {loadingPlans && <LoadingState label="Loading commercial plan catalog..." />}
-
-            {!loadingPlans && (
-              <Stack gap="md">
-                {renderAppSubscriptionCard(
-                  'hrms',
-                  'Human Resource Management System (HRMS)',
-                  'Workforce directories, attendance, leave, dynamic onboarding, and employee self-service.',
-                  'organization',
-                  hrmsPlans,
-                )}
-                {renderAppSubscriptionCard(
-                  'crm',
-                  'Customer Relationship Management (CRM)',
-                  'Pipelines, deal tracking, lead lifecycle, customer contacts, and account executives.',
-                  'users',
-                  crmPlans,
-                )}
-                {renderAppSubscriptionCard(
-                  'project_management',
-                  'Project Management (PM)',
-                  'Task boards, milestone planning, sprint allocation, project budgets, and burndowns.',
-                  'checklist',
-                  pmPlans,
-                )}
-              </Stack>
-            )}
-
-            {/* Step Navigation Actions */}
-            <Toolbar
-              left={
-                <Button variant="secondary" onClick={() => setCurrentStep(2)}>
-                  ← Back to Primary Admin
-                </Button>
-              }
-              right={
-                <Inline gap="sm">
-                  <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
-                    Cancel
-                  </Button>
-                  <Button variant="primary" onClick={handleValidateStep3}>
-                    Review & Preflight Validation →
-                  </Button>
-                </Inline>
-              }
-            />
-          </Stack>
-        </Card>
-      )}
-
-      {/* ── STEP 4: REVIEW & CREATE ─────────────────────────────────────── */}
-      {currentStep === 4 && (
-        <Card>
-          <Stack gap="lg">
-            <Stack gap="xs">
-              <h2 className="bezent-heading-md">Step 4 — Review & Create</h2>
-              <span className="bezent-caption">
-                Review the customer setup, server preflight validation, and transactional
-                provisioning details.
-              </span>
-            </Stack>
-
-            {/* Server Preflight Alert Area */}
-            {preflightLoading && (
-              <LoadingState label="Executing server-side preflight validation..." />
-            )}
-
-            {preflightError && !submitError && (
-              <Alert
-                variant="error"
-                title="Preflight Validation Failed"
-                onDismiss={() => setPreflightError(null)}
-              >
-                {preflightError}
-              </Alert>
-            )}
-
-            {preflightResult && (
-              <Alert
-                variant={preflightResult.valid ? 'success' : 'warning'}
-                title={
-                  preflightResult.valid ? 'Preflight Verification Passed' : 'Preflight Warnings'
-                }
-              >
-                {preflightResult.warnings.length > 0 ? (
-                  <Stack gap="xs">
-                    {preflightResult.warnings.map((w, i) => (
-                      <span key={i}>• {w}</span>
-                    ))}
-                  </Stack>
-                ) : (
-                  'All company, administrator, subscription, and tenant boundary constraints verified successfully.'
-                )}
-              </Alert>
-            )}
-
-            {submitError && (
-              <Alert variant="error" title="Creation Error" onDismiss={() => setSubmitError(null)}>
-                {submitError}
-              </Alert>
-            )}
-
-            {/* Section 1: Company Review */}
-            <Card variant="flat" padding="md">
-              <Stack gap="sm">
-                <Inline justify="between" align="center">
-                  <h3 className="bezent-heading-sm">1. Company Details</h3>
-                  <Button variant="ghost" size="sm" onClick={() => setCurrentStep(1)}>
-                    Edit Company
-                  </Button>
-                </Inline>
-                <Grid columns={3} gap="sm">
-                  <div>
-                    <span className="bezent-caption">Legal Name:</span>
-                    <div>
-                      <strong>{companyData.legalName}</strong>
+              {/* ── STEP 4: REVIEW & CREATE ─────────────────────────────────────── */}
+              {currentStep === 4 && (
+                <Stack gap="sm">
+                  <div className="bezent-wizard-section-header">
+                    <div className="bezent-wizard-section-header__icon" aria-hidden="true">
+                      <BezentIcon name="checkCircle" size={20} />
                     </div>
+                    <h3 className="bezent-wizard-section-header__title">Review & Create</h3>
                   </div>
-                  <div>
-                    <span className="bezent-caption">Display Name:</span>
-                    <div>
-                      <strong>{companyData.displayName}</strong>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="bezent-caption">Business Email:</span>
-                    <div>
-                      <strong>{companyData.businessEmail}</strong>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="bezent-caption">Country & Timezone:</span>
-                    <div>
-                      {companyData.country} ({companyData.timeZone})
-                    </div>
-                  </div>
-                  <div>
-                    <span className="bezent-caption">Company Size:</span>
-                    <div>{companyData.companySize || 'Not specified'}</div>
-                  </div>
-                  <div>
-                    <span className="bezent-caption">Tenant ID:</span>
-                    <div>
-                      <em>Server-generated automatically</em>
-                    </div>
-                  </div>
-                </Grid>
-              </Stack>
-            </Card>
 
-            {/* Section 2: Primary Admin Review */}
-            <Card variant="flat" padding="md">
-              <Stack gap="sm">
-                <Inline justify="between" align="center">
-                  <h3 className="bezent-heading-sm">2. Primary Administrator</h3>
-                  <Button variant="ghost" size="sm" onClick={() => setCurrentStep(2)}>
-                    Edit Administrator
-                  </Button>
-                </Inline>
-                <Grid columns={3} gap="sm">
-                  <div>
-                    <span className="bezent-caption">Administrator:</span>
-                    <div>
-                      <strong>{adminData.fullName}</strong>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="bezent-caption">Work Email:</span>
-                    <div>
-                      <strong>{adminData.workEmail}</strong>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="bezent-caption">Invitation Validity:</span>
-                    <div>72 Hours (Passwordless OTP)</div>
-                  </div>
-                </Grid>
-              </Stack>
-            </Card>
+                  {/* Server Preflight Alert Area */}
+                  {preflightLoading && (
+                    <LoadingState label="Executing server-side preflight validation..." />
+                  )}
 
-            {/* Section 3: Applications & Subscriptions Review */}
-            <Card variant="flat" padding="md">
-              <Stack gap="sm">
-                <Inline justify="between" align="center">
-                  <h3 className="bezent-heading-sm">3. Applications & Subscriptions</h3>
-                  <Button variant="ghost" size="sm" onClick={() => setCurrentStep(3)}>
-                    Edit Applications
-                  </Button>
-                </Inline>
+                  {preflightError && !submitError && (
+                    <Alert
+                      variant="error"
+                      title="Preflight Validation Failed"
+                      onDismiss={() => setPreflightError(null)}
+                    >
+                      {preflightError}
+                    </Alert>
+                  )}
 
-                {!selectedApps.hrms && !selectedApps.crm && !selectedApps.project_management ? (
-                  <span className="bezent-caption">
-                    Zero applications selected (Tenant will require setup later)
-                  </span>
-                ) : (
-                  <Stack gap="md">
-                    {(['hrms', 'crm', 'project_management'] as const).map((appCode) => {
-                      if (!selectedApps[appCode]) return null;
-                      const cfg = subscriptionsConfig[appCode];
-                      const plan = availablePlans.find((p) => p.id === cfg.planId);
-                      const agreementNotes = commercialAgreementNotesByApp[appCode];
-                      const selectedMods = selectedModulesByApp[appCode];
-                      const eligibleMods = eligibleModulesByApp[appCode];
-                      const overrides = moduleOverridesByApp[appCode];
+                  {preflightResult && (
+                    <Alert
+                      variant={preflightResult.valid ? 'success' : 'warning'}
+                      title={
+                        preflightResult.valid
+                          ? 'Preflight Verification Passed'
+                          : 'Preflight Warnings'
+                      }
+                    >
+                      {preflightResult.warnings.length > 0 ? (
+                        <Stack gap="xs">
+                          {preflightResult.warnings.map((w, i) => (
+                            <span key={i}>• {w}</span>
+                          ))}
+                        </Stack>
+                      ) : (
+                        'All company, administrator, subscription, and tenant boundary constraints verified successfully.'
+                      )}
+                    </Alert>
+                  )}
 
-                      return (
-                        <Card key={appCode} variant="flat" padding="sm">
-                          <Stack gap="xs">
-                            <Inline justify="between" align="center">
-                              <Inline gap="sm" align="center">
-                                <Badge variant={appCode === 'hrms' ? 'info' : 'neutral'}>
-                                  {appCode === 'hrms' ? 'HRMS' : appCode === 'crm' ? 'CRM' : 'PM'}
-                                </Badge>
-                                <strong>{plan?.name || cfg.planId}</strong>
-                                <Badge variant="neutral" size="sm">
-                                  {plan?.tier || 'Standard'}
-                                </Badge>
-                              </Inline>
-                              <Inline gap="md" align="center">
-                                <span>
-                                  Seats: <strong>{cfg.licensedSeats}</strong>
-                                </span>
-                                <span>
-                                  Mode: <strong>{cfg.accessMode.toUpperCase()}</strong>
-                                </span>
-                                <span>Billing: {cfg.billingCycle}</span>
-                              </Inline>
-                            </Inline>
+                  {submitError && (
+                    <Alert
+                      variant="error"
+                      title="Creation Error"
+                      onDismiss={() => setSubmitError(null)}
+                    >
+                      {submitError}
+                    </Alert>
+                  )}
 
-                            {agreementNotes && (
-                              <span className="bezent-caption">
-                                Commercial Agreement: <em>&quot;{agreementNotes}&quot;</em>
-                              </span>
-                            )}
+                  {/* Section 1: Company Review */}
+                  <Card variant="flat" padding="md">
+                    <Stack gap="sm">
+                      <Inline justify="between" align="center">
+                        <h3 className="bezent-heading-sm">1. Company Details</h3>
+                        <Button variant="ghost" size="sm" onClick={() => setCurrentStep(1)}>
+                          Edit Company
+                        </Button>
+                      </Inline>
+                      <Grid columns={3} gap="sm">
+                        <div>
+                          <span className="bezent-caption">Legal Name:</span>
+                          <div>
+                            <strong>{companyData.legalName}</strong>
+                          </div>
+                        </div>
+                        <div>
+                          <span className="bezent-caption">Display Name:</span>
+                          <div>
+                            <strong>{companyData.displayName}</strong>
+                          </div>
+                        </div>
+                        <div>
+                          <span className="bezent-caption">Business Email:</span>
+                          <div>
+                            <strong>{companyData.businessEmail}</strong>
+                          </div>
+                        </div>
+                        <div>
+                          <span className="bezent-caption">Country & Timezone:</span>
+                          <div>
+                            {companyData.country} ({companyData.timeZone})
+                          </div>
+                        </div>
+                        <div>
+                          <span className="bezent-caption">Company Size:</span>
+                          <div>{companyData.companySize || 'Not specified'}</div>
+                        </div>
+                        <div>
+                          <span className="bezent-caption">Tenant ID:</span>
+                          <div>
+                            <em>Server-generated automatically</em>
+                          </div>
+                        </div>
+                      </Grid>
+                    </Stack>
+                  </Card>
 
-                            {selectedMods.length > 0 && (
-                              <Stack gap="xs">
-                                <span className="bezent-caption">
-                                  <strong>Selected Modules ({selectedMods.length}):</strong>
-                                </span>
-                                <Inline gap="xs" wrap>
-                                  {selectedMods.map((modKey) => {
-                                    const modDef = eligibleMods.find((m) => m.moduleKey === modKey);
-                                    const isMandatory = modDef?.isMandatory;
-                                    const isOverride = overrides.some(
-                                      (o) => o.moduleCode === modKey,
-                                    );
-                                    return (
-                                      <Badge
-                                        key={modKey}
-                                        variant={
-                                          isMandatory ? 'info' : isOverride ? 'warning' : 'success'
-                                        }
-                                        size="sm"
-                                      >
-                                        {modDef?.name || modKey}
-                                        {isOverride ? ' (Override)' : ''}
+                  {/* Section 2: Primary Admin Review */}
+                  <Card variant="flat" padding="md">
+                    <Stack gap="sm">
+                      <Inline justify="between" align="center">
+                        <h3 className="bezent-heading-sm">2. Primary Administrator</h3>
+                        <Button variant="ghost" size="sm" onClick={() => setCurrentStep(2)}>
+                          Edit Administrator
+                        </Button>
+                      </Inline>
+                      <Grid columns={3} gap="sm">
+                        <div>
+                          <span className="bezent-caption">Administrator:</span>
+                          <div>
+                            <strong>{adminData.fullName}</strong>
+                          </div>
+                        </div>
+                        <div>
+                          <span className="bezent-caption">Work Email:</span>
+                          <div>
+                            <strong>{adminData.workEmail}</strong>
+                          </div>
+                        </div>
+                        <div>
+                          <span className="bezent-caption">Invitation Validity:</span>
+                          <div>72 Hours (Passwordless OTP)</div>
+                        </div>
+                      </Grid>
+                    </Stack>
+                  </Card>
+
+                  {/* Section 3: Applications & Subscriptions Review */}
+                  <Card variant="flat" padding="md">
+                    <Stack gap="sm">
+                      <Inline justify="between" align="center">
+                        <h3 className="bezent-heading-sm">3. Applications & Subscriptions</h3>
+                        <Button variant="ghost" size="sm" onClick={() => setCurrentStep(3)}>
+                          Edit Applications
+                        </Button>
+                      </Inline>
+
+                      {!selectedApps.hrms &&
+                      !selectedApps.crm &&
+                      !selectedApps.project_management ? (
+                        <span className="bezent-caption">
+                          Zero applications selected (Tenant will require setup later)
+                        </span>
+                      ) : (
+                        <Stack gap="md">
+                          {(['hrms', 'crm', 'project_management'] as const).map((appCode) => {
+                            if (!selectedApps[appCode]) return null;
+                            const cfg = subscriptionsConfig[appCode];
+                            const plan = availablePlans.find((p) => p.id === cfg.planId);
+                            const agreementNotes = commercialAgreementNotesByApp[appCode];
+                            const selectedMods = selectedModulesByApp[appCode];
+                            const eligibleMods = eligibleModulesByApp[appCode];
+                            const overrides = moduleOverridesByApp[appCode];
+
+                            return (
+                              <Card key={appCode} variant="flat" padding="sm">
+                                <Stack gap="xs">
+                                  <Inline justify="between" align="center">
+                                    <Inline gap="sm" align="center">
+                                      <Badge variant={appCode === 'hrms' ? 'info' : 'neutral'}>
+                                        {appCode === 'hrms'
+                                          ? 'HRMS'
+                                          : appCode === 'crm'
+                                            ? 'CRM'
+                                            : 'PM'}
                                       </Badge>
-                                    );
-                                  })}
-                                </Inline>
-                              </Stack>
-                            )}
+                                      <strong>{plan?.name || cfg.planId}</strong>
+                                      <Badge variant="neutral" size="sm">
+                                        {plan?.tier || 'Standard'}
+                                      </Badge>
+                                    </Inline>
+                                    <Inline gap="md" align="center">
+                                      <span>
+                                        Seats: <strong>{cfg.licensedSeats}</strong>
+                                      </span>
+                                      <span>
+                                        Mode: <strong>{cfg.accessMode.toUpperCase()}</strong>
+                                      </span>
+                                      <span>Billing: {cfg.billingCycle}</span>
+                                    </Inline>
+                                  </Inline>
 
-                            {overrides.length > 0 && (
-                              <Stack gap="xs">
-                                <span className="bezent-caption">
-                                  <strong>Authorized Overrides ({overrides.length}):</strong>
-                                </span>
-                                {overrides.map((ovr) => {
-                                  const modDef = eligibleMods.find(
-                                    (m) => m.moduleKey === ovr.moduleCode,
-                                  );
-                                  return (
-                                    <span key={ovr.moduleCode} className="bezent-caption">
-                                      • <strong>{modDef?.name || ovr.moduleCode}</strong>:{' '}
-                                      {ovr.overrideType.toUpperCase()} — &quot;{ovr.reason}&quot;
+                                  {agreementNotes && (
+                                    <span className="bezent-caption">
+                                      Commercial Agreement: <em>&quot;{agreementNotes}&quot;</em>
                                     </span>
-                                  );
-                                })}
-                              </Stack>
-                            )}
-                          </Stack>
-                        </Card>
-                      );
-                    })}
-                  </Stack>
-                )}
-              </Stack>
-            </Card>
+                                  )}
 
-            {/* Section 4: Transactional Provisioning Summary */}
-            <Card variant="flat" padding="md">
-              <Stack gap="xs">
-                <h3 className="bezent-heading-sm">4. Transactional Commitment Notice</h3>
-                <span className="bezent-caption">
-                  Clicking &quot;Create Tenant&quot; executes an atomic transaction. Tenant, Primary
-                  Company, Subscriptions, Outbox invitation, and initial provisioning jobs are
-                  created concurrently. No plaintext passwords or raw tokens are stored.
-                </span>
-              </Stack>
-            </Card>
+                                  {selectedMods.length > 0 && (
+                                    <Stack gap="xs">
+                                      <span className="bezent-caption">
+                                        <strong>Selected Modules ({selectedMods.length}):</strong>
+                                      </span>
+                                      <Inline gap="xs" wrap>
+                                        {selectedMods.map((modKey) => {
+                                          const modDef = eligibleMods.find(
+                                            (m) => m.moduleKey === modKey,
+                                          );
+                                          const isMandatory = modDef?.isMandatory;
+                                          const isOverride = overrides.some(
+                                            (o) => o.moduleCode === modKey,
+                                          );
+                                          return (
+                                            <Badge
+                                              key={modKey}
+                                              variant={
+                                                isMandatory
+                                                  ? 'info'
+                                                  : isOverride
+                                                    ? 'warning'
+                                                    : 'success'
+                                              }
+                                              size="sm"
+                                            >
+                                              {modDef?.name || modKey}
+                                              {isOverride ? ' (Override)' : ''}
+                                            </Badge>
+                                          );
+                                        })}
+                                      </Inline>
+                                    </Stack>
+                                  )}
 
-            {/* Step Navigation Actions */}
-            <Toolbar
-              left={
-                <Button variant="secondary" onClick={() => setCurrentStep(3)}>
-                  ← Back to Subscriptions
-                </Button>
-              }
-              right={
-                <Inline gap="sm">
-                  <Button variant="secondary" onClick={() => navigate('/super-admin/tenants')}>
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="primary"
-                    disabled={
-                      isSubmitting ||
-                      preflightLoading ||
-                      (Boolean(preflightResult) && !preflightResult?.valid)
+                                  {overrides.length > 0 && (
+                                    <Stack gap="xs">
+                                      <span className="bezent-caption">
+                                        <strong>Authorized Overrides ({overrides.length}):</strong>
+                                      </span>
+                                      {overrides.map((ovr) => {
+                                        const modDef = eligibleMods.find(
+                                          (m) => m.moduleKey === ovr.moduleCode,
+                                        );
+                                        return (
+                                          <span key={ovr.moduleCode} className="bezent-caption">
+                                            • <strong>{modDef?.name || ovr.moduleCode}</strong>:{' '}
+                                            {ovr.overrideType.toUpperCase()} — &quot;{ovr.reason}
+                                            &quot;
+                                          </span>
+                                        );
+                                      })}
+                                    </Stack>
+                                  )}
+                                </Stack>
+                              </Card>
+                            );
+                          })}
+                        </Stack>
+                      )}
+                    </Stack>
+                  </Card>
+
+                  {/* Section 4: Transactional Provisioning Summary */}
+                  <Card variant="flat" padding="md">
+                    <Stack gap="xs">
+                      <h3 className="bezent-heading-sm">4. Transactional Commitment Notice</h3>
+                      <span className="bezent-caption">
+                        Clicking &quot;Create Tenant&quot; executes an atomic transaction. Tenant,
+                        Primary Company, Subscriptions, Outbox invitation, and initial provisioning
+                        jobs are created concurrently. No plaintext passwords or raw tokens are
+                        stored.
+                      </span>
+                    </Stack>
+                  </Card>
+
+                  {/* Step Navigation Actions */}
+                  <Toolbar
+                    left={
+                      <Button variant="secondary" onClick={() => setCurrentStep(3)}>
+                        ← Back to Subscriptions
+                      </Button>
                     }
-                    onClick={handleFinalSubmit}
-                  >
-                    {isSubmitting ? 'Creating Tenant...' : 'Create Tenant'}
-                  </Button>
-                </Inline>
-              }
-            />
-          </Stack>
-        </Card>
+                    right={
+                      <Inline gap="sm">
+                        <Button
+                          variant="secondary"
+                          onClick={() => navigate('/super-admin/tenants')}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="primary"
+                          disabled={
+                            isSubmitting ||
+                            preflightLoading ||
+                            (Boolean(preflightResult) && !preflightResult?.valid)
+                          }
+                          onClick={handleFinalSubmit}
+                        >
+                          {isSubmitting ? 'Creating Tenant...' : 'Create Tenant'}
+                        </Button>
+                      </Inline>
+                    }
+                  />
+                </Stack>
+              )}
+            </div>
+
+            {/* RIGHT-SIDE LIVE TENANT PREVIEW */}
+            <div className="bezent-wizard-side-cards">
+              <div className="bezent-company-preview-card">
+                <div className="bezent-company-preview-header">
+                  <span className="bezent-company-preview-title">Tenant Preview</span>
+                  <Badge variant="info">Step {currentStep} of 4</Badge>
+                </div>
+
+                <div className="bezent-company-preview-identity">
+                  <div className="bezent-company-preview-avatar">
+                    <span>{tenantInitials}</span>
+                  </div>
+                  <div className="bezent-company-preview-names">
+                    <span className="bezent-company-preview-name">
+                      {companyData.displayName.trim() ||
+                        companyData.legalName.trim() ||
+                        'New Tenant'}
+                    </span>
+                    <span className="bezent-company-preview-code">
+                      {companyData.businessEmail.trim() || 'Auto-generated Tenant ID'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="bezent-company-preview-details">
+                  <div className="bezent-company-preview-row">
+                    <span className="bezent-company-preview-row__icon">
+                      <BezentIcon name="organization" size={14} />
+                    </span>
+                    <span>
+                      {[(companyData.city || '').trim(), (companyData.country || '').trim()]
+                        .filter(Boolean)
+                        .join(', ') || 'Location not set'}
+                    </span>
+                  </div>
+                  <div className="bezent-company-preview-row">
+                    <span className="bezent-company-preview-row__icon">
+                      <BezentIcon name="user" size={14} />
+                    </span>
+                    <span>
+                      {adminData.fullName.trim() ||
+                        adminData.workEmail.trim() ||
+                        'Primary Admin pending'}
+                    </span>
+                  </div>
+                  <div className="bezent-company-preview-row">
+                    <span className="bezent-company-preview-row__icon">
+                      <BezentIcon name="apps" size={14} />
+                    </span>
+                    <span>
+                      {selectedAppLabels.length > 0
+                        ? selectedAppLabels.join(', ')
+                        : 'No applications selected'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Stack>
       )}
 
       {/* ── STEP 5: SUCCESS STATE ───────────────────────────────────────── */}

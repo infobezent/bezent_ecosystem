@@ -50,15 +50,10 @@ describe('Single-Destination Navigation Behavior (Super Admin & Shared AppShell)
     expect(htmlWithOverviewFlyout).not.toContain('left-sidebar__flyout');
   });
 
-  it('2b. Settings with one child (Platform Configuration) navigates directly without opening flyout', () => {
-    expect(canItemOpenFlyout(settingsItem)).toBe(false);
-
-    const settingsDest = superAdminNavigation.destinations.find((d) => d.id === 'settings')!;
-    expect(settingsDest.children).toHaveLength(1);
-    expect(settingsDest.children?.[0]?.id).toBe('platform-config');
-
-    const resolvedPath = destinationPath(SUPER_ADMIN_BASE_PATH, settingsDest);
-    expect(resolvedPath).toBe('/super-admin/settings');
+  it('2b. Settings is not duplicated in Super Admin Left Rail (accessed via Right Rail)', () => {
+    expect(settingsItem).toBeUndefined();
+    const settingsDest = superAdminNavigation.destinations.find((d) => d.id === 'settings');
+    expect(settingsDest).toBeUndefined();
   });
 
   it('3. Tenants navigates directly without opening flyout (canItemOpenFlyout is false, direct to /super-admin/tenants)', () => {

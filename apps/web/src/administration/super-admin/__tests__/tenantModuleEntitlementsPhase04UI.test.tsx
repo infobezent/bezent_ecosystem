@@ -306,7 +306,7 @@ describe('Phase 04 — Tenant Module Entitlements UI Suite', () => {
       expect(html).toContain('Organization Masters');
       expect(html).toContain('Employee Directory &amp; Lifecycle');
       expect(html).toContain('Mandatory');
-      expect(html).toContain('Requires: Organization Masters');
+      expect(html).toContain('Attendance &amp; Shift Management');
     });
 
     it('provides Select All Eligible button and selected modules counter', () => {
@@ -428,8 +428,7 @@ describe('Phase 04 — Tenant Module Entitlements UI Suite', () => {
         </MemoryRouter>,
       );
 
-      // Form includes commercial agreement section when applicable
-      expect(html).toContain('Authorized Commercial Agreement Required');
+      // Form includes commercial agreement input when applicable
       expect(html).toContain('Commercial Agreement Notes *');
     });
   });
@@ -470,7 +469,7 @@ describe('Phase 04 — Tenant Module Entitlements UI Suite', () => {
         </MemoryRouter>,
       );
 
-      expect(html).toContain('Step 4 — Review &amp; Create');
+      expect(html).toContain('Review &amp; Create');
       expect(html).toContain('Apex Global Inc');
       expect(html).toContain('Jane Doe');
       expect(html).toContain('Selected Modules');

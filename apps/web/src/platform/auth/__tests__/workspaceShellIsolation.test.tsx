@@ -384,7 +384,7 @@ describe('Workspace & Shell Isolation Boundaries', () => {
 
       // Super Admin navigation labels are present
       expect(html).toContain('Tenants');
-      expect(html).toContain('Subscriptions');
+      expect(html).toContain('Billing');
     });
 
     it('DENIES /tenant-admin/dashboard for Super Admin without Tenant Admin authority', () => {

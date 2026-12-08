@@ -76,17 +76,23 @@ export class AccessResolverService {
       );
     }
 
-    if (company.status === 'suspended') {
-      throw new ForbiddenError(
-        'Company account is suspended. Please contact platform administration.',
-        'COMPANY_SUSPENDED',
-      );
+    if (company.status !== 'active') {
+      if (company.status === 'suspended') {
+        throw new ForbiddenError(
+          'Company account is suspended. Please contact platform administration.',
+          'COMPANY_SUSPENDED',
+        );
+      }
+      throw new ForbiddenError('Company account is not active.', 'COMPANY_NOT_ACTIVE');
     }
-    if (tenant.status === 'suspended') {
-      throw new ForbiddenError(
-        'Tenant organization is suspended. Please contact platform administration.',
-        'TENANT_SUSPENDED',
-      );
+    if (tenant.status !== 'active') {
+      if (tenant.status === 'suspended') {
+        throw new ForbiddenError(
+          'Tenant organization is suspended. Please contact platform administration.',
+          'TENANT_SUSPENDED',
+        );
+      }
+      throw new ForbiddenError('Tenant organization is not active.', 'TENANT_NOT_ACTIVE');
     }
 
     const tenantId = company.tenantId;

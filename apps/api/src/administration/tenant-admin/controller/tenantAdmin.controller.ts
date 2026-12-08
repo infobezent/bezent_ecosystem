@@ -10,6 +10,10 @@ import {
   validateAssignCompanyUser,
   validateInviteCompanyUser,
   validateUpdateCompanyUserRole,
+  validateAssignTenantAdminBody,
+  validateListMembersQuery,
+  validateListAuditLogsQuery,
+  validateListInvitationsQuery,
 } from '../validation/tenantAdmin.schema.js';
 import type { ModuleCode } from '../../../platform/modules/types/module.types.js';
 import { UnauthorizedError, BadRequestError } from '../../../app/errors/AppError.js';
@@ -127,7 +131,7 @@ export class TenantAdminController {
       if (!req.tenantAdminContext || !req.user) {
         throw new UnauthorizedError('Tenant Admin authority required');
       }
-      const { userId, newUser } = req.body;
+      const { userId, newUser } = validateAssignTenantAdminBody(req.body);
       const actor = { id: req.user.id, email: req.user.email };
 
       // Strictly force tenantId to caller's verified tenant
@@ -210,22 +214,8 @@ export class TenantAdminController {
       if (!req.tenantAdminContext) {
         throw new UnauthorizedError('Tenant Admin authority required');
       }
-      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-      const authority =
-        req.query.authority === 'tenant_admin' || req.query.authority === 'standard'
-          ? req.query.authority
-          : undefined;
-      const companyId = typeof req.query.companyId === 'string' ? req.query.companyId : undefined;
-      const limit = req.query.limit ? Number(req.query.limit) : undefined;
-      const offset = req.query.offset ? Number(req.query.offset) : undefined;
-
-      const result = await this.service.listMembers(req.tenantAdminContext.tenantId, {
-        search,
-        authority,
-        companyId,
-        limit,
-        offset,
-      });
+      const filter = validateListMembersQuery(req.query);
+      const result = await this.service.listMembers(req.tenantAdminContext.tenantId, filter);
 
       res.json({ data: result.items, total: result.total });
     } catch (err) {
@@ -288,6 +278,12 @@ export class TenantAdminController {
         throw new BadRequestError('User ID is required');
       }
       const dto = validateGrantCompanyAccess(req.body);
+      if (req.tenantAdminCompanyContext && req.tenantAdminCompanyContext.id !== dto.companyId) {
+        throw new BadRequestError(
+          'Company ID in request body does not match active company context',
+          'COMPANY_ID_MISMATCH',
+        );
+      }
       const actor = { id: req.user.id, email: req.user.email };
 
       const result = await this.service.grantCompanyAccess(
@@ -441,11 +437,9 @@ export class TenantAdminController {
       }
       const actor = { id: req.user.id, email: req.user.email };
 
-      const result = await this.service.assignTenantAdmin(
-        {
-          tenantId: req.tenantAdminContext.tenantId,
-          userId,
-        },
+      const result = await this.service.promoteMemberToAdmin(
+        req.tenantAdminContext.tenantId,
+        userId,
         actor,
       );
 
@@ -744,11 +738,38 @@ export class TenantAdminController {
       if (!req.tenantAdminContext || !req.tenantAdminCompanyContext) {
         throw new UnauthorizedError('Tenant Admin company authority required');
       }
-      const users = await this.service.listCompanyAccessUsers(
+      const rawLimit =
+        typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : NaN;
+      const rawOffset =
+        typeof req.query.offset === 'string' ? Number.parseInt(req.query.offset, 10) : NaN;
+      const rawPage =
+        typeof req.query.page === 'string' ? Number.parseInt(req.query.page, 10) : NaN;
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+      const offset =
+        Number.isFinite(rawOffset) && rawOffset >= 0
+          ? rawOffset
+          : Number.isFinite(rawPage) && rawPage > 0
+            ? (rawPage - 1) * limit
+            : 0;
+
+      const filter = {
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+        role: typeof req.query.role === 'string' ? req.query.role : undefined,
+        status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        limit,
+        offset,
+      };
+      const result = await this.service.listCompanyAccessUsers(
         req.tenantAdminContext.tenantId,
         req.tenantAdminCompanyContext.id,
+        filter,
       );
-      res.json({ data: users });
+      res.json({
+        data: result.items,
+        total: result.total,
+        limit: result.limit,
+        offset: result.offset,
+      });
     } catch (err) {
       next(err);
     }
@@ -763,9 +784,11 @@ export class TenantAdminController {
       if (!req.tenantAdminContext || !req.tenantAdminCompanyContext) {
         throw new UnauthorizedError('Tenant Admin company authority required');
       }
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
       const users = await this.service.listAvailableTenantUsers(
         req.tenantAdminContext.tenantId,
         req.tenantAdminCompanyContext.id,
+        search,
       );
       res.json({ data: users });
     } catch (err) {
@@ -949,6 +972,35 @@ export class TenantAdminController {
         req.tenantAdminCompanyContext.id,
       );
       res.json({ data: roles });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listAuditLogs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.tenantAdminContext) {
+        throw new UnauthorizedError('Tenant Admin authority required');
+      }
+      const filter = validateListAuditLogsQuery(req.query);
+      const result = await this.service.listAuditLogs(req.tenantAdminContext.tenantId, filter);
+      res.json({ data: result.items, total: result.total });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listInvitations = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.tenantAdminContext) {
+        throw new UnauthorizedError('Tenant Admin authority required');
+      }
+      const filter = validateListInvitationsQuery(req.query);
+      const result = await this.service.listTenantInvitations(
+        req.tenantAdminContext.tenantId,
+        filter,
+      );
+      res.json({ data: result.items, total: result.total });
     } catch (err) {
       next(err);
     }

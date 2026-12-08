@@ -1,6 +1,9 @@
+import { useContext, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Badge, Button, Inline, Stack, Tabs } from '../../../design-system/components';
+import { Badge, Button, IconButton, Inline, Stack, Tabs } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { TenantAdminContext } from '../context/TenantAdminContext';
+import { EditCompanyDrawer } from './EditCompanyDrawer';
 import type { TenantAdminCompanySummary } from '../types/tenantAdmin.types';
 
 export interface CompanyWorkspaceHeaderProps {
@@ -32,6 +35,16 @@ export function CompanyWorkspaceHeader({
   onEditCompany,
 }: CompanyWorkspaceHeaderProps) {
   const navigate = useNavigate();
+  const tenantAdminCtx = useContext(TenantAdminContext);
+  const [isFallbackEditOpen, setIsFallbackEditOpen] = useState(false);
+
+  const handleEditClick = () => {
+    if (onEditCompany) {
+      onEditCompany();
+    } else {
+      setIsFallbackEditOpen(true);
+    }
+  };
 
   const handleTabChange = (id: string) => {
     if (id === 'overview') {
@@ -57,27 +70,16 @@ export function CompanyWorkspaceHeader({
 
   return (
     <Stack gap="xs">
-      {/* 1. Lightweight Breadcrumb (not inside card) */}
-      <nav className="bezent-company-overview-breadcrumb" aria-label="Breadcrumb">
-        <button
-          type="button"
-          className="bezent-company-overview-breadcrumb__link"
-          onClick={() => navigate('/tenant-admin/tenant/companies')}
-          aria-label="Back to Companies"
-        >
-          Companies
-        </button>
-        <span className="bezent-company-overview-breadcrumb__separator" aria-hidden="true">
-          &gt;
-        </span>
-        <span className="bezent-company-overview-breadcrumb__current">
-          {company.legalName || company.displayName || company.name}
-        </span>
-      </nav>
-
-      {/* 2. Company Identity Header */}
+      {/* 1. Company Identity Header with Back Arrow */}
       <div className="bezent-company-overview-header">
         <div className="bezent-company-overview-header__left">
+          <IconButton
+            label="Back to Companies"
+            variant="ghost"
+            onClick={() => navigate('/tenant-admin/tenant/companies')}
+          >
+            <BezentIcon name="arrowLeft" size={16} />
+          </IconButton>
           <div className="bezent-company-overview-header__logo">
             {company.logoUrl ? (
               <img
@@ -115,16 +117,14 @@ export function CompanyWorkspaceHeader({
           </div>
         </div>
 
-        {activeSection === 'overview' && (
-          <div className="bezent-company-overview-header__right">
-            <Button variant="primary" size="md" onClick={() => onEditCompany?.()}>
-              <Inline gap="xs" align="center">
-                <BezentIcon name="edit" size={14} />
-                <span>Edit Company</span>
-              </Inline>
-            </Button>
-          </div>
-        )}
+        <div className="bezent-company-overview-header__right">
+          <Button variant="primary" size="md" onClick={handleEditClick}>
+            <Inline gap="xs" align="center">
+              <BezentIcon name="edit" size={14} />
+              <span>Edit Company</span>
+            </Inline>
+          </Button>
+        </div>
       </div>
 
       {/* 3. Company Workspace Navigation (4 canonical sections) */}
@@ -140,6 +140,18 @@ export function CompanyWorkspaceHeader({
           ]}
         />
       </div>
+
+      {!onEditCompany && isFallbackEditOpen && (
+        <EditCompanyDrawer
+          isOpen={isFallbackEditOpen}
+          onClose={() => setIsFallbackEditOpen(false)}
+          company={company}
+          onSaveSuccess={() => {
+            setIsFallbackEditOpen(false);
+            void tenantAdminCtx?.refresh();
+          }}
+        />
+      )}
     </Stack>
   );
 }

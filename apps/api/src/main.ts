@@ -56,6 +56,8 @@ async function startServer(): Promise<void> {
     attendanceAutoLockService.stop();
     attendanceCompOffExpiryService.stop();
     attendanceMissingPunchDetectorService.stop();
+    leavePolicyLifecycleService.stop();
+    leaveJobsService.stop();
     server.close(async () => {
       await closePool();
       console.log('[bezent-api] shutdown complete');

@@ -21,6 +21,8 @@ export interface EmailTemplateItem {
   status: 'published' | 'draft';
   triggerEvent: string;
   mergeTags: string[];
+  /** Shows the company's uploaded logo in the email header, next to its name. */
+  showCompanyLogo: boolean;
 }
 
 export interface LetterFormatItem {
@@ -39,4 +41,6 @@ export interface LetterFormatItem {
   authorizerRole: string;
   bodyContent: string;
   mergeTags: string[];
+  /** Shows the company's uploaded logo on the letterhead, next to its name. */
+  showCompanyLogo: boolean;
 }

@@ -13,7 +13,7 @@ import {
   type ProfileGeneralData,
 } from '../components/EditTenantProfileDrawer';
 import { CreateCompanyPage } from '../pages/CreateCompanyPage';
-import { CompanyDetailsPage } from '../pages/CompanyDetailsPage';
+import { CompanyOverviewPage } from '../pages/CompanyOverviewPage';
 
 describe('Phase 3 Media & Branding Frontend Integration', () => {
   const baseTenant = {
@@ -112,10 +112,7 @@ describe('Phase 3 Media & Branding Frontend Integration', () => {
       expect(html).toContain(
         'src="http://localhost:4000/api/v1/platform/media/tenants/ten_main_123/logo/logo1.png"',
       );
-      expect(html).toContain(
-        'src="http://localhost:4000/api/v1/platform/media/tenants/ten_main_123/banner/banner1.jpg"',
-      );
-      expect(html).toContain('Change Cover');
+      expect(html).not.toContain('Change Cover');
     });
 
     it('renders fallback initials when tenant has no custom logo', () => {
@@ -189,63 +186,59 @@ describe('Phase 3 Media & Branding Frontend Integration', () => {
     });
   });
 
-  describe('3. Company Details Branding Modes & Presentation', () => {
-    it('renders Custom Logo mode and avatar for own_logo company', () => {
+  describe('3. Company Overview Branding Modes & Presentation', () => {
+    it('renders Custom Logo avatar for own_logo company', () => {
       const html = renderToStaticMarkup(
-        <MemoryRouter initialEntries={['/tenant-admin/tenant/companies/comp_1/details']}>
+        <MemoryRouter initialEntries={['/tenant-admin/tenant/companies/comp_1/overview']}>
           <TenantAdminContext.Provider value={baseContext}>
             <Routes>
               <Route
-                path="/tenant-admin/tenant/companies/:companyId/details"
-                element={<CompanyDetailsPage />}
+                path="/tenant-admin/tenant/companies/:companyId/overview"
+                element={<CompanyOverviewPage />}
               />
             </Routes>
           </TenantAdminContext.Provider>
         </MemoryRouter>,
       );
 
-      expect(html).toContain('Acme Operations — Company Details');
-      expect(html).toContain('Custom Logo');
+      expect(html).toContain('Acme Operations');
       expect(html).toContain(
         'src="http://localhost:4000/api/v1/platform/media/tenants/ten_main_123/companies/comp_1/logo/c1.png"',
       );
     });
 
-    it('renders Tenant Logo mode badge for tenant_logo company', () => {
+    it('renders tenant_logo company overview without runtime error', () => {
       const html = renderToStaticMarkup(
-        <MemoryRouter initialEntries={['/tenant-admin/tenant/companies/comp_2/details']}>
+        <MemoryRouter initialEntries={['/tenant-admin/tenant/companies/comp_2/overview']}>
           <TenantAdminContext.Provider value={baseContext}>
             <Routes>
               <Route
-                path="/tenant-admin/tenant/companies/:companyId/details"
-                element={<CompanyDetailsPage />}
+                path="/tenant-admin/tenant/companies/:companyId/overview"
+                element={<CompanyOverviewPage />}
               />
             </Routes>
           </TenantAdminContext.Provider>
         </MemoryRouter>,
       );
 
-      expect(html).toContain('Acme Logistics — Company Details');
-      expect(html).toContain('Tenant Logo');
+      expect(html).toContain('Acme Logistics');
     });
 
-    it('renders Initials mode badge and fallback initials for company with initials mode', () => {
+    it('renders fallback initials for company with initials mode', () => {
       const html = renderToStaticMarkup(
-        <MemoryRouter initialEntries={['/tenant-admin/tenant/companies/comp_3/details']}>
+        <MemoryRouter initialEntries={['/tenant-admin/tenant/companies/comp_3/overview']}>
           <TenantAdminContext.Provider value={baseContext}>
             <Routes>
               <Route
-                path="/tenant-admin/tenant/companies/:companyId/details"
-                element={<CompanyDetailsPage />}
+                path="/tenant-admin/tenant/companies/:companyId/overview"
+                element={<CompanyOverviewPage />}
               />
             </Routes>
           </TenantAdminContext.Provider>
         </MemoryRouter>,
       );
 
-      expect(html).toContain('Acme Finance — Company Details');
-      expect(html).toContain('Initials');
-      // Initials for Acme Finance -> AC
+      expect(html).toContain('Acme Finance');
       expect(html).toContain('AC');
     });
   });

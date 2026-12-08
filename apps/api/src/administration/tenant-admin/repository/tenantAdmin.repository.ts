@@ -1,4 +1,17 @@
-import { eq, and, count, or, inArray, desc, like } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  count,
+  or,
+  inArray,
+  desc,
+  like,
+  ne,
+  exists,
+  notExists,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { getDb } from '../../../db/connection.js';
 import {
   tenantAdmins,
@@ -9,10 +22,12 @@ import {
   roles,
   roleAssignments,
   invitations,
+  auditLogs,
   type NewTenantAdmin,
   type User,
 } from '../../../db/schema.js';
 import type { DbExecutor } from '../../../platform/access/repository/access.repository.js';
+export type { DbExecutor };
 import type {
   TenantAdminRecord,
   TenantAdminStatus,
@@ -22,7 +37,15 @@ import type {
   CompanyAccessUserItem,
   AvailableTenantUserItem,
   CompanyAccessRole,
+  TenantAuditLogFilter,
+  TenantAuditLogItem,
+  TenantInvitationFilter,
+  TenantInvitationItem,
 } from '../types/tenantAdmin.types.js';
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
 
 export class TenantAdminRepository {
   async findById(id: string, db: DbExecutor = getDb()): Promise<TenantAdminRecord | null> {
@@ -321,16 +344,19 @@ export class TenantAdminRepository {
       return { items: [], total: 0 };
     }
 
-    const page = Math.max(1, filter.page ?? 1);
-    const limit = Math.min(100, Math.max(1, filter.limit ?? 20));
-    const offset = (page - 1) * limit;
+    const rawLimit = filter.limit ?? 20;
+    const limit = Math.min(100, Math.max(1, Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 20));
+    const offset =
+      filter.offset !== undefined && Number.isFinite(filter.offset)
+        ? Math.max(0, Math.trunc(filter.offset))
+        : (Math.max(1, Number.isFinite(filter.page) ? Math.trunc(filter.page!) : 1) - 1) * limit;
 
     const conditions = [inArray(users.id, userIdsArray)];
     if (filter.status) {
       conditions.push(eq(users.status, filter.status as User['status']));
     }
     if (filter.search) {
-      const s = `%${filter.search.trim()}%`;
+      const s = `%${escapeLikePattern(filter.search.trim())}%`;
       conditions.push(or(like(users.email, s), like(users.firstName, s), like(users.lastName, s))!);
     }
 
@@ -350,6 +376,20 @@ export class TenantAdminRepository {
     const pageUserIds = userRows.map((u) => u.id);
     if (pageUserIds.length === 0) {
       return { items: [], total };
+    }
+
+    const items = await this.hydrateTenantMembers(tenantId, userRows, db);
+    return { items, total };
+  }
+
+  private async hydrateTenantMembers(
+    tenantId: string,
+    userRows: User[],
+    db: DbExecutor = getDb(),
+  ): Promise<TenantMemberRecord[]> {
+    const pageUserIds = userRows.map((u) => u.id);
+    if (pageUserIds.length === 0) {
+      return [];
     }
 
     const pageTenantAdminRows = await db
@@ -422,7 +462,7 @@ export class TenantAdminRepository {
         ),
       );
 
-    const items: TenantMemberRecord[] = userRows.map((u) => {
+    return userRows.map((u) => {
       const activeTa = taMap.get(u.id);
       const isTa = Boolean(activeTa);
       const userMemberships = pageMembershipRows.filter((m) => m.userId === u.id);
@@ -474,8 +514,6 @@ export class TenantAdminRepository {
         lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
       };
     });
-
-    return { items, total };
   }
 
   async getTenantMemberDetails(
@@ -483,9 +521,39 @@ export class TenantAdminRepository {
     userId: string,
     db: DbExecutor = getDb(),
   ): Promise<TenantMemberRecord | null> {
-    const res = await this.listTenantMembers(tenantId, {}, db);
-    const found = res.items.find((m) => m.id === userId);
-    return found ?? null;
+    const [activeMem] = await db
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.tenantId, tenantId),
+          eq(memberships.userId, userId),
+          eq(memberships.status, 'active'),
+        ),
+      );
+
+    const [activeTa] = await db
+      .select({ id: tenantAdmins.id })
+      .from(tenantAdmins)
+      .where(
+        and(
+          eq(tenantAdmins.tenantId, tenantId),
+          eq(tenantAdmins.userId, userId),
+          eq(tenantAdmins.status, 'active'),
+        ),
+      );
+
+    if (!activeMem && !activeTa) {
+      return null;
+    }
+
+    const [userRow] = await db.select().from(users).where(eq(users.id, userId));
+    if (!userRow) {
+      return null;
+    }
+
+    const hydrated = await this.hydrateTenantMembers(tenantId, [userRow], db);
+    return hydrated[0] ?? null;
   }
 
   /* ── Company Access V1 Methods ──────────────────────────────────────── */
@@ -493,101 +561,245 @@ export class TenantAdminRepository {
   async listCompanyMembersAndInvitations(
     tenantId: string,
     companyId: string,
-    filter?: { search?: string; role?: string; status?: string },
+    filter?: { search?: string; role?: string; status?: string; limit?: number; offset?: number },
     db: DbExecutor = getDb(),
-  ): Promise<CompanyAccessUserItem[]> {
-    // 1. Fetch all memberships for this company
-    const memberRows = await db
-      .select({
-        membershipId: memberships.id,
-        userId: memberships.userId,
-        membershipRole: memberships.role,
-        membershipStatus: memberships.status,
-        membershipCreatedAt: memberships.createdAt,
-        userEmail: users.email,
-        userFirstName: users.firstName,
-        userLastName: users.lastName,
-      })
-      .from(memberships)
-      .innerJoin(users, eq(memberships.userId, users.id))
-      .where(and(eq(memberships.tenantId, tenantId), eq(memberships.companyId, companyId)))
-      .orderBy(desc(memberships.createdAt));
+  ): Promise<{ items: CompanyAccessUserItem[]; total: number; limit: number; offset: number }> {
+    const limit = Math.min(Math.max(filter?.limit ?? 50, 1), 100);
+    const offset = Math.max(filter?.offset ?? 0, 0);
 
-    // Fetch active roleAssignments for these users in this company to check if company_admin
-    const userIds = memberRows.map((m) => m.userId);
-    let companyAdminUserIds = new Set<string>();
-    if (userIds.length > 0) {
-      const adminRoleAssignments = await db
-        .select({ userId: roleAssignments.userId })
+    const searchPattern = filter?.search?.trim()
+      ? `%${escapeLikePattern(filter.search.trim())}%`
+      : null;
+
+    // 1. Build SQL conditions for memberships (excluding active memberships that have a pending invitation)
+    const includeMemberships = filter?.status !== 'pending_invitation';
+    const memberConditions: Array<SQL | undefined> = [
+      eq(memberships.tenantId, tenantId),
+      eq(memberships.companyId, companyId),
+      or(
+        ne(memberships.status, 'active'),
+        notExists(
+          db
+            .select({ id: invitations.id })
+            .from(invitations)
+            .where(
+              and(
+                eq(invitations.tenantId, tenantId),
+                eq(invitations.companyId, companyId),
+                eq(invitations.status, 'pending'),
+                sql`LOWER(${invitations.email}) = LOWER(${users.email})`,
+              ),
+            ),
+        ),
+      ),
+    ];
+
+    if (filter?.status && filter.status !== 'all' && filter.status !== 'pending_invitation') {
+      memberConditions.push(
+        eq(memberships.status, filter.status as 'active' | 'inactive' | 'revoked'),
+      );
+    }
+
+    if (searchPattern) {
+      memberConditions.push(
+        or(
+          like(users.email, searchPattern),
+          like(users.firstName, searchPattern),
+          like(users.lastName, searchPattern),
+        ),
+      );
+    }
+
+    const adminRoleExists = exists(
+      db
+        .select({ id: roleAssignments.id })
         .from(roleAssignments)
         .innerJoin(roles, eq(roleAssignments.roleId, roles.id))
         .where(
           and(
             eq(roleAssignments.tenantId, tenantId),
             eq(roleAssignments.companyId, companyId),
-            inArray(roleAssignments.userId, userIds),
+            eq(roleAssignments.userId, memberships.userId),
             eq(roleAssignments.status, 'active'),
             eq(roles.code, 'company_admin'),
           ),
-        );
-      companyAdminUserIds = new Set(adminRoleAssignments.map((r) => r.userId));
+        ),
+    );
+
+    if (filter?.role === 'company_admin') {
+      memberConditions.push(or(eq(memberships.role, 'company_admin'), adminRoleExists));
+    } else if (filter?.role === 'member') {
+      memberConditions.push(
+        and(
+          ne(memberships.role, 'company_admin'),
+          notExists(
+            db
+              .select({ id: roleAssignments.id })
+              .from(roleAssignments)
+              .innerJoin(roles, eq(roleAssignments.roleId, roles.id))
+              .where(
+                and(
+                  eq(roleAssignments.tenantId, tenantId),
+                  eq(roleAssignments.companyId, companyId),
+                  eq(roleAssignments.userId, memberships.userId),
+                  eq(roleAssignments.status, 'active'),
+                  eq(roles.code, 'company_admin'),
+                ),
+              ),
+          ),
+        ),
+      );
     }
 
-    // 2. Fetch invitations for this company
-    const invitationRows = await db
-      .select({
-        id: invitations.id,
-        email: invitations.email,
-        role: invitations.role,
-        status: invitations.status,
-        expiresAt: invitations.expiresAt,
-        createdAt: invitations.createdAt,
-      })
-      .from(invitations)
-      .where(and(eq(invitations.tenantId, tenantId), eq(invitations.companyId, companyId)))
-      .orderBy(desc(invitations.createdAt));
+    let memberTotal = 0;
+    if (includeMemberships) {
+      const [mCount] = await db
+        .select({ total: count() })
+        .from(memberships)
+        .innerJoin(users, eq(memberships.userId, users.id))
+        .where(and(...memberConditions));
+      memberTotal = Number(mCount?.total ?? 0);
+    }
 
-    // Combine into unified items
+    // 2. Build SQL conditions for pending invitations
+    const includeInvitations =
+      !filter?.status || filter.status === 'all' || filter.status === 'pending_invitation';
+    const invConditions: Array<SQL | undefined> = [
+      eq(invitations.tenantId, tenantId),
+      eq(invitations.companyId, companyId),
+      eq(invitations.status, 'pending'),
+    ];
+
+    if (filter?.role === 'company_admin') {
+      invConditions.push(eq(invitations.role, 'company_admin'));
+    } else if (filter?.role === 'member') {
+      invConditions.push(ne(invitations.role, 'company_admin'));
+    }
+
+    if (searchPattern) {
+      invConditions.push(
+        or(
+          like(invitations.email, searchPattern),
+          like(users.firstName, searchPattern),
+          like(users.lastName, searchPattern),
+        ),
+      );
+    }
+
+    let invTotal = 0;
+    if (includeInvitations) {
+      const [iCount] = await db
+        .select({ total: count() })
+        .from(invitations)
+        .leftJoin(users, sql`LOWER(${users.email}) = LOWER(${invitations.email})`)
+        .where(and(...invConditions));
+      invTotal = Number(iCount?.total ?? 0);
+    }
+
+    const total = memberTotal + invTotal;
     const items: CompanyAccessUserItem[] = [];
 
-    // Map memberships
-    for (const row of memberRows) {
-      const isCompAdmin =
-        row.membershipRole === 'company_admin' || companyAdminUserIds.has(row.userId);
-      const role: CompanyAccessRole = isCompAdmin ? 'company_admin' : 'member';
-      const roleLabel = isCompAdmin ? 'Company Admin' : 'Member';
-      const status = row.membershipStatus as 'active' | 'inactive' | 'revoked';
-      const statusLabel =
-        status === 'active' ? 'Active' : status === 'inactive' ? 'Inactive' : 'Revoked';
+    // 3. Fetch paginated memberships slice
+    if (includeMemberships && offset < memberTotal) {
+      const memberRows = await db
+        .select({
+          membershipId: memberships.id,
+          userId: memberships.userId,
+          membershipRole: memberships.role,
+          membershipStatus: memberships.status,
+          membershipCreatedAt: memberships.createdAt,
+          userEmail: users.email,
+          userFirstName: users.firstName,
+          userLastName: users.lastName,
+        })
+        .from(memberships)
+        .innerJoin(users, eq(memberships.userId, users.id))
+        .where(and(...memberConditions))
+        .orderBy(desc(memberships.createdAt))
+        .limit(limit)
+        .offset(offset);
 
-      items.push({
-        userId: row.userId,
-        email: row.userEmail,
-        firstName: row.userFirstName,
-        lastName: row.userLastName,
-        fullName: `${row.userFirstName} ${row.userLastName}`.trim(),
-        role,
-        roleLabel,
-        status,
-        statusLabel,
-        joinedAt: row.membershipCreatedAt.toISOString(),
-        isInvitation: false,
-      });
+      const userIds = memberRows.map((m) => m.userId);
+      let companyAdminUserIds = new Set<string>();
+      if (userIds.length > 0) {
+        const adminRoleAssignments = await db
+          .select({ userId: roleAssignments.userId })
+          .from(roleAssignments)
+          .innerJoin(roles, eq(roleAssignments.roleId, roles.id))
+          .where(
+            and(
+              eq(roleAssignments.tenantId, tenantId),
+              eq(roleAssignments.companyId, companyId),
+              inArray(roleAssignments.userId, userIds),
+              eq(roleAssignments.status, 'active'),
+              eq(roles.code, 'company_admin'),
+            ),
+          );
+        companyAdminUserIds = new Set(adminRoleAssignments.map((r) => r.userId));
+      }
+
+      for (const row of memberRows) {
+        const isCompAdmin =
+          row.membershipRole === 'company_admin' || companyAdminUserIds.has(row.userId);
+        const role: CompanyAccessRole = isCompAdmin ? 'company_admin' : 'member';
+        const roleLabel = isCompAdmin ? 'Company Admin' : 'Member';
+        const status = row.membershipStatus as 'active' | 'inactive' | 'revoked';
+        const statusLabel =
+          status === 'active' ? 'Active' : status === 'inactive' ? 'Inactive' : 'Revoked';
+
+        items.push({
+          userId: row.userId,
+          email: row.userEmail,
+          firstName: row.userFirstName,
+          lastName: row.userLastName,
+          fullName: `${row.userFirstName} ${row.userLastName}`.trim(),
+          role,
+          roleLabel,
+          status,
+          statusLabel,
+          joinedAt: row.membershipCreatedAt.toISOString(),
+          isInvitation: false,
+        });
+      }
     }
 
-    // Map invitations (pending invitations)
-    for (const inv of invitationRows) {
-      if (inv.status === 'pending') {
+    // 4. Fetch remaining slice from pending invitations
+    const remaining = limit - items.length;
+    if (includeInvitations && remaining > 0 && invTotal > 0) {
+      const invOffset = Math.max(0, offset - memberTotal);
+      const invitationRows = await db
+        .select({
+          id: invitations.id,
+          email: invitations.email,
+          role: invitations.role,
+          expiresAt: invitations.expiresAt,
+          createdAt: invitations.createdAt,
+          matchedUserId: users.id,
+          firstName: users.firstName,
+          lastName: users.lastName,
+        })
+        .from(invitations)
+        .leftJoin(users, sql`LOWER(${users.email}) = LOWER(${invitations.email})`)
+        .where(and(...invConditions))
+        .orderBy(desc(invitations.createdAt))
+        .limit(remaining)
+        .offset(invOffset);
+
+      for (const inv of invitationRows) {
         const isCompAdmin = inv.role === 'company_admin';
         const role: CompanyAccessRole = isCompAdmin ? 'company_admin' : 'member';
         const roleLabel = isCompAdmin ? 'Company Admin' : 'Member';
+        const firstName = inv.firstName ?? '';
+        const lastName = inv.lastName ?? '';
+        const fullName = `${firstName} ${lastName}`.trim() || inv.email;
 
         items.push({
+          userId: inv.matchedUserId ?? undefined,
           invitationId: inv.id,
           email: inv.email,
-          firstName: '',
-          lastName: '',
-          fullName: inv.email,
+          firstName,
+          lastName,
+          fullName,
           role,
           roleLabel,
           status: 'pending_invitation',
@@ -599,25 +811,7 @@ export class TenantAdminRepository {
       }
     }
 
-    // Apply filtering in-memory
-    let filtered = items;
-    if (filter?.search) {
-      const q = filter.search.toLowerCase().trim();
-      filtered = filtered.filter(
-        (i) =>
-          i.fullName.toLowerCase().includes(q) ||
-          i.email.toLowerCase().includes(q) ||
-          i.roleLabel.toLowerCase().includes(q),
-      );
-    }
-    if (filter?.role && filter.role !== 'all') {
-      filtered = filtered.filter((i) => i.role === filter.role);
-    }
-    if (filter?.status && filter.status !== 'all') {
-      filtered = filtered.filter((i) => i.status === filter.status);
-    }
-
-    return filtered;
+    return { items, total, limit, offset };
   }
 
   async listAvailableTenantUsersForCompany(
@@ -664,7 +858,7 @@ export class TenantAdminRepository {
 
     const conditions = [inArray(users.id, availableUserIds), eq(users.status, 'active')];
     if (search && search.trim()) {
-      const s = `%${search.trim()}%`;
+      const s = `%${escapeLikePattern(search.trim())}%`;
       conditions.push(or(like(users.email, s), like(users.firstName, s), like(users.lastName, s))!);
     }
 
@@ -738,6 +932,152 @@ export class TenantAdminRepository {
 
     const [updated] = await db.select().from(invitations).where(eq(invitations.id, invitationId));
     return updated ?? null;
+  }
+
+  async listTenantAuditLogs(
+    tenantId: string,
+    filter: TenantAuditLogFilter = {},
+    db: DbExecutor = getDb(),
+  ): Promise<{ items: TenantAuditLogItem[]; total: number }> {
+    const limit = Math.min(Math.max(filter.limit ?? 25, 1), 100);
+    const offset =
+      filter.offset !== undefined
+        ? Math.max(filter.offset, 0)
+        : filter.page !== undefined
+          ? Math.max((filter.page - 1) * limit, 0)
+          : 0;
+
+    const conditions = [eq(auditLogs.tenantId, tenantId)];
+    if (filter.companyId) {
+      conditions.push(eq(auditLogs.companyId, filter.companyId));
+    }
+    if (filter.action) {
+      conditions.push(eq(auditLogs.action, filter.action));
+    }
+    if (filter.search) {
+      const pattern = `%${escapeLikePattern(filter.search.trim())}%`;
+      conditions.push(
+        or(
+          like(auditLogs.actorEmail, pattern),
+          like(auditLogs.action, pattern),
+          like(auditLogs.targetType, pattern),
+          like(auditLogs.targetId, pattern),
+        )!,
+      );
+    }
+
+    const whereClause = and(...conditions);
+
+    const [countRow] = await db.select({ total: count() }).from(auditLogs).where(whereClause);
+
+    const rows = await db
+      .select({
+        id: auditLogs.id,
+        actorUserId: auditLogs.actorUserId,
+        actorEmail: auditLogs.actorEmail,
+        action: auditLogs.action,
+        targetType: auditLogs.targetType,
+        targetId: auditLogs.targetId,
+        tenantId: auditLogs.tenantId,
+        companyId: auditLogs.companyId,
+        companyName: companies.name,
+        metadata: auditLogs.metadata,
+        createdAt: auditLogs.createdAt,
+      })
+      .from(auditLogs)
+      .leftJoin(companies, eq(auditLogs.companyId, companies.id))
+      .where(whereClause)
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        actorUserId: r.actorUserId ?? null,
+        actorEmail: r.actorEmail ?? null,
+        action: r.action,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        tenantId: r.tenantId ?? null,
+        companyId: r.companyId ?? null,
+        companyName: r.companyName ?? null,
+        metadata: (r.metadata as Record<string, unknown> | null) ?? null,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total: Number(countRow?.total ?? 0),
+    };
+  }
+
+  async listTenantInvitations(
+    tenantId: string,
+    filter: TenantInvitationFilter = {},
+    db: DbExecutor = getDb(),
+  ): Promise<{ items: TenantInvitationItem[]; total: number }> {
+    const limit = Math.min(Math.max(filter.limit ?? 25, 1), 100);
+    const offset =
+      filter.offset !== undefined
+        ? Math.max(filter.offset, 0)
+        : filter.page !== undefined
+          ? Math.max((filter.page - 1) * limit, 0)
+          : 0;
+
+    const conditions = [eq(invitations.tenantId, tenantId)];
+    if (filter.companyId) {
+      conditions.push(eq(invitations.companyId, filter.companyId));
+    }
+    if (filter.status) {
+      conditions.push(eq(invitations.status, filter.status));
+    }
+    if (filter.search) {
+      const pattern = `%${escapeLikePattern(filter.search.trim())}%`;
+      conditions.push(or(like(invitations.email, pattern), like(companies.name, pattern))!);
+    }
+
+    const whereClause = and(...conditions);
+
+    const [countRow] = await db
+      .select({ total: count() })
+      .from(invitations)
+      .leftJoin(companies, eq(invitations.companyId, companies.id))
+      .where(whereClause);
+
+    const rows = await db
+      .select({
+        id: invitations.id,
+        email: invitations.email,
+        companyId: invitations.companyId,
+        companyName: companies.name,
+        role: invitations.role,
+        status: invitations.status,
+        expiresAt: invitations.expiresAt,
+        createdAt: invitations.createdAt,
+      })
+      .from(invitations)
+      .leftJoin(companies, eq(invitations.companyId, companies.id))
+      .where(whereClause)
+      .orderBy(desc(invitations.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    return {
+      items: rows.map((r) => {
+        const isCompAdmin = r.role === 'company_admin';
+        const role: CompanyAccessRole = isCompAdmin ? 'company_admin' : 'member';
+        return {
+          id: r.id,
+          email: r.email,
+          companyId: r.companyId,
+          companyName: r.companyName ?? r.companyId,
+          role,
+          roleLabel: isCompAdmin ? 'Company Admin' : 'Member',
+          status: r.status,
+          expiresAt: r.expiresAt.toISOString(),
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
+      total: Number(countRow?.total ?? 0),
+    };
   }
 }
 
