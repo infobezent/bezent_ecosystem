@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import { and, eq, gt } from 'drizzle-orm';
+import { getDb } from '../../../db/connection.js';
+import { invitations, users } from '../../../db/schema.js';
 import { otpRepository, OtpRepository } from '../repository/otp.repository.js';
 import { authRepository, AuthRepository } from '../repository/auth.repository.js';
 import { authService, AuthService } from './auth.service.js';
@@ -7,12 +10,14 @@ import { emailService, EmailService } from '../../email/service/email.service.js
 import { env } from '../../../app/config/env.js';
 import { AppError, UnauthorizedError } from '../../../app/errors/AppError.js';
 import {
+  createUnusableCredential,
   digestOtpCode,
   generateOtpCode,
   generateSurrogateId,
   timingSafeEqualHex,
 } from '../security.js';
 import { companyAdminService } from '../../company-admin/service/companyAdmin.service.js';
+import { primaryAdminService } from '../../tenants/service/primaryAdmin.service.js';
 import type { LoginResult, OtpChallengeResult } from '../types/auth.types.js';
 
 export const OTP_TTL_MINUTES = 10;
@@ -91,8 +96,39 @@ export class OtpAuthService {
       );
     }
 
-    const user = await this.users.findUserByEmail(email);
-    const eligible = user !== null && user.status === 'active';
+    let user = await this.users.findUserByEmail(email);
+    if (!user) {
+      // If the email has an active pending invitation (e.g., Primary Tenant Admin
+      // invited during tenant creation), provision its user identity so Email OTP
+      // verification can proceed.
+      const db = getDb();
+      const [pendingInvite] = await db
+        .select({ id: invitations.id })
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.email, email),
+            eq(invitations.status, 'pending'),
+            gt(invitations.expiresAt, new Date(now)),
+          ),
+        );
+
+      if (pendingInvite) {
+        const { hash, salt } = createUnusableCredential();
+        await db.insert(users).values({
+          id: generateSurrogateId('usr'),
+          email,
+          firstName: email.split('@')[0] || 'Administrator',
+          lastName: 'Admin',
+          passwordHash: hash,
+          salt,
+          status: 'active',
+        });
+        user = await this.users.findUserByEmail(email);
+      }
+    }
+    const activeUser = user !== null && user.status === 'active' ? user : null;
+    const eligible = activeUser !== null;
 
     const challengeId = generateSurrogateId('otp');
     const code = eligible ? generateOtpCode() : null;
@@ -100,16 +136,16 @@ export class OtpAuthService {
 
     await this.otp.create({
       id: challengeId,
-      userId: eligible ? user.id : null,
+      userId: activeUser ? activeUser.id : null,
       email,
       codeDigest: code ? digestOtpCode(OTP_SECRET, challengeId, code) : null,
       expiresAt,
       requestIp,
     });
 
-    if (eligible && code) {
+    if (activeUser && code) {
       await this.email.send({
-        to: user.email,
+        to: activeUser.email,
         subject: 'Your BEZENT sign-in code',
         text:
           `Your BEZENT sign-in code is ${code}.\n\n` +
@@ -119,13 +155,13 @@ export class OtpAuthService {
 
       if (env.nodeEnv === 'development' && env.email.transport === 'outbox') {
         console.log(
-          `[auth:dev] Sign-in OTP\nEmail: ${user.email}\nOTP: ${code}\nExpires in: ${OTP_TTL_MINUTES} minutes`,
+          `[auth:dev] Sign-in OTP\nEmail: ${activeUser.email}\nOTP: ${code}\nExpires in: ${OTP_TTL_MINUTES} minutes`,
         );
       }
     }
 
     await this.audit.logEvent({
-      actorUserId: eligible ? user.id : null,
+      actorUserId: activeUser ? activeUser.id : null,
       actorEmail: email,
       action: 'otp_requested',
       targetType: 'otp_challenge',
@@ -222,6 +258,10 @@ export class OtpAuthService {
     });
 
     try {
+      await primaryAdminService.acceptPendingInvitationsForEmail(user.email, {
+        id: user.id,
+        email: user.email,
+      });
       await companyAdminService.acceptPendingInvitationsForEmail(user.email, {
         id: user.id,
         email: user.email,
