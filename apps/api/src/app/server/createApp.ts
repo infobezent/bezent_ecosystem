@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -53,10 +54,14 @@ export function createApp(options?: AppOptions): Express {
   const allowedOrigins = new Set<string>(
     [
       env.webAppUrl ? env.webAppUrl.replace(/\/+$/, '') : '',
-      'http://localhost:5173',
-      'http://localhost:3000',
-      'http://127.0.0.1:5173',
-      'http://127.0.0.1:3000',
+      ...(env.nodeEnv !== 'production'
+        ? [
+            'http://localhost:5173',
+            'http://localhost:3000',
+            'http://127.0.0.1:5173',
+            'http://127.0.0.1:3000',
+          ]
+        : []),
     ].filter(Boolean),
   );
 
@@ -82,6 +87,9 @@ export function createApp(options?: AppOptions): Express {
         'Content-Type',
         'Authorization',
         'X-Company-Id',
+        'X-Tenant-Id',
+        'X-File-Name',
+        'X-Request-Id',
         'Accept',
         'Idempotency-Key',
       ],
@@ -90,6 +98,36 @@ export function createApp(options?: AppOptions): Express {
   );
   app.use(express.json({ limit: '10mb' }));
   app.use(express.raw({ type: ['image/*', 'application/octet-stream'], limit: '10mb' }));
+
+  // Request correlation ID + structured request logging
+  app.use((req, res, next) => {
+    const incomingId = req.headers['x-request-id'];
+    const requestId =
+      typeof incomingId === 'string' && incomingId.trim().length > 0
+        ? incomingId.trim().slice(0, 128)
+        : crypto.randomUUID();
+    res.setHeader('X-Request-Id', requestId);
+
+    if (env.nodeEnv !== 'test') {
+      const startTime = process.hrtime.bigint();
+      res.on('finish', () => {
+        const durationMs = Number(process.hrtime.bigint() - startTime) / 1_000_000;
+        console.log(
+          JSON.stringify({
+            level: 'info',
+            type: 'http_request',
+            requestId,
+            method: req.method,
+            path: req.originalUrl,
+            statusCode: res.statusCode,
+            durationMs: Math.round(durationMs * 100) / 100,
+          }),
+        );
+      });
+    }
+
+    next();
+  });
 
   // Platform & Domain routers under /api/v1
   app.use('/api/v1', healthRouter);

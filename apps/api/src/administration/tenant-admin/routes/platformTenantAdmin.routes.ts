@@ -7,7 +7,10 @@ import { tenantAdminRepository } from '../repository/tenantAdmin.repository.js';
 import { tenantAdminService } from '../service/tenantAdmin.service.js';
 import { tenantAdminBackfillService } from '../service/tenantAdminBackfill.service.js';
 import { BadRequestError } from '../../../app/errors/AppError.js';
-import type { TenantAdminStatus } from '../types/tenantAdmin.types.js';
+import {
+  validateAssignTenantAdminBody,
+  validatePlatformListTenantAdminsQuery,
+} from '../validation/tenantAdmin.schema.js';
 
 export const platformTenantAdminRouter = Router();
 
@@ -18,10 +21,10 @@ platformTenantAdminRouter.get(
   '/tenant-admins',
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { tenantId, status } = req.query;
+      const { tenantId, status } = validatePlatformListTenantAdminsQuery(req.query);
       const records = await tenantAdminRepository.listAll({
-        tenantId: typeof tenantId === 'string' ? tenantId : undefined,
-        status: typeof status === 'string' ? (status as TenantAdminStatus) : undefined,
+        tenantId,
+        status,
       });
       res.json({ data: records });
     } catch (err) {
@@ -35,13 +38,12 @@ platformTenantAdminRouter.post(
   '/tenant-admins/assign',
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { tenantId, userId, newUser } = req.body;
-      if (!tenantId) {
-        throw new BadRequestError('Tenant ID is required', 'TENANT_ID_REQUIRED');
-      }
+      const { tenantId, userId, newUser } = validateAssignTenantAdminBody(req.body, {
+        requireTenantId: true,
+      });
       const actor = req.user ? { id: req.user.id, email: req.user.email } : undefined;
       const result = await tenantAdminService.assignTenantAdmin(
-        { tenantId, userId, newUser },
+        { tenantId: tenantId!, userId, newUser },
         actor,
       );
       res.status(201).json({ data: result });

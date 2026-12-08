@@ -14,7 +14,7 @@ import {
 } from '../../db/schema.js';
 import { hashPassword } from '../auth/security.js';
 import { signInForTest } from './support/testSession.js';
-import { tenantAdminService } from '../tenant-admin/service/tenantAdmin.service.js';
+import { tenantAdminService } from '../../administration/tenant-admin/service/tenantAdmin.service.js';
 import { ConflictError, BadRequestError } from '../../app/errors/AppError.js';
 
 describe('Tenant Admin Authority Foundation (Phase 1)', () => {

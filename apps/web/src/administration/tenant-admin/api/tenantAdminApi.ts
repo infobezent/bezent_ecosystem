@@ -26,6 +26,8 @@ import type {
   InviteCompanyUserPayload,
   UpdateCompanyUserRolePayload,
   CompanyRoleOverviewItem,
+  TenantAuditLogItem,
+  TenantInvitationItem,
 } from '../types/tenantAdmin.types';
 
 const API_BASE = `${appConfig.apiBaseUrl}/tenant-admin`;
@@ -105,11 +107,13 @@ export const tenantAdminApi = {
     const body = (await response.json().catch(() => ({}))) as {
       data?: TenantAdminCompanySummary[];
       capacity?: TenantAdminCapacitySummary;
+      error?: { message?: string; code?: string };
     };
     if (!response.ok) {
       throw new TenantAdminApiError(
-        `Failed to fetch companies (${response.status})`,
+        body?.error?.message || `Failed to fetch companies (${response.status})`,
         response.status,
+        body?.error?.code,
       );
     }
     return {
@@ -188,13 +192,82 @@ export const tenantAdminApi = {
     authority?: 'tenant_admin' | 'standard';
     search?: string;
     companyId?: string;
+    limit?: number;
+    offset?: number;
+    page?: number;
   }): Promise<TenantMemberSummary[]> {
     const query = new URLSearchParams();
     if (params?.authority) query.set('authority', params.authority);
     if (params?.search) query.set('search', params.search);
     if (params?.companyId) query.set('companyId', params.companyId);
+    if (params?.limit !== undefined) query.set('limit', String(params.limit));
+    if (params?.offset !== undefined) query.set('offset', String(params.offset));
+    if (params?.page !== undefined) query.set('page', String(params.page));
     const qs = query.toString();
     return request<TenantMemberSummary[]>(`/members${qs ? `?${qs}` : ''}`);
+  },
+
+  /** Lists tenant members with total count for pagination */
+  async listMembersPaged(params?: {
+    authority?: 'tenant_admin' | 'standard';
+    search?: string;
+    companyId?: string;
+    limit?: number;
+    offset?: number;
+    page?: number;
+  }): Promise<{ items: TenantMemberSummary[]; total: number }> {
+    const query = new URLSearchParams();
+    if (params?.authority) query.set('authority', params.authority);
+    if (params?.search) query.set('search', params.search);
+    if (params?.companyId) query.set('companyId', params.companyId);
+    if (params?.limit !== undefined) query.set('limit', String(params.limit));
+    if (params?.offset !== undefined) query.set('offset', String(params.offset));
+    if (params?.page !== undefined) query.set('page', String(params.page));
+    const qs = query.toString();
+    const res = await authorizedFetch(`${API_BASE}/members${qs ? `?${qs}` : ''}`);
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: TenantMemberSummary[];
+      total?: number;
+      error?: { message?: string; code?: string };
+    };
+    if (!res.ok) {
+      throw new TenantAdminApiError(
+        body?.error?.message || `Failed to load members (${res.status})`,
+        res.status,
+        body?.error?.code,
+      );
+    }
+    const items = Array.isArray(body?.data) ? body.data : [];
+    return { items, total: typeof body?.total === 'number' ? body.total : items.length };
+  },
+
+  /** Invites a new member at the tenant level */
+  async inviteMember(payload: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    phone?: string;
+    authority?: 'tenant_admin' | 'standard';
+    companyAccess?: Array<{ companyId: string; roleCodes?: string[] }>;
+  }): Promise<TenantMemberSummary> {
+    return request<TenantMemberSummary>('/members', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /** Promotes an existing tenant member to Tenant Admin */
+  async promoteMemberToAdmin(userId: string): Promise<{ message: string }> {
+    return request<{ message: string }>(`/members/${encodeURIComponent(userId)}/promote-admin`, {
+      method: 'POST',
+    });
+  },
+
+  /** Demotes a Tenant Admin back to standard member */
+  async demoteMemberFromAdmin(userId: string): Promise<{ message: string }> {
+    return request<{ message: string }>(`/members/${encodeURIComponent(userId)}/demote-admin`, {
+      method: 'POST',
+    });
   },
 
   /** Reads organization master and structure counts for a managed company */
@@ -631,17 +704,68 @@ export const tenantAdminApi = {
   // =========================================================================
 
   /** List all company members and pending invitations */
-  async getCompanyAccessUsers(companyId: string): Promise<CompanyAccessUserItem[]> {
-    const res = await request<{ data?: CompanyAccessUserItem[] } | CompanyAccessUserItem[]>(
-      `/companies/${encodeURIComponent(companyId)}/access/users`,
+  async getCompanyAccessUsers(
+    companyId: string,
+    params?: {
+      search?: string;
+      role?: string;
+      status?: string;
+      limit?: number;
+      offset?: number;
+      page?: number;
+    },
+  ): Promise<CompanyAccessUserItem[]> {
+    const res = await this.getCompanyAccessUsersPaged(companyId, params);
+    return res.items;
+  },
+
+  /** List paginated company members and pending invitations with total count */
+  async getCompanyAccessUsersPaged(
+    companyId: string,
+    params?: {
+      search?: string;
+      role?: string;
+      status?: string;
+      limit?: number;
+      offset?: number;
+      page?: number;
+    },
+  ): Promise<{ items: CompanyAccessUserItem[]; total: number }> {
+    const query = new URLSearchParams();
+    if (params?.search) query.set('search', params.search);
+    if (params?.role) query.set('role', params.role);
+    if (params?.status) query.set('status', params.status);
+    if (params?.limit !== undefined) query.set('limit', String(params.limit));
+    if (params?.offset !== undefined) query.set('offset', String(params.offset));
+    if (params?.page !== undefined) query.set('page', String(params.page));
+    const qs = query.toString();
+    const res = await authorizedFetch(
+      `${API_BASE}/companies/${encodeURIComponent(companyId)}/access/users${qs ? `?${qs}` : ''}`,
     );
-    return (res as { data?: CompanyAccessUserItem[] }).data || (res as CompanyAccessUserItem[]);
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: CompanyAccessUserItem[];
+      total?: number;
+      error?: { message?: string };
+      message?: string;
+    };
+    if (!res.ok) {
+      throw new Error(
+        body.error?.message || body.message || `API request failed with status ${res.status}`,
+      );
+    }
+    const items = Array.isArray(body.data) ? body.data : [];
+    const total = typeof body.total === 'number' ? body.total : items.length;
+    return { items, total };
   },
 
   /** List available tenant users who do not have access to this company yet */
-  async getAvailableTenantUsers(companyId: string): Promise<AvailableTenantUserItem[]> {
+  async getAvailableTenantUsers(
+    companyId: string,
+    search?: string,
+  ): Promise<AvailableTenantUserItem[]> {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
     const res = await request<{ data?: AvailableTenantUserItem[] } | AvailableTenantUserItem[]>(
-      `/companies/${encodeURIComponent(companyId)}/access/available-users`,
+      `/companies/${encodeURIComponent(companyId)}/access/available-users${qs}`,
     );
     return (res as { data?: AvailableTenantUserItem[] }).data || (res as AvailableTenantUserItem[]);
   },
@@ -743,6 +867,74 @@ export const tenantAdminApi = {
       `/companies/${encodeURIComponent(companyId)}/access/roles-overview`,
     );
     return (res as { data?: CompanyRoleOverviewItem[] }).data || (res as CompanyRoleOverviewItem[]);
+  },
+
+  /** List tenant-scoped governance audit logs */
+  async listAuditLogs(params?: {
+    search?: string;
+    action?: string;
+    companyId?: string;
+    limit?: number;
+    offset?: number;
+    page?: number;
+  }): Promise<{ items: TenantAuditLogItem[]; total: number }> {
+    const query = new URLSearchParams();
+    if (params?.search) query.set('search', params.search);
+    if (params?.action) query.set('action', params.action);
+    if (params?.companyId) query.set('companyId', params.companyId);
+    if (params?.limit !== undefined) query.set('limit', String(params.limit));
+    if (params?.offset !== undefined) query.set('offset', String(params.offset));
+    if (params?.page !== undefined) query.set('page', String(params.page));
+    const qs = query.toString();
+    const res = await authorizedFetch(`${API_BASE}/audit-logs${qs ? `?${qs}` : ''}`);
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: TenantAuditLogItem[];
+      total?: number;
+      error?: { message?: string; code?: string };
+    };
+    if (!res.ok) {
+      throw new TenantAdminApiError(
+        body?.error?.message || `Failed to load audit logs (${res.status})`,
+        res.status,
+        body?.error?.code,
+      );
+    }
+    const items = Array.isArray(body?.data) ? body.data : [];
+    return { items, total: typeof body?.total === 'number' ? body.total : items.length };
+  },
+
+  /** List tenant-wide company invitations */
+  async listInvitations(params?: {
+    search?: string;
+    status?: 'pending' | 'accepted' | 'expired' | 'cancelled';
+    companyId?: string;
+    limit?: number;
+    offset?: number;
+    page?: number;
+  }): Promise<{ items: TenantInvitationItem[]; total: number }> {
+    const query = new URLSearchParams();
+    if (params?.search) query.set('search', params.search);
+    if (params?.status) query.set('status', params.status);
+    if (params?.companyId) query.set('companyId', params.companyId);
+    if (params?.limit !== undefined) query.set('limit', String(params.limit));
+    if (params?.offset !== undefined) query.set('offset', String(params.offset));
+    if (params?.page !== undefined) query.set('page', String(params.page));
+    const qs = query.toString();
+    const res = await authorizedFetch(`${API_BASE}/invitations${qs ? `?${qs}` : ''}`);
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: TenantInvitationItem[];
+      total?: number;
+      error?: { message?: string; code?: string };
+    };
+    if (!res.ok) {
+      throw new TenantAdminApiError(
+        body?.error?.message || `Failed to load invitations (${res.status})`,
+        res.status,
+        body?.error?.code,
+      );
+    }
+    const items = Array.isArray(body?.data) ? body.data : [];
+    return { items, total: typeof body?.total === 'number' ? body.total : items.length };
   },
 };
 

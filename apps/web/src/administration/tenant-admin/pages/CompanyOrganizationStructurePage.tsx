@@ -9,7 +9,6 @@ import {
   Input,
   LoadingState,
   Page,
-  PageHeader,
   Select,
   Stack,
   Tabs,
@@ -157,7 +156,7 @@ export function CompanyOrganizationStructurePage({
       });
       setExpandedNodes((prev) => ({ ...initialExpanded, ...prev }));
 
-      // Default selected node: Company root
+      // Refresh selected node data after reload (including BUs, Divisions, Departments)
       setSelectedNode((prev) => {
         if (!prev || prev.type === 'company') {
           return {
@@ -165,6 +164,23 @@ export function CompanyOrganizationStructurePage({
             id: 'company_root',
             data: profileRes || hierarchyRes.company,
           };
+        }
+        if (prev.type === 'business_unit') {
+          const buId = prev.id.replace('bu_', '');
+          const updatedBu = hierarchyRes.businessUnits.find((b) => b.id === buId);
+          return updatedBu ? { ...prev, data: updatedBu } : null;
+        }
+        if (prev.type === 'division') {
+          const divId = prev.id.replace('div_', '');
+          const updatedDiv = hierarchyRes.businessUnits
+            .flatMap((b) => b.divisions || [])
+            .find((d) => d.id === divId);
+          return updatedDiv ? { ...prev, data: updatedDiv } : null;
+        }
+        if (prev.type === 'department') {
+          const deptId = prev.id.replace('dept_', '');
+          const updatedDept = departmentsRes.find((d) => d.id === deptId);
+          return updatedDept ? { ...prev, data: updatedDept } : null;
         }
         return prev;
       });
@@ -304,23 +320,20 @@ export function CompanyOrganizationStructurePage({
         {/* 1. Canonical Workspace Header (activeSection="organization") */}
         <CompanyWorkspaceHeader company={effectiveCompany} activeSection="organization" />
 
-        {/* 2. Organization Section Sub-Header & Sub-Navigation */}
-        <PageHeader
-          title="Organization"
-          subtitle="Manage the company's organizational structure and work locations."
-        />
-
+        {/* 2. Organization Sub-Navigation */}
         <Tabs
           activeId="structure"
           onChange={(id) => {
-            if (id === 'locations') {
-              navigate(
-                `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization/work-locations`,
-              );
+            const base = `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization`;
+            if (id === 'departments') {
+              navigate(`${base}/departments`);
+            } else if (id === 'locations') {
+              navigate(`${base}/work-locations`);
             }
           }}
           items={[
             { id: 'structure', label: 'Structure' },
+            { id: 'departments', label: 'Departments' },
             { id: 'locations', label: 'Work Locations' },
           ]}
         />

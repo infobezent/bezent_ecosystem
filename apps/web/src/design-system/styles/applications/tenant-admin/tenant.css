@@ -1,0 +1,339 @@
+/* ==========================================================================
+   Tenant Admin — Overview Dashboard, Pastel KPI Cards, Analytics & Panels
+   Matches BEZENT Workforce / Attendance Overview executive visual system.
+   ========================================================================== */
+
+.bezent-ta-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* ── Top 5-Column Pastel KPI Grid ── */
+.bezent-ta-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+}
+
+@media (max-width: 1280px) {
+  .bezent-ta-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .bezent-ta-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .bezent-ta-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bezent-ta-kpi-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 138px;
+  padding: 14px 16px 12px 16px;
+  border-radius: var(--radius-card, 12px);
+  background: linear-gradient(180deg, #ffffff 0%, #fafbfe 100%);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.04),
+    0 2px 6px rgba(15, 23, 42, 0.02);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  min-width: 0;
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease;
+}
+
+.bezent-ta-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 20px rgba(15, 23, 42, 0.07),
+    0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.bezent-ta-kpi-card:focus-visible {
+  outline: 2px solid var(--blue-interactive, #2563eb);
+  outline-offset: 2px;
+}
+
+/* Pastel Top-to-White Gradients (Workforce Overview palette) */
+.bezent-ta-kpi-card--blue {
+  background: linear-gradient(
+    180deg,
+    rgba(219, 234, 254, 0.88) 0%,
+    rgba(239, 246, 255, 0.72) 48%,
+    rgba(255, 255, 255, 0.98) 100%
+  );
+  border-color: rgba(191, 219, 254, 0.85);
+}
+
+.bezent-ta-kpi-card--green {
+  background: linear-gradient(
+    180deg,
+    rgba(220, 252, 231, 0.88) 0%,
+    rgba(240, 253, 244, 0.74) 48%,
+    rgba(255, 255, 255, 0.98) 100%
+  );
+  border-color: rgba(187, 247, 208, 0.85);
+}
+
+.bezent-ta-kpi-card--indigo {
+  background: linear-gradient(
+    180deg,
+    rgba(233, 237, 255, 0.88) 0%,
+    rgba(245, 247, 255, 0.74) 48%,
+    rgba(255, 255, 255, 0.98) 100%
+  );
+  border-color: rgba(219, 227, 254, 0.9);
+}
+
+.bezent-ta-kpi-card--amber {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 237, 213, 0.9) 0%,
+    rgba(255, 247, 237, 0.74) 48%,
+    rgba(255, 255, 255, 0.98) 100%
+  );
+  border-color: rgba(254, 215, 170, 0.85);
+}
+
+.bezent-ta-kpi-card--teal {
+  background: linear-gradient(
+    180deg,
+    rgba(204, 251, 241, 0.88) 0%,
+    rgba(240, 253, 250, 0.74) 48%,
+    rgba(255, 255, 255, 0.98) 100%
+  );
+  border-color: rgba(153, 246, 228, 0.8);
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card {
+  background: linear-gradient(180deg, #1e293b 0%, #172033 100%);
+  border-color: #334155;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card--blue {
+  background: linear-gradient(180deg, rgba(30, 58, 138, 0.36) 0%, rgba(15, 23, 42, 0.95) 100%);
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card--green {
+  background: linear-gradient(180deg, rgba(6, 78, 59, 0.36) 0%, rgba(15, 23, 42, 0.95) 100%);
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card--indigo {
+  background: linear-gradient(180deg, rgba(49, 46, 129, 0.36) 0%, rgba(15, 23, 42, 0.95) 100%);
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card--amber {
+  background: linear-gradient(180deg, rgba(120, 53, 15, 0.36) 0%, rgba(15, 23, 42, 0.95) 100%);
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card--teal {
+  background: linear-gradient(180deg, rgba(19, 78, 74, 0.36) 0%, rgba(15, 23, 42, 0.95) 100%);
+}
+
+.bezent-ta-kpi-card__body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bezent-ta-kpi-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bezent-ta-kpi-card__label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.25;
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card__label {
+  color: #cbd5e1;
+}
+
+.bezent-ta-kpi-card__value {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: #0f172a;
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card__value {
+  color: #f8fafc;
+}
+
+.bezent-ta-kpi-card__footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 8px;
+}
+
+[data-theme='dark'] .bezent-ta-kpi-card__footer {
+  color: #94a3b8;
+}
+
+.bezent-ta-kpi-card__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.bezent-ta-kpi-card__dot--blue {
+  background: #2563eb;
+}
+
+.bezent-ta-kpi-card__dot--green {
+  background: #059669;
+}
+
+.bezent-ta-kpi-card__dot--indigo {
+  background: #4f46e5;
+}
+
+.bezent-ta-kpi-card__dot--amber {
+  background: #d97706;
+}
+
+.bezent-ta-kpi-card__dot--teal {
+  background: #0d9488;
+}
+
+/* ── Card Header Full-Width Row (pushes toggles/links to far right) ── */
+.bezent-ta-card-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+/* ── Analytics Segmented Toggle (Bars | Line, Users | Apps) ── */
+.bezent-ta-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+
+[data-theme='dark'] .bezent-ta-segmented {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+.bezent-ta-segmented__btn {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.bezent-ta-segmented__btn.is-active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='dark'] .bezent-ta-segmented__btn.is-active {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+/* ── Composition Legend Cards (Workforce Composition style) ── */
+.bezent-ta-comp-layout {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .bezent-ta-comp-layout {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.bezent-ta-comp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.bezent-ta-comp-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12.5px;
+}
+
+[data-theme='dark'] .bezent-ta-comp-item {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+.bezent-ta-comp-item__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #334155;
+  font-weight: 500;
+}
+
+[data-theme='dark'] .bezent-ta-comp-item__left {
+  color: #cbd5e1;
+}
+
+.bezent-ta-comp-item__value {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+[data-theme='dark'] .bezent-ta-comp-item__value {
+  color: #f8fafc;
+}

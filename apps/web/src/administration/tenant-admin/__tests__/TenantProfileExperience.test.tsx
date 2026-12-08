@@ -92,7 +92,7 @@ describe('Tenant Profile Experience Visual & Functional Verification', () => {
     expect(html).toContain('ACME-IN-01');
     expect(html).toContain('TEN-ACME-001');
     expect(html).toContain('Not set');
-    expect(html).toContain('Change Cover');
+    expect(html).not.toContain('Change Cover');
 
     // Workspace Setup Card
     expect(html).toContain('Workspace Setup');
@@ -144,8 +144,9 @@ describe('Tenant Profile Experience Visual & Functional Verification', () => {
 
     // Initials fallback (Zenith Systems -> ZS)
     expect(html).toContain('ZS');
-    // Default cover background exists without fake stock img
-    expect(html).toContain('bezent-profile-banner');
+    // Compact hero renders without cover banner or fake stock img
+    expect(html).toContain('bezent-profile-hero--compact');
+    expect(html).not.toContain('bezent-profile-banner');
     expect(html).not.toContain('placeholder-building.jpg');
   });
 

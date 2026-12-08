@@ -1,18 +1,25 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Page,
   PageHeader,
   Card,
-  Grid,
   Stack,
   Inline,
+  StatStrip,
   Badge,
   Button,
   Select,
   Switch,
   Alert,
-  LoadingState,
   Toolbar,
+  EmptyState,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeaderCell,
+  TableCell,
+  TableSkeleton,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
 import { useToast } from '../../../platform/toast';
@@ -108,124 +115,186 @@ export function ModuleAccessPage() {
     }
   };
 
-  const getStatusForModule = (code: string): 'enabled' | 'disabled' => {
-    const found = moduleStatuses.find((m) => m.moduleCode === code && m.companyId === null);
-    if (found) return found.status;
-    return code === 'hrms' ? 'enabled' : 'disabled';
-  };
+  const getStatusForModule = useCallback(
+    (code: string): 'enabled' | 'disabled' => {
+      const found = moduleStatuses.find((m) => m.moduleCode === code && m.companyId === null);
+      if (found) return found.status;
+      return code === 'hrms' ? 'enabled' : 'disabled';
+    },
+    [moduleStatuses],
+  );
+
+  const enabledCount = useMemo(
+    () => catalog.filter((item) => getStatusForModule(item.code) === 'enabled').length,
+    [catalog, getStatusForModule],
+  );
+  const availableCount = useMemo(
+    () => catalog.filter((item) => item.availability !== 'Planned').length,
+    [catalog],
+  );
 
   return (
     <Page>
-      <PageHeader
-        title="Application Access Management"
-        subtitle="Manage customer-level application entitlement ceilings across the BEZENT ecosystem."
-      />
+      <Stack gap="lg">
+        <PageHeader
+          title="Application Access Management"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => selectedTenantId && fetchTenantModules(selectedTenantId)}
+              leftIcon={<BezentIcon name="refresh" size={14} color="currentColor" />}
+            >
+              Refresh
+            </Button>
+          }
+        />
 
-      {error && (
-        <Alert variant="error" title="Action Error" onDismiss={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+        <StatStrip
+          columns={4}
+          loading={loading}
+          aria-label="Entitlements summary"
+          items={[
+            {
+              key: 'catalog-apps',
+              label: 'Catalog Applications',
+              tone: 'neutral',
+              value: catalog.length,
+            },
+            {
+              key: 'available-apps',
+              label: 'Generally Available',
+              tone: 'blue',
+              value: availableCount,
+            },
+            {
+              key: 'enabled-apps',
+              label: 'Enabled for Customer',
+              tone: 'success',
+              value: enabledCount,
+            },
+            {
+              key: 'customers',
+              label: 'Customers Loaded',
+              tone: 'teal',
+              value: tenants.length,
+            },
+          ]}
+        />
 
-      <Card>
-        <Stack gap="md">
-          <Toolbar
-            left={
-              <Inline gap="md" align="center">
-                <Select
-                  label="Select Customer"
-                  value={selectedTenantId}
-                  onChange={(e) => setSelectedTenantId(e.target.value)}
-                  options={tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` }))}
-                />
-              </Inline>
-            }
-            right={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => selectedTenantId && fetchTenantModules(selectedTenantId)}
-                leftIcon={<BezentIcon name="refresh" size={14} color="currentColor" />}
-              >
-                Refresh
-              </Button>
-            }
-          />
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center">
+              <Select
+                label="Select Customer"
+                value={selectedTenantId}
+                onChange={(e) => setSelectedTenantId(e.target.value)}
+                options={tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` }))}
+              />
+            </Inline>
+          }
+          right={
+            <Badge variant="neutral" size="md">
+              {catalog.length} Records
+            </Badge>
+          }
+        />
 
-          {loading && <LoadingState label="Loading application catalog..." />}
+        {error && (
+          <Alert variant="error" title="Action Error" onDismiss={() => setError(null)}>
+            {error}
+          </Alert>
+        )}
 
-          {!loading && (
-            <Grid columns={1} gap="md">
-              {catalog.map((item) => {
-                const status = getStatusForModule(item.code);
-                const isEnabled = status === 'enabled';
-                const isUpdating = updatingCode === item.code;
-                const isPlanned = item.availability === 'Planned';
-                const switchDisabled = isUpdating || !selectedTenantId || (isPlanned && !isEnabled);
+        <Card>
+          <Table compact hoverable>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Application</TableHeaderCell>
+                <TableHeaderCell>Category</TableHeaderCell>
+                <TableHeaderCell>Availability</TableHeaderCell>
+                <TableHeaderCell>Status</TableHeaderCell>
+                <TableHeaderCell align="right">Access</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            {loading ? (
+              <TableSkeleton rows={5} columns={5} label="Loading application catalog..." />
+            ) : catalog.length === 0 ? (
+              <TableBody>
+                <TableRow>
+                  <TableCell colSpan={5}>
+                    <EmptyState
+                      title="No applications in catalog"
+                      description="Platform applications will appear here once registered."
+                    />
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            ) : (
+              <TableBody>
+                {catalog.map((item) => {
+                  const status = getStatusForModule(item.code);
+                  const isEnabled = status === 'enabled';
+                  const isUpdating = updatingCode === item.code;
+                  const isPlanned = item.availability === 'Planned';
+                  const switchDisabled =
+                    isUpdating || !selectedTenantId || (isPlanned && !isEnabled);
 
-                return (
-                  <Card key={item.code}>
-                    <Inline justify="between" align="center">
-                      <Stack gap="xs">
-                        <Inline gap="sm" align="center">
-                          <strong>{item.name}</strong>
-                          <code>{item.code}</code>
-                          <Badge variant={isEnabled ? 'success' : 'neutral'}>
-                            {status.toUpperCase()}
-                          </Badge>
-                          <Badge variant="info">{item.category}</Badge>
-                          {isPlanned ? (
-                            isEnabled ? (
-                              <Badge variant="warning">Legacy Enabled</Badge>
-                            ) : (
-                              <Badge variant="neutral">Coming Soon</Badge>
-                            )
+                  return (
+                    <TableRow key={item.code}>
+                      <TableCell>
+                        <Stack gap="none">
+                          <Inline gap="xs" align="center">
+                            <strong>{item.name}</strong>
+                            <code>{item.code}</code>
+                          </Inline>
+                          <span className="bezent-caption">{item.description}</span>
+                        </Stack>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="info" size="sm">
+                          {item.category}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {isPlanned ? (
+                          isEnabled ? (
+                            <Badge variant="warning" size="sm">
+                              Legacy Enabled
+                            </Badge>
                           ) : (
-                            <Badge variant="success">Generally Available</Badge>
-                          )}
+                            <Badge variant="neutral" size="sm">
+                              Coming Soon
+                            </Badge>
+                          )
+                        ) : (
+                          <Badge variant="success" size="sm">
+                            Generally Available
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={isEnabled ? 'success' : 'neutral'} size="sm" showDot>
+                          {status.toUpperCase()}
+                        </Badge>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Inline gap="sm" align="center" justify="end">
+                          <Switch
+                            checked={isEnabled}
+                            disabled={switchDisabled}
+                            onChange={() => handleToggleModule(item, isEnabled)}
+                          />
                         </Inline>
-                        <span>{item.description}</span>
-                        <span className="bezent-caption">
-                          Version {item.version} • Availability:{' '}
-                          {isPlanned ? 'Coming Soon' : 'Generally Available'}
-                        </span>
-                        {isPlanned && !isEnabled && (
-                          <span className="bezent-caption">
-                            Coming Soon — Not available for new enablement
-                          </span>
-                        )}
-                        {isPlanned && isEnabled && (
-                          <span className="bezent-caption">
-                            Enabled via legacy configuration. Can be disabled to enforce customer
-                            ceiling.
-                          </span>
-                        )}
-                      </Stack>
-
-                      <Inline gap="md" align="center">
-                        <Switch
-                          checked={isEnabled}
-                          disabled={switchDisabled}
-                          onChange={() => handleToggleModule(item, isEnabled)}
-                        />
-                        <span className="bezent-caption">
-                          {isUpdating
-                            ? 'Updating...'
-                            : isPlanned && !isEnabled
-                              ? 'Unavailable'
-                              : isEnabled
-                                ? 'Enabled'
-                                : 'Disabled'}
-                        </span>
-                      </Inline>
-                    </Inline>
-                  </Card>
-                );
-              })}
-            </Grid>
-          )}
-        </Stack>
-      </Card>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            )}
+          </Table>
+        </Card>
+      </Stack>
     </Page>
   );
 }

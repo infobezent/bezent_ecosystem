@@ -199,14 +199,23 @@ export function EditCompanyDrawer({
 
     setSelectedLogoFile(file);
     setIsLogoRemoved(false);
-    const previewUrl = URL.createObjectURL(file);
-    setFormData((prev) => ({ ...prev, logoUrl: previewUrl }));
+    setFormData((prev) => {
+      if (prev.logoUrl && prev.logoUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(prev.logoUrl);
+      }
+      return { ...prev, logoUrl: URL.createObjectURL(file) };
+    });
   };
 
   const handleRemoveLogo = () => {
     setSelectedLogoFile(null);
     setIsLogoRemoved(true);
-    setFormData((prev) => ({ ...prev, logoUrl: null }));
+    setFormData((prev) => {
+      if (prev.logoUrl && prev.logoUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(prev.logoUrl);
+      }
+      return { ...prev, logoUrl: null };
+    });
     if (logoInputRef.current) logoInputRef.current.value = '';
   };
 
@@ -263,8 +272,11 @@ export function EditCompanyDrawer({
         try {
           await tenantAdminApi.removeCompanyLogo(company.id);
           updatedCompany = { ...updatedCompany, logoUrl: null };
-        } catch {
-          // Gracefully continue
+        } catch (removeErr: unknown) {
+          const errMsg = removeErr instanceof Error ? removeErr.message : 'Logo removal failed';
+          setErrorMessage(`Company details saved, but logo could not be removed: ${errMsg}`);
+          onSaveSuccess?.(updatedCompany);
+          return;
         }
       }
 

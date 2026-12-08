@@ -165,7 +165,7 @@ describe('Super Admin Access & Applications UI Suite', () => {
       vi.mocked(superAdminApi.listUsers).mockReturnValue(new Promise(() => {})); // initial loading
       const html = renderToStaticMarkup(<PlatformUsersPage />);
       expect(html).toContain('Platform Users');
-      expect(html).toContain('Identity directory across all customer tenants');
+      expect(html).toContain('Account Type');
     });
 
     it('displays Account Type as "User" or "SUPER ADMIN", never treating Platform User as an RBAC role', () => {
@@ -370,13 +370,10 @@ describe('Super Admin Access & Applications UI Suite', () => {
   });
 
   describe('3. Application Access Page', () => {
-    it('renders Application Access Management title and customer ceiling subtitle', () => {
+    it('renders Application Access Management title and customer selector', () => {
       vi.mocked(superAdminApi.getTenantModules).mockReturnValue(new Promise(() => {}));
       const html = renderToStaticMarkup(<ModuleAccessPage />);
       expect(html).toContain('Application Access Management');
-      expect(html).toContain(
-        'Manage customer-level application entitlement ceilings across the BEZENT ecosystem.',
-      );
       expect(html).toContain('Select Customer');
     });
 

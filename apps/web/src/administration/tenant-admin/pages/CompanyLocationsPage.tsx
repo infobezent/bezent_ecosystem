@@ -9,7 +9,6 @@ import {
   Input,
   LoadingState,
   Page,
-  PageHeader,
   Select,
   Stack,
   Tabs,
@@ -221,23 +220,20 @@ export function CompanyLocationsPage({ initialLocations }: CompanyLocationsPageP
         {/* 1. Canonical Workspace Header (activeSection="organization") */}
         <CompanyWorkspaceHeader company={effectiveCompany} activeSection="organization" />
 
-        {/* 2. Organization Section Sub-Header & Sub-Navigation */}
-        <PageHeader
-          title="Organization"
-          subtitle="Manage the company's organizational structure and work locations."
-        />
-
+        {/* 2. Organization Sub-Navigation */}
         <Tabs
           activeId="locations"
           onChange={(id) => {
+            const base = `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization`;
             if (id === 'structure') {
-              navigate(
-                `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization/structure`,
-              );
+              navigate(`${base}/structure`);
+            } else if (id === 'departments') {
+              navigate(`${base}/departments`);
             }
           }}
           items={[
             { id: 'structure', label: 'Structure' },
+            { id: 'departments', label: 'Departments' },
             { id: 'locations', label: 'Work Locations' },
           ]}
         />

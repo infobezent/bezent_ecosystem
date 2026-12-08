@@ -9,10 +9,10 @@ import type {
   UserMembershipRecord,
 } from '../types/user.types.js';
 import { createUnusableCredential, generateSurrogateId } from '../../auth/security.js';
+import type { DbExecutor } from '../../access/repository/access.repository.js';
 
 export class PlatformUserRepository {
-  async findById(id: string): Promise<PlatformUserRecord | null> {
-    const db = getDb();
+  async findById(id: string, db: DbExecutor = getDb()): Promise<PlatformUserRecord | null> {
     const [u] = await db.select().from(users).where(eq(users.id, id));
     if (!u) return null;
 
@@ -54,16 +54,14 @@ export class PlatformUserRepository {
     };
   }
 
-  async findByEmail(email: string): Promise<PlatformUserRecord | null> {
-    const db = getDb();
+  async findByEmail(email: string, db: DbExecutor = getDb()): Promise<PlatformUserRecord | null> {
     const [u] = await db.select().from(users).where(eq(users.email, email.toLowerCase().trim()));
     if (!u) return null;
-    return this.findById(u.id);
+    return this.findById(u.id, db);
   }
 
   /** Creates a passwordless identity (ADR-018): the user signs in with Email OTP. */
-  async create(dto: CreateUserDto): Promise<PlatformUserRecord> {
-    const db = getDb();
+  async create(dto: CreateUserDto, db: DbExecutor = getDb()): Promise<PlatformUserRecord> {
     const id = generateSurrogateId('usr');
     const { hash, salt } = createUnusableCredential();
 
@@ -79,7 +77,7 @@ export class PlatformUserRepository {
       isSuperAdmin: dto.isSuperAdmin ?? false,
     });
 
-    const created = await this.findById(id);
+    const created = await this.findById(id, db);
     if (!created) throw new Error('Failed to create user');
     return created;
   }

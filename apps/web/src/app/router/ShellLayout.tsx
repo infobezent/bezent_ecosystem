@@ -335,7 +335,11 @@ export function ShellLayout() {
             navigate(destinationPath(application.basePath, destination, subId));
           }
         }}
-        launcher={application ? toShellLauncher(application, active, navigate, can) : undefined}
+        launcher={
+          application && application.navigation.destinations.some((d) => !d.sidebar)
+            ? toShellLauncher(application, active, navigate, can)
+            : undefined
+        }
         userInitials={userInitials}
         userName={userName}
         userEmail={userEmail}

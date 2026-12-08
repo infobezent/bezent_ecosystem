@@ -5,7 +5,11 @@ import { TenantAdminContext, type TenantAdminContextValue } from '../context/Ten
 import { CompanyAccessPage } from '../pages/CompanyAccessPage';
 import { CompanyRolesOverviewTab } from '../components/CompanyRolesOverviewTab';
 import { AddCompanyUserModal } from '../components/AddCompanyUserModal';
-import type { TenantAdminCompanySummary } from '../types/tenantAdmin.types';
+import type {
+  TenantAdminCompanySummary,
+  CompanyAccessUserItem,
+  AvailableTenantUserItem,
+} from '../types/tenantAdmin.types';
 
 describe('Tenant Admin → Company Workspace → Access V1 Frontend (Administration Mirror)', () => {
   const mockCompany: TenantAdminCompanySummary = {
@@ -105,5 +109,33 @@ describe('Tenant Admin → Company Workspace → Access V1 Frontend (Administrat
 
     expect(html).toContain('Company Not Found or Access Denied');
     expect(html).toContain('Cross-tenant access is prohibited');
+  });
+
+  it('5. Types align with backend CompanyAccessUserItem and AvailableTenantUserItem contracts', () => {
+    const member: CompanyAccessUserItem = {
+      userId: 'usr_1',
+      email: 'user@example.com',
+      firstName: 'Test',
+      lastName: 'User',
+      fullName: 'Test User',
+      role: 'member',
+      roleLabel: 'Member',
+      status: 'active',
+      statusLabel: 'Active',
+      joinedAt: '2026-01-01T00:00:00.000Z',
+      isInvitation: false,
+    };
+    const available: AvailableTenantUserItem = {
+      id: 'usr_2',
+      email: 'avail@example.com',
+      firstName: 'Avail',
+      lastName: 'User',
+      fullName: 'Avail User',
+      tenantAuthority: 'tenant_admin',
+    };
+    expect(member.fullName).toBe('Test User');
+    expect(member.isInvitation).toBe(false);
+    expect(available.id).toBe('usr_2');
+    expect(available.tenantAuthority).toBe('tenant_admin');
   });
 });

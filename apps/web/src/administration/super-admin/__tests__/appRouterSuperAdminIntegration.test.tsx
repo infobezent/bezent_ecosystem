@@ -119,8 +119,8 @@ describe('Canonical Super Admin AppRouter & Route Tree Integration', () => {
 
   it('2. mounts /super-admin/tenants and renders modern Phase 03A TenantsPage', () => {
     const html = renderRoute('/super-admin/tenants');
-    expect(html).toContain('Tenants');
-    expect(html).toContain('Manage customer organizations');
+    expect(html).toContain('All Tenants');
+    expect(html).toContain('Create Tenant');
   });
 
   it('3. mounts /super-admin/tenants/create and renders modern Phase 03B CreateTenantPage wizard', () => {

@@ -4,22 +4,24 @@ import {
   Page,
   PageHeader,
   Card,
-  Grid,
   Stack,
   Inline,
+  StatStrip,
   Table,
   TableHead,
   TableBody,
   TableRow,
   TableHeaderCell,
   TableCell,
+  TableSkeleton,
   Avatar,
   Badge,
   Button,
+  IconButton,
   Input,
+  SearchInput,
   Select,
   Alert,
-  LoadingState,
   EmptyState,
   Modal,
   Toolbar,
@@ -387,31 +389,29 @@ export function TenantsPage({
 
   return (
     <Page>
-      <PageHeader
-        title="All Tenants"
-        subtitle="Manage customer organizations, application access, subscriptions, and tenant lifecycle."
-        actions={
-          <Inline gap="sm" align="center">
-            <Button
-              variant="secondary"
-              onClick={handleRefresh}
-              leftIcon={<BezentIcon name="refresh" size={16} color="currentColor" />}
-            >
-              Refresh
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => navigate('/super-admin/tenants/create')}
-              leftIcon={<BezentIcon name="plus" size={16} color="currentColor" />}
-            >
-              Create Tenant
-            </Button>
-          </Inline>
-        }
-      />
+      <Stack gap="lg">
+        <PageHeader
+          title="All Tenants"
+          actions={
+            <Inline gap="sm" align="center">
+              <Button
+                variant="secondary"
+                onClick={handleRefresh}
+                leftIcon={<BezentIcon name="refresh" size={16} color="currentColor" />}
+              >
+                Refresh
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => navigate('/super-admin/tenants/create')}
+                leftIcon={<BezentIcon name="plus" size={16} color="currentColor" />}
+              >
+                Create Tenant
+              </Button>
+            </Inline>
+          }
+        />
 
-      {/* Summary Metrics Section */}
-      <section aria-label="Tenant Summary Metrics">
         {summaryError && (
           <Alert
             variant="warning"
@@ -422,150 +422,131 @@ export function TenantsPage({
           </Alert>
         )}
 
-        <Grid columns={4} gap="md">
-          {/* Card 1: Total Tenants */}
-          <Card variant="flat" padding="md">
-            <Stack gap="xs">
-              <Inline justify="between" align="center">
-                <span className="bezent-caption">Total Tenants</span>
-                <BezentIcon name="organization" size={18} color="currentColor" />
-              </Inline>
-              <h2 className="bezent-heading-lg">
-                {summaryLoading ? '—' : summary ? summary.totalTenants : total}
-              </h2>
-              <span className="bezent-caption">All registered customer accounts</span>
-            </Stack>
-          </Card>
+        <StatStrip
+          columns={4}
+          loading={summaryLoading}
+          aria-label="Tenant Summary Metrics"
+          items={[
+            {
+              key: 'total-tenants',
+              label: 'Total Tenants',
+              tone: 'neutral',
+              value: summary ? summary.totalTenants : total,
+              subtext: 'All registered customer accounts',
+            },
+            {
+              key: 'active-tenants',
+              label: 'Active Tenants',
+              tone: 'success',
+              value: summary ? summary.activeTenants : 0,
+              subtext: 'Operational customer accounts',
+            },
+            {
+              key: 'trial-tenants',
+              label: 'Trial Tenants',
+              tone: 'warning',
+              value: summary ? summary.trialTenants : 0,
+              subtext: 'Active trial with zero paid',
+            },
+            {
+              key: 'suspended-tenants',
+              label: 'Suspended Tenants',
+              tone: 'danger',
+              value: summary ? summary.suspendedTenants : 0,
+              subtext: 'Restricted administrative state',
+            },
+          ]}
+        />
 
-          {/* Card 2: Active Tenants */}
-          <Card variant="flat" padding="md">
-            <Stack gap="xs">
-              <Inline justify="between" align="center">
-                <span className="bezent-caption">Active Tenants</span>
-                <BezentIcon name="check" size={18} color="currentColor" />
-              </Inline>
-              <h2 className="bezent-heading-lg">
-                {summaryLoading ? '—' : summary ? summary.activeTenants : 0}
-              </h2>
-              <span className="bezent-caption">Operational customer accounts</span>
-            </Stack>
-          </Card>
-
-          {/* Card 3: Trial Tenants */}
-          <Card variant="flat" padding="md">
-            <Stack gap="xs">
-              <Inline justify="between" align="center">
-                <span className="bezent-caption">Trial Tenants</span>
-                <BezentIcon name="assignment" size={18} color="currentColor" />
-              </Inline>
-              <h2 className="bezent-heading-lg">
-                {summaryLoading ? '—' : summary ? summary.trialTenants : 0}
-              </h2>
-              <span className="bezent-caption">Active trial with zero paid</span>
-            </Stack>
-          </Card>
-
-          {/* Card 4: Suspended Tenants */}
-          <Card variant="flat" padding="md">
-            <Stack gap="xs">
-              <Inline justify="between" align="center">
-                <span className="bezent-caption">Suspended Tenants</span>
-                <BezentIcon name="lock" size={18} color="currentColor" />
-              </Inline>
-              <h2 className="bezent-heading-lg">
-                {summaryLoading ? '—' : summary ? summary.suspendedTenants : 0}
-              </h2>
-              <span className="bezent-caption">Restricted administrative state</span>
-            </Stack>
-          </Card>
-        </Grid>
-      </section>
-
-      {/* Main Tenant Table Card */}
-      <Card>
-        <Stack gap="md">
-          {/* Toolbar: Search, Filters, Reset */}
-          <Toolbar
-            left={
-              <Inline gap="sm" align="center">
-                <Input
-                  placeholder="Search tenants by name, ID, or admin email"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      setDebouncedSearch(searchInput.trim());
-                      setPage(1);
-                    }
-                  }}
-                />
-
-                <Select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value);
+        {/* Single-row Search & Filter Toolbar */}
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center">
+              <SearchInput
+                placeholder="Search tenants by name, ID, or admin email"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onClear={() => {
+                  setSearchInput('');
+                  setDebouncedSearch('');
+                  setPage(1);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setDebouncedSearch(searchInput.trim());
                     setPage(1);
-                  }}
-                  options={[
-                    { value: 'all', label: 'All Statuses' },
-                    { value: 'active', label: 'Active' },
-                    { value: 'trial', label: 'Trial' },
-                    { value: 'suspended', label: 'Suspended' },
-                    { value: 'pending_setup', label: 'Pending Setup' },
-                  ]}
-                />
+                  }
+                }}
+                aria-label="Search tenants"
+              />
 
-                <Select
-                  value={applicationFilter}
-                  onChange={(e) => {
-                    setApplicationFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: 'all', label: 'All Applications' },
-                    { value: 'hrms', label: 'HRMS' },
-                    { value: 'crm', label: 'CRM' },
-                    { value: 'project_management', label: 'Project Management' },
-                  ]}
-                />
+              <Select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All Statuses' },
+                  { value: 'active', label: 'Active' },
+                  { value: 'trial', label: 'Trial' },
+                  { value: 'suspended', label: 'Suspended' },
+                  { value: 'pending_setup', label: 'Pending Setup' },
+                ]}
+              />
 
-                <Select
-                  value={planFilter}
-                  onChange={(e) => {
-                    setPlanFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: 'all', label: 'All Plans' },
-                    ...availablePlans.map((p) => ({
-                      value: p.id,
-                      label: `${p.name} (${p.applicationCode.toUpperCase()})`,
-                    })),
-                  ]}
-                />
+              <Select
+                value={applicationFilter}
+                onChange={(e) => {
+                  setApplicationFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All Applications' },
+                  { value: 'hrms', label: 'HRMS' },
+                  { value: 'crm', label: 'CRM' },
+                  { value: 'project_management', label: 'Project Management' },
+                ]}
+              />
 
-                <Select
-                  value={dateFilter}
-                  onChange={(e) => {
-                    setDateFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: 'all', label: 'All Time' },
-                    { value: '7d', label: 'Last 7 Days' },
-                    { value: '30d', label: 'Last 30 Days' },
-                    { value: '90d', label: 'Last 90 Days' },
-                  ]}
-                />
+              <Select
+                value={planFilter}
+                onChange={(e) => {
+                  setPlanFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All Plans' },
+                  ...availablePlans.map((p) => ({
+                    value: p.id,
+                    label: `${p.name} (${p.applicationCode.toUpperCase()})`,
+                  })),
+                ]}
+              />
 
-                {activeFilterCount > 0 && (
-                  <Button variant="ghost" size="sm" onClick={handleResetFilters}>
-                    Reset Filters ({activeFilterCount})
-                  </Button>
-                )}
-              </Inline>
-            }
-            right={
+              <Select
+                value={dateFilter}
+                onChange={(e) => {
+                  setDateFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All Time' },
+                  { value: '7d', label: 'Last 7 Days' },
+                  { value: '30d', label: 'Last 30 Days' },
+                  { value: '90d', label: 'Last 90 Days' },
+                ]}
+              />
+
+              {activeFilterCount > 0 && (
+                <Button variant="ghost" size="sm" onClick={handleResetFilters}>
+                  Reset Filters ({activeFilterCount})
+                </Button>
+              )}
+            </Inline>
+          }
+          right={
+            <Inline gap="sm" align="center">
               <Button
                 variant="secondary"
                 size="sm"
@@ -574,43 +555,26 @@ export function TenantsPage({
               >
                 Refresh
               </Button>
-            }
-          />
+              <Badge variant="neutral" size="md">
+                {total} Records
+              </Badge>
+            </Inline>
+          }
+        />
 
-          {listError && (
-            <Alert
-              variant="error"
-              title="Failed to load tenants"
-              onDismiss={() => setListError(null)}
-            >
-              {listError}
-            </Alert>
-          )}
+        {listError && (
+          <Alert
+            variant="error"
+            title="Failed to load tenants"
+            onDismiss={() => setListError(null)}
+          >
+            {listError}
+          </Alert>
+        )}
 
-          {loading && <LoadingState label="Loading customer tenants..." />}
-
-          {!loading && tenants.length === 0 && (
-            <EmptyState
-              title={
-                activeFilterCount > 0 ? 'No matching customer tenants' : 'No customer tenants found'
-              }
-              description={
-                activeFilterCount > 0
-                  ? 'No customer tenants match your current filter criteria. Try resetting or adjusting your filters.'
-                  : 'No customer organizations have been registered or provisioned in the platform yet.'
-              }
-              primaryAction={
-                activeFilterCount > 0
-                  ? { label: 'Reset Filters', onClick: handleResetFilters }
-                  : {
-                      label: 'Create Tenant',
-                      onClick: () => navigate('/super-admin/tenants/create'),
-                    }
-              }
-            />
-          )}
-
-          {!loading && tenants.length > 0 && (
+        {/* Main Tenant Table Card */}
+        <Card>
+          <Stack gap="md">
             <Table compact hoverable>
               <TableHead>
                 <TableRow>
@@ -639,250 +603,279 @@ export function TenantsPage({
                   <TableHeaderCell>Actions</TableHeaderCell>
                 </TableRow>
               </TableHead>
-              <TableBody>
-                {tenants.map((tenant) => {
-                  const admin = tenant.primaryAdmin;
-                  const seats = tenant.subscriptionSummary?.totalSeats ?? 0;
-                  const usersCount = tenant.userCount ?? 0;
+              {loading ? (
+                <TableSkeleton rows={8} columns={8} label="Loading customer tenants..." />
+              ) : tenants.length === 0 ? (
+                <TableBody>
+                  <TableRow>
+                    <TableCell colSpan={8}>
+                      <EmptyState
+                        title={
+                          activeFilterCount > 0
+                            ? 'No matching customer tenants'
+                            : 'No customer tenants found'
+                        }
+                        description={
+                          activeFilterCount > 0
+                            ? 'No customer tenants match your current filter criteria. Try resetting or adjusting your filters.'
+                            : 'No customer organizations have been registered or provisioned in the platform yet.'
+                        }
+                        primaryAction={
+                          activeFilterCount > 0
+                            ? { label: 'Reset Filters', onClick: handleResetFilters }
+                            : {
+                                label: 'Create Tenant',
+                                onClick: () => navigate('/super-admin/tenants/create'),
+                              }
+                        }
+                      />
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              ) : (
+                <TableBody>
+                  {tenants.map((tenant) => {
+                    const admin = tenant.primaryAdmin;
+                    const seats = tenant.subscriptionSummary?.totalSeats ?? 0;
+                    const usersCount = tenant.userCount ?? 0;
 
-                  return (
-                    <TableRow key={tenant.id}>
-                      {/* 1. Tenant Column */}
-                      <TableCell>
-                        <Inline gap="sm" align="center">
-                          <Avatar
-                            initials={getInitials(tenant.name)}
-                            src={tenant.logoUrl || undefined}
-                            size="md"
-                            shape="square"
-                          />
-                          <Stack gap="xs">
-                            <strong>{tenant.name}</strong>
-                            <Inline gap="xs" align="center">
-                              <code>{tenant.code}</code>
-                              <span className="bezent-caption">•</span>
-                              <span className="bezent-caption">{tenant.id}</span>
-                            </Inline>
-                          </Stack>
-                        </Inline>
-                      </TableCell>
+                    return (
+                      <TableRow key={tenant.id}>
+                        {/* 1. Tenant Column */}
+                        <TableCell>
+                          <Inline gap="sm" align="center">
+                            <Avatar
+                              initials={getInitials(tenant.name)}
+                              src={tenant.logoUrl || undefined}
+                              size="md"
+                              shape="square"
+                            />
+                            <Stack gap="xs">
+                              <strong>{tenant.name}</strong>
+                              <Inline gap="xs" align="center">
+                                <code>{tenant.code}</code>
+                                <span className="bezent-caption">•</span>
+                                <span className="bezent-caption">{tenant.id}</span>
+                              </Inline>
+                            </Stack>
+                          </Inline>
+                        </TableCell>
 
-                      {/* 2. Primary Admin Column */}
-                      <TableCell>
-                        {admin ? (
-                          <Stack gap="xs">
-                            <Inline gap="xs" align="center">
-                              <strong>{admin.name}</strong>
-                              {admin.status === 'pending' && (
-                                <Badge variant="warning" size="sm">
-                                  Pending Invitation
-                                </Badge>
-                              )}
-                            </Inline>
-                            <span className="bezent-caption">{admin.email || 'Not assigned'}</span>
-                          </Stack>
-                        ) : (
-                          <span className="bezent-caption">Not assigned</span>
-                        )}
-                      </TableCell>
-
-                      {/* 3. Applications Column */}
-                      <TableCell>{renderApplications(tenant)}</TableCell>
-
-                      {/* 4. Subscription Column */}
-                      <TableCell>{renderSubscription(tenant)}</TableCell>
-
-                      {/* 5. Users / Seats Column */}
-                      <TableCell>
-                        <Inline gap="xs" align="center">
-                          <span>{usersCount}</span>
-                          <span className="bezent-caption">/</span>
-                          <span className="bezent-caption">{seats > 0 ? seats : '—'}</span>
-                        </Inline>
-                      </TableCell>
-
-                      {/* 6. Created Column */}
-                      <TableCell>
-                        <span className="bezent-caption">
-                          {new Date(tenant.createdAt).toLocaleDateString()}
-                        </span>
-                      </TableCell>
-
-                      {/* 7. Status Column */}
-                      <TableCell>{renderStatusBadge(tenant)}</TableCell>
-
-                      {/* 8. Actions Column */}
-                      <TableCell>
-                        <Inline gap="sm" align="center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigate(`/super-admin/tenants/${tenant.id}`)}
-                          >
-                            View Tenant
-                          </Button>
-
-                          {tenant.status === 'active' ? (
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              onClick={() => handleOpenSuspend(tenant)}
-                            >
-                              Suspend
-                            </Button>
+                        {/* 2. Primary Admin Column */}
+                        <TableCell>
+                          {admin ? (
+                            <Stack gap="xs">
+                              <Inline gap="xs" align="center">
+                                <strong>{admin.name}</strong>
+                                {admin.status === 'pending' && (
+                                  <Badge variant="warning" size="sm">
+                                    Pending Invitation
+                                  </Badge>
+                                )}
+                              </Inline>
+                              <span className="bezent-caption">
+                                {admin.email || 'Not assigned'}
+                              </span>
+                            </Stack>
                           ) : (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => handleOpenReactivate(tenant)}
-                            >
-                              Reactivate
-                            </Button>
+                            <span className="bezent-caption">Not assigned</span>
                           )}
-                        </Inline>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
+                        </TableCell>
+
+                        {/* 3. Applications Column */}
+                        <TableCell>{renderApplications(tenant)}</TableCell>
+
+                        {/* 4. Subscription Column */}
+                        <TableCell>{renderSubscription(tenant)}</TableCell>
+
+                        {/* 5. Users / Seats Column */}
+                        <TableCell>
+                          <Inline gap="xs" align="center">
+                            <span>{usersCount}</span>
+                            <span className="bezent-caption">/</span>
+                            <span className="bezent-caption">{seats > 0 ? seats : '—'}</span>
+                          </Inline>
+                        </TableCell>
+
+                        {/* 6. Created Column */}
+                        <TableCell>
+                          <span className="bezent-caption">
+                            {new Date(tenant.createdAt).toLocaleDateString()}
+                          </span>
+                        </TableCell>
+
+                        {/* 7. Status Column */}
+                        <TableCell>{renderStatusBadge(tenant)}</TableCell>
+
+                        {/* 8. Actions Column */}
+                        <TableCell>
+                          <Inline gap="xs" align="center">
+                            <IconButton
+                              label="View Tenant"
+                              onClick={() => navigate(`/super-admin/tenants/${tenant.id}`)}
+                            >
+                              <BezentIcon name="eye" size={16} color="currentColor" />
+                            </IconButton>
+
+                            {tenant.status === 'active' ? (
+                              <IconButton label="Suspend" onClick={() => handleOpenSuspend(tenant)}>
+                                <BezentIcon name="block" size={16} color="currentColor" />
+                              </IconButton>
+                            ) : (
+                              <IconButton
+                                label="Reactivate"
+                                onClick={() => handleOpenReactivate(tenant)}
+                              >
+                                <BezentIcon name="checkCircle" size={16} color="currentColor" />
+                              </IconButton>
+                            )}
+                          </Inline>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              )}
             </Table>
-          )}
 
-          {/* Pagination Controls */}
-          {!loading && total > 0 && (
-            <Toolbar
-              left={
-                <span className="bezent-caption">
-                  Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}{' '}
-                  customer tenants
-                </span>
-              }
-              right={
-                <Inline gap="md" align="center">
-                  <Inline gap="xs" align="center">
-                    <span className="bezent-caption">Page size:</span>
-                    <Select
-                      value={String(pageSize)}
-                      onChange={(e) => {
-                        setPageSize(Number(e.target.value));
-                        setPage(1);
-                      }}
-                      options={[
-                        { value: '10', label: '10' },
-                        { value: '20', label: '20' },
-                        { value: '50', label: '50' },
-                      ]}
-                    />
+            {/* Pagination Controls */}
+            {!loading && total > 0 && (
+              <Toolbar
+                left={
+                  <span className="bezent-caption">
+                    Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of{' '}
+                    {total} customer tenants
+                  </span>
+                }
+                right={
+                  <Inline gap="md" align="center">
+                    <Inline gap="xs" align="center">
+                      <span className="bezent-caption">Page size:</span>
+                      <Select
+                        value={String(pageSize)}
+                        onChange={(e) => {
+                          setPageSize(Number(e.target.value));
+                          setPage(1);
+                        }}
+                        options={[
+                          { value: '10', label: '10' },
+                          { value: '20', label: '20' },
+                          { value: '50', label: '50' },
+                        ]}
+                      />
+                    </Inline>
+
+                    <Inline gap="xs" align="center">
+                      <span className="bezent-caption">
+                        Page {page} of {totalPages}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        leftIcon={<BezentIcon name="chevronLeft" size={14} color="currentColor" />}
+                      >
+                        Prev
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        rightIcon={
+                          <BezentIcon name="chevronRight" size={14} color="currentColor" />
+                        }
+                      >
+                        Next
+                      </Button>
+                    </Inline>
                   </Inline>
-
-                  <Inline gap="xs" align="center">
-                    <span className="bezent-caption">
-                      Page {page} of {totalPages}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      leftIcon={<BezentIcon name="chevronLeft" size={14} color="currentColor" />}
-                    >
-                      Prev
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={page >= totalPages}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      rightIcon={<BezentIcon name="chevronRight" size={14} color="currentColor" />}
-                    >
-                      Next
-                    </Button>
-                  </Inline>
-                </Inline>
-              }
-            />
-          )}
-        </Stack>
-      </Card>
-
-      {/* Suspend Tenant Modal */}
-      <Modal
-        isOpen={suspendTarget !== null}
-        onClose={() => setSuspendTarget(null)}
-        title="Suspend Customer Tenant"
-        description={`Suspending customer '${suspendTarget?.name}' will immediately revoke access to all business applications for every company and user under this account. Active sessions will be terminated.`}
-        footer={
-          <Inline gap="sm" justify="end">
-            <Button variant="secondary" onClick={() => setSuspendTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              onClick={handleConfirmSuspend}
-              disabled={submittingSuspend || !suspendReason.trim()}
-            >
-              {submittingSuspend ? 'Suspending...' : 'Confirm Suspension'}
-            </Button>
-          </Inline>
-        }
-      >
-        <form onSubmit={handleConfirmSuspend}>
-          <Stack gap="md">
-            {suspendReasonError && (
-              <Alert variant="error" title="Validation Error">
-                {suspendReasonError}
-              </Alert>
+                }
+              />
             )}
-
-            <Alert variant="warning" title="Customer-Wide Impact">
-              This action disables all organization workspaces and application access for this
-              customer. Entitlements will be paused until reactivated by an authorized Super
-              Administrator.
-            </Alert>
-
-            <Input
-              label="Suspension Reason *"
-              placeholder="e.g. Terms of Service violation, non-payment, or administrative hold"
-              value={suspendReason}
-              onChange={(e) => {
-                setSuspendReason(e.target.value);
-                setSuspendReasonError(null);
-              }}
-              required
-            />
           </Stack>
-        </form>
-      </Modal>
+        </Card>
 
-      {/* Reactivate Tenant Modal */}
-      <Modal
-        isOpen={reactivateTarget !== null}
-        onClose={() => setReactivateTarget(null)}
-        title="Reactivate Customer Tenant"
-        description={`Reactivating customer '${reactivateTarget?.name}' will restore access to all entitled applications and authorized users under this customer domain.`}
-        footer={
-          <Inline gap="sm" justify="end">
-            <Button variant="secondary" onClick={() => setReactivateTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={handleConfirmReactivate}
-              disabled={submittingReactivate}
-            >
-              {submittingReactivate ? 'Reactivating...' : 'Confirm Reactivation'}
-            </Button>
-          </Inline>
-        }
-      >
-        <Stack gap="sm">
-          <Alert variant="info" title="Access Restoration">
-            The customer organization will return to active operational state. Note that
-            reactivation does not automatically restore expired or cancelled application
-            subscriptions.
-          </Alert>
-        </Stack>
-      </Modal>
+        {/* Suspend Tenant Modal */}
+        <Modal
+          isOpen={suspendTarget !== null}
+          onClose={() => setSuspendTarget(null)}
+          title="Suspend Customer Tenant"
+          description={`Suspending customer '${suspendTarget?.name}' will immediately revoke access to all business applications for every company and user under this account. Active sessions will be terminated.`}
+          footer={
+            <Inline gap="sm" justify="end">
+              <Button variant="secondary" onClick={() => setSuspendTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                onClick={handleConfirmSuspend}
+                disabled={submittingSuspend || !suspendReason.trim()}
+              >
+                {submittingSuspend ? 'Suspending...' : 'Confirm Suspension'}
+              </Button>
+            </Inline>
+          }
+        >
+          <form onSubmit={handleConfirmSuspend}>
+            <Stack gap="md">
+              {suspendReasonError && (
+                <Alert variant="error" title="Validation Error">
+                  {suspendReasonError}
+                </Alert>
+              )}
+
+              <Alert variant="warning" title="Customer-Wide Impact">
+                This action disables all organization workspaces and application access for this
+                customer. Entitlements will be paused until reactivated by an authorized Super
+                Administrator.
+              </Alert>
+
+              <Input
+                label="Suspension Reason *"
+                placeholder="e.g. Terms of Service violation, non-payment, or administrative hold"
+                value={suspendReason}
+                onChange={(e) => {
+                  setSuspendReason(e.target.value);
+                  setSuspendReasonError(null);
+                }}
+                required
+              />
+            </Stack>
+          </form>
+        </Modal>
+
+        {/* Reactivate Tenant Modal */}
+        <Modal
+          isOpen={reactivateTarget !== null}
+          onClose={() => setReactivateTarget(null)}
+          title="Reactivate Customer Tenant"
+          description={`Reactivating customer '${reactivateTarget?.name}' will restore access to all entitled applications and authorized users under this customer domain.`}
+          footer={
+            <Inline gap="sm" justify="end">
+              <Button variant="secondary" onClick={() => setReactivateTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleConfirmReactivate}
+                disabled={submittingReactivate}
+              >
+                {submittingReactivate ? 'Reactivating...' : 'Confirm Reactivation'}
+              </Button>
+            </Inline>
+          }
+        >
+          <Stack gap="sm">
+            <Alert variant="info" title="Access Restoration">
+              The customer organization will return to active operational state. Note that
+              reactivation does not automatically restore expired or cancelled application
+              subscriptions.
+            </Alert>
+          </Stack>
+        </Modal>
+      </Stack>
     </Page>
   );
 }

@@ -14,7 +14,7 @@ import {
 } from '../../db/schema.js';
 import { hashPassword } from '../auth/security.js';
 import { signInForTest } from './support/testSession.js';
-import { tenantAdminBackfillService } from '../tenant-admin/service/tenantAdminBackfill.service.js';
+import { tenantAdminBackfillService } from '../../administration/tenant-admin/service/tenantAdminBackfill.service.js';
 
 describe('Tenant Admin Phase 2A: Backfill & Canonical APIs', () => {
   const app = createApp();

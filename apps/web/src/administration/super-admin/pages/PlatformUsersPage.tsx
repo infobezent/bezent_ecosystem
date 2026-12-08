@@ -5,18 +5,20 @@ import {
   Card,
   Stack,
   Inline,
+  StatStrip,
   Table,
   TableHead,
   TableBody,
   TableRow,
   TableHeaderCell,
   TableCell,
+  TableSkeleton,
   Badge,
   Button,
-  Input,
+  IconButton,
+  SearchInput,
   Select,
   Alert,
-  LoadingState,
   EmptyState,
   Toolbar,
 } from '../../../design-system/components';
@@ -123,72 +125,105 @@ export function PlatformUsersPage() {
     );
   };
 
+  const superAdminCount = users.filter((u) => u.isSuperAdmin).length;
+  const activeCount = users.filter((u) => u.status === 'active').length;
+  const suspendedCount = users.filter((u) => u.status !== 'active').length;
+
   return (
     <Page>
-      <PageHeader
-        title="Platform Users"
-        subtitle="Identity directory across all customer tenants (Platform User ≠ Employee record, ADR-009)"
-      />
+      <Stack gap="lg">
+        <PageHeader
+          title="Platform Users"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={fetchUsers}
+              leftIcon={<BezentIcon name="refresh" size={14} color="currentColor" />}
+            >
+              Refresh
+            </Button>
+          }
+        />
 
-      {error && (
-        <Alert variant="error" title="Action Error" onDismiss={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+        <StatStrip
+          columns={4}
+          loading={loading}
+          aria-label="Platform users summary"
+          items={[
+            {
+              key: 'total-users',
+              label: 'Total Users',
+              tone: 'neutral',
+              value: total || users.length,
+            },
+            {
+              key: 'super-admins',
+              label: 'Super Admins',
+              tone: 'warning',
+              value: superAdminCount,
+            },
+            {
+              key: 'active-users',
+              label: 'Active',
+              tone: 'success',
+              value: activeCount,
+            },
+            {
+              key: 'suspended-users',
+              label: 'Suspended',
+              tone: 'danger',
+              value: suspendedCount,
+            },
+          ]}
+        />
 
-      <Card>
-        <Stack gap="md">
-          {/* Toolbar */}
-          <Toolbar
-            left={
-              <Inline gap="md" align="center">
-                <Select
-                  value={selectedTenantId}
-                  onChange={(e) => setSelectedTenantId(e.target.value)}
-                  options={[
-                    { value: 'all', label: 'All Customer Tenants' },
-                    ...tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` })),
-                  ]}
-                />
-                <Input
-                  placeholder="Search user by name or email..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <Select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  options={[
-                    { value: 'all', label: 'All Statuses' },
-                    { value: 'active', label: 'Active Only' },
-                    { value: 'suspended', label: 'Suspended Only' },
-                  ]}
-                />
-              </Inline>
-            }
-            right={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={fetchUsers}
-                leftIcon={<BezentIcon name="refresh" size={14} color="currentColor" />}
-              >
-                Refresh
-              </Button>
-            }
-          />
+        {/* Single-row Toolbar */}
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center">
+              <SearchInput
+                placeholder="Search user by name or email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
+                aria-label="Search platform users"
+              />
+              <Select
+                value={selectedTenantId}
+                onChange={(e) => setSelectedTenantId(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Customer Tenants' },
+                  ...tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` })),
+                ]}
+              />
+              <Select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Statuses' },
+                  { value: 'active', label: 'Active Only' },
+                  { value: 'suspended', label: 'Suspended Only' },
+                ]}
+              />
+            </Inline>
+          }
+          right={
+            <Badge variant="neutral" size="md">
+              {total || users.length} Records
+            </Badge>
+          }
+        />
 
-          {loading && <LoadingState label="Loading platform users..." />}
+        {error && (
+          <Alert variant="error" title="Action Error" onDismiss={() => setError(null)}>
+            {error}
+          </Alert>
+        )}
 
-          {!loading && users.length === 0 && (
-            <EmptyState
-              title="No platform users found"
-              description="No user accounts match your search filters."
-            />
-          )}
-
-          {!loading && users.length > 0 && (
-            <Table>
+        <Card>
+          <Stack gap="md">
+            <Table compact hoverable>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>User</TableHeaderCell>
@@ -197,78 +232,96 @@ export function PlatformUsersPage() {
                   <TableHeaderCell>Status</TableHeaderCell>
                   <TableHeaderCell>Last Sign-In</TableHeaderCell>
                   <TableHeaderCell>Created</TableHeaderCell>
-                  <TableHeaderCell>Actions</TableHeaderCell>
+                  <TableHeaderCell align="right">Actions</TableHeaderCell>
                 </TableRow>
               </TableHead>
-              <TableBody>
-                {users.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell>
-                      <Stack gap="xs">
-                        <strong>
-                          {user.firstName} {user.lastName}
-                        </strong>
-                        <span className="bezent-caption">{user.email}</span>
-                      </Stack>
-                    </TableCell>
-                    <TableCell>
-                      {user.isSuperAdmin ? (
-                        <Badge variant="warning">SUPER ADMIN</Badge>
-                      ) : (
-                        <Badge variant="neutral">User</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>{renderMemberships(user.memberships)}</TableCell>
-                    <TableCell>
-                      <Badge status={user.status}>{user.status.toUpperCase()}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      {user.lastLoginAt ? (
-                        <span>
-                          {new Date(user.lastLoginAt).toLocaleDateString(undefined, {
-                            year: 'numeric',
-                            month: 'short',
-                            day: 'numeric',
-                          })}
-                        </span>
-                      ) : (
-                        <span className="bezent-caption">Never signed in</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {new Date(user.createdAt).toLocaleDateString(undefined, {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
-                    </TableCell>
-                    <TableCell>
-                      {!user.isSuperAdmin && currentUserId !== user.id && (
-                        <Button
-                          variant={user.status === 'active' ? 'danger' : 'secondary'}
-                          size="sm"
-                          onClick={() => handleToggleStatus(user)}
-                        >
-                          {user.status === 'active' ? 'Suspend' : 'Reactivate'}
-                        </Button>
-                      )}
-                      {currentUserId === user.id && (
-                        <span className="bezent-caption">Current User</span>
-                      )}
+              {loading ? (
+                <TableSkeleton rows={8} columns={7} label="Loading platform users..." />
+              ) : users.length === 0 ? (
+                <TableBody>
+                  <TableRow>
+                    <TableCell colSpan={7}>
+                      <EmptyState
+                        title="No platform users found"
+                        description="No user accounts match your search filters."
+                      />
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
+                </TableBody>
+              ) : (
+                <TableBody>
+                  {users.map((user) => (
+                    <TableRow key={user.id}>
+                      <TableCell>
+                        <Stack gap="xs">
+                          <strong>
+                            {user.firstName} {user.lastName}
+                          </strong>
+                          <span className="bezent-caption">{user.email}</span>
+                        </Stack>
+                      </TableCell>
+                      <TableCell>
+                        {user.isSuperAdmin ? (
+                          <Badge variant="warning">SUPER ADMIN</Badge>
+                        ) : (
+                          <Badge variant="neutral">User</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>{renderMemberships(user.memberships)}</TableCell>
+                      <TableCell>
+                        <Badge status={user.status}>{user.status.toUpperCase()}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {user.lastLoginAt ? (
+                          <span>
+                            {new Date(user.lastLoginAt).toLocaleDateString(undefined, {
+                              year: 'numeric',
+                              month: 'short',
+                              day: 'numeric',
+                            })}
+                          </span>
+                        ) : (
+                          <span className="bezent-caption">Never signed in</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {new Date(user.createdAt).toLocaleDateString(undefined, {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </TableCell>
+                      <TableCell align="right">
+                        {!user.isSuperAdmin && currentUserId !== user.id && (
+                          <IconButton
+                            label={user.status === 'active' ? 'Suspend' : 'Reactivate'}
+                            onClick={() => handleToggleStatus(user)}
+                          >
+                            <BezentIcon
+                              name={user.status === 'active' ? 'block' : 'checkCircle'}
+                              size={16}
+                              color="currentColor"
+                            />
+                          </IconButton>
+                        )}
+                        {currentUserId === user.id && (
+                          <span className="bezent-caption">Current User</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              )}
             </Table>
-          )}
 
-          {!loading && total > 0 && (
-            <span className="bezent-caption">
-              Showing {users.length} of {total} platform users
-            </span>
-          )}
-        </Stack>
-      </Card>
+            {!loading && total > 0 && (
+              <span className="bezent-caption">
+                Showing {users.length} of {total} platform users
+              </span>
+            )}
+          </Stack>
+        </Card>
+      </Stack>
     </Page>
   );
 }

@@ -48,10 +48,16 @@ export function AddCompanyUserModal({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load available users when modal is opened and on "existing" tab
+  // Load available users when modal is opened and reset form state when closed
   useEffect(() => {
     if (!isOpen) {
       setError(null);
+      setActiveTab('existing');
+      setExistingRole('member');
+      setEmail('');
+      setFirstName('');
+      setLastName('');
+      setInviteRole('member');
       return;
     }
 
@@ -64,7 +70,7 @@ export function AddCompanyUserModal({
         if (!cancelled) {
           setAvailableUsers(users);
           if (users.length > 0) {
-            setSelectedUserId(users[0]!.userId);
+            setSelectedUserId(users[0]!.id);
           } else {
             setSelectedUserId('');
           }
@@ -123,6 +129,10 @@ export function AddCompanyUserModal({
       setError('Email address is required');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address');
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -149,8 +159,8 @@ export function AddCompanyUserModal({
   };
 
   const userSelectOptions = availableUsers.map((u) => ({
-    value: u.userId,
-    label: `${u.name} (${u.email})${u.isTenantAdmin ? ' — [Tenant Admin]' : ''}`,
+    value: u.id,
+    label: `${u.fullName || u.email} (${u.email})${u.tenantAuthority === 'tenant_admin' ? ' — [Tenant Admin]' : ''}`,
   }));
 
   const roleOptions = [

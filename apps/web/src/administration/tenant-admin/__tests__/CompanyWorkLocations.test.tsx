@@ -152,7 +152,7 @@ describe('Tenant Admin → Company Organization → Work Locations V1 (Administr
   });
 
   describe('1. Workspace Shell Invariants & Clean Hierarchy', () => {
-    it('renders unified CompanyWorkspaceHeader with Organization active and NO Edit Company', () => {
+    it('renders unified CompanyWorkspaceHeader with Organization active and preserves Edit Company', () => {
       const html = renderToStaticMarkup(
         <MemoryRouter
           initialEntries={['/tenant-admin/tenant/companies/comp_apj3d/organization/work-locations']}
@@ -174,8 +174,8 @@ describe('Tenant Admin → Company Organization → Work Locations V1 (Administr
       expect(html).toContain('APJ3D-01');
       expect(html).toContain('Active');
 
-      // Edit Company MUST NOT be shown on Organization
-      expect(html).not.toContain('Edit Company');
+      // Edit Company remains consistently visible across all workspace tabs
+      expect(html).toContain('Edit Company');
 
       // Canonical 4 Workspace Tabs
       expect(html).toContain('Overview');

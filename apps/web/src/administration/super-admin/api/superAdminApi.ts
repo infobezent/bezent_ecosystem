@@ -783,6 +783,28 @@ export const superAdminApi = {
     return request<PlanRecord[]>(`/plans${qs}`);
   },
 
+  createPlan: (data: {
+    applicationCode: 'hrms' | 'crm' | 'project_management';
+    code: string;
+    name: string;
+    tier: string;
+    status?: 'active' | 'draft' | 'deprecated';
+    defaultSeats?: number;
+    trialEligible?: boolean;
+    trialDurationDays?: number;
+    description?: string;
+    initialPrices?: Array<{
+      currency: string;
+      amount: number;
+      billingCycle: 'monthly' | 'quarterly' | 'annual';
+      status?: string;
+    }>;
+  }) =>
+    request<PlanRecord>('/plans', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
   preflightTenantOrchestration: (data: TenantOrchestrationPayload) =>
     request<TenantOrchestrationPreflightResult>('/tenants/orchestrate/preflight', {
       method: 'POST',
