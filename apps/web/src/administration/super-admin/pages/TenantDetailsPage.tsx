@@ -38,6 +38,7 @@ import {
   type WorkerStatusRecord,
   type LifecycleEventRecord,
   type AuditLogEntry,
+  type PrimaryAdminStatusResponse,
 } from '../api/superAdminApi';
 
 export type TabKey = 'overview' | 'entitlements' | 'provisioning' | 'lifecycle' | 'activity';
@@ -153,16 +154,31 @@ export function TenantDetailsPage({
   const [overrideReason, setOverrideReason] = useState<string>('');
   const [isSubmittingOverride, setIsSubmittingOverride] = useState<boolean>(false);
 
+  // Primary Admin Invitation Management State
+  const [primaryAdminStatus, setPrimaryAdminStatus] = useState<PrimaryAdminStatusResponse | null>(
+    null,
+  );
+  const [isPrimaryAdminModalOpen, setIsPrimaryAdminModalOpen] = useState<boolean>(false);
+  const [newPrimaryAdminEmail, setNewPrimaryAdminEmail] = useState<string>('');
+  const [newPrimaryAdminJobTitle, setNewPrimaryAdminJobTitle] = useState<string>('');
+  const [isSubmittingPrimaryAdmin, setIsSubmittingPrimaryAdmin] = useState<boolean>(false);
+  const [primaryAdminActionPending, setPrimaryAdminActionPending] = useState<boolean>(false);
+
   // ── Fetch Overview & Base Tenant ──────────────────────────────────
   const fetchTenantOverview = useCallback(async () => {
     if (!tenantId) return;
     setLoading(true);
     setError(null);
     try {
-      const [overviewRes, tenantRes] = await Promise.all([
+      const [overviewRes, tenantRes, primaryAdminRes] = await Promise.all([
         superAdminApi.getTenantOverview(tenantId).catch(() => null),
         superAdminApi.getTenant(tenantId).catch(() => null),
+        superAdminApi.getTenantPrimaryAdmin
+          ? superAdminApi.getTenantPrimaryAdmin(tenantId).catch(() => null)
+          : Promise.resolve(null),
       ]);
+
+      setPrimaryAdminStatus(primaryAdminRes);
 
       if (overviewRes) {
         setOverview(overviewRes);
@@ -395,6 +411,87 @@ export function TenantDetailsPage({
       setEntitlementsError(
         err instanceof Error ? err.message : 'Failed to revoke entitlement override',
       );
+    }
+  };
+
+  const handleResendPrimaryAdminInvite = async () => {
+    const invitationId = primaryAdminStatus?.pendingInvitation?.id;
+    if (!tenantId || !invitationId) return;
+    setPrimaryAdminActionPending(true);
+    try {
+      await superAdminApi.resendPrimaryAdminInvitation(tenantId, invitationId);
+      toast.success(
+        `Invitation resent to ${primaryAdminStatus.pendingInvitation?.email || 'primary administrator'}.`,
+      );
+      await fetchTenantOverview();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to resend invitation');
+    } finally {
+      setPrimaryAdminActionPending(false);
+    }
+  };
+
+  const handleRevokePrimaryAdminInvite = async () => {
+    const invitationId = primaryAdminStatus?.pendingInvitation?.id;
+    if (!tenantId || !invitationId) return;
+    if (
+      !confirm(
+        `Revoke the pending Primary Administrator invitation for ${primaryAdminStatus.pendingInvitation?.email || 'this user'}?`,
+      )
+    ) {
+      return;
+    }
+    setPrimaryAdminActionPending(true);
+    try {
+      await superAdminApi.revokePrimaryAdminInvitation(
+        tenantId,
+        invitationId,
+        'Revoked by Super Admin',
+      );
+      toast.success('Pending Primary Administrator invitation revoked.');
+      await fetchTenantOverview();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to revoke invitation');
+    } finally {
+      setPrimaryAdminActionPending(false);
+    }
+  };
+
+  const handleOpenPrimaryAdminModal = () => {
+    setNewPrimaryAdminEmail('');
+    setNewPrimaryAdminJobTitle('');
+    setIsPrimaryAdminModalOpen(true);
+  };
+
+  const handleSubmitPrimaryAdminInvite = async () => {
+    if (!tenantId) return;
+    const trimmedEmail = newPrimaryAdminEmail.trim().toLowerCase();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      toast.error('Please enter a valid work email address.');
+      return;
+    }
+
+    setIsSubmittingPrimaryAdmin(true);
+    try {
+      const existingInvitationId = primaryAdminStatus?.pendingInvitation?.id;
+      if (existingInvitationId) {
+        await superAdminApi.revokePrimaryAdminInvitation(
+          tenantId,
+          existingInvitationId,
+          `Replaced with new primary administrator email: ${trimmedEmail}`,
+        );
+      }
+      await superAdminApi.invitePrimaryAdmin(tenantId, {
+        email: trimmedEmail,
+        jobTitle: newPrimaryAdminJobTitle.trim() || undefined,
+      });
+      toast.success(`Primary Administrator invitation sent to ${trimmedEmail}.`);
+      setIsPrimaryAdminModalOpen(false);
+      await fetchTenantOverview();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to invite primary administrator');
+    } finally {
+      setIsSubmittingPrimaryAdmin(false);
     }
   };
 
@@ -681,6 +778,44 @@ export function TenantDetailsPage({
                       </span>
                       <span>Primary Administrator</span>
                     </div>
+                    {(overview?.primaryAdmin?.status === 'pending' ||
+                      primaryAdminStatus?.pendingInvitation) && (
+                      <Inline gap="xs">
+                        {primaryAdminStatus?.pendingInvitation?.id && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={handleResendPrimaryAdminInvite}
+                            disabled={primaryAdminActionPending}
+                          >
+                            Resend Invite
+                          </Button>
+                        )}
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleOpenPrimaryAdminModal}
+                          disabled={primaryAdminActionPending}
+                        >
+                          Change Email
+                        </Button>
+                        {primaryAdminStatus?.pendingInvitation?.id && (
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={handleRevokePrimaryAdminInvite}
+                            disabled={primaryAdminActionPending}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </Inline>
+                    )}
+                    {!overview?.primaryAdmin && !primaryAdminStatus?.pendingInvitation && (
+                      <Button variant="primary" size="sm" onClick={handleOpenPrimaryAdminModal}>
+                        Invite Primary Admin
+                      </Button>
+                    )}
                   </div>
 
                   {overview?.primaryAdmin ? (
@@ -1758,6 +1893,61 @@ export function TenantDetailsPage({
             </Stack>
           </Modal>
         )}
+        {/* 6. Invite / Change Primary Administrator Email Modal */}
+        <Modal
+          isOpen={isPrimaryAdminModalOpen}
+          onClose={() => !isSubmittingPrimaryAdmin && setIsPrimaryAdminModalOpen(false)}
+          title={
+            primaryAdminStatus?.pendingInvitation || overview?.primaryAdmin?.status === 'pending'
+              ? 'Change Primary Administrator Email'
+              : 'Invite Primary Administrator'
+          }
+        >
+          <Stack gap="md">
+            {primaryAdminStatus?.pendingInvitation && (
+              <Alert variant="warning" title="Replaces Pending Invitation">
+                Submitting a new email will revoke the current pending invitation for{' '}
+                <strong>{primaryAdminStatus.pendingInvitation.email}</strong> and send a fresh
+                72-hour Email OTP invitation.
+              </Alert>
+            )}
+            <Input
+              label="Work Email"
+              type="email"
+              value={newPrimaryAdminEmail}
+              onChange={(e) => setNewPrimaryAdminEmail(e.target.value)}
+              placeholder="admin@company.com"
+              required
+            />
+            <Input
+              label="Job Title (Optional)"
+              value={newPrimaryAdminJobTitle}
+              onChange={(e) => setNewPrimaryAdminJobTitle(e.target.value)}
+              placeholder="e.g., Chief People Officer"
+            />
+            <Inline justify="end" gap="sm">
+              <Button
+                variant="secondary"
+                onClick={() => setIsPrimaryAdminModalOpen(false)}
+                disabled={isSubmittingPrimaryAdmin}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleSubmitPrimaryAdminInvite}
+                disabled={isSubmittingPrimaryAdmin || !newPrimaryAdminEmail.trim()}
+              >
+                {isSubmittingPrimaryAdmin
+                  ? 'Sending Invitation...'
+                  : primaryAdminStatus?.pendingInvitation ||
+                      overview?.primaryAdmin?.status === 'pending'
+                    ? 'Replace & Send Invite'
+                    : 'Send Invitation'}
+              </Button>
+            </Inline>
+          </Stack>
+        </Modal>
       </Stack>
     </Page>
   );

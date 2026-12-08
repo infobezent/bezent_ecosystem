@@ -117,6 +117,33 @@ export interface TenantPrimaryAdminSummary {
   acceptedAt: string | null;
 }
 
+export interface PrimaryAdminInvitationRecord {
+  id: string;
+  tenantId: string;
+  email: string;
+  authorityType: string;
+  isPrimaryAdmin: boolean;
+  status: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface PrimaryAdminStatusResponse {
+  primaryAdmin: {
+    id: string;
+    userId: string;
+    tenantId: string;
+    email: string;
+    name: string;
+    avatarUrl: string | null;
+    jobTitle: string | null;
+    isPrimary: boolean;
+    status: string;
+    createdAt: string;
+  } | null;
+  pendingInvitation: PrimaryAdminInvitationRecord | null;
+}
+
 export interface TenantSubscriptionSummary {
   activePlans: string[];
   totalSeats: number;
@@ -774,6 +801,32 @@ export const superAdminApi = {
   },
 
   getTenant: (id: string) => request<TenantRecord>(`/tenants/${id}`),
+
+  getTenantPrimaryAdmin: (tenantId: string) =>
+    request<PrimaryAdminStatusResponse>(`/tenants/${tenantId}/primary-admin`),
+
+  invitePrimaryAdmin: (tenantId: string, data: { email: string; jobTitle?: string }) =>
+    request<PrimaryAdminInvitationRecord>(`/tenants/${tenantId}/primary-admin/invite`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  resendPrimaryAdminInvitation: (tenantId: string, invitationId: string) =>
+    request<PrimaryAdminInvitationRecord>(
+      `/tenants/${tenantId}/primary-admin/invitations/${invitationId}/resend`,
+      {
+        method: 'POST',
+      },
+    ),
+
+  revokePrimaryAdminInvitation: (tenantId: string, invitationId: string, reason?: string) =>
+    request<{ success: boolean; message: string }>(
+      `/tenants/${tenantId}/primary-admin/invitations/${invitationId}`,
+      {
+        method: 'DELETE',
+        body: reason ? JSON.stringify({ reason }) : undefined,
+      },
+    ),
 
   listPlans: (params?: { applicationCode?: string; status?: string }) => {
     const query = new URLSearchParams();
