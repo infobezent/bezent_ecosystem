@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button } from '../../../../design-system/components';
+import { Button, LocaleDatePicker } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 
 export interface RegularizationFilterState {
@@ -319,30 +319,18 @@ export const RegularizationFilterPanel: React.FC<RegularizationFilterPanelProps>
             <span className="bezent-filter-label-hint">Date Range</span>
           </div>
           <div className="bezent-filter-dates-grid">
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={14} />
-              </span>
-              <input
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="Submitted from date"
-                value={draft.submittedFrom}
-                onChange={(e) => setDraft((prev) => ({ ...prev, submittedFrom: e.target.value }))}
-              />
-            </div>
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={14} />
-              </span>
-              <input
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="Submitted to date"
-                value={draft.submittedTo}
-                onChange={(e) => setDraft((prev) => ({ ...prev, submittedTo: e.target.value }))}
-              />
-            </div>
+            <LocaleDatePicker
+              ariaLabel="Submitted from date"
+              placeholder="From"
+              value={draft.submittedFrom}
+              onChange={(val) => setDraft((prev) => ({ ...prev, submittedFrom: val }))}
+            />
+            <LocaleDatePicker
+              ariaLabel="Submitted to date"
+              placeholder="To"
+              value={draft.submittedTo}
+              onChange={(val) => setDraft((prev) => ({ ...prev, submittedTo: val }))}
+            />
           </div>
         </div>
       </div>

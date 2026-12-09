@@ -4,6 +4,7 @@ import {
   FormSection,
   FormGrid,
   Input,
+  LocaleDatePicker,
   Select,
   Checkbox,
   Stack,
@@ -370,12 +371,7 @@ export function GeneralInformation({
         );
       case 'date':
         return (
-          <Input
-            id={`field-${fKey}`}
-            type="date"
-            value={val}
-            onChange={(e) => setVal(e.target.value)}
-          />
+          <LocaleDatePicker id={`field-${fKey}`} value={val} onChange={(val2) => setVal(val2)} />
         );
       case 'number':
       case 'decimal':
@@ -695,11 +691,10 @@ export function GeneralInformation({
             htmlFor="reg-joining-date"
             span={span}
           >
-            <Input
+            <LocaleDatePicker
               id="reg-joining-date"
-              type="date"
               value={joiningDate}
-              onChange={(e) => handleJoiningDateChange(e.target.value)}
+              onChange={(val) => handleJoiningDateChange(val)}
               placeholder={configuredPlaceholder}
             />
           </RegistrationField>
@@ -714,11 +709,10 @@ export function GeneralInformation({
             htmlFor="reg-confirmed-joining-date"
             span={span}
           >
-            <Input
+            <LocaleDatePicker
               id="reg-confirmed-joining-date"
-              type="date"
               value={confirmedJoiningDate}
-              onChange={(e) => setConfirmedJoiningDate(e.target.value)}
+              onChange={(val) => setConfirmedJoiningDate(val)}
               placeholder={configuredPlaceholder}
             />
           </RegistrationField>
@@ -736,11 +730,10 @@ export function GeneralInformation({
             htmlFor="reg-end-date"
             span={span}
           >
-            <Input
+            <LocaleDatePicker
               id="reg-end-date"
-              type="date"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(val) => setEndDate(val)}
               placeholder={configuredPlaceholder}
             />
           </RegistrationField>

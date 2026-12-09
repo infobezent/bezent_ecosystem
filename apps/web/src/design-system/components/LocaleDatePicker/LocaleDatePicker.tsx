@@ -17,6 +17,8 @@ export interface LocaleDatePickerProps {
   value?: string; // Standard "YYYY-MM-DD"
   onChange?: (dateIso: string) => void;
   label?: string;
+  /** Accessible name for the trigger when no visible label is rendered. */
+  ariaLabel?: string;
   placeholder?: string;
   helperText?: string;
   error?: string;
@@ -51,6 +53,7 @@ export function LocaleDatePicker({
   value,
   onChange,
   label,
+  ariaLabel,
   placeholder = 'Select date...',
   helperText,
   error,
@@ -286,6 +289,7 @@ export function LocaleDatePicker({
         onKeyDown={handleKeyDown}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
+        aria-label={!label ? (ariaLabel ?? placeholder) : undefined}
       >
         <span className="bezent-date-picker-trigger__value">
           <span className="bezent-date-picker-trigger__icon" aria-hidden="true">

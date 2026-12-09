@@ -8,6 +8,7 @@ import {
   Grid,
   Button,
   Input,
+  LocaleDatePicker,
   Select,
   Textarea,
   Modal,
@@ -446,12 +447,11 @@ export function GeneralSettingsTab({
                 <CardDescription>Official cut-over date for active leave tracking.</CardDescription>
               </Stack>
               <FormField htmlFor="goLiveDate" required disabled={isActivated}>
-                <Input
+                <LocaleDatePicker
                   id="goLiveDate"
-                  type="date"
                   value={goLiveDate}
                   disabled={isActivated}
-                  onChange={(e) => setGoLiveDate(e.target.value)}
+                  onChange={(val) => setGoLiveDate(val)}
                 />
               </FormField>
             </Grid>

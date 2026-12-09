@@ -6,7 +6,7 @@ import {
   FormSection,
   Grid,
   Inline,
-  Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
@@ -213,24 +213,21 @@ export function ApplyLeaveDrawer({
             )}
 
             <Grid columns={2} gap="md">
-              <Input
+              <LocaleDatePicker
                 label="From Date"
-                type="date"
                 value={startDate}
-                onChange={(e) => {
-                  const next = e.target.value;
+                onChange={(next) => {
                   setStartDate(next);
                   if (!endDate || endDate < next) {
                     setEndDate(next);
                   }
                 }}
               />
-              <Input
+              <LocaleDatePicker
                 label="To Date"
-                type="date"
                 value={endDate}
-                min={startDate || undefined}
-                onChange={(e) => setEndDate(e.target.value)}
+                minDate={startDate || undefined}
+                onChange={(val) => setEndDate(val)}
               />
             </Grid>
 

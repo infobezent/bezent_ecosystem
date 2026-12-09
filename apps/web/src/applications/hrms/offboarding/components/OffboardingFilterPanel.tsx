@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { LocaleDatePicker } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { OrganizationMasters } from '../../api/organizationMastersApi';
 import type {
@@ -215,45 +216,30 @@ export const OffboardingFilterPanel: React.FC<OffboardingFilterPanelProps> = ({
         <div className="bezent-filter-form-group--full">
           <label className="bezent-filter-label">Last Working Date Range</label>
           <div className="bezent-filter-dates-grid">
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={15} />
-              </span>
-              <input
-                id="offboarding-filter-date-from"
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="Last working date from"
-                placeholder="From date"
-                value={draft.effectiveDateFrom}
-                onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    effectiveDateFrom: e.target.value,
-                  }))
-                }
-              />
-            </div>
-
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={15} />
-              </span>
-              <input
-                id="offboarding-filter-date-to"
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="Last working date to"
-                placeholder="To date"
-                value={draft.effectiveDateTo}
-                onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    effectiveDateTo: e.target.value,
-                  }))
-                }
-              />
-            </div>
+            <LocaleDatePicker
+              id="offboarding-filter-date-from"
+              ariaLabel="Last working date from"
+              placeholder="From date"
+              value={draft.effectiveDateFrom}
+              onChange={(val) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  effectiveDateFrom: val,
+                }))
+              }
+            />
+            <LocaleDatePicker
+              id="offboarding-filter-date-to"
+              ariaLabel="Last working date to"
+              placeholder="To date"
+              value={draft.effectiveDateTo}
+              onChange={(val) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  effectiveDateTo: val,
+                }))
+              }
+            />
           </div>
         </div>
       </div>

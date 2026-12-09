@@ -21,6 +21,7 @@ import {
   FormGrid,
   Select,
   Input,
+  LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
@@ -1558,12 +1559,7 @@ export function EssAttendancePage() {
           </span>
           <FormSection title="Correction Details">
             <FormGrid columns={1}>
-              <Input
-                label="Date"
-                type="date"
-                value={regDate}
-                onChange={(e) => setRegDate(e.target.value)}
-              />
+              <LocaleDatePicker label="Date" value={regDate} onChange={(val) => setRegDate(val)} />
               <Input
                 label="Check-In Time"
                 type="time"

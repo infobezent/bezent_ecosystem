@@ -26,6 +26,7 @@ import {
   ProgressBar,
   Select,
   Input,
+  LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
@@ -846,11 +847,10 @@ export function EssTimesheetsPage({
           )}
           <FormSection title="Entry Details">
             <FormGrid columns={1}>
-              <Input
+              <LocaleDatePicker
                 label="Work Date"
-                type="date"
                 value={formDate}
-                onChange={(e) => setFormDate(e.target.value)}
+                onChange={(val) => setFormDate(val)}
               />
               <Input
                 label="Project Name"
@@ -921,11 +921,10 @@ export function EssTimesheetsPage({
           )}
           <FormSection title="Modify Entry Details">
             <FormGrid columns={1}>
-              <Input
+              <LocaleDatePicker
                 label="Work Date"
-                type="date"
                 value={editDate}
-                onChange={(e) => setEditDate(e.target.value)}
+                onChange={(val) => setEditDate(val)}
               />
               <Input
                 label="Project Name"
