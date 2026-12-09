@@ -144,14 +144,24 @@ export class OtpAuthService {
     });
 
     if (activeUser && code) {
-      await this.email.send({
-        to: activeUser.email,
-        subject: 'Your BEZENT sign-in code',
-        text:
-          `Your BEZENT sign-in code is ${code}.\n\n` +
-          `It expires in ${OTP_TTL_MINUTES} minutes and can be used once. ` +
-          'If you did not try to sign in, you can ignore this email.',
-      });
+      // Delivery failure must not surface as a 500, and must not make this
+      // response distinguishable from the eligible/ineligible-account case
+      // above — it is logged for ops visibility instead.
+      try {
+        await this.email.send({
+          to: activeUser.email,
+          subject: 'Your BEZENT sign-in code',
+          text:
+            `Your BEZENT sign-in code is ${code}.\n\n` +
+            `It expires in ${OTP_TTL_MINUTES} minutes and can be used once. ` +
+            'If you did not try to sign in, you can ignore this email.',
+        });
+      } catch (err) {
+        console.error(
+          `[OtpAuthService] Failed to deliver sign-in code to ${activeUser.email}:`,
+          err instanceof Error ? err.message : err,
+        );
+      }
 
       if (env.nodeEnv === 'development' && env.email.transport === 'outbox') {
         console.log(
