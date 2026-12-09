@@ -11,6 +11,12 @@
   width: 100%;
 }
 
+/* Stretches an Inline group to fill the toolbar zone that contains it,
+   so a growable child (e.g. .bezent-filter-tabs--grow) has room to expand into. */
+.bezent-toolbar-stretch {
+  width: 100%;
+}
+
 .bezent-toolbar--align-start {
   align-items: flex-start;
 }
@@ -40,6 +46,22 @@
   gap: var(--space-2, 8px);
 }
 
+/* Fixed-width search box for toolbars that also carry a filter button,
+   a view toggle and status tabs on the same row (keeps the row from wrapping). */
+.bezent-toolbar-search {
+  width: 220px;
+  max-width: 240px;
+  flex-shrink: 0;
+}
+
+/* Lets the search box grow to fill the remaining space in a toolbar row
+   instead of leaving dead space before trailing action buttons. */
+.bezent-toolbar-search--grow {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 200px;
+}
+
 /* Segmented Filter Tabs — Workforce Clean Pill Tabs */
 .bezent-filter-tabs {
   display: flex;
@@ -51,6 +73,14 @@
   border: 1px solid #e9eaf4;
   box-shadow: none;
   margin-left: 14px;
+}
+
+/* Lets the tabs stretch to fill a toolbar row that would otherwise leave
+   dead space before a right-pinned action button. */
+.bezent-filter-tabs--grow {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: space-evenly;
 }
 
 .bezent-filter-tab {
@@ -66,6 +96,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 140ms ease;
 }
 
