@@ -19,6 +19,7 @@ import { CandidateMetrics } from '../components/CandidateMetrics';
 import { CandidatesTable } from '../components/CandidatesTable';
 import { CandidateProfileDrawer } from '../components/CandidateProfileDrawer';
 import { AddCandidateModal } from '../components/AddCandidateModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchCandidates,
   fetchApplications,
@@ -250,7 +251,10 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
 
   return (
     <Page>
-      <PageHeader title="Candidate Directory" />
+      <PageHeader
+        title="Candidate Directory"
+        actions={<RecruitmentSectionTabs group="candidates" />}
+      />
 
       <Stack gap="md">
         {error && (

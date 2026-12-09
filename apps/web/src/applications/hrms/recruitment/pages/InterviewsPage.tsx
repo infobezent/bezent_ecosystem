@@ -26,6 +26,7 @@ import { InterviewCalendarView } from '../components/InterviewCalendarView';
 import { ScorecardModal } from '../components/ScorecardModal';
 import { ScheduleInterviewModal } from '../components/ScheduleInterviewModal';
 import { RescheduleCancelModal } from '../components/RescheduleCancelModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchInterviews,
   fetchApplications,
@@ -360,7 +361,7 @@ export function InterviewsPage({
 
   return (
     <Page>
-      <PageHeader title="Interviews" />
+      <PageHeader title="Interviews" actions={<RecruitmentSectionTabs group="evaluation" />} />
 
       <Stack gap="lg">
         {error && (

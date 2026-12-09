@@ -18,6 +18,7 @@ import { JobOpeningsMetrics } from '../components/JobOpeningsMetrics';
 import { JobOpeningsTable } from '../components/JobOpeningsTable';
 import { JobDetailsModal } from '../components/JobDetailsModal';
 import { CreateJobModal } from '../components/CreateJobModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchJobRequisitions,
   fetchApplications,
@@ -215,7 +216,7 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
 
   return (
     <Page>
-      <PageHeader title="Job Openings" />
+      <PageHeader title="Job Openings" actions={<RecruitmentSectionTabs group="openings" />} />
 
       <Stack gap="lg">
         {error && (

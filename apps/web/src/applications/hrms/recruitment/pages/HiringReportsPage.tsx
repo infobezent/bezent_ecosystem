@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Alert,
   Button,
   Inline,
   Page,
@@ -52,6 +53,10 @@ export function HiringReportsPage() {
       />
 
       <Stack gap="lg">
+        <Alert variant="info" title="Preview data">
+          This report is showing sample hiring analytics and is not yet connected to live records.
+        </Alert>
+
         {/* 1. Executive KPIs */}
         <HiringKpiCards kpis={INITIAL_HIRING_KPIS} />
 

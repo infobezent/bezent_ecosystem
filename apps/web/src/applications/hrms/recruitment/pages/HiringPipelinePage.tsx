@@ -24,6 +24,7 @@ import { ACTIVE_PIPELINE_STAGES, TERMINAL_PIPELINE_STAGES } from '../types/pipel
 import { PipelineColumn } from '../components/PipelineColumn';
 import { CandidateProfileDrawer } from '../components/CandidateProfileDrawer';
 import { AddCandidateModal } from '../components/AddCandidateModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchApplications,
   fetchCandidates,
@@ -260,6 +261,7 @@ export function HiringPipelinePage({
         subtitle="Visual stage progression, stage velocity, and requisition pipeline health."
         actions={
           <Inline align="center" gap="sm">
+            <RecruitmentSectionTabs group="openings" />
             <Button variant="secondary" onClick={() => navigate('/hrms/recruitment/candidates')}>
               <Inline align="center" gap="xs">
                 <BezentIcon name="candidates" size="action" />

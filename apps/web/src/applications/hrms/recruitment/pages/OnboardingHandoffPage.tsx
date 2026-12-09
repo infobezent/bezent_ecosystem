@@ -20,6 +20,7 @@ import { HandoffMetrics } from '../components/HandoffMetrics';
 import { HandoffTable } from '../components/HandoffTable';
 import { ConvertHandoffModal } from '../components/ConvertHandoffModal';
 import { HandoffDetailDrawer } from '../components/HandoffDetailDrawer';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchOnboardings,
   confirmOnboarding,
@@ -231,6 +232,7 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
       <PageHeader
         title="Onboarding Handoff"
         subtitle="Bridge hired candidates into workforce onboarding cases, prevent duplicate employee records, and track pre-boarding readiness."
+        actions={<RecruitmentSectionTabs group="offers" />}
       />
 
       <Stack gap="lg">

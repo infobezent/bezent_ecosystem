@@ -144,18 +144,10 @@ export const hrmsRoutes: RouteObject[] = [
                 lazyRoute(() => import('../recruitment'), 'JobOpeningsPage')
               ) : isRecruitment && child.id === 'candidates' ? (
                 lazyRoute(() => import('../recruitment'), 'CandidatesPage')
-              ) : isRecruitment && child.id === 'pipeline' ? (
-                lazyRoute(() => import('../recruitment'), 'HiringPipelinePage')
               ) : isRecruitment && child.id === 'interviews' ? (
                 lazyRoute(() => import('../recruitment'), 'InterviewsPage')
-              ) : isRecruitment && child.id === 'assessments' ? (
-                lazyRoute(() => import('../recruitment'), 'AssessmentsPage')
               ) : isRecruitment && child.id === 'offers' ? (
                 lazyRoute(() => import('../recruitment'), 'OffersPage')
-              ) : isRecruitment && child.id === 'onboarding-handoff' ? (
-                lazyRoute(() => import('../recruitment'), 'OnboardingHandoffPage')
-              ) : isRecruitment && child.id === 'talent-pool' ? (
-                lazyRoute(() => import('../recruitment'), 'TalentPoolPage')
               ) : isRecruitment && child.id === 'reports' ? (
                 lazyRoute(() => import('../recruitment'), 'HiringReportsPage')
               ) : isLeave && child.id === 'overview' ? (
@@ -184,6 +176,28 @@ export const hrmsRoutes: RouteObject[] = [
       {
         path: 'attendance/policies',
         element: <Navigate to="/hrms/settings?module=attendance" replace />,
+      },
+      // Recruitment sub-nav consolidation (9 -> 5 flyout items): pipeline,
+      // assessments, talent-pool and onboarding-handoff are no longer entries
+      // in hrmsNavigation's recruitment.children (so the flyout groups them
+      // under the "Job Openings" / "Candidates" / "Interviews" / "Offers" hubs
+      // — see RecruitmentSectionTabs), but their routes and page components
+      // are unchanged.
+      {
+        path: 'recruitment/pipeline',
+        element: lazyRoute(() => import('../recruitment'), 'HiringPipelinePage'),
+      },
+      {
+        path: 'recruitment/assessments',
+        element: lazyRoute(() => import('../recruitment'), 'AssessmentsPage'),
+      },
+      {
+        path: 'recruitment/talent-pool',
+        element: lazyRoute(() => import('../recruitment'), 'TalentPoolPage'),
+      },
+      {
+        path: 'recruitment/onboarding-handoff',
+        element: lazyRoute(() => import('../recruitment'), 'OnboardingHandoffPage'),
       },
       // Attendance sub-nav consolidation (10 -> 5 flyout items): monthly-summary,
       // punch-logs, on-duty, overtime and comp-off are no longer entries in

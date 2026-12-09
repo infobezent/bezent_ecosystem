@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   Inline,
   Page,
   PageHeader,
@@ -17,6 +18,7 @@ import { TalentMetrics } from '../components/TalentMetrics';
 import { TalentTable } from '../components/TalentTable';
 import { TalentProfileModal } from '../components/TalentProfileModal';
 import { ReEngageModal } from '../components/ReEngageModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
 export function TalentPoolPage() {
   const toast = useToast();
@@ -127,9 +129,14 @@ export function TalentPoolPage() {
       <PageHeader
         title="Talent Pool &amp; Network"
         subtitle="Rediscover past applicants, runner-ups (silver medalists), and high-potential talent with statutory DPDP/GDPR consent management."
+        actions={<RecruitmentSectionTabs group="candidates" />}
       />
 
       <Stack gap="lg">
+        <Alert variant="info" title="Preview data">
+          This page is showing sample talent profiles and is not yet connected to live records.
+        </Alert>
+
         {/* 1. Metrics */}
         <TalentMetrics talent={talent} />
 
