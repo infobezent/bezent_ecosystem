@@ -44,6 +44,7 @@ import {
   LoadingState,
   EmptyState,
   TableSkeleton,
+  LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { AttendanceSectionTabs } from '../components/AttendanceSectionTabs';
@@ -1555,18 +1556,12 @@ export function AttendanceCompOffPage() {
             </Stack>
 
             <Stack gap="xs">
-              <label className="bezent-form-label" htmlFor="grant-valid-until">
-                Valid Until
-              </label>
-              <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                <input
-                  id="grant-valid-until"
-                  type="date"
-                  className="bezent-input-field"
-                  value={grantValidUntil}
-                  onChange={(e) => setGrantValidUntil(e.target.value)}
-                />
-              </div>
+              <LocaleDatePicker
+                id="grant-valid-until"
+                label="Valid Until"
+                value={grantValidUntil}
+                onChange={(val) => setGrantValidUntil(val)}
+              />
             </Stack>
 
             <Stack gap="xs">

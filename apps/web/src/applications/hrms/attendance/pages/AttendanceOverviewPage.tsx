@@ -4,7 +4,7 @@ import {
   PageHeader,
   Button,
   Select,
-  Input,
+  LocaleDatePicker,
   Alert,
   type SelectOption,
 } from '../../../../design-system/components';
@@ -374,25 +374,19 @@ export function AttendanceOverviewPage({
               {/* Custom Date Pickers (only shown when Date Range is 'custom') */}
               {dateRangePreset === 'custom' && (
                 <div className="bezent-att-custom-dates">
-                  <Input
-                    type="date"
-                    size="sm"
-                    aria-label="Custom Start Date"
-                    title="Start Date"
+                  <LocaleDatePicker
+                    ariaLabel="Custom Start Date"
                     value={customStartDate}
-                    max={customEndDate || todayIso}
-                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    maxDate={customEndDate || todayIso}
+                    onChange={(val) => setCustomStartDate(val)}
                   />
                   <span className="bezent-att-filter-separator">to</span>
-                  <Input
-                    type="date"
-                    size="sm"
-                    aria-label="Custom End Date"
-                    title="End Date"
+                  <LocaleDatePicker
+                    ariaLabel="Custom End Date"
                     value={customEndDate}
-                    min={customStartDate}
-                    max={todayIso}
-                    onChange={(e) => setCustomEndDate(e.target.value)}
+                    minDate={customStartDate}
+                    maxDate={todayIso}
+                    onChange={(val) => setCustomEndDate(val)}
                   />
                 </div>
               )}

@@ -5,6 +5,7 @@ import {
   Button,
   Grid,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
@@ -203,14 +204,11 @@ export function NewRecordModal({ isOpen, onClose, onSuccess }: NewRecordModalPro
             </Stack>
 
             <Stack gap="xs">
-              <label htmlFor="record-expiry" className="bezent-filter-label">
-                Expiry Date
-              </label>
-              <Input
+              <LocaleDatePicker
                 id="record-expiry"
-                type="date"
+                label="Expiry Date"
                 value={expiryDate}
-                onChange={(e) => setExpiryDate(e.target.value)}
+                onChange={(val) => setExpiryDate(val)}
               />
             </Stack>
           </Grid>

@@ -6,6 +6,7 @@ import {
   FormGrid,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
@@ -157,7 +158,7 @@ export function AssignAssessmentModal({
             </FormField>
 
             <FormField label="Due Date" required>
-              <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              <LocaleDatePicker value={dueDate} onChange={(val) => setDueDate(val)} />
             </FormField>
 
             <FormField label="Lead Evaluator Name" required>

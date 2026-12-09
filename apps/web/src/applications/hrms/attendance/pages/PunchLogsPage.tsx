@@ -16,6 +16,7 @@ import {
   TableCell,
   TableHeaderCell,
   Input,
+  LocaleDatePicker,
   SearchInput,
   Select,
   Checkbox,
@@ -653,24 +654,22 @@ export function PunchLogsPage() {
           <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
             {/* Date Range Inputs */}
             <div className="bezent-att-workday-nav">
-              <Input
-                type="date"
+              <LocaleDatePicker
                 value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
+                onChange={(val) => {
+                  setDateFrom(val);
                   setPage(1);
                 }}
-                aria-label="Start date"
+                ariaLabel="Start date"
               />
               <span className="bezent-filter-strip-label">to</span>
-              <Input
-                type="date"
+              <LocaleDatePicker
                 value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
+                onChange={(val) => {
+                  setDateTo(val);
                   setPage(1);
                 }}
-                aria-label="End date"
+                ariaLabel="End date"
               />
             </div>
 
