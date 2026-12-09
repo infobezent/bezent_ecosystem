@@ -110,11 +110,11 @@
 }
 
 .bezent-loading-state__logo-circle {
-  fill: #041e49;
+  fill: #4c1d95;
 }
 
 [data-theme='dark'] .bezent-loading-state__logo-circle {
-  fill: #1e3a8a;
+  fill: #7c3aed;
 }
 
 /* Dark mode */
