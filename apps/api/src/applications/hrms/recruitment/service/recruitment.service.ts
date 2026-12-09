@@ -36,6 +36,7 @@ import type {
   RecruitmentInterviewWithPanel,
   AddActivityNoteDto,
   ApplicationStatus,
+  EnrichedJobRequisition,
 } from '../types/recruitment.types.js';
 import type {
   JobRequisition,
@@ -174,20 +175,48 @@ export class RecruitmentService {
     tenantId: string,
     companyId: string,
     id: string,
-  ): Promise<JobRequisition> {
+  ): Promise<EnrichedJobRequisition> {
     const req = await this.repo.getRequisitionById(tenantId, companyId, id);
     if (!req) {
       throw new NotFoundError(`Job requisition with ID '${id}' not found`);
     }
-    return req;
+    const [deptMap, empMap] = await Promise.all([
+      this.repo.getDepartmentNameMap(tenantId, companyId),
+      this.repo.getEmployeeNameMap(tenantId, companyId),
+    ]);
+    return this.enrichRequisition(req, deptMap, empMap);
   }
 
   async listRequisitions(
     tenantId: string,
     companyId: string,
     query: RequisitionFilterQuery,
-  ): Promise<PaginatedResult<JobRequisition>> {
-    return this.repo.listRequisitions(tenantId, companyId, query);
+  ): Promise<PaginatedResult<EnrichedJobRequisition>> {
+    const result = await this.repo.listRequisitions(tenantId, companyId, query);
+    if (result.items.length === 0) {
+      return { ...result, items: [] };
+    }
+    const [deptMap, empMap] = await Promise.all([
+      this.repo.getDepartmentNameMap(tenantId, companyId),
+      this.repo.getEmployeeNameMap(tenantId, companyId),
+    ]);
+    return {
+      ...result,
+      items: result.items.map((r) => this.enrichRequisition(r, deptMap, empMap)),
+    };
+  }
+
+  private enrichRequisition(
+    req: JobRequisition,
+    deptMap: Map<string, string>,
+    empMap: Map<string, string>,
+  ): EnrichedJobRequisition {
+    return {
+      ...req,
+      departmentName: req.departmentId ? (deptMap.get(req.departmentId) ?? null) : null,
+      hiringManagerName: req.hiringManagerId ? (empMap.get(req.hiringManagerId) ?? null) : null,
+      recruiterName: req.recruiterId ? (empMap.get(req.recruiterId) ?? null) : null,
+    };
   }
 
   async updateRequisition(
@@ -763,8 +792,34 @@ export class RecruitmentService {
     tenantId: string,
     companyId: string,
     query: ApplicationFilterQuery,
-  ): Promise<PaginatedResult<CandidateApplication>> {
-    return this.repo.listApplications(tenantId, companyId, query);
+  ): Promise<PaginatedResult<CandidateApplicationDetail>> {
+    const result = await this.repo.listApplications(tenantId, companyId, query);
+    if (result.items.length === 0) {
+      return { ...result, items: [] };
+    }
+
+    const candidateIds = [...new Set(result.items.map((a) => a.candidateId))];
+    const requisitionIds = [...new Set(result.items.map((a) => a.requisitionId))];
+
+    const [candidateRows, requisitionRows, deptMap, empMap] = await Promise.all([
+      this.repo.getCandidatesByIds(tenantId, candidateIds),
+      this.repo.getRequisitionsByIds(tenantId, companyId, requisitionIds),
+      this.repo.getDepartmentNameMap(tenantId, companyId),
+      this.repo.getEmployeeNameMap(tenantId, companyId),
+    ]);
+    const candidateMap = new Map(candidateRows.map((c) => [c.id, c]));
+    const requisitionMap = new Map(requisitionRows.map((r) => [r.id, r]));
+
+    return {
+      ...result,
+      items: result.items.map((a) => ({
+        ...a,
+        candidate: candidateMap.get(a.candidateId) ?? null,
+        requisition: requisitionMap.has(a.requisitionId)
+          ? this.enrichRequisition(requisitionMap.get(a.requisitionId)!, deptMap, empMap)
+          : null,
+      })),
+    };
   }
 
   async changeApplicationStage(

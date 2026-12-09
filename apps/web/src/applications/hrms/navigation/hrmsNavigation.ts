@@ -179,14 +179,16 @@ export const HRMS_NAV_DESTINATIONS: readonly NavDestination[] = [
     permissionKey: view('recruitment'),
     children: [
       child('overview', 'Overview', 'dashboard'),
-      child('job-openings', 'Job Openings', 'jobOpenings'),
-      child('candidates', 'Candidates', 'candidates'),
-      child('pipeline', 'Hiring Pipeline', 'pipeline'),
-      child('interviews', 'Interviews', 'interviews'),
-      child('assessments', 'Assessments', 'tasks'),
-      child('offers', 'Offers', 'offers'),
-      child('onboarding-handoff', 'Onboarding Handoff', 'onboarding'),
-      child('talent-pool', 'Talent Pool', 'workforce'),
+      child('job-openings', 'Job Openings', 'jobOpenings', undefined, undefined, [
+        'recruitment/pipeline',
+      ]),
+      child('candidates', 'Candidates', 'candidates', undefined, undefined, [
+        'recruitment/talent-pool',
+      ]),
+      child('interviews', 'Interviews', 'interviews', undefined, undefined, [
+        'recruitment/assessments',
+      ]),
+      child('offers', 'Offers', 'offers', undefined, undefined, ['recruitment/onboarding-handoff']),
       child('reports', 'Hiring Reports', 'reports'),
     ],
   },

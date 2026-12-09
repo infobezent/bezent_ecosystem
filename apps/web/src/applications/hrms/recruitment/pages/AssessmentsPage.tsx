@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   Button,
   Inline,
   Page,
@@ -20,6 +21,7 @@ import { AssessmentMetrics } from '../components/AssessmentMetrics';
 import { AssessmentsTable } from '../components/AssessmentsTable';
 import { AssessmentDetailModal } from '../components/AssessmentDetailModal';
 import { AssignAssessmentModal } from '../components/AssignAssessmentModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
 export function AssessmentsPage() {
   const toast = useToast();
@@ -152,16 +154,24 @@ export function AssessmentsPage() {
         title="Assessments"
         subtitle="Assessment assignments, test status, candidate submissions, and evaluation results."
         actions={
-          <Button variant="primary" onClick={() => setIsAssignOpen(true)}>
-            <Inline align="center" gap="xs">
-              <BezentIcon name="tasks" size="action" />
-              <span>Assign Assessment</span>
-            </Inline>
-          </Button>
+          <Inline align="center" gap="sm">
+            <RecruitmentSectionTabs group="evaluation" />
+            <Button variant="primary" onClick={() => setIsAssignOpen(true)}>
+              <Inline align="center" gap="xs">
+                <BezentIcon name="tasks" size="action" />
+                <span>Assign Assessment</span>
+              </Inline>
+            </Button>
+          </Inline>
         }
       />
 
       <Stack gap="lg">
+        <Alert variant="info" title="Preview data">
+          This page is showing sample assessment assignments and is not yet connected to live
+          records.
+        </Alert>
+
         {/* 1. Summary Metrics */}
         <AssessmentMetrics assessments={assessments} />
 

@@ -56,7 +56,9 @@ export function OfferDetailsModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      size="xl"
+      variant="drawer"
+      size="drawer"
+      className="bezent-hiring-drawer"
       title={
         <Inline align="center" gap="sm">
           <BezentIcon name="offers" size="action" />

@@ -514,7 +514,7 @@ export function InterviewScheduleTable({
                   title="View Scorecard"
                   aria-label="View Scorecard"
                 >
-                  <BezentIcon name="more" size={16} />
+                  <BezentIcon name="view" size={16} />
                 </button>
               </TableCell>
             </TableRow>

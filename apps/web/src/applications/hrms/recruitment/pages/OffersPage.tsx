@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Alert,
   Button,
   Inline,
   Page,
@@ -21,6 +22,7 @@ import { OffersTable } from '../components/OffersTable';
 import { OfferDetailsModal } from '../components/OfferDetailsModal';
 import { CreateOfferModal } from '../components/CreateOfferModal';
 import { ApproveOfferModal } from '../components/ApproveOfferModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
 export function OffersPage() {
   const navigate = useNavigate();
@@ -165,6 +167,7 @@ export function OffersPage() {
         subtitle="Manage offer letters, compensation packages, multi-tier approvals, and track acceptance before onboarding handoff."
         actions={
           <Inline gap="sm">
+            <RecruitmentSectionTabs group="offers" />
             <Button variant="primary" onClick={() => setIsCreateOpen(true)}>
               <Inline align="center" gap="xs">
                 <BezentIcon name="add" size="action" />
@@ -176,6 +179,10 @@ export function OffersPage() {
       />
 
       <Stack gap="lg">
+        <Alert variant="info" title="Preview data">
+          This page is showing sample offers and is not yet connected to live records.
+        </Alert>
+
         {/* 1. Metrics */}
         <OfferMetrics offers={offers} />
 
