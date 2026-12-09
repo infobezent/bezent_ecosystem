@@ -135,6 +135,12 @@
   flex: 1;
 }
 
+/* Wider drawer modifier for content-dense profile/detail drawers (e.g. Hiring module). */
+.bezent-hiring-drawer.bezent-modal--drawer {
+  width: 640px;
+  max-width: 100vw;
+}
+
 /* ── Header ── */
 .bezent-modal__header {
   display: flex;

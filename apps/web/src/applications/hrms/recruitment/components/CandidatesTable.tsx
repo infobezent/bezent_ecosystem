@@ -225,7 +225,7 @@ export function CandidatesTable({
                       title="View Candidate Profile"
                       aria-label="View Candidate Profile"
                     >
-                      <BezentIcon name="more" size={16} />
+                      <BezentIcon name="view" size={16} />
                     </button>
                   </Inline>
 
@@ -548,7 +548,7 @@ export function CandidatesTable({
                   title="View Candidate Profile"
                   aria-label="View Candidate Profile"
                 >
-                  <BezentIcon name="more" size={16} />
+                  <BezentIcon name="view" size={16} />
                 </button>
               </TableCell>
             </TableRow>
