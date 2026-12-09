@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { eq, inArray } from 'drizzle-orm';
 import { createApp } from '../../app/server/createApp.js';
@@ -20,7 +20,12 @@ import {
 } from '../../db/schema.js';
 import { hashPassword, hashSessionToken } from '../auth/security.js';
 import { emailOutboxRepository } from '../email/repository/emailOutbox.repository.js';
-import { OTP_MAX_ATTEMPTS } from '../auth/service/otpAuth.service.js';
+import { OTP_MAX_ATTEMPTS, OtpAuthService } from '../auth/service/otpAuth.service.js';
+import { otpRepository } from '../auth/repository/otp.repository.js';
+import { authRepository } from '../auth/repository/auth.repository.js';
+import { authService } from '../auth/service/auth.service.js';
+import { auditService } from '../audit/service/audit.service.js';
+import type { EmailService } from '../email/service/email.service.js';
 
 /**
  * ADR-018: one passwordless Email OTP flow for every BEZENT user. Runs with the
@@ -45,6 +50,7 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     cooldown: 'cooldown',
     suspended: 'suspended',
     suspendedLater: 'suspendedlater',
+    emailFailure: 'emailfailure',
     uat: 'uat',
     cookieVerify: 'cookieverify',
     cookieLogout: 'cookielogout',
@@ -369,6 +375,23 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     it('validates request payloads', async () => {
       expect((await requestCode('not-an-email')).status).toBe(400);
       expect((await verify('otp_x', '12ab56')).status).toBe(400);
+    });
+
+    it('still returns a challenge when the code email fails to send (e.g. a rejected provider call)', async () => {
+      const failingEmail = {
+        send: vi.fn().mockRejectedValue(new Error('Resend email delivery failed (403): sandbox')),
+      } as unknown as EmailService;
+      const service = new OtpAuthService(
+        otpRepository,
+        authRepository,
+        authService,
+        failingEmail,
+        auditService,
+      );
+
+      const result = await service.requestCode(email(USERS.emailFailure), '127.0.0.1');
+      expect(result.challengeId).toBeDefined();
+      expect(failingEmail.send).toHaveBeenCalledTimes(1);
     });
   });
 
