@@ -219,31 +219,30 @@ export class PrimaryAdminService {
       expiresAt,
     });
 
-    // Enqueue transactional outbox event for asynchronous email delivery (P2-1)
-    await transactionalOutboxService.publishEvent({
-      aggregateType: 'tenant_invitation',
-      aggregateId: invId,
-      eventType: 'tenant.invitation.issued',
-      payload: {
-        invitationId: invId,
-        tenantId,
-        companyId: company.id,
-        email: normalizedEmail,
-        name: normalizedEmail.split('@')[0] || 'Administrator',
-        roleLabel: 'Primary Tenant Administrator',
-        rawToken,
-      },
+    const deliveryStatus = await this.email.sendSignInInvitation({
+      to: normalizedEmail,
+      firstName: normalizedEmail.split('@')[0] || 'Administrator',
+      companyName: tenant.name,
+      roleLabel: 'Primary Tenant Administrator',
     });
 
-    try {
-      await this.email.sendSignInInvitation({
-        to: normalizedEmail,
-        firstName: normalizedEmail.split('@')[0] || 'Administrator',
-        companyName: tenant.name,
-        roleLabel: 'Primary Tenant Administrator',
+    // Fall back to the transactional outbox (backoff + dead-letter) only when
+    // the synchronous attempt failed, instead of always dispatching twice (P2-1)
+    if (deliveryStatus === 'failed') {
+      await transactionalOutboxService.publishEvent({
+        aggregateType: 'tenant_invitation',
+        aggregateId: invId,
+        eventType: 'tenant.invitation.issued',
+        payload: {
+          invitationId: invId,
+          tenantId,
+          companyId: company.id,
+          email: normalizedEmail,
+          name: normalizedEmail.split('@')[0] || 'Administrator',
+          roleLabel: 'Primary Tenant Administrator',
+          rawToken,
+        },
       });
-    } catch {
-      // Best-effort sign-in invitation email dispatch
     }
 
     await this.audit.logEvent({
@@ -258,6 +257,7 @@ export class PrimaryAdminService {
         email: normalizedEmail,
         jobTitle,
         expiresAt,
+        deliveryStatus,
       },
     });
 
@@ -298,16 +298,12 @@ export class PrimaryAdminService {
 
     const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
 
-    try {
-      await this.email.sendSignInInvitation({
-        to: inv.email,
-        firstName: inv.email.split('@')[0] || 'Administrator',
-        companyName: tenant?.name || 'BEZENT Platform',
-        roleLabel: inv.isPrimaryAdmin ? 'Primary Tenant Administrator' : 'Tenant Administrator',
-      });
-    } catch {
-      // Best-effort sign-in invitation email dispatch
-    }
+    const deliveryStatus = await this.email.sendSignInInvitation({
+      to: inv.email,
+      firstName: inv.email.split('@')[0] || 'Administrator',
+      companyName: tenant?.name || 'BEZENT Platform',
+      roleLabel: inv.isPrimaryAdmin ? 'Primary Tenant Administrator' : 'Tenant Administrator',
+    });
 
     await this.audit.logEvent({
       actorUserId: actor?.id,
@@ -316,7 +312,7 @@ export class PrimaryAdminService {
       targetType: 'tenant',
       targetId: tenantId,
       tenantId,
-      metadata: { invitationId, email: inv.email },
+      metadata: { invitationId, email: inv.email, deliveryStatus },
     });
 
     return {

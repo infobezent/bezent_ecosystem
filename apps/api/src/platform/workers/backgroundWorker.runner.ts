@@ -81,12 +81,17 @@ export class BackgroundWorkerRunner {
             roleLabel?: string;
           };
           if (payload?.email) {
-            await emailService.sendSignInInvitation({
+            const deliveryStatus = await emailService.sendSignInInvitation({
               to: payload.email,
               firstName: payload.name || payload.email.split('@')[0] || 'Administrator',
               companyName: payload.companyName || 'BEZENT Platform',
               roleLabel: payload.roleLabel || 'Primary Tenant Administrator',
             });
+            // sendSignInInvitation never throws — surface a failure here so the
+            // outbox's own retry/backoff/dead-letter handling actually engages.
+            if (deliveryStatus === 'failed') {
+              throw new Error(`Email delivery failed for ${payload.email}`);
+            }
           }
         }
       });
