@@ -126,7 +126,11 @@ export class EmailService {
           'BEZENT will email you a one-time code; no password is needed.',
       });
       return 'sent';
-    } catch {
+    } catch (err) {
+      console.error(
+        `[EmailService] sendSignInInvitation delivery failed for ${input.to}:`,
+        err instanceof Error ? err.message : err,
+      );
       return 'failed';
     }
   }
