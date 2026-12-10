@@ -106,6 +106,19 @@ describe('SupabaseStorageProvider', () => {
     );
   });
 
+  it('normalizes SUPABASE_URL if a path or storage subdomain was pasted', async () => {
+    const provider = new SupabaseStorageProvider({
+      url: 'https://ayzsjmognamrcskgolwm.storage.supabase.co/rest/v1',
+      serviceRoleKey: 'srv_key_123',
+      bucket: 'bezent-media',
+      publicBucket: true,
+    });
+
+    expect(await provider.getUrl('tenants/tnt_1/logo.png')).toBe(
+      'https://ayzsjmognamrcskgolwm.supabase.co/storage/v1/object/public/bezent-media/tenants/tnt_1/logo.png',
+    );
+  });
+
   it('rejects path traversal keys', async () => {
     const provider = new SupabaseStorageProvider({
       url: 'https://xyz.supabase.co',
