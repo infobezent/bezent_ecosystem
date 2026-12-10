@@ -428,66 +428,30 @@ export function LocaleDatePicker({
             </button>
           </div>
 
-          {pickerView === 'months' ? (
-            <div className="bezent-date-picker-subgrid" role="listbox" aria-label="Choose month">
-              {monthOptions.map((m) => (
-                <button
-                  key={m.index}
-                  type="button"
-                  role="option"
-                  aria-selected={m.index === viewMonth}
-                  className={`bezent-date-picker-subgrid-item ${m.index === viewMonth ? 'is-selected' : ''}`}
-                  onClick={() => handleSelectMonth(m.index)}
-                >
-                  {m.name.slice(0, 3)}
-                </button>
-              ))}
-            </div>
-          ) : pickerView === 'years' ? (
-            <div
-              className="bezent-date-picker-subgrid bezent-date-picker-subgrid--years"
-              role="listbox"
-              aria-label="Choose year"
-            >
-              {yearOptions.map((y) => (
-                <button
-                  key={y}
-                  type="button"
-                  role="option"
-                  aria-selected={y === viewYear}
-                  className={`bezent-date-picker-subgrid-item ${y === viewYear ? 'is-selected' : ''}`}
-                  onClick={() => handleSelectYear(y)}
-                >
-                  {y}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="bezent-date-picker-grid" role="grid">
-              {weekdayHeaders.map((w, idx) => (
-                <span key={idx} className="bezent-date-picker-weekday">
-                  {w}
-                </span>
-              ))}
+          <div className="bezent-date-picker-grid" role="grid">
+            {weekdayHeaders.map((w, idx) => (
+              <span key={idx} className="bezent-date-picker-weekday">
+                {w}
+              </span>
+            ))}
 
-              {calendarDays.map((d) => {
-                const isSelected = value === d.dateIso;
-                return (
-                  <button
-                    key={d.dateIso}
-                    type="button"
-                    className={`bezent-date-picker-day ${isSelected ? 'is-selected' : ''} ${d.isToday ? 'is-today' : ''} ${!d.isCurrentMonth ? 'is-outside-month' : ''}`}
-                    disabled={d.isDisabled}
-                    onClick={() => handleSelectDay(d.dateIso)}
-                    aria-label={d.dateIso}
-                    aria-selected={isSelected}
-                  >
-                    {d.dayNumber}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+            {calendarDays.map((d) => {
+              const isSelected = value === d.dateIso;
+              return (
+                <button
+                  key={d.dateIso}
+                  type="button"
+                  className={`bezent-date-picker-day ${isSelected ? 'is-selected' : ''} ${d.isToday ? 'is-today' : ''} ${!d.isCurrentMonth ? 'is-outside-month' : ''}`}
+                  disabled={d.isDisabled}
+                  onClick={() => handleSelectDay(d.dateIso)}
+                  aria-label={d.dateIso}
+                  aria-selected={isSelected}
+                >
+                  {d.dayNumber}
+                </button>
+              );
+            })}
+          </div>
 
           <div className="bezent-date-picker-footer">
             <button type="button" className="bezent-date-picker-action-btn" onClick={handleClear}>
