@@ -49,10 +49,18 @@ import type {
   LeaveWorkspace,
 } from '../types/leave.types.js';
 import type { ResolvedHolidayCalendar } from '../types/leaveHolidays.types.js';
+import { getStorageProvider } from '../../../../platform/data/files/fileStorage.js';
 
 export const LEAVE_RULES_ENGINE_VERSION = 'leave-core-v2';
 const ELIGIBLE_EMPLOYMENT_STATUSES = new Set(['active', 'probation', 'notice']);
 const SESSIONS = new Set(['first_half', 'second_half']);
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const ATTACHMENT_EXT_BY_MIME: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+};
 /** How far around a request we look for clubbing / gap / frequency checks. */
 const RESTRICTION_WINDOW_DAYS = 120;
 /** Hard cap on backdating when HR holds hrms.leave.backdated_override. */
@@ -178,6 +186,9 @@ export class LeaveService {
       leaveTypeCode: r.leaveTypeCode,
       leaveTypeName: r.leaveTypeName,
       colorToken: r.colorToken,
+      attachmentUrl: r.request.attachmentStorageKey
+        ? `/api/v1/platform/media/${r.request.attachmentStorageKey}`
+        : null,
     }));
 
     return {
@@ -462,38 +473,78 @@ export class LeaveService {
       scheduleBreakdown: duration.breakdown,
     };
 
+    let uploadedStorageKey: string | null = null;
+    let attachmentMeta: {
+      attachmentName: string;
+      attachmentMimeType: string;
+      attachmentSizeBytes: number;
+      attachmentStorageKey: string;
+    } | null = null;
+
+    if (input.attachment) {
+      const ext = ATTACHMENT_EXT_BY_MIME[input.attachment.mimeType];
+      const buffer = Buffer.from(input.attachment.dataBase64, 'base64');
+      if (buffer.byteLength === 0 || buffer.byteLength > MAX_ATTACHMENT_BYTES) {
+        reject('LEAVE_INVALID_INPUT', 'Attachment must be between 1 byte and 5 MB.');
+      }
+      const storageKey = `tenants/${tenantId}/ess/leave/${randomUUID()}${ext}`;
+      const storage = getStorageProvider();
+      const stored = await storage.put({
+        path: storageKey,
+        data: buffer,
+        contentType: input.attachment.mimeType,
+      });
+      uploadedStorageKey = stored.key;
+      attachmentMeta = {
+        attachmentName: input.attachment.fileName,
+        attachmentMimeType: input.attachment.mimeType,
+        attachmentSizeBytes: buffer.byteLength,
+        attachmentStorageKey: stored.key,
+      };
+    }
+
     // 11. Balance check under lock, persist, reserve, route.
-    const created = await this.repo.createRequestWithReservation({
-      request: {
-        tenantId,
-        companyId,
-        employeeId,
-        leaveTypeId: leaveType.id,
-        policyId: policy!.id,
-        settingsVersionId: version.id,
-        workflowId: workflow.id,
-        currentLevel: plan.steps.find((s) => s.action === 'pending')?.level ?? null,
-        submittedByUserId: actorUserId,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        totalDays: duration.totalDays.toFixed(2),
-        session: input.session,
-        calculationSnapshot: snapshot as unknown as Record<string, unknown>,
-        reason: input.reason,
-      },
-      cycle,
-      entitlementTarget,
-      isTracked: tracked,
-      negativeAllowance:
-        leaveType.negativeBalanceEnabled && leaveType.negativeBalanceLimit !== null
-          ? Number(leaveType.negativeBalanceLimit)
-          : 0,
-      approvalSteps: plan.steps,
-      autoApprove: plan.autoApprove,
-      notifications: plan.notifications,
-      actorUserId,
-    });
-    return { ...created, warnings };
+    try {
+      const created = await this.repo.createRequestWithReservation({
+        request: {
+          tenantId,
+          companyId,
+          employeeId,
+          leaveTypeId: leaveType.id,
+          policyId: policy!.id,
+          settingsVersionId: version.id,
+          workflowId: workflow.id,
+          currentLevel: plan.steps.find((s) => s.action === 'pending')?.level ?? null,
+          submittedByUserId: actorUserId,
+          startDate: input.startDate,
+          endDate: input.endDate,
+          totalDays: duration.totalDays.toFixed(2),
+          session: input.session,
+          calculationSnapshot: snapshot as unknown as Record<string, unknown>,
+          reason: input.reason,
+          ...(attachmentMeta ?? {}),
+        },
+        cycle,
+        entitlementTarget,
+        isTracked: tracked,
+        negativeAllowance:
+          leaveType.negativeBalanceEnabled && leaveType.negativeBalanceLimit !== null
+            ? Number(leaveType.negativeBalanceLimit)
+            : 0,
+        approvalSteps: plan.steps,
+        autoApprove: plan.autoApprove,
+        notifications: plan.notifications,
+        actorUserId,
+      });
+      return { ...created, warnings };
+    } catch (err) {
+      if (uploadedStorageKey) {
+        await getStorageProvider()
+          .delete(uploadedStorageKey)
+          .catch(() => {});
+      }
+      throw err;
+    }
   }
 
   /**
@@ -621,7 +672,28 @@ export class LeaveService {
     if (session !== null && !SESSIONS.has(session)) {
       reject('LEAVE_INVALID_INPUT', 'Session must be first_half or second_half.');
     }
-    return { leaveTypeId, startDate, endDate, reason, session };
+    let attachment: ApplyLeaveInput['attachment'] = null;
+    if (raw.attachment !== undefined && raw.attachment !== null) {
+      if (typeof raw.attachment !== 'object') {
+        reject('LEAVE_INVALID_INPUT', 'Attachment payload is invalid.');
+      }
+      const fileName =
+        typeof raw.attachment.fileName === 'string'
+          ? raw.attachment.fileName.replace(/[/\\]/g, '').trim().slice(0, 255)
+          : '';
+      const mimeType =
+        typeof raw.attachment.mimeType === 'string'
+          ? raw.attachment.mimeType.trim().toLowerCase()
+          : '';
+      const rawBase64 =
+        typeof raw.attachment.dataBase64 === 'string' ? raw.attachment.dataBase64.trim() : '';
+      const dataBase64 = rawBase64.replace(/^data:[^;]+;base64,/, '');
+      if (!fileName || !ATTACHMENT_EXT_BY_MIME[mimeType] || !dataBase64) {
+        reject('LEAVE_INVALID_INPUT', 'Attachment must be a valid PDF, PNG, JPG, or WEBP file.');
+      }
+      attachment = { fileName, mimeType, dataBase64 };
+    }
+    return { leaveTypeId, startDate, endDate, reason, session, attachment };
   }
 
   private checkWindows(

@@ -153,7 +153,13 @@ export function AppShell({
           onNavSelect={onNavSelect}
           launcher={launcher}
           userInitials={userInitials}
+          userName={userName}
+          userEmail={userEmail}
+          userPhoto={userPhoto}
+          userRole={userRole}
           onMyProfile={onMyProfile}
+          onAccountSettings={onAccountSettings}
+          onSignOut={onSignOut}
           notificationCount={notificationCount}
           onNotificationsToggle={onNotificationsToggle}
           notificationsOpen={notificationsOpen}

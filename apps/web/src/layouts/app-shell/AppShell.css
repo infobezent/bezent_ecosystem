@@ -274,6 +274,90 @@
     gap: 4px;
   }
 
+  .ess-mobile-profile-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu {
+    right: 0;
+    top: calc(100% + 8px);
+    width: 210px;
+    max-width: calc(100vw - 24px);
+    padding: 10px;
+    border-radius: 10px;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__header {
+    flex-direction: row;
+    text-align: left;
+    padding: 2px 4px 6px;
+    gap: 0;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__avatar-wrapper,
+  .ess-mobile-profile-anchor .profile-menu__role-badge,
+  .ess-mobile-profile-anchor .profile-menu__item-desc {
+    display: none;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__user-info {
+    align-items: flex-start;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__name {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__email {
+    font-size: 11px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__divider {
+    margin: 6px 0;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__section {
+    gap: 2px;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__item {
+    padding: 7px 8px;
+    gap: 8px;
+    min-height: 36px;
+    border-radius: 8px;
+    align-items: center;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__item-icon {
+    width: 20px;
+    height: 20px;
+    background: transparent;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__item-label {
+    font-size: 13px;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__footer {
+    padding-top: 2px;
+  }
+
+  .ess-mobile-profile-anchor .profile-menu__logout-btn {
+    padding: 7px 10px;
+    font-size: 13px;
+    min-height: 36px;
+    border-radius: 8px;
+  }
+
   .ess-mobile-topbar__icon-btn {
     position: relative;
     width: 44px;
@@ -343,17 +427,70 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
+    padding: 6px 4px;
     font: inherit;
     font-size: 11px;
     font-weight: 500;
-    color: #4b5563;
+    color: #334155;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    outline: none;
+    transition: color 0.16s ease;
+  }
+
+  .ess-mobile-bottom-nav__tab:focus-visible {
+    outline: 2px solid #0284c7;
+    outline-offset: -2px;
+    border-radius: 10px;
+  }
+
+  .ess-mobile-bottom-nav__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 32px;
+    border-radius: 10px;
+    background: transparent;
+    transition:
+      background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+      color 0.16s ease;
+  }
+
+  .ess-mobile-bottom-nav__label {
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+
+  .ess-mobile-bottom-nav__tab:hover:not(.is-active) {
+    color: #0f172a;
+  }
+
+  .ess-mobile-bottom-nav__tab:hover:not(.is-active) .ess-mobile-bottom-nav__icon {
+    background: rgba(194, 231, 255, 0.45);
+    transform: translateY(-1px);
+  }
+
+  .ess-mobile-bottom-nav__tab:active .ess-mobile-bottom-nav__icon {
+    transform: scale(0.94);
   }
 
   .ess-mobile-bottom-nav__tab.is-active {
-    color: #4338ca;
+    color: #000000;
     font-weight: 600;
+  }
+
+  .ess-mobile-bottom-nav__tab.is-active .ess-mobile-bottom-nav__icon {
+    background: #c2e7ff;
+    color: #000000;
+  }
+
+  .ess-mobile-bottom-nav__tab.is-active .bezent-material-icon {
+    --icon-wght-val: 600;
   }
 
   .app-shell--mobile-ess .ess-mobile-search-overlay,
@@ -476,11 +613,26 @@
   }
 
   [data-theme='dark'] .ess-mobile-bottom-nav__tab {
-    color: #9ca3af;
+    color: #94a3b8;
+  }
+
+  [data-theme='dark'] .ess-mobile-bottom-nav__tab:hover:not(.is-active) {
+    color: #f1f5f9;
+  }
+
+  [data-theme='dark']
+    .ess-mobile-bottom-nav__tab:hover:not(.is-active)
+    .ess-mobile-bottom-nav__icon {
+    background: rgba(56, 189, 248, 0.14);
   }
 
   [data-theme='dark'] .ess-mobile-bottom-nav__tab.is-active {
-    color: #a5b4fc;
+    color: #f8fafc;
+  }
+
+  [data-theme='dark'] .ess-mobile-bottom-nav__tab.is-active .ess-mobile-bottom-nav__icon {
+    background: rgba(56, 189, 248, 0.24);
+    color: #e0f2fe;
   }
 
   [data-theme='dark'] .ess-mobile-topbar__avatar,

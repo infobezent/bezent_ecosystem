@@ -73,6 +73,20 @@ export function LeaveDetailsModal({ request, onClose }: LeaveDetailsModalProps) 
           <p>{request.reason}</p>
         </Stack>
 
+        {request.attachmentUrl && (
+          <Stack gap="xs">
+            <span>Attachment</span>
+            <a
+              href={request.attachmentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ess-leave-attachment-link"
+            >
+              {request.attachmentName || 'View supporting document'}
+            </a>
+          </Stack>
+        )}
+
         {request.status === 'pending' && (
           <Alert variant="info" title="Under Review">
             Your application is currently pending review by your reporting manager or HR.

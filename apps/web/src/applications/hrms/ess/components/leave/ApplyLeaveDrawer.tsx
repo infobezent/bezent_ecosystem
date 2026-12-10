@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
   Alert,
   Button,
@@ -6,20 +6,36 @@ import {
   FormSection,
   Grid,
   Inline,
-  Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
   Textarea,
 } from '../../../../../design-system/components';
+import { BezentIcon } from '../../../../../design-system/icons';
 import { useToast } from '../../../../../platform/toast';
 import {
   essApi,
   type EssHalfDaySession,
+  type EssLeaveAttachmentInput,
   type EssLeaveBalanceItem,
   type EssLeaveRequest,
 } from '../../api/essApi';
 import { estimateWorkingDays, findOverlappingRequest, formatRangeLabel } from './leaveUtils';
+
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export interface ApplyLeaveDrawerProps {
   isOpen: boolean;
@@ -28,6 +44,7 @@ export interface ApplyLeaveDrawerProps {
   existingRequests: EssLeaveRequest[];
   holidays: Array<{ name: string; date: string; dayOfWeek: string; type: string }>;
   onSuccess: () => Promise<void> | void;
+  initialDate?: string | null;
 }
 
 const DURATION_OPTIONS = [
@@ -47,6 +64,7 @@ export function ApplyLeaveDrawer({
   existingRequests,
   holidays,
   onSuccess,
+  initialDate,
 }: ApplyLeaveDrawerProps) {
   const toast = useToast();
   const [leaveTypeId, setLeaveTypeId] = useState(balances[0]?.leaveTypeId ?? '');
@@ -54,6 +72,12 @@ export function ApplyLeaveDrawer({
   const [endDate, setEndDate] = useState('');
   const [duration, setDuration] = useState<'full' | 'first_half' | 'second_half'>('full');
   const [reason, setReason] = useState('');
+  const [attachment, setAttachment] = useState<
+    (EssLeaveAttachmentInput & { sizeBytes: number }) | null
+  >(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -62,6 +86,14 @@ export function ApplyLeaveDrawer({
       setLeaveTypeId(balances[0].leaveTypeId);
     }
   }, [isOpen, leaveTypeId, balances]);
+
+  useEffect(() => {
+    if (isOpen && initialDate) {
+      setStartDate(initialDate);
+      setEndDate(initialDate);
+      setSubmitError(null);
+    }
+  }, [isOpen, initialDate]);
 
   const selectedBalance = useMemo(
     () => balances.find((b) => b.leaveTypeId === leaveTypeId) ?? null,
@@ -112,6 +144,63 @@ export function ApplyLeaveDrawer({
     onClose();
   };
 
+  const processSelectedFile = (file: File) => {
+    if (!ALLOWED_ATTACHMENT_TYPES.has(file.type)) {
+      setAttachmentError('Only PDF, PNG, JPG, or WEBP files are supported.');
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setAttachmentError('Attachment must be 5 MB or smaller.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? (result.split(',')[1] ?? '') : result;
+      if (!base64) {
+        setAttachmentError('Could not read the selected file.');
+        return;
+      }
+      setAttachmentError(null);
+      setAttachment({
+        fileName: file.name,
+        mimeType: file.type,
+        dataBase64: base64,
+        sizeBytes: file.size,
+      });
+    };
+    reader.onerror = () => {
+      setAttachmentError('Could not read the selected file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    processSelectedFile(file);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    if (!submitting) setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    setIsDraggingFile(false);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    setIsDraggingFile(false);
+    if (submitting) return;
+    const file = event.dataTransfer.files?.[0];
+    if (file) processSelectedFile(file);
+  };
+
   const handleSubmit = async () => {
     if (!canSubmit) return;
     setSubmitting(true);
@@ -123,12 +212,21 @@ export function ApplyLeaveDrawer({
         endDate,
         reason: reason.trim(),
         session: effectiveSession,
+        attachment: attachment
+          ? {
+              fileName: attachment.fileName,
+              mimeType: attachment.mimeType,
+              dataBase64: attachment.dataBase64,
+            }
+          : null,
       });
       toast.success('Leave application submitted successfully.');
       setStartDate('');
       setEndDate('');
       setDuration('full');
       setReason('');
+      setAttachment(null);
+      setAttachmentError(null);
       await onSuccess();
       onClose();
     } catch (err: unknown) {
@@ -213,24 +311,23 @@ export function ApplyLeaveDrawer({
             )}
 
             <Grid columns={2} gap="md">
-              <Input
+              <LocaleDatePicker
                 label="From Date"
-                type="date"
                 value={startDate}
-                onChange={(e) => {
-                  const next = e.target.value;
+                onChange={(next) => {
                   setStartDate(next);
                   if (!endDate || endDate < next) {
                     setEndDate(next);
                   }
                 }}
+                disabled={submitting}
               />
-              <Input
+              <LocaleDatePicker
                 label="To Date"
-                type="date"
                 value={endDate}
-                min={startDate || undefined}
-                onChange={(e) => setEndDate(e.target.value)}
+                minDate={startDate || undefined}
+                onChange={(next) => setEndDate(next)}
+                disabled={submitting}
               />
             </Grid>
 
@@ -250,6 +347,78 @@ export function ApplyLeaveDrawer({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
+
+            <div className="ess-leave-attachment-field">
+              <label className="bezent-input-label" htmlFor="leave-attachment-input">
+                Supporting Document (Optional)
+              </label>
+              <input
+                ref={fileInputRef}
+                id="leave-attachment-input"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                className="ess-leave-attachment-native-input"
+                onChange={handleFileChange}
+                disabled={submitting}
+              />
+
+              {attachment ? (
+                <div className="ess-leave-attachment-file">
+                  <div className="ess-leave-attachment-file-info">
+                    <span className="ess-leave-attachment-icon-badge" aria-hidden="true">
+                      <BezentIcon name="documents" size={18} color="currentColor" />
+                    </span>
+                    <div className="ess-leave-attachment-file-meta">
+                      <span className="ess-leave-attachment-file-name">{attachment.fileName}</span>
+                      <span className="ess-leave-attachment-file-size">
+                        {formatBytes(attachment.sizeBytes)} · Ready to attach
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="text"
+                    size="sm"
+                    onClick={() => {
+                      setAttachment(null);
+                      setAttachmentError(null);
+                    }}
+                    disabled={submitting}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={`ess-leave-attachment-dropzone${isDraggingFile ? ' is-dragging' : ''}`}
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  disabled={submitting}
+                >
+                  <span className="ess-leave-attachment-icon-badge" aria-hidden="true">
+                    <BezentIcon name="upload" size={18} color="currentColor" />
+                  </span>
+                  <span className="ess-leave-attachment-copy">
+                    <span className="ess-leave-attachment-title">
+                      <span className="ess-leave-attachment-title-accent">Click to upload</span> or
+                      drag &amp; drop
+                    </span>
+                    <span className="ess-leave-attachment-hint">
+                      PDF, PNG, JPG or WEBP · Max 5 MB
+                    </span>
+                  </span>
+                </button>
+              )}
+
+              {attachmentError && (
+                <p className="ess-leave-attachment-error" role="alert">
+                  {attachmentError}
+                </p>
+              )}
+            </div>
           </FormGrid>
         </FormSection>
 

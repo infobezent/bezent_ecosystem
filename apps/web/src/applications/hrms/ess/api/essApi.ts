@@ -325,6 +325,12 @@ export interface EssDashboardData {
   upcomingHolidays: Array<{ name: string; date: string; dayOfWeek: string }>;
 }
 
+export interface EssLeaveAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+}
+
 export interface EssLeaveRequest {
   id: string;
   leaveTypeId: string;
@@ -336,6 +342,10 @@ export interface EssLeaveRequest {
   totalDays: number;
   session: EssHalfDaySession | null;
   reason: string;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSizeBytes?: number | null;
+  attachmentUrl?: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   createdAt: string;
   updatedAt: string;
@@ -734,6 +744,7 @@ export const essApi = {
     endDate: string;
     reason: string;
     session?: EssHalfDaySession | null;
+    attachment?: EssLeaveAttachmentInput | null;
   }) =>
     req<{ id: string; totalDays: string }>('/leave/apply', {
       method: 'POST',
