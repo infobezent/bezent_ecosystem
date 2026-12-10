@@ -5,6 +5,7 @@ import {
   FormGrid,
   Inline,
   Input,
+  LocaleDatePicker,
   Select,
   Stack,
   Switch,
@@ -155,11 +156,10 @@ export function PersonalDetailsInlineForm({ profile, onCancel, onSaved }: Inline
           onChange={(e) => setGender(e.target.value)}
           options={GENDER_OPTIONS}
         />
-        <Input
+        <LocaleDatePicker
           label="Date of Birth"
-          type="date"
           value={dateOfBirth}
-          onChange={(e) => setDateOfBirth(e.target.value)}
+          onChange={(val) => setDateOfBirth(val)}
         />
         <Select
           label="Marital Status"

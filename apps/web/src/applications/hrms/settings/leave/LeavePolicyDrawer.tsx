@@ -9,6 +9,7 @@ import {
   CardDescription,
   FormField,
   Input,
+  LocaleDatePicker,
   Textarea,
   Select,
   Button,
@@ -498,11 +499,10 @@ export function LeavePolicyDrawer({
                     required
                     error={fieldErrors.effectiveFrom}
                   >
-                    <Input
+                    <LocaleDatePicker
                       id="polEffectiveFrom"
-                      type="date"
                       value={effectiveFrom}
-                      onChange={(e) => setEffectiveFrom(e.target.value)}
+                      onChange={(val) => setEffectiveFrom(val)}
                     />
                   </FormField>
 
@@ -511,11 +511,10 @@ export function LeavePolicyDrawer({
                     htmlFor="polEffectiveTo"
                     error={fieldErrors.effectiveTo}
                   >
-                    <Input
+                    <LocaleDatePicker
                       id="polEffectiveTo"
-                      type="date"
                       value={effectiveTo}
-                      onChange={(e) => setEffectiveTo(e.target.value)}
+                      onChange={(val) => setEffectiveTo(val)}
                     />
                   </FormField>
                 </Grid>

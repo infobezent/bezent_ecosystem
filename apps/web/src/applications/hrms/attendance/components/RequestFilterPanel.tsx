@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button } from '../../../../design-system/components';
+import { Button, LocaleDatePicker } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 
 export type RequestFilterValues = Record<string, string>;
@@ -204,36 +204,22 @@ export const RequestFilterPanel: React.FC<RequestFilterPanelProps> = ({
               <span className="bezent-filter-label-hint">Date Range</span>
             </div>
             <div className="bezent-filter-dates-grid">
-              <div className="bezent-filter-date-field">
-                <span className="bezent-filter-date-icon">
-                  <BezentIcon name="calendar" size={14} />
-                </span>
-                <input
-                  type="date"
-                  className="bezent-filter-date-native-input"
-                  aria-label={`${dateRange.label} from`}
-                  value={draft[dateRange.fromKey] ?? ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setDraft((prev) => ({ ...prev, [dateRange.fromKey]: val }));
-                  }}
-                />
-              </div>
-              <div className="bezent-filter-date-field">
-                <span className="bezent-filter-date-icon">
-                  <BezentIcon name="calendar" size={14} />
-                </span>
-                <input
-                  type="date"
-                  className="bezent-filter-date-native-input"
-                  aria-label={`${dateRange.label} to`}
-                  value={draft[dateRange.toKey] ?? ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setDraft((prev) => ({ ...prev, [dateRange.toKey]: val }));
-                  }}
-                />
-              </div>
+              <LocaleDatePicker
+                ariaLabel={`${dateRange.label} from`}
+                placeholder="From"
+                value={draft[dateRange.fromKey] ?? ''}
+                onChange={(val) => {
+                  setDraft((prev) => ({ ...prev, [dateRange.fromKey]: val }));
+                }}
+              />
+              <LocaleDatePicker
+                ariaLabel={`${dateRange.label} to`}
+                placeholder="To"
+                value={draft[dateRange.toKey] ?? ''}
+                onChange={(val) => {
+                  setDraft((prev) => ({ ...prev, [dateRange.toKey]: val }));
+                }}
+              />
             </div>
           </div>
         )}

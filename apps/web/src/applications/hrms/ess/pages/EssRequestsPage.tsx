@@ -24,6 +24,7 @@ import {
   EmptyState,
   Select,
   Input,
+  LocaleDatePicker,
   Divider,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
@@ -419,11 +420,10 @@ export function EssRequestsPage() {
 
               {requestType === 'attendance_regularization' && (
                 <>
-                  <Input
+                  <LocaleDatePicker
                     label="Workday Date"
-                    type="date"
                     value={regWorkday}
-                    onChange={(e) => setRegWorkday(e.target.value)}
+                    onChange={(val) => setRegWorkday(val)}
                   />
                   <Inline gap="md">
                     <Input

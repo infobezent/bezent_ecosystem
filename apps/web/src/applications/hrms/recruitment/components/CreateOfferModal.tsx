@@ -6,6 +6,7 @@ import {
   FormGrid,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
@@ -218,19 +219,14 @@ export function CreateOfferModal({
 
           <FormGrid columns={2} gap="md">
             <FormField label="Target Joining Date" required>
-              <Input
-                type="date"
+              <LocaleDatePicker
                 value={targetJoiningDate}
-                onChange={(e) => setTargetJoiningDate(e.target.value)}
+                onChange={(val) => setTargetJoiningDate(val)}
               />
             </FormField>
 
             <FormField label="Offer Validity / Expiry Date" required>
-              <Input
-                type="date"
-                value={expiryDate}
-                onChange={(e) => setExpiryDate(e.target.value)}
-              />
+              <LocaleDatePicker value={expiryDate} onChange={(val) => setExpiryDate(val)} />
             </FormField>
           </FormGrid>
 

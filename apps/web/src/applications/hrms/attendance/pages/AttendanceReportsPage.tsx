@@ -49,6 +49,7 @@ import {
   TableHeaderCell,
   TableCell,
   TableSkeleton,
+  LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
@@ -662,37 +663,23 @@ export function AttendanceReportsPage() {
                 <Grid columns={5} gap="sm">
                   {/* Date Range Start & End */}
                   <div className="bezent-filter-form-group--full">
-                    <label className="bezent-filter-label" htmlFor="report-start-date">
-                      Date Range (From)
-                    </label>
-                    <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                      <input
-                        id="report-start-date"
-                        type="date"
-                        className="bezent-input-field"
-                        value={dateRangeStart}
-                        max={todayStr}
-                        onChange={(e) => setDateRangeStart(e.target.value)}
-                        aria-label="Start Date"
-                      />
-                    </div>
+                    <LocaleDatePicker
+                      id="report-start-date"
+                      label="Date Range (From)"
+                      value={dateRangeStart}
+                      maxDate={todayStr}
+                      onChange={(val) => setDateRangeStart(val)}
+                    />
                   </div>
 
                   <div className="bezent-filter-form-group--full">
-                    <label className="bezent-filter-label" htmlFor="report-end-date">
-                      Date Range (To)
-                    </label>
-                    <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                      <input
-                        id="report-end-date"
-                        type="date"
-                        className="bezent-input-field"
-                        value={dateRangeEnd}
-                        max={todayStr}
-                        onChange={(e) => setDateRangeEnd(e.target.value)}
-                        aria-label="End Date"
-                      />
-                    </div>
+                    <LocaleDatePicker
+                      id="report-end-date"
+                      label="Date Range (To)"
+                      value={dateRangeEnd}
+                      maxDate={todayStr}
+                      onChange={(val) => setDateRangeEnd(val)}
+                    />
                   </div>
 
                   {/* Department Filter */}

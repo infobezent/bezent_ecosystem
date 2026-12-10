@@ -16,6 +16,7 @@ import {
   IconButton,
   Select,
   Input,
+  LocaleDatePicker,
   SearchInput,
   Checkbox,
   Badge,
@@ -1629,11 +1630,7 @@ export function AttendanceRegularizationPage() {
 
               <Stack gap="xs">
                 <span className="bezent-card__desc">Workday Date</span>
-                <Input
-                  type="date"
-                  value={formWorkday}
-                  onChange={(e) => setFormWorkday(e.target.value)}
-                />
+                <LocaleDatePicker value={formWorkday} onChange={(val) => setFormWorkday(val)} />
               </Stack>
             </Grid>
 
