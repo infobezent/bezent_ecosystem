@@ -1,6 +1,7 @@
 import {
   useState,
   useRef,
+  useEffect,
   useCallback,
   type KeyboardEvent,
   type WheelEvent,
@@ -26,12 +27,25 @@ export interface TimePickerProps {
   showSeconds?: boolean;
   /** Step interval for minutes (e.g. 1, 5, 15, 30). Default is 1. */
   minuteStep?: number;
+  /** Display 12-hour clock with an AM/PM selector while still emitting 24h "HH:mm" values. */
+  use12Hour?: boolean;
 }
 
 type TimeSegment = 'hours' | 'minutes' | 'seconds';
 
 function padZero(num: number): string {
   return String(num).padStart(2, '0');
+}
+
+const CLOCK_HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+const CLOCK_MINUTES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as const;
+
+function clockHandCoords(index: number, radius = 66, center = 88): { x: number; y: number } {
+  const angleRad = ((index * 30 - 90) * Math.PI) / 180;
+  return {
+    x: Number((center + radius * Math.cos(angleRad)).toFixed(2)),
+    y: Number((center + radius * Math.sin(angleRad)).toFixed(2)),
+  };
 }
 
 export function TimePicker({
@@ -48,6 +62,7 @@ export function TimePicker({
   'aria-label': ariaLabel,
   showSeconds: propShowSeconds,
   minuteStep = 1,
+  use12Hour = false,
 }: TimePickerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const hoursInputRef = useRef<HTMLInputElement>(null);
@@ -56,6 +71,13 @@ export function TimePicker({
 
   const [activeSegment, setActiveSegment] = useState<TimeSegment>('hours');
   const [isFocused, setIsFocused] = useState(false);
+  const [clockOpen, setClockOpen] = useState(false);
+  const [clockMode, setClockMode] = useState<'hours' | 'minutes'>('hours');
+  const [draftHours, setDraftHours] = useState(9);
+  const [draftMinutes, setDraftMinutes] = useState(0);
+  const [draftHourText, setDraftHourText] = useState('09');
+  const [draftMinuteText, setDraftMinuteText] = useState('00');
+  const clockMinuteInputRef = useRef<HTMLInputElement>(null);
 
   // Parse hours, minutes, seconds from value
   const parseTime = useCallback((timeStr: string) => {
@@ -68,6 +90,97 @@ export function TimePicker({
 
   const hasSeconds = propShowSeconds ?? (value ? value.split(':').length >= 3 : true);
   const parsed = parseTime(value);
+  const isPm = parsed.hours >= 12;
+  const displayHours = use12Hour ? parsed.hours % 12 || 12 : parsed.hours;
+
+  useEffect(() => {
+    if (!clockOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setClockOpen(false);
+      }
+    }
+    function handleEsc(e: globalThis.KeyboardEvent) {
+      if (e.key === 'Escape') setClockOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [clockOpen]);
+
+  const openClockPopover = () => {
+    if (disabled) return;
+    setDraftHours(parsed.hours);
+    setDraftMinutes(parsed.minutes);
+    const h12 = parsed.hours % 12 || 12;
+    setDraftHourText(padZero(h12));
+    setDraftMinuteText(padZero(parsed.minutes));
+    setClockMode('hours');
+    setClockOpen((prev) => !prev);
+  };
+
+  const draftIsPm = draftHours >= 12;
+  const draftDisplayHour = draftHours % 12 || 12;
+  const activeClockIndex =
+    clockMode === 'hours' ? draftDisplayHour % 12 : Math.round(draftMinutes / 5) % 12;
+  const handPos = clockHandCoords(activeClockIndex);
+
+  const handleClockHourPick = (hour12: number) => {
+    const next24 = draftIsPm ? (hour12 === 12 ? 12 : hour12 + 12) : hour12 === 12 ? 0 : hour12;
+    setDraftHours(next24);
+    setDraftHourText(padZero(hour12));
+    setClockMode('minutes');
+  };
+
+  const handleClockMinutePick = (min: number) => {
+    setDraftMinutes(min);
+    setDraftMinuteText(padZero(min));
+  };
+
+  const handleClockHourInput = (e: ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+    setDraftHourText(digits);
+    if (!digits) return;
+    const num = parseInt(digits, 10);
+    if (num >= 1 && num <= 12) {
+      const next24 = draftIsPm ? (num === 12 ? 12 : num + 12) : num === 12 ? 0 : num;
+      setDraftHours(next24);
+      if (digits.length === 2 || num >= 2) {
+        clockMinuteInputRef.current?.focus();
+        clockMinuteInputRef.current?.select();
+      }
+    } else if (num > 12) {
+      const clamped = 12;
+      setDraftHourText('12');
+      setDraftHours(draftIsPm ? 12 : 0);
+      clockMinuteInputRef.current?.focus();
+      clockMinuteInputRef.current?.select();
+      void clamped;
+    }
+  };
+
+  const handleClockMinuteInput = (e: ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+    setDraftMinuteText(digits);
+    if (!digits) return;
+    const num = parseInt(digits, 10);
+    const clamped = Math.min(59, Math.max(0, num));
+    if (num > 59) setDraftMinuteText(String(clamped));
+    setDraftMinutes(clamped);
+  };
+
+  const setDraftMeridiem = (target: 'AM' | 'PM') => {
+    if (target === 'AM' && draftIsPm) setDraftHours((h) => h - 12);
+    else if (target === 'PM' && !draftIsPm) setDraftHours((h) => h + 12);
+  };
+
+  const confirmClock = () => {
+    formatAndEmit(draftHours, draftMinutes, parsed.seconds);
+    setClockOpen(false);
+  };
 
   const formatAndEmit = useCallback(
     (h: number, m: number, s: number) => {
@@ -187,11 +300,27 @@ export function TimePicker({
     const raw = e.target.value.replace(/\D/g, '').slice(-2);
     const num = parseInt(raw, 10);
     if (!isNaN(num)) {
-      const clamped = Math.min(23, Math.max(0, num));
-      formatAndEmit(clamped, parsed.minutes, parsed.seconds);
-      if (raw.length >= 2 || num >= 3) {
-        minutesInputRef.current?.focus();
-        minutesInputRef.current?.select();
+      if (use12Hour) {
+        const clamped12 = Math.min(12, Math.max(1, num));
+        const next24 = isPm
+          ? clamped12 === 12
+            ? 12
+            : clamped12 + 12
+          : clamped12 === 12
+            ? 0
+            : clamped12;
+        formatAndEmit(next24, parsed.minutes, parsed.seconds);
+        if (raw.length >= 2 || num >= 2) {
+          minutesInputRef.current?.focus();
+          minutesInputRef.current?.select();
+        }
+      } else {
+        const clamped = Math.min(23, Math.max(0, num));
+        formatAndEmit(clamped, parsed.minutes, parsed.seconds);
+        if (raw.length >= 2 || num >= 3) {
+          minutesInputRef.current?.focus();
+          minutesInputRef.current?.select();
+        }
       }
     }
   };
@@ -252,159 +381,313 @@ export function TimePicker({
         </label>
       )}
 
-      <div
-        className="bezent-time-picker-box"
-        onClick={(e) => {
-          if (disabled) return;
-          if (e.target === e.currentTarget) {
-            hoursInputRef.current?.focus();
-          }
-        }}
-      >
-        {/* Clock Glyph */}
-        <span className="bezent-time-picker-icon" aria-hidden="true">
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-        </span>
-
-        {/* 24-Hour Segments: HH : mm : ss */}
-        <div
-          className="bezent-time-picker-segments"
-          role="group"
-          aria-label={ariaLabel || label || 'Time Picker'}
+      {use12Hour ? (
+        <button
+          type="button"
+          id={inputId}
+          className={`bezent-time-picker-trigger ${clockOpen ? 'is-open' : ''} ${error ? 'has-error' : ''}`}
+          disabled={disabled}
+          onClick={openClockPopover}
+          aria-haspopup="dialog"
+          aria-expanded={clockOpen}
         >
-          {/* Hours Input */}
-          <input
-            ref={hoursInputRef}
-            id={inputId ? `${inputId}-hours` : undefined}
-            name={name ? `${name}_hours` : undefined}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={2}
-            value={padZero(parsed.hours)}
-            disabled={disabled}
-            aria-label="Hours (00 to 23)"
-            className={`bezent-time-segment-input ${activeSegment === 'hours' && isFocused ? 'is-active' : ''}`}
-            onChange={handleHoursChange}
-            onFocus={(e) => handleFocus('hours', e)}
-            onBlur={handleBlur}
-            onKeyDown={(e) => handleKeyDown('hours', e)}
-            onWheel={(e) => handleWheel('hours', e)}
-          />
-
-          <span className="bezent-time-separator" aria-hidden="true">
-            :
+          <span className="bezent-time-picker-trigger__value">
+            <span className="bezent-time-picker-trigger__icon" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </span>
+            <span>
+              {padZero(displayHours)}:{padZero(parsed.minutes)} {isPm ? 'PM' : 'AM'}
+            </span>
           </span>
-
-          {/* Minutes Input */}
-          <input
-            ref={minutesInputRef}
-            id={inputId ? `${inputId}-minutes` : undefined}
-            name={name ? `${name}_minutes` : undefined}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={2}
-            value={padZero(parsed.minutes)}
+        </button>
+      ) : (
+        <div
+          className="bezent-time-picker-box"
+          onClick={(e) => {
+            if (disabled) return;
+            if (e.target === e.currentTarget) {
+              hoursInputRef.current?.focus();
+            }
+          }}
+        >
+          {/* Clock Trigger Button */}
+          <button
+            type="button"
+            className="bezent-time-picker-icon-btn"
+            onClick={openClockPopover}
             disabled={disabled}
-            aria-label="Minutes (00 to 59)"
-            className={`bezent-time-segment-input ${activeSegment === 'minutes' && isFocused ? 'is-active' : ''}`}
-            onChange={handleMinutesChange}
-            onFocus={(e) => handleFocus('minutes', e)}
-            onBlur={handleBlur}
-            onKeyDown={(e) => handleKeyDown('minutes', e)}
-            onWheel={(e) => handleWheel('minutes', e)}
-          />
+            aria-label="Open clock time picker"
+            aria-expanded={clockOpen}
+            title="Open clock picker"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
+          </button>
 
-          {hasSeconds && (
-            <>
-              <span className="bezent-time-separator" aria-hidden="true">
-                :
-              </span>
+          {/* 24-Hour Segments: HH : mm : ss */}
+          <div
+            className="bezent-time-picker-segments"
+            role="group"
+            aria-label={ariaLabel || label || 'Time Picker'}
+          >
+            {/* Hours Input */}
+            <input
+              ref={hoursInputRef}
+              id={inputId ? `${inputId}-hours` : undefined}
+              name={name ? `${name}_hours` : undefined}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={2}
+              value={padZero(displayHours)}
+              disabled={disabled}
+              aria-label="Hours (00 to 23)"
+              className={`bezent-time-segment-input ${activeSegment === 'hours' && isFocused ? 'is-active' : ''}`}
+              onChange={handleHoursChange}
+              onFocus={(e) => handleFocus('hours', e)}
+              onBlur={handleBlur}
+              onKeyDown={(e) => handleKeyDown('hours', e)}
+              onWheel={(e) => handleWheel('hours', e)}
+            />
 
-              {/* Seconds Input */}
-              <input
-                ref={secondsInputRef}
-                id={inputId ? `${inputId}-seconds` : undefined}
-                name={name ? `${name}_seconds` : undefined}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={2}
-                value={padZero(parsed.seconds)}
-                disabled={disabled}
-                aria-label="Seconds (00 to 59)"
-                className={`bezent-time-segment-input ${activeSegment === 'seconds' && isFocused ? 'is-active' : ''}`}
-                onChange={handleSecondsChange}
-                onFocus={(e) => handleFocus('seconds', e)}
-                onBlur={handleBlur}
-                onKeyDown={(e) => handleKeyDown('seconds', e)}
-                onWheel={(e) => handleWheel('seconds', e)}
-              />
-            </>
+            <span className="bezent-time-separator" aria-hidden="true">
+              :
+            </span>
+
+            {/* Minutes Input */}
+            <input
+              ref={minutesInputRef}
+              id={inputId ? `${inputId}-minutes` : undefined}
+              name={name ? `${name}_minutes` : undefined}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={2}
+              value={padZero(parsed.minutes)}
+              disabled={disabled}
+              aria-label="Minutes (00 to 59)"
+              className={`bezent-time-segment-input ${activeSegment === 'minutes' && isFocused ? 'is-active' : ''}`}
+              onChange={handleMinutesChange}
+              onFocus={(e) => handleFocus('minutes', e)}
+              onBlur={handleBlur}
+              onKeyDown={(e) => handleKeyDown('minutes', e)}
+              onWheel={(e) => handleWheel('minutes', e)}
+            />
+
+            {hasSeconds && (
+              <>
+                <span className="bezent-time-separator" aria-hidden="true">
+                  :
+                </span>
+
+                {/* Seconds Input */}
+                <input
+                  ref={secondsInputRef}
+                  id={inputId ? `${inputId}-seconds` : undefined}
+                  name={name ? `${name}_seconds` : undefined}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={2}
+                  value={padZero(parsed.seconds)}
+                  disabled={disabled}
+                  aria-label="Seconds (00 to 59)"
+                  className={`bezent-time-segment-input ${activeSegment === 'seconds' && isFocused ? 'is-active' : ''}`}
+                  onChange={handleSecondsChange}
+                  onFocus={(e) => handleFocus('seconds', e)}
+                  onBlur={handleBlur}
+                  onKeyDown={(e) => handleKeyDown('seconds', e)}
+                  onWheel={(e) => handleWheel('seconds', e)}
+                />
+              </>
+            )}
+
+            <span className="bezent-time-badge" title="24-Hour notation">
+              24h
+            </span>
+          </div>
+
+          {/* Stepper Buttons (▲ / ▼) */}
+          {!disabled && (
+            <div className="bezent-time-steppers" aria-hidden="true">
+              <button
+                type="button"
+                tabIndex={-1}
+                className="bezent-time-step-btn"
+                onClick={() => stepCurrentSegment(1)}
+                aria-label={`Increment ${activeSegment}`}
+                title={`Increase ${activeSegment} (+1)`}
+              >
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                >
+                  <polyline points="18 15 12 9 6 15" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                tabIndex={-1}
+                className="bezent-time-step-btn"
+                onClick={() => stepCurrentSegment(-1)}
+                aria-label={`Decrement ${activeSegment}`}
+                title={`Decrease ${activeSegment} (-1)`}
+              >
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+            </div>
           )}
-
-          <span className="bezent-time-badge" title="24-Hour notation">
-            24h
-          </span>
         </div>
+      )}
 
-        {/* Stepper Buttons (▲ / ▼) */}
-        {!disabled && (
-          <div className="bezent-time-steppers" aria-hidden="true">
+      {clockOpen && (
+        <div className="bezent-time-clock-popover" role="dialog" aria-label="Select time">
+          <div className="bezent-time-clock-eyebrow">SELECT TIME</div>
+
+          <div className="bezent-time-clock-header">
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={2}
+              aria-label="Hour"
+              className={`bezent-time-clock-box ${clockMode === 'hours' ? 'is-active' : ''}`}
+              value={draftHourText}
+              onFocus={(e) => {
+                setClockMode('hours');
+                e.target.select();
+              }}
+              onChange={handleClockHourInput}
+              onBlur={() => setDraftHourText(padZero(draftDisplayHour))}
+            />
+            <span className="bezent-time-clock-colon">:</span>
+            <input
+              ref={clockMinuteInputRef}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={2}
+              aria-label="Minute"
+              className={`bezent-time-clock-box ${clockMode === 'minutes' ? 'is-active' : ''}`}
+              value={draftMinuteText}
+              onFocus={(e) => {
+                setClockMode('minutes');
+                e.target.select();
+              }}
+              onChange={handleClockMinuteInput}
+              onBlur={() => setDraftMinuteText(padZero(draftMinutes))}
+            />
+
+            <div className="bezent-time-clock-ampm" role="group" aria-label="AM or PM">
+              <button
+                type="button"
+                className={`bezent-time-clock-ampm-btn ${!draftIsPm ? 'is-active' : ''}`}
+                onClick={() => setDraftMeridiem('AM')}
+              >
+                AM
+              </button>
+              <button
+                type="button"
+                className={`bezent-time-clock-ampm-btn ${draftIsPm ? 'is-active' : ''}`}
+                onClick={() => setDraftMeridiem('PM')}
+              >
+                PM
+              </button>
+            </div>
+          </div>
+
+          <div className="bezent-time-clock-dial">
+            <svg className="bezent-time-clock-svg" viewBox="0 0 176 176" aria-hidden="true">
+              <circle cx="88" cy="88" r="3.5" className="bezent-time-clock-center-dot" />
+              <line
+                x1="88"
+                y1="88"
+                x2={handPos.x}
+                y2={handPos.y}
+                className="bezent-time-clock-hand"
+              />
+              <circle cx={handPos.x} cy={handPos.y} r="14" className="bezent-time-clock-knob" />
+            </svg>
+
+            {clockMode === 'hours'
+              ? CLOCK_HOURS.map((hr, idx) => {
+                  const isSelected = draftDisplayHour === hr;
+                  return (
+                    <button
+                      key={hr}
+                      type="button"
+                      className={`bezent-time-clock-num bezent-time-clock-pos-${idx} ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => handleClockHourPick(hr)}
+                    >
+                      {hr}
+                    </button>
+                  );
+                })
+              : CLOCK_MINUTES.map((min, idx) => {
+                  const isSelected = Math.round(draftMinutes / 5) % 12 === idx;
+                  return (
+                    <button
+                      key={min}
+                      type="button"
+                      className={`bezent-time-clock-num bezent-time-clock-pos-${idx} ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => handleClockMinutePick(min)}
+                    >
+                      {padZero(min)}
+                    </button>
+                  );
+                })}
+          </div>
+
+          <div className="bezent-time-clock-footer">
             <button
               type="button"
-              tabIndex={-1}
-              className="bezent-time-step-btn"
-              onClick={() => stepCurrentSegment(1)}
-              aria-label={`Increment ${activeSegment}`}
-              title={`Increase ${activeSegment} (+1)`}
+              className="bezent-time-clock-footer-btn"
+              onClick={() => setClockOpen(false)}
             >
-              <svg
-                width="10"
-                height="10"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <polyline points="18 15 12 9 6 15" />
-              </svg>
+              CANCEL
             </button>
-            <button
-              type="button"
-              tabIndex={-1}
-              className="bezent-time-step-btn"
-              onClick={() => stepCurrentSegment(-1)}
-              aria-label={`Decrement ${activeSegment}`}
-              title={`Decrease ${activeSegment} (-1)`}
-            >
-              <svg
-                width="10"
-                height="10"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
+            <button type="button" className="bezent-time-clock-footer-btn" onClick={confirmClock}>
+              OK
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {error ? (
         <span className="bezent-input-feedback is-error" role="alert">

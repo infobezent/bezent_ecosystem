@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { BezentIcon } from '../../design-system/icons';
 import bezentMark from '../../assets/bezent-mark.png';
+import { ProfileMenu } from './ProfileMenu';
 import type { ShellLauncher, ShellNavItem } from './types';
 
 export interface EssMobileShellChromeProps {
@@ -13,7 +14,13 @@ export interface EssMobileShellChromeProps {
   onNavSelect?: (id: string) => void;
   launcher?: ShellLauncher;
   userInitials: string;
+  userName?: string;
+  userEmail?: string;
+  userPhoto?: string;
+  userRole?: string;
   onMyProfile?: () => void;
+  onAccountSettings?: () => void;
+  onSignOut?: () => void;
   notificationCount?: number;
   onNotificationsToggle?: () => void;
   notificationsOpen?: boolean;
@@ -46,7 +53,13 @@ export function EssMobileShellChrome({
   onNavSelect,
   launcher,
   userInitials,
+  userName,
+  userEmail,
+  userPhoto,
+  userRole,
   onMyProfile,
+  onAccountSettings,
+  onSignOut,
   notificationCount = 0,
   onNotificationsToggle,
   notificationsOpen,
@@ -54,6 +67,7 @@ export function EssMobileShellChrome({
 }: EssMobileShellChromeProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const brandText = (companyName?.trim() || 'BEZENT').toUpperCase();
 
   const primarySet = new Set<string>(PRIMARY_TAB_IDS);
@@ -112,14 +126,30 @@ export function EssMobileShellChrome({
             )}
           </button>
 
-          <button
-            type="button"
-            className="ess-mobile-topbar__avatar"
-            onClick={onMyProfile}
-            aria-label="My Profile"
-          >
-            {userInitials}
-          </button>
+          <div className="ess-mobile-profile-anchor">
+            <button
+              type="button"
+              className="ess-mobile-topbar__avatar"
+              onClick={() => setProfileOpen((v) => !v)}
+              aria-label="Account menu"
+              aria-expanded={profileOpen}
+              aria-haspopup="menu"
+            >
+              {userInitials}
+            </button>
+            <ProfileMenu
+              isOpen={profileOpen}
+              onClose={() => setProfileOpen(false)}
+              userInitials={userInitials}
+              userName={userName}
+              userEmail={userEmail}
+              userPhoto={userPhoto}
+              userRole={userRole}
+              onMyProfile={onMyProfile}
+              onAccountSettings={onAccountSettings}
+              onSignOut={onSignOut}
+            />
+          </div>
         </div>
       </header>
 
@@ -226,8 +256,16 @@ export function EssMobileShellChrome({
                 onNavSelect?.(tabId);
               }}
             >
-              <BezentIcon name={TAB_ICONS[tabId] || 'grid'} size={20} color="currentColor" />
-              <span>{TAB_LABELS[tabId]}</span>
+              <span className="ess-mobile-bottom-nav__icon" aria-hidden="true">
+                <BezentIcon
+                  name={TAB_ICONS[tabId] || 'grid'}
+                  size={20}
+                  variant={isActive ? 'solid' : 'outline'}
+                  active={isActive}
+                  color="currentColor"
+                />
+              </span>
+              <span className="ess-mobile-bottom-nav__label">{TAB_LABELS[tabId]}</span>
             </button>
           );
         })}
@@ -238,8 +276,16 @@ export function EssMobileShellChrome({
           aria-expanded={moreOpen}
           onClick={() => setMoreOpen((v) => !v)}
         >
-          <BezentIcon name="moreHorizontal" size={20} color="currentColor" />
-          <span>More</span>
+          <span className="ess-mobile-bottom-nav__icon" aria-hidden="true">
+            <BezentIcon
+              name="more"
+              size={20}
+              variant={isMoreActive ? 'solid' : 'outline'}
+              active={isMoreActive}
+              color="currentColor"
+            />
+          </span>
+          <span className="ess-mobile-bottom-nav__label">More</span>
         </button>
       </nav>
     </>

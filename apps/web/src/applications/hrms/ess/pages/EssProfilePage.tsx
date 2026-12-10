@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Page,
   PageHeader,
@@ -24,6 +25,7 @@ import {
   type TabItem,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useTheme } from '../../../../app/providers/ThemeProvider';
 import { useToast } from '../../../../platform/toast';
 import {
   essApi,
@@ -208,8 +210,50 @@ function calculateProfileCompleteness(profile: EssFullProfile): {
   };
 }
 
+function useSafeTheme() {
+  try {
+    return useTheme();
+  } catch {
+    return {
+      mode: 'light' as const,
+      resolvedTheme: 'light' as const,
+      setMode: () => {},
+      toggleTheme: () => {},
+    };
+  }
+}
+
+function useSafeNavigate() {
+  try {
+    return useNavigate();
+  } catch {
+    return null;
+  }
+}
+
+type MobileProfileSection =
+  | 'personal_identity'
+  | 'emergency_family'
+  | 'professional'
+  | 'bank_id'
+  | 'change_requests'
+  | 'privacy';
+
+const MOBILE_SECTION_TITLES: Record<MobileProfileSection, string> = {
+  personal_identity: 'Personal & Identity',
+  emergency_family: 'Emergency & Family',
+  professional: 'Professional & Role',
+  bank_id: 'Bank & Statutory ID',
+  change_requests: 'Change Requests',
+  privacy: 'Privacy & Visibility',
+};
+
 export function EssProfilePage() {
   const toast = useToast();
+  const { resolvedTheme, toggleTheme } = useSafeTheme();
+  const navigate = useSafeNavigate();
+  const isDark = resolvedTheme === 'dark';
+  const [mobileSection, setMobileSection] = useState<MobileProfileSection | null>(null);
   const [profile, setProfile] = useState<EssFullProfile | null>(null);
   const [changeRequests, setChangeRequests] = useState<EssRequest[]>([]);
   const [documents, setDocuments] = useState<EssDocument[]>([]);
@@ -750,23 +794,25 @@ export function EssProfilePage() {
 
   return (
     <Page>
-      {/* ── Page Header ───────────────────────────────────────────── */}
-      <PageHeader
-        title="My Profile"
-        subtitle="View and manage employee identity, contact information, emergency hierarchy, and statutory records"
-        actions={
-          <Inline gap="sm">
-            <Button
-              id="ess-profile-request-change-top-btn"
-              variant="secondary"
-              leftIcon={<BezentIcon name="edit" size={16} />}
-              onClick={() => handleOpenChangeRequest()}
-            >
-              Request Identity Change
-            </Button>
-          </Inline>
-        }
-      />
+      {/* ── Page Header (Desktop) ─────────────────────────────────── */}
+      <div className="ess-profile-desktop-page-header">
+        <PageHeader
+          title="My Profile"
+          subtitle="View and manage employee identity, contact information, emergency hierarchy, and statutory records"
+          actions={
+            <Inline gap="sm">
+              <Button
+                id="ess-profile-request-change-top-btn"
+                variant="secondary"
+                leftIcon={<BezentIcon name="edit" size={16} />}
+                onClick={() => handleOpenChangeRequest()}
+              >
+                Request Identity Change
+              </Button>
+            </Inline>
+          }
+        />
+      </div>
 
       {/* ── Pending HR Approval Notice ────────────────────────────── */}
       {pendingRequests.length > 0 && (
@@ -919,6 +965,237 @@ export function EssProfilePage() {
         </div>
       )}
 
+      {/* ── Mobile Curved Hero & Grouped Cards (≤ 767px) ──────────── */}
+      {mobileSection === null ? (
+        <div className="ess-profile-mobile-shell">
+          <div className="ess-profile-mobile-hero">
+            <div className="ess-profile-mobile-hero-banner" aria-hidden="true">
+              <svg
+                className="ess-profile-mobile-hero-arch"
+                viewBox="0 0 360 44"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0,0 Q180,44 360,0 L360,44 L0,44 Z"
+                  className="ess-profile-mobile-hero-arch-path"
+                />
+              </svg>
+            </div>
+
+            <div className="ess-profile-mobile-avatar-wrap">
+              <div className="ess-profile-mobile-avatar">
+                <Avatar
+                  size="lg"
+                  initials={
+                    `${emp.firstName?.charAt(0) ?? ''}${emp.lastName?.charAt(0) ?? ''}`.toUpperCase() ||
+                    'E'
+                  }
+                  alt={`${emp.firstName} ${emp.lastName ?? ''}`.trim()}
+                />
+              </div>
+              <button
+                type="button"
+                className="ess-profile-mobile-avatar-edit"
+                onClick={() => handleOpenChangeRequest()}
+                aria-label="Request identity change"
+                title="Request Identity Change"
+              >
+                <BezentIcon name="edit" size={14} color="currentColor" />
+              </button>
+            </div>
+
+            <div className="ess-profile-mobile-name-row">
+              <h2 className="ess-profile-mobile-name">
+                {emp.firstName} {emp.lastName ?? ''}
+              </h2>
+              <Badge variant={emp.employmentStatus === 'active' ? 'success' : 'neutral'} size="sm">
+                {formatLabel(emp.employmentStatus || 'active')}
+              </Badge>
+            </div>
+
+            <p className="ess-profile-mobile-role">
+              {emp.designationTitle || 'Employee'}
+              {emp.departmentName ? ` · ${emp.departmentName}` : ''}
+              {emp.locationName ? ` · ${emp.locationName}` : ''}
+            </p>
+            <p className="ess-profile-mobile-sub">
+              {emp.email}
+              {emp.employeeNumber ? ` | ${emp.employeeNumber}` : ''}
+            </p>
+
+            <div className="ess-profile-mobile-hero-stats">
+              <span>
+                Joined{' '}
+                <strong>
+                  {emp.joiningDate
+                    ? new Date(emp.joiningDate).toLocaleDateString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : '—'}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Manager:{' '}
+                <strong>
+                  {reportingManager?.name || emp.reportingManagerName || 'Unassigned'}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="ess-profile-mobile-groups">
+            <div className="ess-profile-mobile-group">
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => {
+                  setActiveTab('personal');
+                  setMobileSection('personal_identity');
+                }}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="user" size={18} color="currentColor" />
+                  <span>Personal &amp; identity</span>
+                </span>
+                <span className="ess-profile-mobile-row-accent">{completeness.percentage}%</span>
+              </button>
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => {
+                  setActiveTab('personal');
+                  setMobileSection('emergency_family');
+                }}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="employees" size={18} color="currentColor" />
+                  <span>Emergency &amp; family</span>
+                </span>
+                <BezentIcon name="chevron-right" size={16} color="currentColor" />
+              </button>
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => {
+                  setActiveTab('professional');
+                  setMobileSection('professional');
+                }}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="dashboard" size={18} color="currentColor" />
+                  <span>Professional &amp; role</span>
+                </span>
+                <span className="ess-profile-mobile-row-accent">
+                  {emp.departmentName || 'View'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => {
+                  setActiveTab('bank_id');
+                  setMobileSection('bank_id');
+                }}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="documents" size={18} color="currentColor" />
+                  <span>Bank &amp; statutory ID</span>
+                </span>
+                <BezentIcon name="chevron-right" size={16} color="currentColor" />
+              </button>
+            </div>
+
+            <div className="ess-profile-mobile-group">
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => handleOpenChangeRequest()}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="edit" size={18} color="currentColor" />
+                  <span>Edit profile information</span>
+                </span>
+                <BezentIcon name="chevron-right" size={16} color="currentColor" />
+              </button>
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => {
+                  setActiveTab('change_requests');
+                  setMobileSection('change_requests');
+                }}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="clock" size={18} color="currentColor" />
+                  <span>Change requests</span>
+                </span>
+                <span className="ess-profile-mobile-row-accent">
+                  {pendingRequests.length > 0 ? `${pendingRequests.length} Pending` : 'View'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => navigate?.('/ess/documents')}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="documents" size={18} color="currentColor" />
+                  <span>Verified documents</span>
+                </span>
+                <span className="ess-profile-mobile-row-accent">{documents.length}</span>
+              </button>
+            </div>
+
+            <div className="ess-profile-mobile-group">
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={() => {
+                  setActiveTab('privacy');
+                  setMobileSection('privacy');
+                }}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name="lock" size={18} color="currentColor" />
+                  <span>Privacy &amp; visibility</span>
+                </span>
+                <BezentIcon name="chevron-right" size={16} color="currentColor" />
+              </button>
+              <button
+                type="button"
+                className="ess-profile-mobile-row"
+                onClick={(e) => toggleTheme(e)}
+              >
+                <span className="ess-profile-mobile-row-left">
+                  <BezentIcon name={isDark ? 'moon' : 'sun'} size={18} color="currentColor" />
+                  <span>Theme</span>
+                </span>
+                <span className="ess-profile-mobile-row-accent">
+                  {isDark ? 'Dark mode' : 'Light mode'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="ess-profile-mobile-backbar">
+          <button
+            type="button"
+            className="ess-profile-mobile-backbtn"
+            onClick={() => setMobileSection(null)}
+          >
+            <BezentIcon name="arrowLeft" size={16} color="currentColor" />
+            <span>Back to Profile</span>
+          </button>
+          <span className="ess-profile-mobile-backtitle">
+            {MOBILE_SECTION_TITLES[mobileSection]}
+          </span>
+        </div>
+      )}
+
       {/* ── Horizontal Tab Navigation ─────────────────────────────── */}
       <div className="ess-profile-tabs-wrapper">
         <Tabs
@@ -929,883 +1206,921 @@ export function EssProfilePage() {
         />
       </div>
 
-      {/* ── Tab: Personal (Option A — Expanded Sections) ──────────── */}
-      {activeTab === 'personal' && (
-        <div className="ess-profile-sections-stack">
-          {/* ── Section 1: Basic Information ────────────────────────── */}
-          <div className="ess-profile-section-panel">
-            <div className="ess-profile-section-header">
-              <div className="ess-profile-section-title-wrap">
-                <div className="ess-profile-section-icon-badge">
-                  <BezentIcon name="information" size={16} />
-                </div>
-                <div>
-                  <h3 className="ess-profile-section-heading">Basic Information</h3>
-                  <p className="ess-profile-section-desc">
-                    Official employee identity and organization placement recorded on corporate file
-                  </p>
-                </div>
-              </div>
-              <Button
-                id="ess-profile-basic-change-btn"
-                variant="secondary"
-                size="sm"
-                leftIcon={<BezentIcon name="edit" size={14} />}
-                onClick={() => handleOpenChangeRequest('name')}
-              >
-                Request Change
-              </Button>
-            </div>
-
-            <div className="ess-profile-field-grid">
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Legal Full Name</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {emp.firstName} {emp.lastName ?? ''}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Employee ID</span>
-                  <Badge variant="neutral" size="sm">
-                    Read-Only
-                  </Badge>
-                </div>
-                <span className="ess-profile-field-value">{emp.employeeNumber}</span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Official Work Email</span>
-                </div>
-                <span className="ess-profile-field-value">{emp.email || '—'}</span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Designation</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {emp.designationTitle || 'Not specified'}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Department</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {emp.departmentName || 'Not specified'}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Reporting Manager</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {reportingManager?.name || emp.reportingManagerName || 'Not assigned'}
-                  {reportingManager?.designation && ` (${reportingManager.designation})`}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Work Location</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {emp.locationName || 'Not specified'}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Date of Joining</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {emp.joiningDate ? formatDate(emp.joiningDate) : 'Not specified'}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Employment Type</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {formatLabel(emp.employmentType || 'full_time')}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Employment Status</span>
-                </div>
-                <span className="ess-profile-field-value">
-                  {formatLabel(emp.employmentStatus || 'active')}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* ── Section 2: Personal Details ─────────────────────────── */}
-          <div className="ess-profile-section-panel">
-            <div className="ess-profile-section-header">
-              <div className="ess-profile-section-title-wrap">
-                <div className="ess-profile-section-icon-badge">
-                  <BezentIcon name="personal" size={16} />
-                </div>
-                <div>
-                  <h3 className="ess-profile-section-heading">Personal Details</h3>
-                  <p className="ess-profile-section-desc">
-                    Demographic and statutory attributes used for statutory compliance and records
-                  </p>
-                </div>
-              </div>
-              <Button
-                id="ess-profile-personal-change-btn"
-                variant="secondary"
-                size="sm"
-                leftIcon={<BezentIcon name="edit" size={14} />}
-                onClick={() => handleOpenChangeRequest('dateOfBirth')}
-              >
-                Request Change
-              </Button>
-            </div>
-
-            <div className="ess-profile-field-grid">
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Date of Birth</span>
-                </div>
-                <span className={`ess-profile-field-value ${!pd?.dateOfBirth ? 'is-empty' : ''}`}>
-                  {pd?.dateOfBirth ? formatDate(pd.dateOfBirth) : 'Not specified'}
-                </span>
-                <span className="ess-profile-field-helper">
-                  Used for statutory retirement, benefits, and welfare calculation.
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Gender</span>
-                </div>
-                <span className={`ess-profile-field-value ${!pd?.gender ? 'is-empty' : ''}`}>
-                  {pd?.gender ? formatLabel(pd.gender) : 'Not specified'}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Marital Status</span>
-                </div>
-                <span className={`ess-profile-field-value ${!pd?.maritalStatus ? 'is-empty' : ''}`}>
-                  {pd?.maritalStatus ? formatLabel(pd.maritalStatus) : 'Not specified'}
-                </span>
-                <span className="ess-profile-field-helper">
-                  Required for dependent insurance and family benefit entitlements.
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Blood Group</span>
-                </div>
-                <span className={`ess-profile-field-value ${!pd?.bloodGroup ? 'is-empty' : ''}`}>
-                  {pd?.bloodGroup || 'Not specified'}
-                </span>
-                <span className="ess-profile-field-helper">
-                  Important for medical response during onsite health incidents.
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Nationality</span>
-                </div>
-                <span className={`ess-profile-field-value ${!pd?.nationality ? 'is-empty' : ''}`}>
-                  {pd?.nationality || 'Not specified'}
-                </span>
-                <span className="ess-profile-field-helper">
-                  Workplace compliance and taxation jurisdiction.
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">Native Language</span>
-                </div>
-                <span
-                  className={`ess-profile-field-value ${!pd?.nativeLanguage ? 'is-empty' : ''}`}
-                >
-                  {pd?.nativeLanguage || 'Not specified'}
-                </span>
-              </div>
-
-              <div className="ess-profile-field-item">
-                <div className="ess-profile-field-label-row">
-                  <span className="ess-profile-field-label">{"Father's / Guardian's Name"}</span>
-                </div>
-                <span
-                  className={`ess-profile-field-value ${!pd?.fatherName && !pd?.guardianName ? 'is-empty' : ''}`}
-                >
-                  {pd?.fatherName || pd?.guardianName || 'Not specified'}
-                </span>
-                <span className="ess-profile-field-helper">
-                  Statutory parentage or legal guardianship record.
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* ── Section 3: Contact Information ──────────────────────── */}
-          <div className="ess-profile-section-panel">
-            <div className="ess-profile-section-header">
-              <div className="ess-profile-section-title-wrap">
-                <div className="ess-profile-section-icon-badge">
-                  <BezentIcon name="mail" size={16} />
-                </div>
-                <div>
-                  <h3 className="ess-profile-section-heading">Contact Information</h3>
-                  <p className="ess-profile-section-desc">
-                    Workplace communication channels and personal telecommunication lines
-                  </p>
-                </div>
-              </div>
-              {!isEditingContact && (
-                <Button
-                  id="ess-profile-contact-edit-btn"
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<BezentIcon name="edit" size={14} />}
-                  onClick={handleStartEditContact}
-                >
-                  Edit Contact Details
-                </Button>
-              )}
-            </div>
-
-            {contactError && (
-              <Alert variant="error" title="Validation Error">
-                {contactError}
-              </Alert>
-            )}
-
-            {!isEditingContact ? (
-              <div className="ess-profile-field-grid">
-                <div className="ess-profile-field-item">
-                  <div className="ess-profile-field-label-row">
-                    <span className="ess-profile-field-label">Work Email</span>
-                    <Badge variant="neutral" size="sm">
-                      Company Managed
-                    </Badge>
-                  </div>
-                  <span className="ess-profile-field-value">{emp.email}</span>
-                </div>
-
-                <div className="ess-profile-field-item">
-                  <div className="ess-profile-field-label-row">
-                    <span className="ess-profile-field-label">Personal Email</span>
-                  </div>
-                  <span
-                    className={`ess-profile-field-value ${!pd?.personalEmail ? 'is-empty' : ''}`}
-                  >
-                    {pd?.personalEmail || 'Not provided'}
-                  </span>
-                </div>
-
-                <div className="ess-profile-field-item">
-                  <div className="ess-profile-field-label-row">
-                    <span className="ess-profile-field-label">Primary / Home Phone</span>
-                  </div>
-                  <span className={`ess-profile-field-value ${!pd?.homePhone ? 'is-empty' : ''}`}>
-                    {pd?.homePhone || 'Not provided'}
-                  </span>
-                </div>
-
-                <div className="ess-profile-field-item">
-                  <div className="ess-profile-field-label-row">
-                    <span className="ess-profile-field-label">Alternate / Business Phone</span>
-                  </div>
-                  <span
-                    className={`ess-profile-field-value ${!pd?.businessPhone && !pd?.workPhone ? 'is-empty' : ''}`}
-                  >
-                    {pd?.businessPhone || pd?.workPhone || 'Not provided'}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              /* Contact Edit Mode */
-              <Stack gap="md">
-                <FormSection title="Telecommunications & Email">
-                  <FormGrid columns={2}>
-                    <Input
-                      label="Work Email"
-                      value={emp.email}
-                      disabled
-                      helperText="Company email address is managed by corporate IT."
-                    />
-
-                    <Input
-                      label="Personal Email"
-                      placeholder="e.g. yourname@gmail.com"
-                      value={contactForm.personalEmail ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, personalEmail: e.target.value })
-                      }
-                      helperText="For communications outside company infrastructure."
-                    />
-
-                    <Input
-                      label="Primary / Home Phone"
-                      placeholder="e.g. +91 98765 43210"
-                      value={contactForm.homePhone ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, homePhone: e.target.value })
-                      }
-                      helperText="Primary mobile number for direct contact."
-                    />
-
-                    <Input
-                      label="Alternate Phone"
-                      placeholder="e.g. +91 98765 43211"
-                      value={contactForm.businessPhone ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, businessPhone: e.target.value })
-                      }
-                      helperText="Secondary contact number."
-                    />
-                  </FormGrid>
-                </FormSection>
-
-                <Inline gap="sm" justify="end">
-                  <Button
-                    id="ess-contact-cancel-btn"
-                    variant="secondary"
-                    onClick={handleCancelContactEdit}
-                    disabled={savingContact}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    id="ess-contact-save-btn"
-                    variant="primary"
-                    onClick={handleSaveContactDetails}
-                    loading={savingContact}
-                  >
-                    Save Contact Details
-                  </Button>
-                </Inline>
-              </Stack>
-            )}
-          </div>
-
-          {/* ── Section 4: Address Information ──────────────────────── */}
-          <div className="ess-profile-section-panel">
-            <div className="ess-profile-section-header">
-              <div className="ess-profile-section-title-wrap">
-                <div className="ess-profile-section-icon-badge">
-                  <BezentIcon name="location" size={16} />
-                </div>
-                <div>
-                  <h3 className="ess-profile-section-heading">Address Information</h3>
-                  <p className="ess-profile-section-desc">
-                    Current residential domicile and permanent records on workforce file
-                  </p>
-                </div>
-              </div>
-              {!isEditingContact && (
-                <Button
-                  id="ess-profile-address-edit-btn"
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<BezentIcon name="edit" size={14} />}
-                  onClick={handleStartEditContact}
-                >
-                  Edit Addresses
-                </Button>
-              )}
-            </div>
-
-            {!isEditingContact ? (
-              <div className="ess-profile-field-grid">
-                <div className="ess-profile-field-item">
-                  <div className="ess-profile-field-label-row">
-                    <span className="ess-profile-field-label">Current Residential Address</span>
-                  </div>
-                  {pd?.addressStreet ? (
-                    <div className="ess-profile-address-block">
-                      <div>{pd.addressStreet}</div>
-                      {pd.addressLine2 && <div>{pd.addressLine2}</div>}
-                      <div>{[pd.addressCity, pd.addressDistrict].filter(Boolean).join(', ')}</div>
-                      <div>
-                        {[pd.addressState, pd.addressPostalCode].filter(Boolean).join(' - ')}
+      <div
+        className={`ess-profile-tab-content-wrap${
+          mobileSection === null ? ' ess-profile-tab-content-wrap--mobile-hidden' : ''
+        }`}
+      >
+        {/* ── Tab: Personal (Option A — Expanded Sections) ──────────── */}
+        {activeTab === 'personal' && (
+          <div className="ess-profile-sections-stack">
+            {mobileSection !== 'emergency_family' && (
+              <>
+                {/* ── Section 1: Basic Information ────────────────────────── */}
+                <div className="ess-profile-section-panel">
+                  <div className="ess-profile-section-header">
+                    <div className="ess-profile-section-title-wrap">
+                      <div className="ess-profile-section-icon-badge">
+                        <BezentIcon name="information" size={16} />
                       </div>
-                      <div>{pd.addressCountry || 'India'}</div>
+                      <div>
+                        <h3 className="ess-profile-section-heading">Basic Information</h3>
+                        <p className="ess-profile-section-desc">
+                          Official employee identity and organization placement recorded on
+                          corporate file
+                        </p>
+                      </div>
                     </div>
-                  ) : (
-                    <span className="ess-profile-field-value is-empty">
-                      No residential address specified.
-                    </span>
-                  )}
-                </div>
-
-                <div className="ess-profile-field-item">
-                  <div className="ess-profile-field-label-row">
-                    <span className="ess-profile-field-label">Permanent Address</span>
-                    {pd?.isPermanentSameAsCurrent && (
-                      <Badge variant="info" size="sm">
-                        Same as Current
-                      </Badge>
-                    )}
+                    <Button
+                      id="ess-profile-basic-change-btn"
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<BezentIcon name="edit" size={14} />}
+                      onClick={() => handleOpenChangeRequest('name')}
+                    >
+                      Request Change
+                    </Button>
                   </div>
-                  {pd?.isPermanentSameAsCurrent ? (
-                    <span className="ess-profile-field-value">
-                      Identical to current residential address.
-                    </span>
-                  ) : pd?.permanentAddressStreet ? (
-                    <div className="ess-profile-address-block">
-                      <div>{pd.permanentAddressStreet}</div>
-                      {pd.permanentAddressLine2 && <div>{pd.permanentAddressLine2}</div>}
-                      <div>
-                        {[pd.permanentAddressCity, pd.permanentAddressDistrict]
-                          .filter(Boolean)
-                          .join(', ')}
+
+                  <div className="ess-profile-field-grid">
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Legal Full Name</span>
                       </div>
-                      <div>
-                        {[pd.permanentAddressState, pd.permanentAddressPostalCode]
-                          .filter(Boolean)
-                          .join(' - ')}
-                      </div>
-                      <div>{pd.permanentAddressCountry || 'India'}</div>
+                      <span className="ess-profile-field-value">
+                        {emp.firstName} {emp.lastName ?? ''}
+                      </span>
                     </div>
-                  ) : (
-                    <span className="ess-profile-field-value is-empty">
-                      No permanent address specified.
-                    </span>
-                  )}
-                  <span className="ess-profile-field-helper">
-                    Legal permanent domicile verified on identification proofs.
-                  </span>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Employee ID</span>
+                        <Badge variant="neutral" size="sm">
+                          Read-Only
+                        </Badge>
+                      </div>
+                      <span className="ess-profile-field-value">{emp.employeeNumber}</span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Official Work Email</span>
+                      </div>
+                      <span className="ess-profile-field-value">{emp.email || '—'}</span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Designation</span>
+                      </div>
+                      <span className="ess-profile-field-value">
+                        {emp.designationTitle || 'Not specified'}
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Department</span>
+                      </div>
+                      <span className="ess-profile-field-value">
+                        {emp.departmentName || 'Not specified'}
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Reporting Manager</span>
+                      </div>
+                      <span className="ess-profile-field-value">
+                        {reportingManager?.name || emp.reportingManagerName || 'Not assigned'}
+                        {reportingManager?.designation && ` (${reportingManager.designation})`}
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Work Location</span>
+                      </div>
+                      <span className="ess-profile-field-value">
+                        {emp.locationName || 'Not specified'}
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Date of Joining</span>
+                      </div>
+                      <span className="ess-profile-field-value">
+                        {emp.joiningDate ? formatDate(emp.joiningDate) : 'Not specified'}
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Employment Type</span>
+                      </div>
+                      <span className="ess-profile-field-value">
+                        {formatLabel(emp.employmentType || 'full_time')}
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Employment Status</span>
+                      </div>
+                      <span className="ess-profile-field-value">
+                        {formatLabel(emp.employmentStatus || 'active')}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              /* Address Edit Mode */
-              <Stack gap="md">
-                <FormSection title="Current Residential Address">
-                  <FormGrid columns={2}>
-                    <Input
-                      label="Street Address Line 1"
-                      placeholder="House / Flat No., Building, Street Name"
-                      value={contactForm.addressStreet ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, addressStreet: e.target.value })
-                      }
-                    />
 
-                    <Input
-                      label="Street Address Line 2"
-                      placeholder="Apartment, Suite, Landmark"
-                      value={contactForm.addressLine2 ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, addressLine2: e.target.value })
-                      }
-                    />
+                {/* ── Section 2: Personal Details ─────────────────────────── */}
+                <div className="ess-profile-section-panel">
+                  <div className="ess-profile-section-header">
+                    <div className="ess-profile-section-title-wrap">
+                      <div className="ess-profile-section-icon-badge">
+                        <BezentIcon name="personal" size={16} />
+                      </div>
+                      <div>
+                        <h3 className="ess-profile-section-heading">Personal Details</h3>
+                        <p className="ess-profile-section-desc">
+                          Demographic and statutory attributes used for statutory compliance and
+                          records
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      id="ess-profile-personal-change-btn"
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<BezentIcon name="edit" size={14} />}
+                      onClick={() => handleOpenChangeRequest('dateOfBirth')}
+                    >
+                      Request Change
+                    </Button>
+                  </div>
 
-                    <Input
-                      label="City / Town"
-                      placeholder="e.g. Chennai"
-                      value={contactForm.addressCity ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, addressCity: e.target.value })
-                      }
-                    />
-
-                    <Input
-                      label="District"
-                      placeholder="e.g. Chennai"
-                      value={contactForm.addressDistrict ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, addressDistrict: e.target.value })
-                      }
-                    />
-
-                    <Input
-                      label="State / Province"
-                      placeholder="e.g. Tamil Nadu"
-                      value={contactForm.addressState ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, addressState: e.target.value })
-                      }
-                    />
-
-                    <Input
-                      label="Postal Code (PIN)"
-                      placeholder="e.g. 600001"
-                      value={contactForm.addressPostalCode ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, addressPostalCode: e.target.value })
-                      }
-                    />
-
-                    <Input
-                      label="Country"
-                      placeholder="e.g. India"
-                      value={contactForm.addressCountry ?? ''}
-                      onChange={(e) =>
-                        setContactForm({ ...contactForm, addressCountry: e.target.value })
-                      }
-                    />
-                  </FormGrid>
-                </FormSection>
-
-                <FormSection title="Permanent Address">
-                  <Stack gap="sm">
-                    <Checkbox
-                      id="ess-perm-same-curr"
-                      label="Permanent Address is identical to Current Residential Address"
-                      checked={contactForm.isPermanentSameAsCurrent ?? true}
-                      onChange={(e) =>
-                        setContactForm({
-                          ...contactForm,
-                          isPermanentSameAsCurrent: e.target.checked,
-                        })
-                      }
-                    />
-
-                    {!contactForm.isPermanentSameAsCurrent && (
-                      <FormGrid columns={2}>
-                        <Input
-                          label="Permanent Street Address"
-                          placeholder="Permanent house number and street"
-                          value={contactForm.permanentAddressStreet ?? ''}
-                          onChange={(e) =>
-                            setContactForm({
-                              ...contactForm,
-                              permanentAddressStreet: e.target.value,
-                            })
-                          }
-                        />
-
-                        <Input
-                          label="Permanent Address Line 2"
-                          placeholder="Apartment, Landmark"
-                          value={contactForm.permanentAddressLine2 ?? ''}
-                          onChange={(e) =>
-                            setContactForm({
-                              ...contactForm,
-                              permanentAddressLine2: e.target.value,
-                            })
-                          }
-                        />
-
-                        <Input
-                          label="Permanent City"
-                          placeholder="City"
-                          value={contactForm.permanentAddressCity ?? ''}
-                          onChange={(e) =>
-                            setContactForm({
-                              ...contactForm,
-                              permanentAddressCity: e.target.value,
-                            })
-                          }
-                        />
-
-                        <Input
-                          label="Permanent District"
-                          placeholder="District"
-                          value={contactForm.permanentAddressDistrict ?? ''}
-                          onChange={(e) =>
-                            setContactForm({
-                              ...contactForm,
-                              permanentAddressDistrict: e.target.value,
-                            })
-                          }
-                        />
-
-                        <Input
-                          label="Permanent State"
-                          placeholder="State"
-                          value={contactForm.permanentAddressState ?? ''}
-                          onChange={(e) =>
-                            setContactForm({
-                              ...contactForm,
-                              permanentAddressState: e.target.value,
-                            })
-                          }
-                        />
-
-                        <Input
-                          label="Permanent Postal Code"
-                          placeholder="PIN Code"
-                          value={contactForm.permanentAddressPostalCode ?? ''}
-                          onChange={(e) =>
-                            setContactForm({
-                              ...contactForm,
-                              permanentAddressPostalCode: e.target.value,
-                            })
-                          }
-                        />
-
-                        <Input
-                          label="Permanent Country"
-                          placeholder="Country"
-                          value={contactForm.permanentAddressCountry ?? ''}
-                          onChange={(e) =>
-                            setContactForm({
-                              ...contactForm,
-                              permanentAddressCountry: e.target.value,
-                            })
-                          }
-                        />
-                      </FormGrid>
-                    )}
-                  </Stack>
-                </FormSection>
-
-                <Inline gap="sm" justify="end">
-                  <Button
-                    id="ess-address-cancel-btn"
-                    variant="secondary"
-                    onClick={handleCancelContactEdit}
-                    disabled={savingContact}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    id="ess-address-save-btn"
-                    variant="primary"
-                    onClick={handleSaveContactDetails}
-                    loading={savingContact}
-                  >
-                    Save Address Details
-                  </Button>
-                </Inline>
-              </Stack>
-            )}
-          </div>
-
-          {/* ── Section 5: Emergency Contacts ───────────────────────── */}
-          <div className="ess-profile-section-panel">
-            <div className="ess-profile-section-header">
-              <div className="ess-profile-section-title-wrap">
-                <div className="ess-profile-section-icon-badge">
-                  <BezentIcon name="employees" size={16} />
-                </div>
-                <div>
-                  <h3 className="ess-profile-section-heading">Emergency Contacts</h3>
-                  <p className="ess-profile-section-desc">
-                    Designated primary and secondary contacts notified in medical or workplace
-                    exigencies
-                  </p>
-                </div>
-              </div>
-              {emergencyContacts.length < 2 && (
-                <Button
-                  id="ess-add-emergency-btn"
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<BezentIcon name="add" size={14} />}
-                  onClick={handleOpenAddEmergency}
-                >
-                  Add Emergency Contact
-                </Button>
-              )}
-            </div>
-
-            {emergencyContacts.length > 0 ? (
-              <div className="ess-profile-emergency-grid">
-                {emergencyContacts.map((contact, idx) => (
-                  <div key={idx} className="ess-profile-emergency-card">
-                    <div className="ess-profile-emergency-card-header">
-                      <Inline gap="xs" align="center">
-                        <BezentIcon name="employees" size={16} />
-                        <strong>{contact.name}</strong>
-                      </Inline>
-                      <Badge
-                        variant={contact.priority === 'primary' ? 'info' : 'neutral'}
-                        size="sm"
+                  <div className="ess-profile-field-grid">
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Date of Birth</span>
+                      </div>
+                      <span
+                        className={`ess-profile-field-value ${!pd?.dateOfBirth ? 'is-empty' : ''}`}
                       >
-                        {contact.priority === 'primary' ? 'Primary Contact' : 'Secondary Contact'}
-                      </Badge>
+                        {pd?.dateOfBirth ? formatDate(pd.dateOfBirth) : 'Not specified'}
+                      </span>
+                      <span className="ess-profile-field-helper">
+                        Used for statutory retirement, benefits, and welfare calculation.
+                      </span>
                     </div>
 
-                    <Stack gap="xs">
-                      <div>
-                        Relationship: <strong>{contact.relationship}</strong>
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Gender</span>
                       </div>
-                      <div>
-                        Phone: <strong>{contact.phone}</strong>
-                      </div>
-                      {contact.email && <div>Email: {contact.email}</div>}
-                      {contact.address && <div>Address: {contact.address}</div>}
-                    </Stack>
+                      <span className={`ess-profile-field-value ${!pd?.gender ? 'is-empty' : ''}`}>
+                        {pd?.gender ? formatLabel(pd.gender) : 'Not specified'}
+                      </span>
+                    </div>
 
-                    <div className="ess-profile-emergency-actions">
-                      {contact.priority === 'secondary' && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleSetPrimaryEmergency(idx)}
-                        >
-                          Set as Primary
-                        </Button>
-                      )}
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Marital Status</span>
+                      </div>
+                      <span
+                        className={`ess-profile-field-value ${!pd?.maritalStatus ? 'is-empty' : ''}`}
+                      >
+                        {pd?.maritalStatus ? formatLabel(pd.maritalStatus) : 'Not specified'}
+                      </span>
+                      <span className="ess-profile-field-helper">
+                        Required for dependent insurance and family benefit entitlements.
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Blood Group</span>
+                      </div>
+                      <span
+                        className={`ess-profile-field-value ${!pd?.bloodGroup ? 'is-empty' : ''}`}
+                      >
+                        {pd?.bloodGroup || 'Not specified'}
+                      </span>
+                      <span className="ess-profile-field-helper">
+                        Important for medical response during onsite health incidents.
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Nationality</span>
+                      </div>
+                      <span
+                        className={`ess-profile-field-value ${!pd?.nationality ? 'is-empty' : ''}`}
+                      >
+                        {pd?.nationality || 'Not specified'}
+                      </span>
+                      <span className="ess-profile-field-helper">
+                        Workplace compliance and taxation jurisdiction.
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">Native Language</span>
+                      </div>
+                      <span
+                        className={`ess-profile-field-value ${!pd?.nativeLanguage ? 'is-empty' : ''}`}
+                      >
+                        {pd?.nativeLanguage || 'Not specified'}
+                      </span>
+                    </div>
+
+                    <div className="ess-profile-field-item">
+                      <div className="ess-profile-field-label-row">
+                        <span className="ess-profile-field-label">
+                          {"Father's / Guardian's Name"}
+                        </span>
+                      </div>
+                      <span
+                        className={`ess-profile-field-value ${!pd?.fatherName && !pd?.guardianName ? 'is-empty' : ''}`}
+                      >
+                        {pd?.fatherName || pd?.guardianName || 'Not specified'}
+                      </span>
+                      <span className="ess-profile-field-helper">
+                        Statutory parentage or legal guardianship record.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Section 3: Contact Information ──────────────────────── */}
+                <div className="ess-profile-section-panel">
+                  <div className="ess-profile-section-header">
+                    <div className="ess-profile-section-title-wrap">
+                      <div className="ess-profile-section-icon-badge">
+                        <BezentIcon name="mail" size={16} />
+                      </div>
+                      <div>
+                        <h3 className="ess-profile-section-heading">Contact Information</h3>
+                        <p className="ess-profile-section-desc">
+                          Workplace communication channels and personal telecommunication lines
+                        </p>
+                      </div>
+                    </div>
+                    {!isEditingContact && (
                       <Button
+                        id="ess-profile-contact-edit-btn"
                         variant="secondary"
                         size="sm"
-                        onClick={() => handleOpenEditEmergency(idx)}
+                        leftIcon={<BezentIcon name="edit" size={14} />}
+                        onClick={handleStartEditContact}
                       >
-                        Edit
+                        Edit Contact Details
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRemoveEmergencyContact(idx)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
+                    )}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                size="compact"
-                title="No Emergency Contacts Configured"
-                description="Designate a primary contact for urgent medical or workplace reachability."
-                primaryAction={{
-                  label: 'Add Emergency Contact',
-                  onClick: handleOpenAddEmergency,
-                }}
-              />
-            )}
-          </div>
 
-          {/* ── Supplementary Section: Family & Dependents ──────────── */}
-          <div className="ess-profile-section-panel">
-            <div className="ess-profile-section-header">
-              <div className="ess-profile-section-title-wrap">
-                <div className="ess-profile-section-icon-badge">
-                  <BezentIcon name="employees" size={16} />
-                </div>
-                <div>
-                  <h3 className="ess-profile-section-heading">Family & Dependents</h3>
-                  <p className="ess-profile-section-desc">
-                    Registered family members and eligible welfare beneficiaries
-                  </p>
-                </div>
-              </div>
-              <Button
-                id="ess-add-family-btn"
-                variant="secondary"
-                size="sm"
-                leftIcon={<BezentIcon name="add" size={14} />}
-                onClick={handleOpenAddFamily}
-              >
-                Add Family Member
-              </Button>
-            </div>
+                  {contactError && (
+                    <Alert variant="error" title="Validation Error">
+                      {contactError}
+                    </Alert>
+                  )}
 
-            {familyMembers.length > 0 ? (
-              <div className="ess-profile-emergency-grid">
-                {familyMembers.map((member, idx) => (
-                  <div key={idx} className="ess-profile-emergency-card">
-                    <div className="ess-profile-emergency-card-header">
-                      <Inline gap="xs" align="center">
-                        <BezentIcon name="employees" size={16} />
-                        <strong>{member.name}</strong>
-                      </Inline>
-                      <Badge variant="info" size="sm">
-                        {member.relationship}
-                      </Badge>
-                    </div>
-
-                    <Stack gap="xs">
-                      <div>
-                        Date of Birth:{' '}
-                        <strong>
-                          {member.dateOfBirth ? formatDate(member.dateOfBirth) : 'Not specified'}
-                        </strong>
-                      </div>
-                      {member.phone && (
-                        <div>
-                          Phone: <strong>{member.phone}</strong>
+                  {!isEditingContact ? (
+                    <div className="ess-profile-field-grid">
+                      <div className="ess-profile-field-item">
+                        <div className="ess-profile-field-label-row">
+                          <span className="ess-profile-field-label">Work Email</span>
+                          <Badge variant="neutral" size="sm">
+                            Company Managed
+                          </Badge>
                         </div>
-                      )}
-                    </Stack>
+                        <span className="ess-profile-field-value">{emp.email}</span>
+                      </div>
 
-                    <div className="ess-profile-emergency-actions">
+                      <div className="ess-profile-field-item">
+                        <div className="ess-profile-field-label-row">
+                          <span className="ess-profile-field-label">Personal Email</span>
+                        </div>
+                        <span
+                          className={`ess-profile-field-value ${!pd?.personalEmail ? 'is-empty' : ''}`}
+                        >
+                          {pd?.personalEmail || 'Not provided'}
+                        </span>
+                      </div>
+
+                      <div className="ess-profile-field-item">
+                        <div className="ess-profile-field-label-row">
+                          <span className="ess-profile-field-label">Primary / Home Phone</span>
+                        </div>
+                        <span
+                          className={`ess-profile-field-value ${!pd?.homePhone ? 'is-empty' : ''}`}
+                        >
+                          {pd?.homePhone || 'Not provided'}
+                        </span>
+                      </div>
+
+                      <div className="ess-profile-field-item">
+                        <div className="ess-profile-field-label-row">
+                          <span className="ess-profile-field-label">
+                            Alternate / Business Phone
+                          </span>
+                        </div>
+                        <span
+                          className={`ess-profile-field-value ${!pd?.businessPhone && !pd?.workPhone ? 'is-empty' : ''}`}
+                        >
+                          {pd?.businessPhone || pd?.workPhone || 'Not provided'}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Contact Edit Mode */
+                    <Stack gap="md">
+                      <FormSection title="Telecommunications & Email">
+                        <FormGrid columns={2}>
+                          <Input
+                            label="Work Email"
+                            value={emp.email}
+                            disabled
+                            helperText="Company email address is managed by corporate IT."
+                          />
+
+                          <Input
+                            label="Personal Email"
+                            placeholder="e.g. yourname@gmail.com"
+                            value={contactForm.personalEmail ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, personalEmail: e.target.value })
+                            }
+                            helperText="For communications outside company infrastructure."
+                          />
+
+                          <Input
+                            label="Primary / Home Phone"
+                            placeholder="e.g. +91 98765 43210"
+                            value={contactForm.homePhone ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, homePhone: e.target.value })
+                            }
+                            helperText="Primary mobile number for direct contact."
+                          />
+
+                          <Input
+                            label="Alternate Phone"
+                            placeholder="e.g. +91 98765 43211"
+                            value={contactForm.businessPhone ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, businessPhone: e.target.value })
+                            }
+                            helperText="Secondary contact number."
+                          />
+                        </FormGrid>
+                      </FormSection>
+
+                      <Inline gap="sm" justify="end">
+                        <Button
+                          id="ess-contact-cancel-btn"
+                          variant="secondary"
+                          onClick={handleCancelContactEdit}
+                          disabled={savingContact}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          id="ess-contact-save-btn"
+                          variant="primary"
+                          onClick={handleSaveContactDetails}
+                          loading={savingContact}
+                        >
+                          Save Contact Details
+                        </Button>
+                      </Inline>
+                    </Stack>
+                  )}
+                </div>
+
+                {/* ── Section 4: Address Information ──────────────────────── */}
+                <div className="ess-profile-section-panel">
+                  <div className="ess-profile-section-header">
+                    <div className="ess-profile-section-title-wrap">
+                      <div className="ess-profile-section-icon-badge">
+                        <BezentIcon name="location" size={16} />
+                      </div>
+                      <div>
+                        <h3 className="ess-profile-section-heading">Address Information</h3>
+                        <p className="ess-profile-section-desc">
+                          Current residential domicile and permanent records on workforce file
+                        </p>
+                      </div>
+                    </div>
+                    {!isEditingContact && (
                       <Button
+                        id="ess-profile-address-edit-btn"
                         variant="secondary"
                         size="sm"
-                        onClick={() => handleOpenEditFamily(idx)}
+                        leftIcon={<BezentIcon name="edit" size={14} />}
+                        onClick={handleStartEditContact}
                       >
-                        Edit
+                        Edit Addresses
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRemoveFamilyMember(idx)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
+                    )}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                size="compact"
-                title="No Family Members Registered"
-                description="Register dependents and beneficiaries for corporate healthcare and welfare records."
-                primaryAction={{
-                  label: 'Add Family Member',
-                  onClick: handleOpenAddFamily,
-                }}
-              />
+
+                  {!isEditingContact ? (
+                    <div className="ess-profile-field-grid">
+                      <div className="ess-profile-field-item">
+                        <div className="ess-profile-field-label-row">
+                          <span className="ess-profile-field-label">
+                            Current Residential Address
+                          </span>
+                        </div>
+                        {pd?.addressStreet ? (
+                          <div className="ess-profile-address-block">
+                            <div>{pd.addressStreet}</div>
+                            {pd.addressLine2 && <div>{pd.addressLine2}</div>}
+                            <div>
+                              {[pd.addressCity, pd.addressDistrict].filter(Boolean).join(', ')}
+                            </div>
+                            <div>
+                              {[pd.addressState, pd.addressPostalCode].filter(Boolean).join(' - ')}
+                            </div>
+                            <div>{pd.addressCountry || 'India'}</div>
+                          </div>
+                        ) : (
+                          <span className="ess-profile-field-value is-empty">
+                            No residential address specified.
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="ess-profile-field-item">
+                        <div className="ess-profile-field-label-row">
+                          <span className="ess-profile-field-label">Permanent Address</span>
+                          {pd?.isPermanentSameAsCurrent && (
+                            <Badge variant="info" size="sm">
+                              Same as Current
+                            </Badge>
+                          )}
+                        </div>
+                        {pd?.isPermanentSameAsCurrent ? (
+                          <span className="ess-profile-field-value">
+                            Identical to current residential address.
+                          </span>
+                        ) : pd?.permanentAddressStreet ? (
+                          <div className="ess-profile-address-block">
+                            <div>{pd.permanentAddressStreet}</div>
+                            {pd.permanentAddressLine2 && <div>{pd.permanentAddressLine2}</div>}
+                            <div>
+                              {[pd.permanentAddressCity, pd.permanentAddressDistrict]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </div>
+                            <div>
+                              {[pd.permanentAddressState, pd.permanentAddressPostalCode]
+                                .filter(Boolean)
+                                .join(' - ')}
+                            </div>
+                            <div>{pd.permanentAddressCountry || 'India'}</div>
+                          </div>
+                        ) : (
+                          <span className="ess-profile-field-value is-empty">
+                            No permanent address specified.
+                          </span>
+                        )}
+                        <span className="ess-profile-field-helper">
+                          Legal permanent domicile verified on identification proofs.
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Address Edit Mode */
+                    <Stack gap="md">
+                      <FormSection title="Current Residential Address">
+                        <FormGrid columns={2}>
+                          <Input
+                            label="Street Address Line 1"
+                            placeholder="House / Flat No., Building, Street Name"
+                            value={contactForm.addressStreet ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, addressStreet: e.target.value })
+                            }
+                          />
+
+                          <Input
+                            label="Street Address Line 2"
+                            placeholder="Apartment, Suite, Landmark"
+                            value={contactForm.addressLine2 ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, addressLine2: e.target.value })
+                            }
+                          />
+
+                          <Input
+                            label="City / Town"
+                            placeholder="e.g. Chennai"
+                            value={contactForm.addressCity ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, addressCity: e.target.value })
+                            }
+                          />
+
+                          <Input
+                            label="District"
+                            placeholder="e.g. Chennai"
+                            value={contactForm.addressDistrict ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, addressDistrict: e.target.value })
+                            }
+                          />
+
+                          <Input
+                            label="State / Province"
+                            placeholder="e.g. Tamil Nadu"
+                            value={contactForm.addressState ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, addressState: e.target.value })
+                            }
+                          />
+
+                          <Input
+                            label="Postal Code (PIN)"
+                            placeholder="e.g. 600001"
+                            value={contactForm.addressPostalCode ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, addressPostalCode: e.target.value })
+                            }
+                          />
+
+                          <Input
+                            label="Country"
+                            placeholder="e.g. India"
+                            value={contactForm.addressCountry ?? ''}
+                            onChange={(e) =>
+                              setContactForm({ ...contactForm, addressCountry: e.target.value })
+                            }
+                          />
+                        </FormGrid>
+                      </FormSection>
+
+                      <FormSection title="Permanent Address">
+                        <Stack gap="sm">
+                          <Checkbox
+                            id="ess-perm-same-curr"
+                            label="Permanent Address is identical to Current Residential Address"
+                            checked={contactForm.isPermanentSameAsCurrent ?? true}
+                            onChange={(e) =>
+                              setContactForm({
+                                ...contactForm,
+                                isPermanentSameAsCurrent: e.target.checked,
+                              })
+                            }
+                          />
+
+                          {!contactForm.isPermanentSameAsCurrent && (
+                            <FormGrid columns={2}>
+                              <Input
+                                label="Permanent Street Address"
+                                placeholder="Permanent house number and street"
+                                value={contactForm.permanentAddressStreet ?? ''}
+                                onChange={(e) =>
+                                  setContactForm({
+                                    ...contactForm,
+                                    permanentAddressStreet: e.target.value,
+                                  })
+                                }
+                              />
+
+                              <Input
+                                label="Permanent Address Line 2"
+                                placeholder="Apartment, Landmark"
+                                value={contactForm.permanentAddressLine2 ?? ''}
+                                onChange={(e) =>
+                                  setContactForm({
+                                    ...contactForm,
+                                    permanentAddressLine2: e.target.value,
+                                  })
+                                }
+                              />
+
+                              <Input
+                                label="Permanent City"
+                                placeholder="City"
+                                value={contactForm.permanentAddressCity ?? ''}
+                                onChange={(e) =>
+                                  setContactForm({
+                                    ...contactForm,
+                                    permanentAddressCity: e.target.value,
+                                  })
+                                }
+                              />
+
+                              <Input
+                                label="Permanent District"
+                                placeholder="District"
+                                value={contactForm.permanentAddressDistrict ?? ''}
+                                onChange={(e) =>
+                                  setContactForm({
+                                    ...contactForm,
+                                    permanentAddressDistrict: e.target.value,
+                                  })
+                                }
+                              />
+
+                              <Input
+                                label="Permanent State"
+                                placeholder="State"
+                                value={contactForm.permanentAddressState ?? ''}
+                                onChange={(e) =>
+                                  setContactForm({
+                                    ...contactForm,
+                                    permanentAddressState: e.target.value,
+                                  })
+                                }
+                              />
+
+                              <Input
+                                label="Permanent Postal Code"
+                                placeholder="PIN Code"
+                                value={contactForm.permanentAddressPostalCode ?? ''}
+                                onChange={(e) =>
+                                  setContactForm({
+                                    ...contactForm,
+                                    permanentAddressPostalCode: e.target.value,
+                                  })
+                                }
+                              />
+
+                              <Input
+                                label="Permanent Country"
+                                placeholder="Country"
+                                value={contactForm.permanentAddressCountry ?? ''}
+                                onChange={(e) =>
+                                  setContactForm({
+                                    ...contactForm,
+                                    permanentAddressCountry: e.target.value,
+                                  })
+                                }
+                              />
+                            </FormGrid>
+                          )}
+                        </Stack>
+                      </FormSection>
+
+                      <Inline gap="sm" justify="end">
+                        <Button
+                          id="ess-address-cancel-btn"
+                          variant="secondary"
+                          onClick={handleCancelContactEdit}
+                          disabled={savingContact}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          id="ess-address-save-btn"
+                          variant="primary"
+                          onClick={handleSaveContactDetails}
+                          loading={savingContact}
+                        >
+                          Save Address Details
+                        </Button>
+                      </Inline>
+                    </Stack>
+                  )}
+                </div>
+              </>
+            )}
+
+            {mobileSection !== 'personal_identity' && (
+              <>
+                {/* ── Section 5: Emergency Contacts ───────────────────────── */}
+                <div className="ess-profile-section-panel">
+                  <div className="ess-profile-section-header">
+                    <div className="ess-profile-section-title-wrap">
+                      <div className="ess-profile-section-icon-badge">
+                        <BezentIcon name="employees" size={16} />
+                      </div>
+                      <div>
+                        <h3 className="ess-profile-section-heading">Emergency Contacts</h3>
+                        <p className="ess-profile-section-desc">
+                          Designated primary and secondary contacts notified in medical or workplace
+                          exigencies
+                        </p>
+                      </div>
+                    </div>
+                    {emergencyContacts.length < 2 && (
+                      <Button
+                        id="ess-add-emergency-btn"
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<BezentIcon name="add" size={14} />}
+                        onClick={handleOpenAddEmergency}
+                      >
+                        Add Emergency Contact
+                      </Button>
+                    )}
+                  </div>
+
+                  {emergencyContacts.length > 0 ? (
+                    <div className="ess-profile-emergency-grid">
+                      {emergencyContacts.map((contact, idx) => (
+                        <div key={idx} className="ess-profile-emergency-card">
+                          <div className="ess-profile-emergency-card-header">
+                            <Inline gap="xs" align="center">
+                              <BezentIcon name="employees" size={16} />
+                              <strong>{contact.name}</strong>
+                            </Inline>
+                            <Badge
+                              variant={contact.priority === 'primary' ? 'info' : 'neutral'}
+                              size="sm"
+                            >
+                              {contact.priority === 'primary'
+                                ? 'Primary Contact'
+                                : 'Secondary Contact'}
+                            </Badge>
+                          </div>
+
+                          <Stack gap="xs">
+                            <div>
+                              Relationship: <strong>{contact.relationship}</strong>
+                            </div>
+                            <div>
+                              Phone: <strong>{contact.phone}</strong>
+                            </div>
+                            {contact.email && <div>Email: {contact.email}</div>}
+                            {contact.address && <div>Address: {contact.address}</div>}
+                          </Stack>
+
+                          <div className="ess-profile-emergency-actions">
+                            {contact.priority === 'secondary' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleSetPrimaryEmergency(idx)}
+                              >
+                                Set as Primary
+                              </Button>
+                            )}
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleOpenEditEmergency(idx)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleRemoveEmergencyContact(idx)}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      size="compact"
+                      title="No Emergency Contacts Configured"
+                      description="Designate a primary contact for urgent medical or workplace reachability."
+                      primaryAction={{
+                        label: 'Add Emergency Contact',
+                        onClick: handleOpenAddEmergency,
+                      }}
+                    />
+                  )}
+                </div>
+
+                {/* ── Supplementary Section: Family & Dependents ──────────── */}
+                <div className="ess-profile-section-panel">
+                  <div className="ess-profile-section-header">
+                    <div className="ess-profile-section-title-wrap">
+                      <div className="ess-profile-section-icon-badge">
+                        <BezentIcon name="employees" size={16} />
+                      </div>
+                      <div>
+                        <h3 className="ess-profile-section-heading">Family & Dependents</h3>
+                        <p className="ess-profile-section-desc">
+                          Registered family members and eligible welfare beneficiaries
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      id="ess-add-family-btn"
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<BezentIcon name="add" size={14} />}
+                      onClick={handleOpenAddFamily}
+                    >
+                      Add Family Member
+                    </Button>
+                  </div>
+
+                  {familyMembers.length > 0 ? (
+                    <div className="ess-profile-emergency-grid">
+                      {familyMembers.map((member, idx) => (
+                        <div key={idx} className="ess-profile-emergency-card">
+                          <div className="ess-profile-emergency-card-header">
+                            <Inline gap="xs" align="center">
+                              <BezentIcon name="employees" size={16} />
+                              <strong>{member.name}</strong>
+                            </Inline>
+                            <Badge variant="info" size="sm">
+                              {member.relationship}
+                            </Badge>
+                          </div>
+
+                          <Stack gap="xs">
+                            <div>
+                              Date of Birth:{' '}
+                              <strong>
+                                {member.dateOfBirth
+                                  ? formatDate(member.dateOfBirth)
+                                  : 'Not specified'}
+                              </strong>
+                            </div>
+                            {member.phone && (
+                              <div>
+                                Phone: <strong>{member.phone}</strong>
+                              </div>
+                            )}
+                          </Stack>
+
+                          <div className="ess-profile-emergency-actions">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleOpenEditFamily(idx)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleRemoveFamilyMember(idx)}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      size="compact"
+                      title="No Family Members Registered"
+                      description="Register dependents and beneficiaries for corporate healthcare and welfare records."
+                      primaryAction={{
+                        label: 'Add Family Member',
+                        onClick: handleOpenAddFamily,
+                      }}
+                    />
+                  )}
+                </div>
+              </>
             )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ── Tab: Professional (Seven Finalized Sections) ─────────── */}
-      {activeTab === 'professional' && profile && (
-        <EssProfessionalTab
-          profile={profile}
-          documents={documents}
-          reportingManagerDesignation={reportingManager?.designation}
-          careerHistory={careerHistory}
-          careerHistoryLoading={careerHistoryLoading}
-          careerHistoryError={careerHistoryError}
-        />
-      )}
+        {/* ── Tab: Professional (Seven Finalized Sections) ─────────── */}
+        {activeTab === 'professional' && profile && (
+          <EssProfessionalTab
+            profile={profile}
+            documents={documents}
+            reportingManagerDesignation={reportingManager?.designation}
+            careerHistory={careerHistory}
+            careerHistoryLoading={careerHistoryLoading}
+            careerHistoryError={careerHistoryError}
+          />
+        )}
 
-      {/* ── Tab: Bank & ID (Four Finalized Sections) ─────────────── */}
-      {activeTab === 'bank_id' && profile && (
-        <EssBankIdTab profile={profile} documents={documents} />
-      )}
+        {/* ── Tab: Bank & ID (Four Finalized Sections) ─────────────── */}
+        {activeTab === 'bank_id' && profile && (
+          <EssBankIdTab profile={profile} documents={documents} />
+        )}
 
-      {/* ── Tab: Change Requests (V1 Production Tab) ─────────────── */}
-      {activeTab === 'change_requests' && (
-        <EssChangeRequestsTab
-          changeRequests={changeRequests}
-          loading={loading}
-          onRefresh={loadProfile}
-          onRequestNewChange={() => handleOpenChangeRequest()}
-        />
-      )}
+        {/* ── Tab: Change Requests (V1 Production Tab) ─────────────── */}
+        {activeTab === 'change_requests' && (
+          <EssChangeRequestsTab
+            changeRequests={changeRequests}
+            loading={loading}
+            onRefresh={loadProfile}
+            onRequestNewChange={() => handleOpenChangeRequest()}
+          />
+        )}
 
-      {/* ── Tab: Privacy (V1 Production Tab) ────────────────────── */}
-      {activeTab === 'privacy' && profile && (
-        <EssPrivacyTab
-          profile={profile}
-          onNavigateToChangeRequests={() => setActiveTab('change_requests')}
-          onRequestCorrection={() => handleOpenChangeRequest()}
-        />
-      )}
+        {/* ── Tab: Privacy (V1 Production Tab) ────────────────────── */}
+        {activeTab === 'privacy' && profile && (
+          <EssPrivacyTab
+            profile={profile}
+            onNavigateToChangeRequests={() => setActiveTab('change_requests')}
+            onRequestCorrection={() => handleOpenChangeRequest()}
+          />
+        )}
+      </div>
 
       {/* ── Emergency Contact Modal ───────────────────────────────── */}
       <Modal

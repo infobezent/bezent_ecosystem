@@ -3419,6 +3419,10 @@ export const employeeLeaveRequests = mysqlTable(
     session: mysqlEnum('session', ['first_half', 'second_half']),
     calculationSnapshot: json('calculation_snapshot').$type<Record<string, unknown>>(),
     reason: varchar('reason', { length: 500 }).notNull(),
+    attachmentName: varchar('attachment_name', { length: 255 }),
+    attachmentMimeType: varchar('attachment_mime_type', { length: 100 }),
+    attachmentSizeBytes: int('attachment_size_bytes'),
+    attachmentStorageKey: varchar('attachment_storage_key', { length: 500 }),
     status: mysqlEnum('status', [
       'pending',
       'approved',

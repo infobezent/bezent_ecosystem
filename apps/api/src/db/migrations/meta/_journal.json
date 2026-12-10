@@ -449,6 +449,13 @@
       "when": 1795796444483,
       "tag": "0063_attendance_regularization_stage_approvers",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "5",
+      "when": 1796812732764,
+      "tag": "0064_simple_quasar",
+      "breakpoints": true
     }
   ]
 }

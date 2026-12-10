@@ -135,23 +135,18 @@
   -webkit-appearance: none;
   background-color: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm, 6px);
   color: var(--text-primary);
+  font: inherit;
   font-size: var(--font-size-sm, 13px);
   font-weight: var(--font-weight-medium, 500);
   cursor: pointer;
-  padding: 2px 18px 2px 6px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235f6368' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 3px center;
-  background-size: 12px;
+  padding: 4px 6px;
+  white-space: nowrap;
   transition:
     background-color var(--transition-fast, 150ms ease),
-    border-color var(--transition-fast, 150ms ease);
-  max-width: 110px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+    border-color var(--transition-fast, 150ms ease),
+    color var(--transition-fast, 150ms ease);
 }
 
 .bezent-date-picker-month-select {
@@ -231,6 +226,45 @@
   background-color: var(--accent-primary, #1a73e8);
   color: var(--accent-primary-text, #ffffff);
   font-weight: var(--font-weight-semibold, 600);
+}
+
+.bezent-date-picker-subgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.bezent-date-picker-subgrid--years {
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.bezent-date-picker-subgrid-item {
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-xs, 12.5px);
+  font-weight: var(--font-weight-medium, 500);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast, 150ms ease),
+    color var(--transition-fast, 150ms ease);
+}
+
+.bezent-date-picker-subgrid-item:hover:not(.is-selected) {
+  background-color: #e8f0fe;
+  color: #0b57d0;
+}
+
+.bezent-date-picker-subgrid-item.is-selected {
+  background-color: #1a73e8;
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .bezent-date-picker-title {
