@@ -16,6 +16,7 @@ import {
   IconButton,
   Select,
   Input,
+  LocaleDatePicker,
   SearchInput,
   Checkbox,
   Badge,
@@ -1707,19 +1708,17 @@ export function AttendanceOnDutyPage() {
                 <Grid columns={2} gap="sm">
                   <Stack gap="xs">
                     <label className="bezent-card__desc">Start Date</label>
-                    <Input
-                      type="date"
+                    <LocaleDatePicker
                       value={formStartDate}
-                      onChange={(e) => setFormStartDate(e.target.value)}
+                      onChange={(val) => setFormStartDate(val)}
                     />
                   </Stack>
                   <Stack gap="xs">
                     <label className="bezent-card__desc">End Date</label>
-                    <Input
-                      type="date"
+                    <LocaleDatePicker
                       value={formEndDate}
                       disabled={formDurationType !== 'multi_day'}
-                      onChange={(e) => setFormEndDate(e.target.value)}
+                      onChange={(val) => setFormEndDate(val)}
                     />
                   </Stack>
                 </Grid>

@@ -12,6 +12,7 @@ import {
   Grid,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Spinner,
@@ -605,13 +606,12 @@ function CalendarDrawer({
                 <CardTitle>Add Holiday</CardTitle>
                 <Grid columns={3} gap="md">
                   <FormField label="Date" htmlFor="holDate" required>
-                    <Input
+                    <LocaleDatePicker
                       id="holDate"
-                      type="date"
-                      min={calendar.cycleStart}
-                      max={calendar.cycleEnd}
+                      minDate={calendar.cycleStart}
+                      maxDate={calendar.cycleEnd}
                       value={date}
-                      onChange={(e) => setDate(e.target.value)}
+                      onChange={(val) => setDate(val)}
                     />
                   </FormField>
                   <FormField label="Name" htmlFor="holName" required>

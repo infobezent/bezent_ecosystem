@@ -6,6 +6,7 @@ import {
   FormGrid,
   Inline,
   Input,
+  LocaleDatePicker,
   Select,
   Stack,
 } from '../../../../design-system/components';
@@ -219,10 +220,9 @@ export function EmployeeProfileEditForm({
               </FormField>
 
               <FormField label="Date of Birth">
-                <Input
-                  type="date"
+                <LocaleDatePicker
                   value={formData.dateOfBirth}
-                  onChange={(e) => updateField('dateOfBirth', e.target.value)}
+                  onChange={(val) => updateField('dateOfBirth', val)}
                 />
               </FormField>
 

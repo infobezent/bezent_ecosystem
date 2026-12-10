@@ -17,6 +17,7 @@ import {
   TableCell,
   TableHeaderCell,
   Input,
+  LocaleDatePicker,
   SearchInput,
   Select,
   Checkbox,
@@ -865,11 +866,10 @@ export function DailyAttendanceLogPage() {
               >
                 <BezentIcon name="chevronLeft" size={14} />
               </Button>
-              <Input
-                type="date"
-                aria-label="Date"
+              <LocaleDatePicker
+                ariaLabel="Date"
                 value={date}
-                onChange={(e) => handleDateChange(e.target.value)}
+                onChange={(val) => handleDateChange(val)}
               />
               <Button
                 variant="outline"

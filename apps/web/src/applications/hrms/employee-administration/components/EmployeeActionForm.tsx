@@ -4,6 +4,7 @@ import {
   FormGrid,
   FormSection,
   Input,
+  LocaleDatePicker,
   SearchInput,
   Select,
   Stack,
@@ -174,12 +175,7 @@ export function EmployeeActionForm({
         error={error}
       >
         {field.kind === 'date' ? (
-          <Input
-            id={id}
-            type="date"
-            value={value}
-            onChange={(e) => setValue(field.key, e.target.value)}
-          />
+          <LocaleDatePicker id={id} value={value} onChange={(val) => setValue(field.key, val)} />
         ) : (
           <Select
             id={id}
@@ -298,11 +294,10 @@ export function EmployeeActionForm({
                 required
                 error={errors.effectiveDate}
               >
-                <Input
+                <LocaleDatePicker
                   id="employee-action-effective-date"
-                  type="date"
                   value={form.effectiveDate}
-                  onChange={(e) => onChange({ ...form, effectiveDate: e.target.value })}
+                  onChange={(val) => onChange({ ...form, effectiveDate: val })}
                 />
               </FormField>
             )}

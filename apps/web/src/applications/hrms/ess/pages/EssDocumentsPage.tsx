@@ -24,6 +24,7 @@ import {
   EmptyState,
   Select,
   Input,
+  LocaleDatePicker,
   Divider,
   type BadgeVariant,
 } from '../../../../design-system/components';
@@ -348,11 +349,10 @@ export function EssDocumentsPage() {
                   onChange={(e) => setDocumentNumber(e.target.value)}
                 />
 
-                <Input
+                <LocaleDatePicker
                   label="Expiry Date (If applicable)"
-                  type="date"
                   value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
+                  onChange={(val) => setExpiryDate(val)}
                 />
               </Grid>
             </FormGrid>

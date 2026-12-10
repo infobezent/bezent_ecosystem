@@ -19,6 +19,7 @@ import {
   CountrySelect,
   TimezoneSelect,
   InternationalPhoneInput,
+  LocaleDatePicker,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
 import {
@@ -921,16 +922,15 @@ export function CreateTenantPage({
                   ]}
                 />
                 {cfg.activationMode === 'scheduled' && (
-                  <Input
+                  <LocaleDatePicker
                     label="Activation Date (Customer Timezone)"
-                    type="date"
                     value={cfg.scheduledDate}
-                    onChange={(e) => {
+                    onChange={(val) => {
                       setSubscriptionsConfig((prev) => ({
                         ...prev,
                         [appCode]: {
                           ...prev[appCode],
-                          scheduledDate: e.target.value,
+                          scheduledDate: val,
                         },
                       }));
                       invalidatePreflight();

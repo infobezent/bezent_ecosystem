@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Switch } from '../../../../design-system/components';
+import { Button, LocaleDatePicker, Switch } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
   EMPTY_MONTHLY_ATTENDANCE_FILTERS,
@@ -455,34 +455,20 @@ export const MonthlyAttendanceFilterDrawer: React.FC<MonthlyAttendanceFilterDraw
             )}
           </div>
           <div className="bezent-att-filter-date-range-grid">
-            <div className="bezent-att-filter-number-field">
-              <label htmlFor="monthly-filter-hl-from" className="bezent-att-filter-sublabel">
-                From
-              </label>
-              <input
-                id="monthly-filter-hl-from"
-                type="date"
-                className="bezent-att-filter-date-input"
-                value={draft.highlightDateFrom}
-                placeholder={`${selectedMonth}-01`}
-                onChange={(e) =>
-                  setDraft((prev) => ({ ...prev, highlightDateFrom: e.target.value }))
-                }
-              />
-            </div>
-            <div className="bezent-att-filter-number-field">
-              <label htmlFor="monthly-filter-hl-to" className="bezent-att-filter-sublabel">
-                To
-              </label>
-              <input
-                id="monthly-filter-hl-to"
-                type="date"
-                className="bezent-att-filter-date-input"
-                value={draft.highlightDateTo}
-                placeholder={`${selectedMonth}-28`}
-                onChange={(e) => setDraft((prev) => ({ ...prev, highlightDateTo: e.target.value }))}
-              />
-            </div>
+            <LocaleDatePicker
+              id="monthly-filter-hl-from"
+              label="From"
+              value={draft.highlightDateFrom}
+              placeholder={`${selectedMonth}-01`}
+              onChange={(val) => setDraft((prev) => ({ ...prev, highlightDateFrom: val }))}
+            />
+            <LocaleDatePicker
+              id="monthly-filter-hl-to"
+              label="To"
+              value={draft.highlightDateTo}
+              placeholder={`${selectedMonth}-28`}
+              onChange={(val) => setDraft((prev) => ({ ...prev, highlightDateTo: val }))}
+            />
           </div>
           <p className="bezent-att-filter-helper-text">
             Highlights matching grid columns only without filtering rows.

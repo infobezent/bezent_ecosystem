@@ -3,6 +3,7 @@ import {
   FormSection,
   FormGrid,
   Input,
+  LocaleDatePicker,
   Select,
   Button,
   Badge,
@@ -427,7 +428,7 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
       case 'skills.levelDate':
         return (
           <RegistrationField key={key} fieldKey={key} value={levelDate}>
-            <Input type="date" value={levelDate} onChange={(e) => setLevelDate(e.target.value)} />
+            <LocaleDatePicker value={levelDate} onChange={(val) => setLevelDate(val)} />
           </RegistrationField>
         );
       case 'skills.yearsOfExperience':

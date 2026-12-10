@@ -3,6 +3,7 @@ import {
   FormSection,
   FormGrid,
   Input,
+  LocaleDatePicker,
   Select,
   Checkbox,
   Button,
@@ -473,11 +474,10 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             htmlFor="acc-salary-effective-date"
             span={span}
           >
-            <Input
+            <LocaleDatePicker
               id="acc-salary-effective-date"
-              type="date"
               value={salaryEffectiveDate}
-              onChange={(e) => updateSalaryDetails({ salaryEffectiveDate: e.target.value })}
+              onChange={(val) => updateSalaryDetails({ salaryEffectiveDate: val })}
             />
           </RegistrationField>
         );

@@ -11,6 +11,7 @@ import {
   Grid,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Spinner,
@@ -440,19 +441,17 @@ function RuleModal({
           <Stack gap="md">
             <Grid columns={2} gap="md">
               <FormField label="From" htmlFor="rrFrom" required>
-                <Input
+                <LocaleDatePicker
                   id="rrFrom"
-                  type="date"
                   value={str(config.startDate)}
-                  onChange={(e) => setField('startDate', e.target.value)}
+                  onChange={(val) => setField('startDate', val)}
                 />
               </FormField>
               <FormField label="To" htmlFor="rrTo" required>
-                <Input
+                <LocaleDatePicker
                   id="rrTo"
-                  type="date"
                   value={str(config.endDate)}
-                  onChange={(e) => setField('endDate', e.target.value)}
+                  onChange={(val) => setField('endDate', val)}
                 />
               </FormField>
               <FormField label="Applies To" htmlFor="rrScope">

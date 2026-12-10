@@ -5,7 +5,7 @@ import {
   Card,
   EmptyState,
   Inline,
-  Input,
+  LocaleDatePicker,
   SearchInput,
   Table,
   TableBody,
@@ -182,23 +182,21 @@ export function MyLeaveRequestsSection({
               />
             </div>
             <div className="ess-leave-date-filter">
-              <Input
-                type="date"
-                aria-label="Filter from date"
+              <LocaleDatePicker
+                ariaLabel="Filter from date"
                 value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
+                onChange={(val) => {
+                  setFromDate(val);
                   setPage(1);
                 }}
               />
             </div>
             <div className="ess-leave-date-filter">
-              <Input
-                type="date"
-                aria-label="Filter to date"
+              <LocaleDatePicker
+                ariaLabel="Filter to date"
                 value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
+                onChange={(val) => {
+                  setToDate(val);
                   setPage(1);
                 }}
               />

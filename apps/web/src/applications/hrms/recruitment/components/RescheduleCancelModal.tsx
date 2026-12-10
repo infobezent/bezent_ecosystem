@@ -5,6 +5,7 @@ import {
   FormGrid,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Stack,
   Textarea,
@@ -84,7 +85,7 @@ export function RescheduleCancelModal({
         {isReschedule && (
           <FormGrid columns={2} gap="md">
             <FormField label="New Date" required>
-              <Input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+              <LocaleDatePicker value={newDate} onChange={(val) => setNewDate(val)} />
             </FormField>
 
             <FormField label="New Slot (Start - End)" required>

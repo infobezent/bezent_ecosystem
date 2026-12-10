@@ -11,6 +11,7 @@ import {
   Grid,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Spinner,
@@ -354,11 +355,10 @@ function RuleDrawer({
                 />
               </FormField>
               <FormField label="Effective From" htmlFor="acFrom" required>
-                <Input
+                <LocaleDatePicker
                   id="acFrom"
-                  type="date"
                   value={effectiveFrom}
-                  onChange={(e) => setEffectiveFrom(e.target.value)}
+                  onChange={(val) => setEffectiveFrom(val)}
                 />
               </FormField>
             </Grid>
@@ -605,11 +605,10 @@ function YearEndPanel({ canManage }: { canManage: boolean }) {
         )}
         <Inline gap="sm" align="end">
           <FormField label="Leave Year Starting" htmlFor="yeStart">
-            <Input
+            <LocaleDatePicker
               id="yeStart"
-              type="date"
               value={cycleStart}
-              onChange={(e) => setCycleStart(e.target.value)}
+              onChange={(val) => setCycleStart(val)}
             />
           </FormField>
           <Button

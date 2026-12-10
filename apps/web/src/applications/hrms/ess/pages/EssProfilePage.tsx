@@ -17,6 +17,7 @@ import {
   FormGrid,
   Select,
   Input,
+  LocaleDatePicker,
   Checkbox,
   ProgressBar,
   Tabs,
@@ -2258,11 +2259,10 @@ export function EssProfilePage() {
                 options={RELATIONSHIP_OPTIONS}
               />
 
-              <Input
-                type="date"
+              <LocaleDatePicker
                 label="Date of Birth"
                 value={familyForm.dateOfBirth ?? ''}
-                onChange={(e) => setFamilyForm({ ...familyForm, dateOfBirth: e.target.value })}
+                onChange={(val) => setFamilyForm({ ...familyForm, dateOfBirth: val })}
                 helperText="Format: YYYY-MM-DD. Cannot be in the future."
               />
 
@@ -2425,11 +2425,10 @@ export function EssProfilePage() {
                       options={RELATIONSHIP_OPTIONS}
                     />
                   ) : changeField === 'dateOfBirth' ? (
-                    <Input
-                      type="date"
+                    <LocaleDatePicker
                       label="Proposed Date of Birth"
                       value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
+                      onChange={(val) => setChangeProposedValue(val)}
                     />
                   ) : (
                     <Input

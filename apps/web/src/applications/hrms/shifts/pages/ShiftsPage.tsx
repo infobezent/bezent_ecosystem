@@ -24,6 +24,7 @@ import {
   Tabs,
   Toolbar,
   Divider,
+  LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
@@ -1011,21 +1012,17 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
 
           <Grid columns={2} gap="sm">
             <Stack gap="xs">
-              <label className="text-xs font-semibold text-slate-700">Effective Start Date *</label>
-              <Input
-                type="date"
+              <LocaleDatePicker
+                label="Effective Start Date *"
                 value={asgnStartDate}
-                onChange={(e) => setAsgnStartDate(e.target.value)}
+                onChange={(val) => setAsgnStartDate(val)}
               />
             </Stack>
             <Stack gap="xs">
-              <label className="text-xs font-semibold text-slate-700">
-                Effective End Date (Optional)
-              </label>
-              <Input
-                type="date"
+              <LocaleDatePicker
+                label="Effective End Date (Optional)"
                 value={asgnEndDate}
-                onChange={(e) => setAsgnEndDate(e.target.value)}
+                onChange={(val) => setAsgnEndDate(val)}
               />
             </Stack>
           </Grid>
@@ -1069,11 +1066,10 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
           </p>
 
           <Stack gap="xs">
-            <label className="text-xs font-semibold text-slate-700">Effective End Date *</label>
-            <Input
-              type="date"
+            <LocaleDatePicker
+              label="Effective End Date *"
               value={endAsgnDate}
-              onChange={(e) => setEndAsgnDate(e.target.value)}
+              onChange={(val) => setEndAsgnDate(val)}
             />
           </Stack>
 
