@@ -344,8 +344,7 @@ export class SupabaseStorageProvider implements FileStorageProvider {
       ''
     ).trim();
     this.bucket = (options.bucket ?? process.env.SUPABASE_STORAGE_BUCKET ?? '').trim();
-    this.publicBucket =
-      options.publicBucket ?? process.env.SUPABASE_STORAGE_PUBLIC === 'true';
+    this.publicBucket = options.publicBucket ?? process.env.SUPABASE_STORAGE_PUBLIC === 'true';
     this.apiPublicBaseUrl = (options.apiPublicBaseUrl || '/api/v1/platform/media').replace(
       /\/+$/,
       '',
