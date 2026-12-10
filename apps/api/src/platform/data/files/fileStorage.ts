@@ -337,7 +337,13 @@ export class SupabaseStorageProvider implements FileStorageProvider {
 
   constructor(options: SupabaseStorageOptions = {}) {
     const rawUrl = (options.url ?? process.env.SUPABASE_URL ?? '').trim();
-    this.supabaseUrl = rawUrl.replace(/\/+$/, '');
+    if (rawUrl) {
+      const parsed = new URL(rawUrl);
+      const normalizedHost = parsed.hostname.replace(/\.storage\.supabase\.co$/i, '.supabase.co');
+      this.supabaseUrl = `${parsed.protocol}//${normalizedHost}${parsed.port ? `:${parsed.port}` : ''}`;
+    } else {
+      this.supabaseUrl = '';
+    }
     this.serviceRoleKey = (
       options.serviceRoleKey ??
       process.env.SUPABASE_SERVICE_ROLE_KEY ??
