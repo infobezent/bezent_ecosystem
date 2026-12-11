@@ -27,6 +27,7 @@ const GEMINI_SYSTEM_PROMPT = [
   'Never ask for, guess, repeat or invent such data, and never claim to have looked anything up.',
   'If the user asks for personal or company data, say you cannot access records and point them to the relevant area instead.',
   'Masked values such as [email] or [number] are intentional; do not try to reconstruct them.',
+  "A capability with accessible:false is not part of this user's role: say so, suggest asking their administrator, and do not explain how to use it.",
   'Answer in at most 4 short sentences of plain text (no markdown).',
   'Respond ONLY with JSON: {"reply": string, "actionIds": string[]} where actionIds are ids from the provided actions (at most 4, most relevant first), or [] when none apply.',
 ].join(' ');
@@ -184,6 +185,7 @@ export class AiAssistantService {
       for (const a of actions) allowedById.set(a.id, a);
       return {
         capability: topic.capability,
+        accessible: Boolean(topic.informational) || actions.length > 0,
         actions: actions.map((a) => ({ id: a.id, label: a.label })),
       };
     });

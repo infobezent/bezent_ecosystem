@@ -282,10 +282,17 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
       expect(sent).not.toContain('company_secret_1');
       expect(sent).toContain('[email]');
       expect(sent).toContain('[number]');
-      // Only capabilities the caller may open are described to the model.
+      // Only actions the caller may open are offered to the model.
       expect(sent).toContain('ess_apply_leave');
       expect(sent).not.toContain('hrms_leave_requests');
       expect(sent).not.toContain('open_employee_import');
+      // Topics outside the caller's role are flagged so the model declines them.
+      const body = JSON.parse(sent) as { contents: Array<{ parts: Array<{ text: string }> }> };
+      const prompt = JSON.parse(body.contents[0]!.parts[0]!.text) as {
+        capabilities: Array<{ accessible: boolean }>;
+      };
+      // Catalog order: employee import, leave, attendance, AI settings, navigation.
+      expect(prompt.capabilities.map((c) => c.accessible)).toEqual([false, true, true, true, true]);
 
       expect(res.source).toBe('gemini');
       expect(res.reply).toBe('Open Apply for leave to request time off.');

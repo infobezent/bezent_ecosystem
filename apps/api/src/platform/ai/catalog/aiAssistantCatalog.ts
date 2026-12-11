@@ -46,6 +46,12 @@ export interface AiAssistantTopicDefinition {
   /** Lower-case words/phrases matched against the normalized question. */
   keywords: readonly string[];
   actions: readonly AiAssistantActionDefinition[];
+  /**
+   * True when every caller may get an explanation (e.g. AI status, their own
+   * workspaces). Otherwise the topic counts as available to a caller only when
+   * they can open at least one of its actions.
+   */
+  informational?: boolean;
   /** Deterministic local answer for this caller. */
   answer: (ctx: AiAssistantAnswerContext) => string;
 }
@@ -268,6 +274,7 @@ const ATTENDANCE_TOPIC: AiAssistantTopicDefinition = {
 const AI_SETTINGS_TOPIC: AiAssistantTopicDefinition = {
   id: 'ai_settings',
   capability: 'Explain whether BEZENT AI is on and how it treats company data.',
+  informational: true,
   keywords: [
     'ai',
     'bezent ai',
@@ -299,6 +306,7 @@ const AI_SETTINGS_TOPIC: AiAssistantTopicDefinition = {
 const NAVIGATION_TOPIC: AiAssistantTopicDefinition = {
   id: 'navigation',
   capability: 'Find and open the BEZENT workspaces the user has access to.',
+  informational: true,
   keywords: [
     'navigate',
     'navigation',
