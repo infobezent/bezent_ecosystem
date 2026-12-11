@@ -26,6 +26,7 @@ platformRouter.use(authRouter);
 // Mounted before the Super Admin routers: several of them apply
 // requireSuperAdmin to every request that reaches them.
 platformRouter.use(accessRouter);
+platformRouter.use('/ai', aiSettingsRouter);
 platformRouter.use(dashboardRouter);
 platformRouter.use(tenantRouter);
 platformRouter.use(planRouter);
@@ -39,4 +40,3 @@ platformRouter.use(moduleRouter);
 platformRouter.use(userRouter);
 platformRouter.use(auditRouter);
 platformRouter.use(governanceRouter);
-platformRouter.use('/ai', aiSettingsRouter);
