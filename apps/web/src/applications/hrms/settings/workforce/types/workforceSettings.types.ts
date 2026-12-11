@@ -180,7 +180,8 @@ export type WorkforceCategoryId =
   | 'ob-notify'
   | 'lc-probation'
   | 'lc-transfer'
-  | 'lc-offboard';
+  | 'lc-offboard'
+  | 'ai-config';
 
 /** Accepts both canonical category ids and legacy coarse tab ids for deep-link compatibility. */
 export type WorkforceTabId =

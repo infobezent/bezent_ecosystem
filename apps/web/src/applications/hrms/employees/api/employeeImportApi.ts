@@ -5,6 +5,7 @@ export interface ImportOptions {
   skipDuplicates?: boolean;
   sendInvitations?: boolean;
   autoGenerateId?: boolean;
+  smartImport?: boolean;
 }
 
 export interface ImportIssue {

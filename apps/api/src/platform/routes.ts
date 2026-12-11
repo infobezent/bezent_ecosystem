@@ -16,6 +16,7 @@ import { mediaRouter } from './data/routes/media.routes.js';
 import { planRouter } from './plans/routes/plan.routes.js';
 import { subscriptionRouter } from './subscriptions/routes/subscription.routes.js';
 import { entitlementRouter } from './entitlements/routes/entitlement.routes.js';
+import { aiSettingsRouter } from './ai/routes/aiSettings.routes.js';
 
 export const platformRouter = Router();
 
@@ -38,3 +39,4 @@ platformRouter.use(moduleRouter);
 platformRouter.use(userRouter);
 platformRouter.use(auditRouter);
 platformRouter.use(governanceRouter);
+platformRouter.use('/ai', aiSettingsRouter);
