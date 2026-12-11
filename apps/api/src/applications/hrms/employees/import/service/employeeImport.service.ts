@@ -63,7 +63,15 @@ export class EmployeeImportService {
       if (file.fileFormat === 'csv') {
         const { Readable } = await import('node:stream');
         const stream = Readable.from(file.buffer);
-        await workbook.csv.read(stream);
+        // Keep every CSV cell as the text the customer wrote. ExcelJS's
+        // default mapper converts numeric-looking text to numbers (dropping a
+        // phone's leading "+" and leading zeros in IDs / postal codes) and
+        // date-looking text to local-midnight Dates (which toISOString() below
+        // shifts a day early on servers east of UTC). Values are validated as
+        // text further down, exactly like the string cells of the XLSX template.
+        await workbook.csv.read(stream, {
+          map: (datum: string) => (datum === '' ? null : datum),
+        });
       } else {
         // ExcelJS load expects Buffer
         await workbook.xlsx.load(
