@@ -1,8 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import ExcelJS from 'exceljs';
-import { EmployeeTemplateService } from '../service/employeeTemplate.service.js';
+import {
+  EmployeeTemplateService,
+  BASIC_TEMPLATE_COLUMNS,
+  COMPLETE_TEMPLATE_COLUMNS,
+  type TemplateColumnDef,
+} from '../service/employeeTemplate.service.js';
 import { EmployeeImportService } from '../service/employeeImport.service.js';
 import type { EmployeeImportRepository } from '../repository/employeeImport.repository.js';
+import type { ParsedEmployeeRow } from '../types/employeeImport.types.js';
 import { BadRequestError } from '../../../../../app/errors/AppError.js';
 
 describe('EmployeeTemplateService', () => {
@@ -553,5 +559,135 @@ describe('EmployeeImportService Validation & Processing', () => {
 
     const allIssues = summary.rows.flatMap((r) => r.issues);
     expect(allIssues.length).toBe(0);
+  });
+});
+
+describe('EmployeeImportService header mapping', () => {
+  type PersistedImportRow = { rawData: { _parsed: ParsedEmployeeRow } };
+
+  const createService = () => {
+    const repo = {
+      createImport: vi.fn().mockImplementation((data) => Promise.resolve({ ...data })),
+      createImportRows: vi.fn<(rows: PersistedImportRow[]) => Promise<void>>(),
+    };
+    const db = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      }),
+    };
+    const service = new EmployeeImportService(repo as unknown as EmployeeImportRepository, db);
+    return { repo, service };
+  };
+
+  const validateCsv = (service: EmployeeImportService, lines: string[]) => {
+    const csv = lines.join('\n');
+    return service.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+      fileName: 'headers.csv',
+      fileFormat: 'csv',
+      fileSize: Buffer.byteLength(csv),
+      buffer: Buffer.from(csv),
+    });
+  };
+
+  it('keeps the employee phone and sets the emergency contact phone when both columns are present', async () => {
+    const { repo, service } = createService();
+
+    // "Phone Number" comes first, so a mis-mapped "Emergency Contact Number"
+    // would overwrite it (columns are applied in order). Phone numbers are
+    // spaced so ExcelJS's CSV reader keeps them as text rather than numbers.
+    const summary = await validateCsv(service, [
+      'First Name,Work Email,Date of Joining,Employment Type,Phone Number,Emergency Contact Name,Emergency Contact Number,Relationship',
+      'Arun,arun@example.com,2026-01-15,Full-Time,+91 98765 43210,Pooja Sharma,+91 98765 43211,Spouse',
+    ]);
+
+    expect(summary.rows).toHaveLength(1);
+    expect(summary.rows[0]?.status).toBe('valid');
+    expect(summary.rows[0]?.rawData).toMatchObject({
+      phone: '+91 98765 43210',
+      emergencyContactName: 'Pooja Sharma',
+      emergencyContactPhone: '+91 98765 43211',
+      emergencyContactRelationship: 'Spouse',
+    });
+
+    // The persisted parsed payload is what processImport() writes to the
+    // employee record and the employee's emergency contact.
+    const parsed = repo.createImportRows.mock.calls[0]?.[0][0]?.rawData._parsed;
+    expect(parsed?.phone).toBe('+91 98765 43210');
+    expect(parsed?.emergencyContactName).toBe('Pooja Sharma');
+    expect(parsed?.emergencyContactPhone).toBe('+91 98765 43211');
+    expect(parsed?.emergencyContactRelationship).toBe('Spouse');
+  });
+
+  it.each([
+    ['Emergency Contact Number', 'emergencyContactPhone'],
+    ['Emergency Contact Phone', 'emergencyContactPhone'],
+    ['Emergency Phone', 'emergencyContactPhone'],
+    ['Emergency Mobile', 'emergencyContactPhone'],
+    ['Emergency Contact', 'emergencyContactPhone'],
+    ['Emergency Contact Name', 'emergencyContactName'],
+    ['Emergency Name', 'emergencyContactName'],
+    ['Emergency Contact Relationship', 'emergencyContactRelationship'],
+    // An unrecognised emergency column must not land on the employee's own field.
+    ['Emergency Contact City', 'emergencycontactcity'],
+    ['Phone Number', 'phone'],
+    ['Phone', 'phone'],
+    ['Mobile', 'phone'],
+    ['Contact Number', 'phone'],
+  ])('maps the "%s" header to %s', async (header, key) => {
+    const { service } = createService();
+    const summary = await validateCsv(service, [
+      `First Name,Work Email,${header}`,
+      'Arun,arun@example.com,+91 98765 43211',
+    ]);
+
+    expect(summary.rows[0]?.rawData).toEqual({
+      firstName: 'Arun',
+      workEmail: 'arun@example.com',
+      [key]: '+91 98765 43211',
+    });
+  });
+
+  const templates: Array<['basic' | 'complete', TemplateColumnDef[]]> = [
+    ['basic', BASIC_TEMPLATE_COLUMNS],
+    ['complete', COMPLETE_TEMPLATE_COLUMNS],
+  ];
+
+  describe.each(templates)('official %s template round-trip', (type, columns) => {
+    let rawData: Record<string, unknown> = {};
+
+    beforeAll(async () => {
+      // Generate the real template (headers + sample row of example values)
+      // and feed it straight back into the importer.
+      const orgRepo = {
+        getMasters: vi.fn().mockResolvedValue({
+          departments: [],
+          designations: [],
+          locations: [],
+          companies: [],
+        }),
+      };
+      const templateService = new EmployeeTemplateService(
+        orgRepo as unknown as ConstructorParameters<typeof EmployeeTemplateService>[0],
+      );
+      const workbook = await templateService.generateWorkbook('tenant_1', 'comp_1', type);
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      const { service } = createService();
+      const summary = await service.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+        fileName: `template-${type}.xlsx`,
+        fileFormat: 'xlsx',
+        fileSize: buffer.length,
+        buffer,
+      });
+      rawData = summary.rows[0]?.rawData ?? {};
+    });
+
+    it.each(columns)('maps $header to $key', ({ key, example }) => {
+      expect(rawData[key]).toBe(example);
+    });
+
+    it('maps every template column to its own distinct field', () => {
+      expect(Object.keys(rawData).sort()).toEqual(columns.map((c) => c.key).sort());
+    });
   });
 });
