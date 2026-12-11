@@ -1,0 +1,382 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import express, {
+  type NextFunction,
+  type Request as ExpressRequest,
+  type Response as ExpressResponse,
+} from 'express';
+import request from 'supertest';
+import {
+  AiAssistantService,
+  maskForExternalModel,
+  matchTopic,
+} from '../service/aiAssistant.service.js';
+import type { AiSettingsService } from '../service/aiSettings.service.js';
+import { AiAssistantController } from '../controller/aiAssistant.controller.js';
+import { errorHandler } from '../../../app/errors/errorHandler.js';
+import type { AiCallerScope } from '../types/ai.types.js';
+import type { CompanyAccess } from '../../access/types/access.types.js';
+
+type RuntimeConfig = Awaited<ReturnType<AiSettingsService['resolveRuntimeConfig']>>;
+
+function runtimeConfig(overrides: Partial<RuntimeConfig> = {}): RuntimeConfig {
+  return {
+    enabled: true,
+    strictLocalOnly: true,
+    provider: 'gemini',
+    model: 'gemini-2.5-flash',
+    apiKey: 'AIza-test-key',
+    features: { smartEmployeeImport: true },
+    ...overrides,
+  };
+}
+
+function serviceWith(cfg: RuntimeConfig): AiAssistantService {
+  const settings = {
+    resolveRuntimeConfig: vi.fn().mockResolvedValue(cfg),
+  } as unknown as AiSettingsService;
+  return new AiAssistantService(settings);
+}
+
+/** Self-service only: no HRMS workspace, no admin permissions. */
+const ESS_EMPLOYEE: AiCallerScope = {
+  workspaces: ['ess'],
+  permissions: [
+    'ess.profile.view',
+    'ess.leave.view',
+    'ess.leave.apply',
+    'ess.attendance.view',
+    'ess.attendance.mark',
+  ],
+};
+
+/** HR administrator: HRMS workspace with settings and employee-create rights. */
+const HR_MANAGER: AiCallerScope = {
+  workspaces: ['hrms'],
+  permissions: [
+    'hrms.employees.view',
+    'hrms.employees.create',
+    'hrms.leave.view',
+    'hrms.leave.approve',
+    'hrms.attendance.view',
+    'hrms.attendance.regularize',
+    'hrms.settings.view',
+    'hrms.settings.manage',
+  ],
+};
+
+/** Line manager: HRMS workspace, team leave/attendance only — no settings, no import. */
+const LINE_MANAGER: AiCallerScope = {
+  workspaces: ['hrms'],
+  permissions: [
+    'hrms.team.view',
+    'hrms.employees.view',
+    'hrms.leave.view',
+    'hrms.leave.approve',
+    'hrms.attendance.view',
+    'hrms.attendance.regularize',
+  ],
+};
+
+const paths = (actions: Array<{ path: string }>) => actions.map((a) => a.path);
+
+function geminiResponse(body: unknown, ok = true): Response {
+  return {
+    ok,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(body) }] } }] }),
+  } as unknown as Response;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
+  describe('disabled company AI', () => {
+    it('returns a helpful message pointing admins to Settings → Workforce → AI & Import', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const svc = serviceWith(runtimeConfig({ enabled: false, strictLocalOnly: false }));
+
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'How do I apply leave?' });
+
+      expect(res.source).toBe('local');
+      expect(res.reply).toContain('turned off');
+      expect(res.reply).toContain('Settings → Workforce → AI & Import');
+      expect(paths(res.suggestedActions)).toEqual([
+        '/hrms/settings?module=workforce&tab=ai-config',
+      ]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not offer the settings shortcut to callers who cannot open settings', async () => {
+      const svc = serviceWith(runtimeConfig({ enabled: false }));
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'hello' });
+      expect(res.reply).toContain('Settings → Workforce → AI & Import');
+      expect(res.suggestedActions).toEqual([]);
+    });
+  });
+
+  describe('strict local-only mode', () => {
+    it('never makes an external call, even with an API key configured', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: true, apiKey: 'AIza-live-key' }));
+
+      for (const message of [
+        'What can I do here?',
+        'How do I import employees?',
+        'How do I apply for leave?',
+        'Fix a missing attendance punch',
+        'Is AI enabled for my company?',
+        'Show me salary of ravi@example.com +91 98765 43210',
+      ]) {
+        const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message });
+        expect(res.source).toBe('local');
+        expect(res.reply.length).toBeGreaterThan(0);
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('answers locally (no external call) when AI is on but no API key exists', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: null }));
+
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'Is AI on?' });
+
+      expect(res.source).toBe('local');
+      expect(res.reply).toContain('no Gemini API key');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('reports strict local-only status for AI settings questions', async () => {
+      const svc = serviceWith(runtimeConfig());
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, {
+        message: 'Is AI enabled for my company?',
+      });
+      expect(res.reply).toContain('strict local-only');
+      expect(paths(res.suggestedActions)).toEqual([
+        '/hrms/settings?module=workforce&tab=ai-config',
+      ]);
+    });
+  });
+
+  describe('permission-scoped answers and actions', () => {
+    let svc: AiAssistantService;
+    beforeEach(() => {
+      svc = serviceWith(runtimeConfig());
+    });
+
+    it('gives a self-service employee only ESS leave shortcuts', async () => {
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, {
+        message: 'How do I apply for leave?',
+      });
+      expect(paths(res.suggestedActions)).toEqual(['/ess/leave', '/ess/leave/calendar']);
+      expect(res.reply).toContain('Apply for leave');
+    });
+
+    it('gives an HR manager HRMS leave shortcuts and never ESS ones', async () => {
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, {
+        message: 'How do I apply for leave?',
+      });
+      expect(paths(res.suggestedActions)).toEqual([
+        '/hrms/leave/overview',
+        '/hrms/leave/requests',
+        '/hrms/settings?module=leave',
+      ]);
+    });
+
+    it('hides settings shortcuts from a line manager without settings permissions', async () => {
+      const res = await svc.chat('t_1', 'c_1', LINE_MANAGER, {
+        message: 'Fix a missing attendance punch',
+      });
+      expect(paths(res.suggestedActions)).toEqual([
+        '/hrms/attendance/overview',
+        '/hrms/attendance/regularization',
+      ]);
+      expect(res.reply).not.toContain('Settings → Attendance');
+    });
+
+    it('explains, without shortcuts, that employee import needs a permission the caller lacks', async () => {
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, {
+        message: 'How do I import employees from excel?',
+      });
+      expect(res.suggestedActions).toEqual([]);
+      expect(res.reply).toContain('does not include that permission');
+    });
+
+    it('offers employee import to callers who can create employees', async () => {
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, {
+        message: 'How do I import employees?',
+      });
+      expect(paths(res.suggestedActions)).toEqual([
+        '/hrms/workforce/employees/import',
+        '/hrms/workforce/employees/import/history',
+        '/hrms/settings?module=workforce&tab=ai-config',
+      ]);
+    });
+
+    it('honours legacy permission aliases', async () => {
+      const res = await svc.chat(
+        't_1',
+        'c_1',
+        { workspaces: ['hrms'], permissions: ['hrms.leave.read'] },
+        { message: 'leave balance' },
+      );
+      expect(paths(res.suggestedActions)).toEqual(['/hrms/leave/overview']);
+    });
+
+    it('never grants an action without the workspace, even with the permission', async () => {
+      const res = await svc.chat(
+        't_1',
+        'c_1',
+        { workspaces: [], permissions: HR_MANAGER.permissions },
+        { message: 'leave' },
+      );
+      expect(res.suggestedActions).toEqual([]);
+    });
+
+    it('lists only the workspaces the caller can open for navigation questions', async () => {
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'What can I do here?' });
+      expect(res.reply).toContain('Employee Self-Service');
+      expect(res.reply).not.toContain('HRMS');
+      expect(paths(res.suggestedActions)).toEqual(['/ess/dashboard']);
+    });
+  });
+
+  describe('topic matching', () => {
+    it.each([
+      ['How do I import employees?', 'employee_import'],
+      ['Upload a CSV', 'employee_import'],
+      ['How do I apply for leave?', 'leave'],
+      ['request time-off next week', 'leave'],
+      ['Fix a missing attendance punch', 'attendance'],
+      ['how to apply comp-off', 'attendance'],
+      ['Is AI enabled for my company?', 'ai_settings'],
+      ['What can I do here?', 'navigation'],
+      ['tell me a joke', 'navigation'],
+    ])('%s → %s', (message, topicId) => {
+      expect(matchTopic(message).id).toBe(topicId);
+    });
+  });
+
+  describe('Gemini mode (zero-PII)', () => {
+    it('sends only the masked question and allowed capabilities, and filters model-picked actions', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        geminiResponse({
+          reply: 'Open Apply for leave to request time off.',
+          actionIds: ['hrms_leave_requests', 'ess_apply_leave', 'made_up_action'],
+        }),
+      );
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
+
+      const res = await svc.chat('tenant_secret_1', 'company_secret_1', ESS_EMPLOYEE, {
+        message: 'I am ravi.kumar@acme.example, phone +91 98765 43210, can I take leave?',
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      expect(String(url)).toContain('generativelanguage.googleapis.com');
+      expect(String(url)).toContain('gemini-2.5-flash');
+      const sent = String((init as RequestInit).body);
+      expect(sent).not.toContain('ravi.kumar@acme.example');
+      expect(sent).not.toContain('98765');
+      expect(sent).not.toContain('tenant_secret_1');
+      expect(sent).not.toContain('company_secret_1');
+      expect(sent).toContain('[email]');
+      expect(sent).toContain('[number]');
+      // Only capabilities the caller may open are described to the model.
+      expect(sent).toContain('ess_apply_leave');
+      expect(sent).not.toContain('hrms_leave_requests');
+      expect(sent).not.toContain('open_employee_import');
+
+      expect(res.source).toBe('gemini');
+      expect(res.reply).toBe('Open Apply for leave to request time off.');
+      expect(paths(res.suggestedActions)).toEqual(['/ess/leave']);
+    });
+
+    it('falls back to the local answer when the provider fails', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(geminiResponse({}, false));
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
+
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'leave' });
+
+      expect(res.source).toBe('local');
+      expect(paths(res.suggestedActions)).toContain('/hrms/leave/overview');
+    });
+
+    it('falls back to the local answer when the provider is unreachable', async () => {
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'));
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
+
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'attendance' });
+
+      expect(res.source).toBe('local');
+      expect(paths(res.suggestedActions)).toEqual(['/ess/attendance']);
+    });
+
+    it('uses the local shortcuts when the model picks none', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        geminiResponse({ reply: 'You can request leave in self-service.', actionIds: [] }),
+      );
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
+
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'leave' });
+
+      expect(res.source).toBe('gemini');
+      expect(paths(res.suggestedActions)).toEqual(['/ess/leave', '/ess/leave/calendar']);
+    });
+  });
+
+  it('masks emails and number sequences before anything leaves BEZENT', () => {
+    expect(maskForExternalModel('mail a.b@c.io or call 044-2345 6789, acct 1234567890')).toBe(
+      'mail [email] or call [number], acct [number]',
+    );
+    expect(maskForExternalModel('apply 3 days of leave')).toBe('apply 3 days of leave');
+  });
+
+  describe('HTTP contract', () => {
+    function appFor(scope: AiCallerScope, cfg: RuntimeConfig) {
+      const app = express();
+      app.use(express.json());
+      // Stands in for requirePlatformAuth + requireCompanyContext (covered end
+      // to end in aiAssistantChatApi.test.ts against MySQL).
+      app.use((req: ExpressRequest, _res: ExpressResponse, next: NextFunction) => {
+        req.companyContext = { tenantId: 't_1', companyId: 'c_1' };
+        req.access = {
+          tenantId: 't_1',
+          companyId: 'c_1',
+          permissions: [...scope.permissions],
+          workspaces: [...scope.workspaces],
+        } as unknown as CompanyAccess;
+        next();
+      });
+      const controller = new AiAssistantController(serviceWith(cfg));
+      app.post('/chat', controller.chat);
+      app.use(errorHandler);
+      return app;
+    }
+
+    it('returns { data: { reply, source, suggestedActions } }', async () => {
+      const res = await request(appFor(ESS_EMPLOYEE, runtimeConfig()))
+        .post('/chat')
+        .send({ message: 'How do I apply for leave?' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({
+        reply: expect.any(String),
+        source: 'local',
+        suggestedActions: [
+          { label: 'Apply for leave', path: '/ess/leave' },
+          { label: 'My leave calendar', path: '/ess/leave/calendar' },
+        ],
+      });
+    });
+
+    it.each([[{}], [{ message: '   ' }], [{ message: 42 }], [{ message: 'x'.repeat(1001) }]])(
+      'rejects an invalid body %#',
+      async (body) => {
+        const res = await request(appFor(ESS_EMPLOYEE, runtimeConfig())).post('/chat').send(body);
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      },
+    );
+  });
+});
