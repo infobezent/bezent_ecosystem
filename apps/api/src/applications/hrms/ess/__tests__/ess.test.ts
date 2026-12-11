@@ -745,12 +745,23 @@ describe('Employee Self Service (ESS) Backend API (Phase 3)', () => {
     let createdLeaveId: string;
     let casualLeaveTypeId: string;
 
-    // Upcoming Thursday/Friday at least two weeks out, so the dates never age out of the
-    // booking windows and always contain exactly two working days.
+    // An upcoming Thursday whose Thu..Sat window (exactly two working days) stays inside
+    // the current leave year (calendar year). Crossing into the next year is rejected
+    // with LEAVE_CROSSES_YEAR, and the workspace only shows balances for the cycle that
+    // contains today, so the window must not leave the current year. Prefer a Thursday
+    // at least two weeks out (well clear of the booking windows); late in the year,
+    // when that would cross into next year, use the nearest upcoming Thursday instead.
     const thursday = (() => {
-      const d = new Date(Date.now() + 14 * 86_400_000);
-      while (d.getUTCDay() !== 4) d.setUTCDate(d.getUTCDate() + 1);
-      return d;
+      const currentYear = new Date().getUTCFullYear();
+      const firstThursdayFrom = (offsetDays: number) => {
+        const d = new Date(Date.now() + offsetDays * 86_400_000);
+        while (d.getUTCDay() !== 4) d.setUTCDate(d.getUTCDate() + 1);
+        return d;
+      };
+      const windowFitsYear = (thu: Date) =>
+        new Date(thu.getTime() + 2 * 86_400_000).getUTCFullYear() === currentYear;
+      const preferred = firstThursdayFrom(14);
+      return windowFitsYear(preferred) ? preferred : firstThursdayFrom(1);
     })();
     const thu = isoDay(thursday);
     const fri = isoDay(new Date(thursday.getTime() + 86_400_000));
