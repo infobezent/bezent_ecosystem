@@ -380,6 +380,32 @@ make the dashboard look populated"), not a regression from the previous
 **Approval:** _pending — awaiting explicit user approval per Article 4
 before any implementation begins._
 
+<a id="adr-021"></a>
+
+### ADR-021 — Explicit rejection of unknown or inactive emails on OTP request (amends ADR-018)
+
+**Context:** ADR-018 specified that `POST /platform/auth/otp/request` should
+return the same `202` challenge shape for unknown or inactive accounts to
+prevent account enumeration. In practice, users mistyping their work email
+or unregistered users attempting to sign in silently land on the OTP entry
+screen and wait indefinitely for an email that is never sent.
+
+**Decision:**
+
+1. Amend ADR-018 item 2: `POST /platform/auth/otp/request` checks whether the
+   email belongs to an active user (or an active pending invitation that
+   provisions an active user) **before** creating a challenge or sending an
+   OTP email.
+2. If no active account exists, the endpoint throws `BadRequestError('Invalid email', 'INVALID_EMAIL')` (`400`) and sends nothing.
+3. Existing per-email and per-IP rate limits remain in place ahead of the user
+   lookup so probing cannot bypass rate limiting.
+
+**Consequences:** Trades away anti-enumeration on `/platform/auth/otp/request`
+in exchange for immediate user feedback (`"Invalid email"`) when an email is
+not registered or not active.
+
+**Approval:** explicit, approved by the user on 2026-12-11 per Article 4.
+
 ## Recording a new ADR
 
 Adding ADR-017 and beyond follows the process defined in
