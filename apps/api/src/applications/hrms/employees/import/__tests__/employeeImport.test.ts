@@ -1,8 +1,23 @@
-import { describe, it, expect, vi, beforeEach, type Mock, type MockInstance } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  beforeAll,
+  type Mock,
+  type MockInstance,
+} from 'vitest';
 import ExcelJS from 'exceljs';
-import { EmployeeTemplateService } from '../service/employeeTemplate.service.js';
+import {
+  EmployeeTemplateService,
+  BASIC_TEMPLATE_COLUMNS,
+  COMPLETE_TEMPLATE_COLUMNS,
+  type TemplateColumnDef,
+} from '../service/employeeTemplate.service.js';
 import { EmployeeImportService } from '../service/employeeImport.service.js';
 import type { EmployeeImportRepository } from '../repository/employeeImport.repository.js';
+import type { ParsedEmployeeRow } from '../types/employeeImport.types.js';
 import { BadRequestError } from '../../../../../app/errors/AppError.js';
 import { EmailService } from '../../../../../platform/email/service/email.service.js';
 import type {
@@ -175,6 +190,110 @@ describe('EmployeeImportService Validation & Processing', () => {
     const dupRow = summary.rows.find((r) => r.status === 'duplicate');
     expect(dupRow).toBeDefined();
     expect(dupRow?.issues[0]?.category).toBe('duplicate');
+  });
+
+  describe('cell value fidelity', () => {
+    const emptyDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      }),
+    };
+
+    // A zone east of UTC: a value parsed as local midnight and then serialised
+    // with toISOString() lands on the previous day here, even when CI runs in UTC.
+    const inTimeZone = async <T>(tz: string, run: () => Promise<T>): Promise<T> => {
+      const original = process.env.TZ;
+      process.env.TZ = tz;
+      try {
+        return await run();
+      } finally {
+        if (original === undefined) delete process.env.TZ;
+        else process.env.TZ = original;
+      }
+    };
+
+    const validateCsv = (lines: string[]) => {
+      const csv = lines.join('\n');
+      return importService.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+        fileName: 'fidelity.csv',
+        fileFormat: 'csv',
+        fileSize: Buffer.byteLength(csv),
+        buffer: Buffer.from(csv),
+      });
+    };
+
+    beforeEach(() => {
+      importService = new EmployeeImportService(mockRepo as EmployeeImportRepository, emptyDb);
+    });
+
+    it('keeps CSV values exactly as written instead of coercing them to numbers or dates', async () => {
+      const summary = await inTimeZone('Asia/Kolkata', () =>
+        validateCsv([
+          'Employee ID,First Name,Middle Name,Work Email,Phone Number,Date of Joining,Employment Type,Date of Birth,Postal Code',
+          '00123,Arun, ,arun@example.com,+919876543210,2026-01-15,Full-Time,1995-06-20,012345',
+        ]),
+      );
+
+      expect(summary.rows[0]?.status).toBe('valid');
+      // The whitespace-only Middle Name is blank, not coerced to "0".
+      expect(summary.rows[0]?.rawData).toEqual({
+        employeeNumber: '00123',
+        firstName: 'Arun',
+        workEmail: 'arun@example.com',
+        phone: '+919876543210',
+        dateOfJoining: '2026-01-15',
+        employmentType: 'Full-Time',
+        dateOfBirth: '1995-06-20',
+        postalCode: '012345',
+      });
+
+      // The persisted parsed payload is what processImport() writes.
+      const persisted = vi.mocked(mockRepo.createImportRows!).mock.calls[0]?.[0][0];
+      const parsed = (persisted?.rawData as { _parsed?: ParsedEmployeeRow } | undefined)?._parsed;
+      expect(parsed).toMatchObject({
+        employeeNumber: '00123',
+        phone: '+919876543210',
+        dateOfJoining: '2026-01-15',
+        dateOfBirth: '1995-06-20',
+        postalCode: '012345',
+      });
+      expect(parsed?.middleName).toBeUndefined();
+    });
+
+    it('reports a non-ISO CSV date instead of silently reinterpreting it', async () => {
+      // Previously "05-03-2026" was read as MM-DD-YYYY (3 May) and converted,
+      // so a DD-MM-YYYY date (5 March) was imported as the wrong day.
+      const summary = await validateCsv([
+        'First Name,Work Email,Date of Joining,Employment Type',
+        'Arun,arun@example.com,05-03-2026,Full-Time',
+      ]);
+
+      expect(summary.rows[0]?.rawData?.dateOfJoining).toBe('05-03-2026');
+      expect(summary.rows[0]?.status).toBe('error');
+      expect(summary.rows[0]?.issues).toContainEqual(
+        expect.objectContaining({ category: 'format', field: 'Date of Joining' }),
+      );
+    });
+
+    it('reads XLSX date cells as the same calendar day whatever the server time zone', async () => {
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Employee Data');
+      sheet.addRow(['First Name', 'Work Email', 'Date of Joining', 'Employment Type']);
+      sheet.addRow(['Arun', 'arun@example.com', new Date(Date.UTC(2026, 0, 15)), 'Full-Time']);
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      const summary = await inTimeZone('Asia/Kolkata', () =>
+        importService.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+          fileName: 'dates.xlsx',
+          fileFormat: 'xlsx',
+          fileSize: buffer.length,
+          buffer,
+        }),
+      );
+
+      expect(summary.rows[0]?.rawData?.dateOfJoining).toBe('2026-01-15');
+      expect(summary.rows[0]?.status).toBe('valid');
+    });
   });
 
   it('updates Instructions-sheet description for Reporting Manager ID per Amendment 4', async () => {
@@ -823,5 +942,135 @@ describe('EmployeeImportService portal invitations (sendInvitations)', () => {
     expect(res.invitationsSent).toBe(0);
     expect(res.invitationsFailed).toBe(2);
     expect(res.invitationFailures.every((f) => f.stage === 'provisioning')).toBe(true);
+  });
+});
+
+describe('EmployeeImportService header mapping', () => {
+  type PersistedImportRow = { rawData: { _parsed: ParsedEmployeeRow } };
+
+  const createService = () => {
+    const repo = {
+      createImport: vi.fn().mockImplementation((data) => Promise.resolve({ ...data })),
+      createImportRows: vi.fn<(rows: PersistedImportRow[]) => Promise<void>>(),
+    };
+    const db = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      }),
+    };
+    const service = new EmployeeImportService(repo as unknown as EmployeeImportRepository, db);
+    return { repo, service };
+  };
+
+  const validateCsv = (service: EmployeeImportService, lines: string[]) => {
+    const csv = lines.join('\n');
+    return service.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+      fileName: 'headers.csv',
+      fileFormat: 'csv',
+      fileSize: Buffer.byteLength(csv),
+      buffer: Buffer.from(csv),
+    });
+  };
+
+  it('keeps the employee phone and sets the emergency contact phone when both columns are present', async () => {
+    const { repo, service } = createService();
+
+    // "Phone Number" comes first, so a mis-mapped "Emergency Contact Number"
+    // would overwrite it (columns are applied in order). Phone numbers are
+    // spaced so ExcelJS's CSV reader keeps them as text rather than numbers.
+    const summary = await validateCsv(service, [
+      'First Name,Work Email,Date of Joining,Employment Type,Phone Number,Emergency Contact Name,Emergency Contact Number,Relationship',
+      'Arun,arun@example.com,2026-01-15,Full-Time,+91 98765 43210,Pooja Sharma,+91 98765 43211,Spouse',
+    ]);
+
+    expect(summary.rows).toHaveLength(1);
+    expect(summary.rows[0]?.status).toBe('valid');
+    expect(summary.rows[0]?.rawData).toMatchObject({
+      phone: '+91 98765 43210',
+      emergencyContactName: 'Pooja Sharma',
+      emergencyContactPhone: '+91 98765 43211',
+      emergencyContactRelationship: 'Spouse',
+    });
+
+    // The persisted parsed payload is what processImport() writes to the
+    // employee record and the employee's emergency contact.
+    const parsed = repo.createImportRows.mock.calls[0]?.[0][0]?.rawData._parsed;
+    expect(parsed?.phone).toBe('+91 98765 43210');
+    expect(parsed?.emergencyContactName).toBe('Pooja Sharma');
+    expect(parsed?.emergencyContactPhone).toBe('+91 98765 43211');
+    expect(parsed?.emergencyContactRelationship).toBe('Spouse');
+  });
+
+  it.each([
+    ['Emergency Contact Number', 'emergencyContactPhone'],
+    ['Emergency Contact Phone', 'emergencyContactPhone'],
+    ['Emergency Phone', 'emergencyContactPhone'],
+    ['Emergency Mobile', 'emergencyContactPhone'],
+    ['Emergency Contact', 'emergencyContactPhone'],
+    ['Emergency Contact Name', 'emergencyContactName'],
+    ['Emergency Name', 'emergencyContactName'],
+    ['Emergency Contact Relationship', 'emergencyContactRelationship'],
+    // An unrecognised emergency column must not land on the employee's own field.
+    ['Emergency Contact City', 'emergencycontactcity'],
+    ['Phone Number', 'phone'],
+    ['Phone', 'phone'],
+    ['Mobile', 'phone'],
+    ['Contact Number', 'phone'],
+  ])('maps the "%s" header to %s', async (header, key) => {
+    const { service } = createService();
+    const summary = await validateCsv(service, [
+      `First Name,Work Email,${header}`,
+      'Arun,arun@example.com,+91 98765 43211',
+    ]);
+
+    expect(summary.rows[0]?.rawData).toEqual({
+      firstName: 'Arun',
+      workEmail: 'arun@example.com',
+      [key]: '+91 98765 43211',
+    });
+  });
+
+  const templates: Array<['basic' | 'complete', TemplateColumnDef[]]> = [
+    ['basic', BASIC_TEMPLATE_COLUMNS],
+    ['complete', COMPLETE_TEMPLATE_COLUMNS],
+  ];
+
+  describe.each(templates)('official %s template round-trip', (type, columns) => {
+    let rawData: Record<string, unknown> = {};
+
+    beforeAll(async () => {
+      // Generate the real template (headers + sample row of example values)
+      // and feed it straight back into the importer.
+      const orgRepo = {
+        getMasters: vi.fn().mockResolvedValue({
+          departments: [],
+          designations: [],
+          locations: [],
+          companies: [],
+        }),
+      };
+      const templateService = new EmployeeTemplateService(
+        orgRepo as unknown as ConstructorParameters<typeof EmployeeTemplateService>[0],
+      );
+      const workbook = await templateService.generateWorkbook('tenant_1', 'comp_1', type);
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      const { service } = createService();
+      const summary = await service.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+        fileName: `template-${type}.xlsx`,
+        fileFormat: 'xlsx',
+        fileSize: buffer.length,
+        buffer,
+      });
+      rawData = summary.rows[0]?.rawData ?? {};
+    });
+
+    it.each(columns)('maps $header to $key', ({ key, example }) => {
+      expect(rawData[key]).toBe(example);
+    });
+
+    it('maps every template column to its own distinct field', () => {
+      expect(Object.keys(rawData).sort()).toEqual(columns.map((c) => c.key).sort());
+    });
   });
 });

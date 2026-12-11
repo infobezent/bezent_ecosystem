@@ -93,7 +93,15 @@ export class EmployeeImportService {
       if (file.fileFormat === 'csv') {
         const { Readable } = await import('node:stream');
         const stream = Readable.from(file.buffer);
-        await workbook.csv.read(stream);
+        // Keep every CSV cell as the text the customer wrote. ExcelJS's
+        // default mapper converts numeric-looking text to numbers (dropping a
+        // phone's leading "+" and leading zeros in IDs / postal codes) and
+        // date-looking text to local-midnight Dates (which toISOString() below
+        // shifts a day early on servers east of UTC). Values are validated as
+        // text further down, exactly like the string cells of the XLSX template.
+        await workbook.csv.read(stream, {
+          map: (datum: string) => (datum === '' ? null : datum),
+        });
       } else {
         // ExcelJS load expects Buffer
         await workbook.xlsx.load(
@@ -1129,6 +1137,25 @@ export class EmployeeImportService {
 
   private normalizeHeader(header: string): string {
     const clean = header.toLowerCase().replace(/[^a-z0-9]/g, '');
+    // Emergency-contact columns are resolved before anything else. Their
+    // headers embed generic tokens that the employee's own fields below would
+    // otherwise claim ("Emergency Contact Number" contains "contactnumber",
+    // "Emergency Phone" contains "phone"), and because columns are applied in
+    // order the emergency value would silently overwrite the employee's own
+    // Phone Number. An emergency column we do not recognise is left unmapped
+    // rather than allowed to fall through onto an employee field.
+    if (clean.includes('emergency')) {
+      if (clean.includes('relation')) return 'emergencyContactRelationship';
+      if (clean.includes('name')) return 'emergencyContactName';
+      if (
+        clean.includes('phone') ||
+        clean.includes('mobile') ||
+        clean.includes('number') ||
+        clean.endsWith('contact')
+      )
+        return 'emergencyContactPhone';
+      return clean;
+    }
     if (clean.includes('employeenumber') || clean.includes('employeeid') || clean === 'empid')
       return 'employeeNumber';
     if (clean.includes('firstname')) return 'firstName';
@@ -1174,10 +1201,6 @@ export class EmployeeImportService {
     if (clean.includes('country')) return 'country';
     if (clean.includes('postalcode') || clean.includes('zip') || clean.includes('pincode'))
       return 'postalCode';
-    if (clean.includes('emergencycontactname') || clean.includes('emergencyname'))
-      return 'emergencyContactName';
-    if (clean.includes('emergencycontactnumber') || clean.includes('emergencyphone'))
-      return 'emergencyContactPhone';
     if (clean.includes('relationship')) return 'emergencyContactRelationship';
     if (clean.includes('skills')) return 'skills';
     if (clean.includes('notes') || clean.includes('remarks')) return 'notes';

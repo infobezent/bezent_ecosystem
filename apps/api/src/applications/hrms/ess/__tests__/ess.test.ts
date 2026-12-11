@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import { createApp } from '../../../../app/server/createApp.js';
@@ -53,6 +53,46 @@ function ceilingWindowFrom(anchor: Date): { start: string; end: string } {
   return { start, end };
 }
 
+/**
+ * The clock the Leave Management block runs on and the Thursday whose Thu..Sat window
+ * (exactly two working days) it books.
+ *
+ * The window must lie inside the leave year (calendar year) that contains the clock's
+ * "today": a request crossing years is rejected with LEAVE_CROSSES_YEAR, and the ESS
+ * workspace only shows balances for today's cycle. It must also lie in the future:
+ * the default leave go-live date is the company's creation date (the CI seed date)
+ * and backdating is limited. So: prefer a Thursday at least two weeks out; late in the
+ * year fall back to the nearest upcoming Thursday; and in the last days of December,
+ * when no upcoming Thu..Sat is left in the year, move the clock forward to 1 January
+ * of the next year. Pure and DB-free so the year-end case can be regression-tested
+ * without running the suite in late December.
+ */
+function leaveScenarioFrom(realNow: Date): { now: Date; shifted: boolean; thursday: Date } {
+  const thursdayInYearOf = (now: Date): Date | null => {
+    const year = now.getUTCFullYear();
+    const firstThursdayFrom = (offsetDays: number) => {
+      const d = new Date(now.getTime() + offsetDays * 86_400_000);
+      while (d.getUTCDay() !== 4) d.setUTCDate(d.getUTCDate() + 1);
+      return d;
+    };
+    const fitsYear = (thu: Date) =>
+      new Date(thu.getTime() + 2 * 86_400_000).getUTCFullYear() === year;
+    const preferred = firstThursdayFrom(14);
+    if (fitsYear(preferred)) return preferred;
+    const nearest = firstThursdayFrom(1);
+    return fitsYear(nearest) ? nearest : null;
+  };
+
+  const thursday = thursdayInYearOf(realNow);
+  if (thursday) return { now: realNow, shifted: false, thursday };
+
+  // 06:00 UTC: the same calendar date in UTC and in the company's local time zone.
+  const now = new Date(Date.UTC(realNow.getUTCFullYear() + 1, 0, 1, 6));
+  const nextYearThursday = thursdayInYearOf(now);
+  if (!nextYearThursday) throw new Error('No Thu..Sat leave window from 1 January');
+  return { now, shifted: true, thursday: nextYearThursday };
+}
+
 describe('ceilingWindowFrom (leave-year boundary safety)', () => {
   it('leaves a mid-year window unchanged', () => {
     const { start, end } = ceilingWindowFrom(new Date('2026-06-04T00:00:00.000Z'));
@@ -84,6 +124,48 @@ describe('ceilingWindowFrom (leave-year boundary safety)', () => {
     );
     expect(start).toBe('2027-01-04');
     expect(end).toBe('2027-01-15');
+  });
+});
+
+describe('leaveScenarioFrom (leave-year boundary safety)', () => {
+  const at = (day: string) => leaveScenarioFrom(new Date(`${day}T09:00:00.000Z`));
+
+  it('keeps the real clock and books two weeks out mid-year', () => {
+    const { now, shifted, thursday } = at('2026-06-04');
+    expect(shifted).toBe(false);
+    expect(isoDay(now)).toBe('2026-06-04');
+    expect(isoDay(thursday)).toBe('2026-06-18');
+  });
+
+  it('falls back to the nearest Thursday when two weeks out would cross the year', () => {
+    const { shifted, thursday } = at('2026-12-11');
+    expect(shifted).toBe(false);
+    expect(isoDay(thursday)).toBe('2026-12-17');
+  });
+
+  it('moves the clock to 1 January when no Thu..Sat is left in the year', () => {
+    const { now, shifted, thursday } = at('2026-12-28');
+    expect(shifted).toBe(true);
+    expect(isoDay(now)).toBe('2027-01-01');
+    expect(isoDay(thursday)).toBe('2027-01-21');
+  });
+
+  it('books a future Thu..Sat inside the clock year on every day of 2026-2028', () => {
+    for (let t = Date.UTC(2026, 0, 1, 9); t < Date.UTC(2029, 0, 1); t += 86_400_000) {
+      const realNow = new Date(t);
+      const { now, shifted, thursday } = leaveScenarioFrom(realNow);
+      const saturday = new Date(thursday.getTime() + 2 * 86_400_000);
+      expect(thursday.getUTCDay()).toBe(4);
+      expect(isoDay(thursday) > isoDay(now)).toBe(true);
+      expect(saturday.getUTCFullYear()).toBe(now.getUTCFullYear());
+      if (shifted) {
+        // Only ever forward (never before the go-live / seed date), by at most 9 days.
+        expect(now.getTime()).toBeGreaterThan(realNow.getTime());
+        expect(now.getTime() - realNow.getTime()).toBeLessThanOrEqual(9 * 86_400_000);
+      } else {
+        expect(now).toBe(realNow);
+      }
+    }
   });
 });
 
@@ -745,13 +827,23 @@ describe('Employee Self Service (ESS) Backend API (Phase 3)', () => {
     let createdLeaveId: string;
     let casualLeaveTypeId: string;
 
-    // Upcoming Thursday/Friday at least two weeks out, so the dates never age out of the
-    // booking windows and always contain exactly two working days.
-    const thursday = (() => {
-      const d = new Date(Date.now() + 14 * 86_400_000);
-      while (d.getUTCDay() !== 4) d.setUTCDate(d.getUTCDate() + 1);
-      return d;
-    })();
+    // A future Thu..Sat window (exactly two working days) inside the current leave year;
+    // in the last days of December the block runs on a clock moved to 1 January (see
+    // leaveScenarioFrom).
+    const scenario = leaveScenarioFrom(new Date());
+    const thursday = scenario.thursday;
+
+    beforeAll(async () => {
+      if (!scenario.shifted) return;
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      vi.setSystemTime(scenario.now);
+      // Sessions last 24 hours, so sign in again on the moved clock.
+      employeeToken = (await signInForTest('ess_emp@test.example')).token;
+    });
+
+    afterAll(() => {
+      if (scenario.shifted) vi.useRealTimers();
+    });
     const thu = isoDay(thursday);
     const fri = isoDay(new Date(thursday.getTime() + 86_400_000));
     const sat = isoDay(new Date(thursday.getTime() + 2 * 86_400_000));
