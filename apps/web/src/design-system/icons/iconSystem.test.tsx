@@ -139,4 +139,19 @@ describe('BEZENT Icon System — Google Material Symbols Outlined (ADR-015)', ()
       expect(html).toContain(`>${expectedGlyph}</span>`);
     }
   });
+
+  it('Alert status icons resolve to proper Material Symbols instead of dashboard fallback', () => {
+    const alertExpectations: Record<string, string> = {
+      check: 'check',
+      alertTriangle: 'warning',
+      alertCircle: 'error',
+      info: 'info',
+    };
+
+    for (const [name, expectedGlyph] of Object.entries(alertExpectations)) {
+      expect(getMaterialSymbolGlyph(name)).toBe(expectedGlyph);
+      const html = renderToStaticMarkup(<BezentIcon name={name as BezentIconName} />);
+      expect(html).toContain(`>${expectedGlyph}</span>`);
+    }
+  });
 });
