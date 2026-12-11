@@ -295,10 +295,12 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     });
 
     it('locks a challenge after too many wrong codes, even for the right code afterwards', async () => {
+      const requested = await requestCode(email(USERS.lockout));
+      expect(requested.status).toBe(202);
       const [challenge] = await getDb()
         .select()
         .from(authOtpChallenges)
-        .where(eq(authOtpChallenges.email, email(USERS.lockout)));
+        .where(eq(authOtpChallenges.id, requested.body.data.challengeId));
       const code = await codeSentTo(email(USERS.lockout));
       const wrong = code === '000000' ? '111111' : '000000';
 
@@ -344,12 +346,12 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
       expect(Number(again.headers['retry-after'])).toBeGreaterThan(0);
     });
 
-    it('never emails a suspended account and never signs it in', async () => {
+    it('never emails a suspended account and rejects with Invalid email', async () => {
       const res = await requestCode(email(USERS.suspended));
-      expect(res.status).toBe(202);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_EMAIL');
+      expect(res.body.error.message).toBe('Invalid email');
       expect(await emailOutboxRepository.latestFor(email(USERS.suspended))).toBeNull();
-      const attempt = await verify(res.body.data.challengeId, '123456');
-      expect(attempt.status).toBe(401);
     });
 
     it('blocks an account suspended between request and verification', async () => {
