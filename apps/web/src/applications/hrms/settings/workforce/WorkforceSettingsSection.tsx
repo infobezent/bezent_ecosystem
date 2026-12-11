@@ -125,6 +125,7 @@ const WORKFORCE_TABS: TabItem[] = [
   { id: 'lc-probation', label: 'Probation' },
   { id: 'lc-transfer', label: 'Transfers' },
   { id: 'lc-offboard', label: 'Offboarding' },
+  { id: 'ai-config', label: 'AI & Import' },
 ];
 
 export function WorkforceSettingsSection({
