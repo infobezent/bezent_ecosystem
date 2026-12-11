@@ -88,6 +88,15 @@ export interface ValidationSummary {
   }>;
 }
 
+/** Why a portal invitation could not be delivered to one imported employee. */
+export interface ImportInvitationFailure {
+  employeeId: string;
+  employeeNumber: string;
+  workEmail: string;
+  stage: 'provisioning' | 'email';
+  reason: string;
+}
+
 export interface ProcessImportResult {
   importId: string;
   totalRecords: number;
@@ -96,4 +105,14 @@ export interface ProcessImportResult {
   errorRecords: number;
   status: 'completed' | 'completed_with_errors' | 'failed';
   message: string;
+  /** Whether `ImportOptions.sendInvitations` was set for this run. */
+  invitationsRequested: boolean;
+  invitationsSent: number;
+  invitationsFailed: number;
+  /**
+   * Imported employees not invited because their status is not eligible for
+   * ESS sign-in (`pending_activation`). Always 0 when invitations are off.
+   */
+  invitationsSkipped: number;
+  invitationFailures: ImportInvitationFailure[];
 }
