@@ -43,6 +43,14 @@ export interface ValidationSummary {
   rows: ImportRowItem[];
 }
 
+export interface ImportInvitationFailure {
+  employeeId: string;
+  employeeNumber: string;
+  workEmail: string;
+  stage: 'provisioning' | 'email';
+  reason: string;
+}
+
 export interface ProcessImportResult {
   importId: string;
   totalRecords: number;
@@ -51,6 +59,13 @@ export interface ProcessImportResult {
   errorRecords: number;
   status: 'completed' | 'completed_with_errors' | 'failed';
   message: string;
+  /** Whether portal invitations were requested for this import. */
+  invitationsRequested: boolean;
+  invitationsSent: number;
+  invitationsFailed: number;
+  /** Imported as Pending Activation, so not yet invited (ESS rejects that status). */
+  invitationsSkipped: number;
+  invitationFailures: ImportInvitationFailure[];
 }
 
 export interface EmployeeImportRecord {
