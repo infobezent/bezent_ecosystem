@@ -37,7 +37,19 @@ describe.skipIf(!isDatabaseConfigured)(
     const reviewerEmpId = 'emp_co_reviewer_001';
     const reviewerUserId = 'usr_co_reviewer_operator';
     const reviewerEmail = 'co.reviewer@bezent-test.example';
-    const testDate = '2026-10-11'; // Sunday (weekly off)
+    const recentSunday = (): string => {
+      const d = new Date();
+      d.setUTCHours(0, 0, 0, 0);
+      const daysSinceSunday = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+      d.setUTCDate(d.getUTCDate() - daysSinceSunday);
+      return d.toISOString().slice(0, 10);
+    };
+    const futureDate = (daysAhead: number): string => {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + daysAhead);
+      return d.toISOString().slice(0, 10);
+    };
+    const testDate = recentSunday(); // Sunday (weekly off), always within claim window
     let testRequestId: string;
     let testEntitlementId: string;
     let testOtSettlementId: string;
@@ -454,7 +466,7 @@ describe.skipIf(!isDatabaseConfigured)(
         earnedDays: '1.00',
         earnedMinutes: 480,
         validFrom: '2026-10-01',
-        expiresAt: '2026-12-31',
+        expiresAt: futureDate(60),
         status: 'active',
       });
 
