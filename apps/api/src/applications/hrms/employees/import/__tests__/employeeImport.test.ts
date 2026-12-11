@@ -1,4 +1,13 @@
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  beforeAll,
+  type Mock,
+  type MockInstance,
+} from 'vitest';
 import ExcelJS from 'exceljs';
 import {
   EmployeeTemplateService,
@@ -10,6 +19,12 @@ import { EmployeeImportService } from '../service/employeeImport.service.js';
 import type { EmployeeImportRepository } from '../repository/employeeImport.repository.js';
 import type { ParsedEmployeeRow } from '../types/employeeImport.types.js';
 import { BadRequestError } from '../../../../../app/errors/AppError.js';
+import { EmailService } from '../../../../../platform/email/service/email.service.js';
+import type {
+  EmailMessage,
+  EmailTransport,
+} from '../../../../../platform/email/types/email.types.js';
+import type { provisionUserForEmployee } from '../../service/employeeUserBridge.service.js';
 
 describe('EmployeeTemplateService', () => {
   let templateService: EmployeeTemplateService;
@@ -663,6 +678,270 @@ describe('EmployeeImportService Validation & Processing', () => {
 
     const allIssues = summary.rows.flatMap((r) => r.issues);
     expect(allIssues.length).toBe(0);
+  });
+});
+
+describe('EmployeeImportService portal invitations (sendInvitations)', () => {
+  const importRows = [
+    {
+      id: 'row_active',
+      importId: 'imp_inv',
+      rowNumber: 2,
+      status: 'valid' as const,
+      rawData: {
+        _parsed: {
+          employeeNumber: 'EMP-101',
+          firstName: 'Asha',
+          lastName: 'Rao',
+          workEmail: 'asha@example.com',
+          dateOfJoining: '2026-01-05',
+          employmentType: 'full_time',
+          employeeStatus: 'active',
+          hierarchyDepth: 0,
+        },
+      },
+    },
+    {
+      id: 'row_probation',
+      importId: 'imp_inv',
+      rowNumber: 3,
+      status: 'valid' as const,
+      rawData: {
+        _parsed: {
+          employeeNumber: 'EMP-102',
+          firstName: 'Bala',
+          workEmail: 'bala@example.com',
+          dateOfJoining: '2026-01-05',
+          employmentType: 'full_time',
+          employeeStatus: 'probation',
+          hierarchyDepth: 0,
+        },
+      },
+    },
+    {
+      id: 'row_pending',
+      importId: 'imp_inv',
+      rowNumber: 4,
+      status: 'valid' as const,
+      rawData: {
+        _parsed: {
+          employeeNumber: 'EMP-103',
+          firstName: 'Chitra',
+          workEmail: 'chitra@example.com',
+          dateOfJoining: '2026-03-01',
+          employmentType: 'full_time',
+          employeeStatus: 'pending_activation',
+          hierarchyDepth: 0,
+        },
+      },
+    },
+  ];
+
+  let repo: Partial<EmployeeImportRepository>;
+  let mockDb: {
+    insert: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+    select: ReturnType<typeof vi.fn>;
+  };
+  let insertedEmployees: Array<{ id: string; email: string }>;
+  let transport: EmailTransport & { send: ReturnType<typeof vi.fn> };
+  let email: EmailService;
+  let sendSpy: MockInstance<(message: EmailMessage) => Promise<void>>;
+  let provisionUser: Mock<typeof provisionUserForEmployee>;
+
+  const buildService = (storedOptions: Record<string, unknown>) => {
+    repo = {
+      getImportById: vi.fn().mockResolvedValue({
+        id: 'imp_inv',
+        status: 'validated',
+        totalRecords: importRows.length,
+        options: storedOptions,
+      }),
+      getImportRows: vi.fn().mockResolvedValue(importRows),
+      updateImport: vi.fn().mockResolvedValue(undefined),
+      updateImportRowStatus: vi.fn().mockResolvedValue(undefined),
+    };
+    return new EmployeeImportService(
+      repo as unknown as EmployeeImportRepository,
+      mockDb,
+      email,
+      provisionUser,
+    );
+  };
+
+  beforeEach(() => {
+    insertedEmployees = [];
+    mockDb = {
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockImplementation((val) => {
+          if (val?.email) insertedEmployees.push({ id: val.id, email: val.email });
+          return Promise.resolve();
+        }),
+      }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+      }),
+      delete: vi.fn(),
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ name: 'Acme Corp' }]),
+          }),
+        }),
+      }),
+    };
+    transport = { send: vi.fn().mockResolvedValue(undefined) };
+    email = new EmailService(undefined, transport);
+    sendSpy = vi.spyOn(email, 'send');
+    provisionUser = vi
+      .fn<typeof provisionUserForEmployee>()
+      .mockImplementation((_t, _c, emp) => Promise.resolve(`usr_${emp.id}`));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('sends no invitations and provisions no users when sendInvitations is false', async () => {
+    const service = buildService({ sendInvitations: false });
+    const res = await service.processImport('tenant_1', 'comp_1', 'user_1', 'imp_inv', {
+      sendInvitations: false,
+    });
+
+    expect(res.importedRecords).toBe(3);
+    expect(provisionUser).not.toHaveBeenCalled();
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(transport.send).not.toHaveBeenCalled();
+    expect(res.invitationsRequested).toBe(false);
+    expect(res.invitationsSent).toBe(0);
+    expect(res.invitationsFailed).toBe(0);
+    expect(res.invitationsSkipped).toBe(0);
+    expect(res.invitationFailures).toEqual([]);
+  });
+
+  it('defaults to no invitations when the option was never set', async () => {
+    const service = buildService({});
+    const res = await service.processImport('tenant_1', 'comp_1', 'user_1', 'imp_inv');
+
+    expect(res.importedRecords).toBe(3);
+    expect(provisionUser).not.toHaveBeenCalled();
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(res.invitationsRequested).toBe(false);
+  });
+
+  it('provisions a user and emails each eligible imported employee when sendInvitations is true', async () => {
+    // Options stored at validation time drive processing, as in the real flow.
+    const service = buildService({ sendInvitations: true });
+    const res = await service.processImport('tenant_1', 'comp_1', 'user_1', 'imp_inv');
+
+    expect(res.importedRecords).toBe(3);
+    expect(res.status).toBe('completed');
+
+    const activeEmp = insertedEmployees.find((e) => e.email === 'asha@example.com');
+    const probationEmp = insertedEmployees.find((e) => e.email === 'bala@example.com');
+    expect(provisionUser).toHaveBeenCalledTimes(2);
+    expect(provisionUser).toHaveBeenCalledWith('tenant_1', 'comp_1', {
+      id: activeEmp?.id,
+      email: 'asha@example.com',
+      firstName: 'Asha',
+      lastName: 'Rao',
+    });
+    expect(provisionUser).toHaveBeenCalledWith('tenant_1', 'comp_1', {
+      id: probationEmp?.id,
+      email: 'bala@example.com',
+      firstName: 'Bala',
+      lastName: null,
+    });
+
+    expect(sendSpy).toHaveBeenCalledTimes(2);
+    const messages = transport.send.mock.calls.map(([m]) => m as EmailMessage);
+    expect(messages.map((m) => m.to)).toEqual(['asha@example.com', 'bala@example.com']);
+    expect(messages[0]?.subject).toContain('Acme Corp');
+    expect(messages[0]?.text).toContain('Hello Asha');
+    expect(messages[0]?.text).toContain('/login');
+    expect(messages[0]?.text).toContain('asha@example.com');
+    expect(messages[0]?.text).toContain('one-time code');
+    expect(messages[0]?.text).not.toMatch(/password@/i);
+
+    expect(res.invitationsRequested).toBe(true);
+    expect(res.invitationsSent).toBe(2);
+    expect(res.invitationsFailed).toBe(0);
+    // pending_activation cannot pass the ESS gate, so it is not invited.
+    expect(res.invitationsSkipped).toBe(1);
+    expect(res.message).toContain('2 portal invitations sent');
+  });
+
+  it('keeps the employee imported and reports the failure when email delivery fails', async () => {
+    transport.send.mockImplementation((m: EmailMessage) =>
+      m.to === 'bala@example.com'
+        ? Promise.reject(new Error('SMTP connection refused'))
+        : Promise.resolve(),
+    );
+    const service = buildService({});
+    const res = await service.processImport('tenant_1', 'comp_1', 'user_1', 'imp_inv', {
+      sendInvitations: true,
+    });
+
+    expect(res.importedRecords).toBe(3);
+    expect(res.errorRecords).toBe(0);
+    expect(res.status).toBe('completed');
+    expect(repo.updateImportRowStatus).toHaveBeenCalledWith('row_probation', 'imported');
+    expect(repo.updateImportRowStatus).not.toHaveBeenCalledWith(expect.anything(), 'error');
+    expect(mockDb.delete).not.toHaveBeenCalled();
+    expect(repo.updateImport).toHaveBeenLastCalledWith(
+      'imp_inv',
+      expect.objectContaining({ importedRecords: 3, status: 'completed' }),
+    );
+
+    expect(res.invitationsSent).toBe(1);
+    expect(res.invitationsFailed).toBe(1);
+    expect(res.invitationFailures).toEqual([
+      {
+        employeeId: insertedEmployees.find((e) => e.email === 'bala@example.com')?.id,
+        employeeNumber: 'EMP-102',
+        workEmail: 'bala@example.com',
+        stage: 'email',
+        reason: 'Invitation email could not be delivered.',
+      },
+    ]);
+    // Transport error detail stays in server logs, not in the API response.
+    expect(JSON.stringify(res)).not.toContain('SMTP connection refused');
+    expect(res.message).toContain('1 failed');
+  });
+
+  it('keeps the employee imported and skips the email when user provisioning fails', async () => {
+    provisionUser.mockImplementation((_t, _c, emp) =>
+      emp.email === 'asha@example.com'
+        ? Promise.reject(new Error('Duplicate entry for key users.email'))
+        : Promise.resolve('usr_ok'),
+    );
+    const service = buildService({ sendInvitations: true });
+    const res = await service.processImport('tenant_1', 'comp_1', 'user_1', 'imp_inv');
+
+    expect(res.importedRecords).toBe(3);
+    expect(repo.updateImportRowStatus).toHaveBeenCalledWith('row_active', 'imported');
+    expect(transport.send).toHaveBeenCalledTimes(1);
+    expect((transport.send.mock.calls[0]?.[0] as EmailMessage).to).toBe('bala@example.com');
+
+    expect(res.invitationsSent).toBe(1);
+    expect(res.invitationsFailed).toBe(1);
+    expect(res.invitationFailures[0]).toMatchObject({
+      workEmail: 'asha@example.com',
+      stage: 'provisioning',
+      reason: 'Portal account could not be created.',
+    });
+    expect(JSON.stringify(res)).not.toContain('Duplicate entry');
+  });
+
+  it('reports a provisioning failure when no user could be created', async () => {
+    provisionUser.mockResolvedValue(null);
+    const service = buildService({ sendInvitations: true });
+    const res = await service.processImport('tenant_1', 'comp_1', 'user_1', 'imp_inv');
+
+    expect(res.importedRecords).toBe(3);
+    expect(transport.send).not.toHaveBeenCalled();
+    expect(res.invitationsSent).toBe(0);
+    expect(res.invitationsFailed).toBe(2);
+    expect(res.invitationFailures.every((f) => f.stage === 'provisioning')).toBe(true);
   });
 });
 

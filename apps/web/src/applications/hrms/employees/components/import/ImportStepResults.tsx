@@ -12,6 +12,8 @@ import {
 import type { ProcessImportResult } from '../../api/employeeImportApi';
 import { downloadErrorReport } from '../../api/employeeImportApi';
 
+const MAX_LISTED_INVITATION_FAILURES = 10;
+
 interface ImportStepResultsProps {
   result: ProcessImportResult;
   onReset: () => void;
@@ -47,6 +49,18 @@ export const ImportStepResults: React.FC<ImportStepResultsProps> = ({
   };
 
   const hasIssues = result.errorRecords > 0 || result.skippedRecords > 0;
+
+  const invitationFailures = result.invitationFailures ?? [];
+  const shownFailures = invitationFailures.slice(0, MAX_LISTED_INVITATION_FAILURES);
+  const hiddenFailureCount = invitationFailures.length - shownFailures.length;
+  const invitationBadge =
+    result.invitationsFailed > 0
+      ? result.invitationsSent > 0
+        ? { variant: 'warning' as const, label: 'Partially Sent' }
+        : { variant: 'danger' as const, label: 'Not Sent' }
+      : result.invitationsSent > 0
+        ? { variant: 'success' as const, label: 'Sent' }
+        : { variant: 'neutral' as const, label: 'None Sent' };
 
   return (
     <Stack gap="xl">
@@ -105,6 +119,57 @@ export const ImportStepResults: React.FC<ImportStepResultsProps> = ({
           </Stack>
         </Card>
       </Grid>
+
+      {/* Portal Invitations */}
+      {result.invitationsRequested && (
+        <Card variant="default" padding="lg">
+          <Stack gap="md">
+            <Inline justify="between" align="center">
+              <span className="bezent-font-semibold">Employee Portal Invitations</span>
+              <Badge variant={invitationBadge.variant}>{invitationBadge.label}</Badge>
+            </Inline>
+
+            <Inline gap="sm" align="center" wrap>
+              <Badge variant="success">{result.invitationsSent} sent</Badge>
+              <Badge variant={result.invitationsFailed > 0 ? 'danger' : 'neutral'}>
+                {result.invitationsFailed} failed
+              </Badge>
+              {result.invitationsSkipped > 0 && (
+                <Badge variant="neutral">
+                  {result.invitationsSkipped} not invited (Pending Activation)
+                </Badge>
+              )}
+            </Inline>
+
+            {result.invitationsFailed > 0 && (
+              <Alert variant="warning" title="Some invitations were not delivered">
+                <Stack gap="xs">
+                  <span>
+                    These employees were imported, but did not receive a portal invitation:
+                  </span>
+                  {shownFailures.map((failure) => (
+                    <span key={failure.employeeId} className="bezent-text-sm">
+                      {failure.employeeNumber} · {failure.workEmail} — {failure.reason}
+                    </span>
+                  ))}
+                  {hiddenFailureCount > 0 && (
+                    <span className="bezent-text-sm bezent-text-muted">
+                      and {hiddenFailureCount} more
+                    </span>
+                  )}
+                </Stack>
+              </Alert>
+            )}
+
+            {result.invitationsSkipped > 0 && (
+              <span className="bezent-text-muted bezent-text-sm">
+                Employees imported as Pending Activation cannot sign in yet, so they were not
+                invited.
+              </span>
+            )}
+          </Stack>
+        </Card>
+      )}
 
       {/* Actions */}
       <Card variant="default" padding="lg">
