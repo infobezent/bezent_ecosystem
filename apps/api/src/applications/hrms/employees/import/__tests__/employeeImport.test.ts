@@ -177,6 +177,110 @@ describe('EmployeeImportService Validation & Processing', () => {
     expect(dupRow?.issues[0]?.category).toBe('duplicate');
   });
 
+  describe('cell value fidelity', () => {
+    const emptyDb = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
+      }),
+    };
+
+    // A zone east of UTC: a value parsed as local midnight and then serialised
+    // with toISOString() lands on the previous day here, even when CI runs in UTC.
+    const inTimeZone = async <T>(tz: string, run: () => Promise<T>): Promise<T> => {
+      const original = process.env.TZ;
+      process.env.TZ = tz;
+      try {
+        return await run();
+      } finally {
+        if (original === undefined) delete process.env.TZ;
+        else process.env.TZ = original;
+      }
+    };
+
+    const validateCsv = (lines: string[]) => {
+      const csv = lines.join('\n');
+      return importService.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+        fileName: 'fidelity.csv',
+        fileFormat: 'csv',
+        fileSize: Buffer.byteLength(csv),
+        buffer: Buffer.from(csv),
+      });
+    };
+
+    beforeEach(() => {
+      importService = new EmployeeImportService(mockRepo as EmployeeImportRepository, emptyDb);
+    });
+
+    it('keeps CSV values exactly as written instead of coercing them to numbers or dates', async () => {
+      const summary = await inTimeZone('Asia/Kolkata', () =>
+        validateCsv([
+          'Employee ID,First Name,Middle Name,Work Email,Phone Number,Date of Joining,Employment Type,Date of Birth,Postal Code',
+          '00123,Arun, ,arun@example.com,+919876543210,2026-01-15,Full-Time,1995-06-20,012345',
+        ]),
+      );
+
+      expect(summary.rows[0]?.status).toBe('valid');
+      // The whitespace-only Middle Name is blank, not coerced to "0".
+      expect(summary.rows[0]?.rawData).toEqual({
+        employeeNumber: '00123',
+        firstName: 'Arun',
+        workEmail: 'arun@example.com',
+        phone: '+919876543210',
+        dateOfJoining: '2026-01-15',
+        employmentType: 'Full-Time',
+        dateOfBirth: '1995-06-20',
+        postalCode: '012345',
+      });
+
+      // The persisted parsed payload is what processImport() writes.
+      const persisted = vi.mocked(mockRepo.createImportRows!).mock.calls[0]?.[0][0];
+      const parsed = (persisted?.rawData as { _parsed?: ParsedEmployeeRow } | undefined)?._parsed;
+      expect(parsed).toMatchObject({
+        employeeNumber: '00123',
+        phone: '+919876543210',
+        dateOfJoining: '2026-01-15',
+        dateOfBirth: '1995-06-20',
+        postalCode: '012345',
+      });
+      expect(parsed?.middleName).toBeUndefined();
+    });
+
+    it('reports a non-ISO CSV date instead of silently reinterpreting it', async () => {
+      // Previously "05-03-2026" was read as MM-DD-YYYY (3 May) and converted,
+      // so a DD-MM-YYYY date (5 March) was imported as the wrong day.
+      const summary = await validateCsv([
+        'First Name,Work Email,Date of Joining,Employment Type',
+        'Arun,arun@example.com,05-03-2026,Full-Time',
+      ]);
+
+      expect(summary.rows[0]?.rawData?.dateOfJoining).toBe('05-03-2026');
+      expect(summary.rows[0]?.status).toBe('error');
+      expect(summary.rows[0]?.issues).toContainEqual(
+        expect.objectContaining({ category: 'format', field: 'Date of Joining' }),
+      );
+    });
+
+    it('reads XLSX date cells as the same calendar day whatever the server time zone', async () => {
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Employee Data');
+      sheet.addRow(['First Name', 'Work Email', 'Date of Joining', 'Employment Type']);
+      sheet.addRow(['Arun', 'arun@example.com', new Date(Date.UTC(2026, 0, 15)), 'Full-Time']);
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      const summary = await inTimeZone('Asia/Kolkata', () =>
+        importService.validateImportFile('tenant_1', 'comp_1', 'user_1', {
+          fileName: 'dates.xlsx',
+          fileFormat: 'xlsx',
+          fileSize: buffer.length,
+          buffer,
+        }),
+      );
+
+      expect(summary.rows[0]?.rawData?.dateOfJoining).toBe('2026-01-15');
+      expect(summary.rows[0]?.status).toBe('valid');
+    });
+  });
+
   it('updates Instructions-sheet description for Reporting Manager ID per Amendment 4', async () => {
     const mockOrgRepo = {
       getMasters: vi.fn().mockResolvedValue({
