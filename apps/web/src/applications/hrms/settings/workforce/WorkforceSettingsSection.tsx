@@ -24,6 +24,7 @@ import { OnboardingGeneralSettingsManagement } from './tabs/general-settings/Onb
 import { ProbationConfirmationTab } from './tabs/ProbationConfirmationTab';
 import { TransfersLifecycleTab } from './tabs/TransfersLifecycleTab';
 import { OffboardingClearanceTab } from './tabs/OffboardingClearanceTab';
+import { AiSettingsPanel } from '../../../../platform/ai/AiSettingsPanel';
 
 export interface WorkforceSettingsSectionProps {
   onBack?: () => void;
@@ -49,6 +50,7 @@ export const WORKFORCE_SETTINGS_GROUPS: SettingsRailGroup[] = [
       { id: 'employment-types', label: 'Employment Types' },
       { id: 'designations', label: 'Designations' },
       { id: 'joblevels', label: 'Job Levels & Grades' },
+      { id: 'ai-config', label: 'AI & Smart Import' },
     ],
   },
   {
@@ -223,6 +225,8 @@ export function WorkforceSettingsSection({
         return <EmployeeConversionManagement />;
       case 'ob-notify':
         return <NotificationsRemindersManagement />;
+      case 'ai-config':
+        return <AiSettingsPanel />;
       default:
         return null;
     }

@@ -5908,3 +5908,36 @@ export const employeeImportRows = mysqlTable(
 
 export type EmployeeImportRow = typeof employeeImportRows.$inferSelect;
 export type NewEmployeeImportRow = typeof employeeImportRows.$inferInsert;
+
+/**
+ * Platform Capability: Company AI Configuration & Privacy Guardrails (ADR-022).
+ */
+export const companyAiSettings = mysqlTable(
+  'company_ai_settings',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    enabled: boolean('enabled').default(false).notNull(),
+    strictLocalOnly: boolean('strict_local_only').default(true).notNull(),
+    provider: varchar('provider', { length: 32 }).default('gemini').notNull(),
+    model: varchar('model', { length: 64 }).default('gemini-2.5-flash').notNull(),
+    encryptedApiKey: text('encrypted_api_key'),
+    features: json('features')
+      .$type<{
+        smartEmployeeImport: boolean;
+      }>()
+      .notNull(),
+    updatedByUserId: varchar('updated_by_user_id', { length: 64 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => ({
+    companyUniqueIdx: uniqueIndex('company_ai_settings_company_idx').on(t.tenantId, t.companyId),
+  }),
+);
+
+export type CompanyAiSettingsRow = typeof companyAiSettings.$inferSelect;
+export type NewCompanyAiSettingsRow = typeof companyAiSettings.$inferInsert;

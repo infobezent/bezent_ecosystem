@@ -13,6 +13,11 @@ import {
 import { EmployeeImportRepository } from '../repository/employeeImport.repository.js';
 import { workforceSettingsService } from '../../../workforce/service/workforceSettings.service.js';
 import { BadRequestError, NotFoundError } from '../../../../../app/errors/AppError.js';
+import {
+  cleanSmartPlaceholder,
+  normalizeSmartDate,
+  resolveSmartHeaders,
+} from './smartImportHelper.js';
 import type {
   ImportOptions,
   ImportIssue,
@@ -91,18 +96,27 @@ export class EmployeeImportService {
     }
 
     // 1. Map and validate headers
-    const headerRow = worksheet.getRow(1);
-    const headerMap = new Map<number, string>();
-    headerRow.eachCell((cell, colNumber) => {
-      const headerText = cell.value ? String(cell.value).trim().toLowerCase() : '';
-      if (headerText) {
-        headerMap.set(colNumber, this.normalizeHeader(headerText));
-      }
-    });
+    let headerRowIndex = 1;
+    let headerMap = new Map<number, string>();
+    if (options.smartImport) {
+      const resolved = await resolveSmartHeaders(tenantId, companyId, worksheet, (h) =>
+        this.normalizeHeader(h),
+      );
+      headerRowIndex = resolved.headerRowIndex;
+      headerMap = resolved.headerMap;
+    } else {
+      const headerRow = worksheet.getRow(1);
+      headerRow.eachCell((cell, colNumber) => {
+        const headerText = cell.value ? String(cell.value).trim().toLowerCase() : '';
+        if (headerText) {
+          headerMap.set(colNumber, this.normalizeHeader(headerText));
+        }
+      });
+    }
 
     const mappedKeys = Array.from(headerMap.values());
     if (
-      !mappedKeys.includes('firstName') ||
+      (!mappedKeys.includes('firstName') && !mappedKeys.includes('fullName')) ||
       (!mappedKeys.includes('workEmail') && !mappedKeys.includes('dateOfJoining'))
     ) {
       throw new BadRequestError(
@@ -185,7 +199,7 @@ export class EmployeeImportService {
     const parsedRows: ParsedEmployeeRow[] = [];
     let rowNumberCounter = 0;
 
-    for (let r = 2; r <= worksheet.rowCount; r++) {
+    for (let r = headerRowIndex + 1; r <= worksheet.rowCount; r++) {
       const row = worksheet.getRow(r);
       const rowData: Record<string, unknown> = {};
       let hasData = false;
@@ -219,15 +233,23 @@ export class EmployeeImportService {
       const issues: ImportIssue[] = [];
 
       // Extract raw strings
-      const firstName = String(rowData.firstName || '').trim();
+      let firstName = String(rowData.firstName || '').trim();
       const middleName = rowData.middleName ? String(rowData.middleName).trim() : undefined;
-      const lastName = rowData.lastName ? String(rowData.lastName).trim() : undefined;
+      let lastName = rowData.lastName ? String(rowData.lastName).trim() : undefined;
+      if (!firstName && rowData.fullName) {
+        const parts = String(rowData.fullName).trim().split(/\s+/);
+        firstName = parts[0] || '';
+        if (!lastName && parts.length > 1) {
+          lastName = parts.slice(1).join(' ');
+        }
+      }
       const workEmail = String(rowData.workEmail || '').trim();
-      const phone = rowData.phone ? String(rowData.phone).trim() : undefined;
-      const employeeNumber = rowData.employeeNumber
-        ? String(rowData.employeeNumber).trim()
-        : undefined;
-      const dateOfJoining = String(rowData.dateOfJoining || '').trim();
+      const rawPhone = rowData.phone ? String(rowData.phone).trim() : undefined;
+      const phone = options.smartImport ? cleanSmartPlaceholder(rawPhone) : rawPhone;
+      const rawEmpNo = rowData.employeeNumber ? String(rowData.employeeNumber).trim() : undefined;
+      const employeeNumber = options.smartImport ? cleanSmartPlaceholder(rawEmpNo) : rawEmpNo;
+      const rawDoj = String(rowData.dateOfJoining || '').trim();
+      const dateOfJoining = options.smartImport ? normalizeSmartDate(rawDoj) : rawDoj;
       const employmentTypeRaw = String(rowData.employmentType || 'full_time').trim();
       const employeeStatusRaw = String(rowData.employeeStatus || 'active').trim();
       const departmentName = rowData.department ? String(rowData.department).trim() : undefined;
@@ -410,7 +432,11 @@ export class EmployeeImportService {
         personalEmail,
         phone,
         gender: rowData.gender ? String(rowData.gender).trim() : undefined,
-        dateOfBirth: rowData.dateOfBirth ? String(rowData.dateOfBirth).trim() : undefined,
+        dateOfBirth: rowData.dateOfBirth
+          ? options.smartImport
+            ? normalizeSmartDate(String(rowData.dateOfBirth).trim())
+            : String(rowData.dateOfBirth).trim()
+          : undefined,
         dateOfJoining,
         employmentType: normalizedEmploymentType,
         employeeStatus: normalizedStatus,
@@ -444,7 +470,9 @@ export class EmployeeImportService {
           ? String(rowData.emergencyContactName).trim()
           : undefined,
         emergencyContactPhone: rowData.emergencyContactPhone
-          ? String(rowData.emergencyContactPhone).trim()
+          ? options.smartImport
+            ? cleanSmartPlaceholder(String(rowData.emergencyContactPhone).trim())
+            : String(rowData.emergencyContactPhone).trim()
           : undefined,
         emergencyContactRelationship: rowData.emergencyContactRelationship
           ? String(rowData.emergencyContactRelationship).trim()

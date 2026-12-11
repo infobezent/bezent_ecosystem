@@ -2,6 +2,7 @@ export interface ImportOptions {
   skipDuplicates?: boolean;
   sendInvitations?: boolean;
   autoGenerateId?: boolean;
+  smartImport?: boolean;
 }
 
 export type ImportIssueCategory = 'required' | 'format' | 'duplicate' | 'reference';

@@ -380,6 +380,49 @@ make the dashboard look populated"), not a regression from the previous
 **Approval:** _pending — awaiting explicit user approval per Article 4
 before any implementation begins._
 
+<a id="adr-022"></a>
+
+### ADR-022 — Platform AI Configuration & Zero-PII Smart Import Mapping
+
+**Context:** BEZENT business applications (starting with HRMS Bulk Employee
+Import, and later Recruitment, CRM, and ESS) benefit from AI-assisted
+structured mapping. Today, the platform has no AI settings store, provider
+abstraction, or privacy boundary, and bulk employee import rejects any
+spreadsheet whose headers or date formats differ from the static template.
+
+**Decision:**
+
+1. **Cross-application `platform/ai` module** (`apps/api/src/platform/ai`
+   and `apps/web/src/platform/ai`), keeping provider calls, encryption, and
+   company settings domain-neutral per Article 3.
+2. **Zero new runtime dependency:** Call the configured provider (default:
+   Google Gemini REST API via built-in `fetch`, with `GEMINI_API_KEY` env
+   fallback or AES-256-GCM encrypted per-company key).
+3. **Additive schema table `company_ai_settings`** `(id, tenant_id,
+company_id, enabled, provider, model, encrypted_api_key, features_json,
+strict_local_only, updated_by_user_id, created_at, updated_at)` — tenant
+   and company isolated, one row per `(tenant_id, company_id)`.
+4. **Settings API & UI:**
+   - `GET /api/v1/platform/ai/settings` and
+     `PUT /api/v1/platform/ai/settings` (authenticated & company-scoped,
+     permission-gated, never returning raw API keys — only `hasApiKey: boolean`).
+   - Settings UI using existing Design System primitives (Zero Application
+     CSS): master AI toggle, strict local-only mode toggle, provider/model
+     selector, encrypted API key input, and feature toggles (`smartEmployeeImport`).
+5. **Zero-Data-Leakage Smart Employee Import:** Local deterministic heuristics
+   first detect the header row (e.g. Row 1–10), map common headers (`Employee Name`,
+   `Email (login)`, `Probation`, `Emergency Contact`), and normalize dates
+   (`DD-MM-YYYY` -> `YYYY-MM-DD`). When AI is enabled and `strictLocalOnly` is
+   `false`, any remaining unmapped headers are sent to the LLM using **only
+   column header labels and synthetic type tags** (`date_dd_mm_yyyy`, `email`,
+   `phone`, `number`, `text`) — **never** employee cell values, PII, or
+   company master data.
+
+**Consequences:** Adds one additive Drizzle migration (`company_ai_settings`).
+No existing import, auth, or settings path is broken when AI is disabled.
+
+**Approval:** explicit, approved by the user on 2026-12-11 per Article 4.
+
 ## Recording a new ADR
 
 Adding ADR-017 and beyond follows the process defined in
