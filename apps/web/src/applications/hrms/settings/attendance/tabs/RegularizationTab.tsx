@@ -19,6 +19,7 @@ import {
   updateRegularizationSettings,
 } from '../../../attendance/api/attendanceApi';
 import type { AttendanceRegularizationSettings } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 const CORRECTION_OPTIONS = [
   { id: 'missed_check_in', label: 'Missed Check-In Punch' },
@@ -30,10 +31,10 @@ const CORRECTION_OPTIONS = [
 ];
 
 export function RegularizationTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
 
   const [isEnabled, setIsEnabled] = useState(true);
   const [allowedCorrectionTypes, setAllowedCorrectionTypes] = useState<string[]>([
@@ -90,7 +91,6 @@ export function RegularizationTab() {
   const handleSave = async () => {
     setSaving(true);
     setError(null);
-    setSuccess(false);
     try {
       await updateRegularizationSettings({
         isEnabled,
@@ -104,8 +104,7 @@ export function RegularizationTab() {
         blockOnPayrollLock,
         allowWithdrawal,
       });
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 4000);
+      toast.success('Regularization policies successfully saved.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save regularization settings');
     } finally {
@@ -120,7 +119,6 @@ export function RegularizationTab() {
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && <Alert variant="success">Regularization policies successfully saved.</Alert>}
 
       <Card variant="flat" padding="lg">
         <Stack gap="md">

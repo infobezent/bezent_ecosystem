@@ -9,12 +9,12 @@ import {
   Input,
   LoadingState,
   Page,
-  PageHeader,
   Select,
   Stack,
   Tabs,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { CompanyWorkspaceHeader } from '../components/CompanyWorkspaceHeader';
 import { AddUnitModal, type UnitType } from '../components/AddUnitModal';
@@ -56,6 +56,7 @@ export function CompanyOrganizationStructurePage({
   const { companyId } = useParams<{ companyId: string }>();
   const navigate = useNavigate();
   const { companies, isLoading: isContextLoading, selectCompany } = useTenantAdmin();
+  const toast = useToast();
 
   // Context resolution and tenant boundary
   const companyFromContext = useMemo(
@@ -71,7 +72,6 @@ export function CompanyOrganizationStructurePage({
   const [eligibleHeads, setEligibleHeads] = useState<EligibleHead[]>(initialEligibleHeads ?? []);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(!initialHierarchy);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState<boolean>(false);
 
   // Search & Type Filter state
@@ -156,7 +156,7 @@ export function CompanyOrganizationStructurePage({
       });
       setExpandedNodes((prev) => ({ ...initialExpanded, ...prev }));
 
-      // Default selected node: Company root
+      // Refresh selected node data after reload (including BUs, Divisions, Departments)
       setSelectedNode((prev) => {
         if (!prev || prev.type === 'company') {
           return {
@@ -164,6 +164,23 @@ export function CompanyOrganizationStructurePage({
             id: 'company_root',
             data: profileRes || hierarchyRes.company,
           };
+        }
+        if (prev.type === 'business_unit') {
+          const buId = prev.id.replace('bu_', '');
+          const updatedBu = hierarchyRes.businessUnits.find((b) => b.id === buId);
+          return updatedBu ? { ...prev, data: updatedBu } : null;
+        }
+        if (prev.type === 'division') {
+          const divId = prev.id.replace('div_', '');
+          const updatedDiv = hierarchyRes.businessUnits
+            .flatMap((b) => b.divisions || [])
+            .find((d) => d.id === divId);
+          return updatedDiv ? { ...prev, data: updatedDiv } : null;
+        }
+        if (prev.type === 'department') {
+          const deptId = prev.id.replace('dept_', '');
+          const updatedDept = departmentsRes.find((d) => d.id === deptId);
+          return updatedDept ? { ...prev, data: updatedDept } : null;
         }
         return prev;
       });
@@ -303,23 +320,20 @@ export function CompanyOrganizationStructurePage({
         {/* 1. Canonical Workspace Header (activeSection="organization") */}
         <CompanyWorkspaceHeader company={effectiveCompany} activeSection="organization" />
 
-        {/* 2. Organization Section Sub-Header & Sub-Navigation */}
-        <PageHeader
-          title="Organization"
-          subtitle="Manage the company's organizational structure and work locations."
-        />
-
+        {/* 2. Organization Sub-Navigation */}
         <Tabs
           activeId="structure"
           onChange={(id) => {
-            if (id === 'locations') {
-              navigate(
-                `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization/work-locations`,
-              );
+            const base = `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization`;
+            if (id === 'departments') {
+              navigate(`${base}/departments`);
+            } else if (id === 'locations') {
+              navigate(`${base}/work-locations`);
             }
           }}
           items={[
             { id: 'structure', label: 'Structure' },
+            { id: 'departments', label: 'Departments' },
             { id: 'locations', label: 'Work Locations' },
           ]}
         />
@@ -330,12 +344,6 @@ export function CompanyOrganizationStructurePage({
             {error}
           </Alert>
         )}
-        {successMessage && (
-          <Alert variant="success" onDismiss={() => setSuccessMessage(null)}>
-            {successMessage}
-          </Alert>
-        )}
-
         {/* 3. Structure Toolbar */}
         <div className="bezent-structure-toolbar">
           <h2 className="bezent-structure-toolbar__title">Organization Structure</h2>
@@ -1048,7 +1056,7 @@ export function CompanyOrganizationStructurePage({
           initialParentId={addUnitDefaultParentId}
           onSuccess={async () => {
             await loadData();
-            setSuccessMessage('Organization unit created successfully.');
+            toast.success('Organization unit created successfully.');
           }}
         />
 
@@ -1065,7 +1073,7 @@ export function CompanyOrganizationStructurePage({
           eligibleHeads={eligibleHeads}
           onSuccess={async () => {
             await loadData();
-            setSuccessMessage('Organization unit updated successfully.');
+            toast.success('Organization unit updated successfully.');
           }}
         />
       </Stack>

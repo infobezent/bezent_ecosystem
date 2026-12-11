@@ -224,11 +224,11 @@ describe('BEZENT HRMS — Attendance Overview V1.0 Frontend Page', () => {
     expect(html).toContain('All Departments');
     expect(html).toContain('All Shifts');
     expect(html).toContain('Today');
-    expect(html).toContain('Scheduled Workforce');
-    expect(html).toContain('Present Today');
+    expect(html).toContain('Scheduled');
+    expect(html).toContain('Present');
     expect(html).toContain('Absent');
-    expect(html).toContain('On Approved Leave');
-    expect(html).toContain('Exceptions &amp; Queue');
+    expect(html).toContain('On Leave');
+    expect(html).toContain('Exceptions');
     expect(html).toContain('Attendance Trends');
     expect(html).toContain('Late Arrival');
     expect(html).toContain('Average Attendance');

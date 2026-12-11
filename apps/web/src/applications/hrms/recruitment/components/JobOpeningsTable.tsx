@@ -174,7 +174,7 @@ export function JobOpeningsTable({
                       title="View Details"
                       aria-label="View Details"
                     >
-                      <BezentIcon name="more" size={16} />
+                      <BezentIcon name="view" size={16} />
                     </button>
                   </Inline>
 
@@ -499,7 +499,7 @@ export function JobOpeningsTable({
                 title="View Details"
                 aria-label="View Details"
               >
-                <BezentIcon name="more" size={16} />
+                <BezentIcon name="view" size={16} />
               </button>
             </TableCell>
           </TableRow>

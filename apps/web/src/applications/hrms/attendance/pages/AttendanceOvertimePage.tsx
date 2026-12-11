@@ -17,7 +17,8 @@
  * Zero CSS files, zero inline style objects, composing only Design System primitives.
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useToast } from '../../../../platform/toast';
 import {
   Page,
   PageHeader,
@@ -35,6 +36,7 @@ import {
   IconButton,
   SearchInput,
   Badge,
+  Avatar,
   Modal,
   Alert,
   LoadingState,
@@ -49,6 +51,7 @@ import { AttendanceDateRangeControl } from '../components/AttendanceDateRangeCon
 import { getDemoOvertimeRequests } from '../model/demoOvertimeCompOff';
 import {
   RequestFilterPanel,
+  buildRequestFilterChips,
   type RequestFilterField,
   type RequestFilterValues,
 } from '../components/RequestFilterPanel';
@@ -220,6 +223,7 @@ const OT_FILTER_DEFAULTS: RequestFilterValues = {
 };
 
 export function AttendanceOvertimePage() {
+  const toast = useToast();
   // ── 1. Page Header & Period State (Spec Section 1) ──────────────────────────
   const [range, setRange] = useState(() => getMonthRange());
   const isLockedMonth = useMemo(() => {
@@ -256,10 +260,6 @@ export function AttendanceOvertimePage() {
   // ── Data & Metrics States ──────────────────────────────────────────────────
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [bannerMessage, setBannerMessage] = useState<{
-    type: 'success' | 'warning' | 'danger' | 'info';
-    text: string;
-  } | null>(null);
 
   const [items, setItems] = useState<OvertimeRequestItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -268,10 +268,6 @@ export function AttendanceOvertimePage() {
 
   // ── Row Selection State (Spec Section 10) ──────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-
-  // ── Row Context Menu State ─────────────────────────────────────────────────
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
 
   // ── 8. Review Modal State (Spec Section 8 & 9) ─────────────────────────────
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -288,17 +284,6 @@ export function AttendanceOvertimePage() {
   const [bulkRejectModalOpen, setBulkRejectModalOpen] = useState(false);
   const [bulkRejectReason, setBulkRejectReason] = useState('');
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
-
-  // Close popup menu on outside click
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setActiveMenuId(null);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   // ── Load Data ──────────────────────────────────────────────────────────────
   const loadData = useCallback(async () => {
@@ -557,7 +542,7 @@ export function AttendanceOvertimePage() {
   };
 
   // ── Open Review Modal (Spec Section 8) ─────────────────────────────────────
-  const handleOpenReview = (item: OvertimeRequestItem, mode?: 'reduce' | 'reject') => {
+  const handleOpenReview = (item: OvertimeRequestItem) => {
     setReviewItem(item);
     const initialMins =
       item.approvedOtMinutes > 0 ? item.approvedOtMinutes : item.requestedOtMinutes;
@@ -567,7 +552,6 @@ export function AttendanceOvertimePage() {
     setReviewComment('');
     setReviewValidationError(null);
     setReviewModalOpen(true);
-    setActiveMenuId(null);
   };
 
   // ── Submit Review Decision (Spec Section 9) ────────────────────────────────
@@ -624,21 +608,14 @@ export function AttendanceOvertimePage() {
       // Success Toasts (Spec Section 9)
       if (decision === 'approved') {
         if (totalApprovedMins < reviewItem.requestedOtMinutes) {
-          setBannerMessage({
-            type: 'success',
-            text: `Overtime approved for ${formatMinutes(totalApprovedMins)} instead of ${formatMinutes(reviewItem.requestedOtMinutes)}.`,
-          });
+          toast.success(
+            `Overtime approved for ${formatMinutes(totalApprovedMins)} instead of ${formatMinutes(reviewItem.requestedOtMinutes)}.`,
+          );
         } else {
-          setBannerMessage({
-            type: 'success',
-            text: `Overtime approved for ${reviewItem.employeeName}.`,
-          });
+          toast.success(`Overtime approved for ${reviewItem.employeeName}.`);
         }
       } else {
-        setBannerMessage({
-          type: 'info',
-          text: `Overtime rejected. ${reviewItem.employeeName} has been notified.`,
-        });
+        toast.info(`Overtime rejected. ${reviewItem.employeeName} has been notified.`);
       }
 
       setReviewModalOpen(false);
@@ -681,18 +658,12 @@ export function AttendanceOvertimePage() {
         }
       }
 
-      setBannerMessage({
-        type: 'success',
-        text: `${approvedCount} approved. ${skippedCount} skipped.`,
-      });
+      toast.success(`${approvedCount} approved. ${skippedCount} skipped.`);
       setSelectedIds(new Set());
       setBulkApproveModalOpen(false);
       loadData();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: getErrorMessage(err, 'Bulk approval encountered an error.'),
-      });
+      toast.danger(getErrorMessage(err, 'Bulk approval encountered an error.'));
     } finally {
       setBulkSubmitting(false);
     }
@@ -700,10 +671,7 @@ export function AttendanceOvertimePage() {
 
   const handleBulkReject = async () => {
     if (!bulkRejectReason.trim()) {
-      setBannerMessage({
-        type: 'danger',
-        text: 'Please add a comment before rejecting.',
-      });
+      toast.danger('Please add a comment before rejecting.');
       return;
     }
     try {
@@ -723,19 +691,13 @@ export function AttendanceOvertimePage() {
         }
       }
 
-      setBannerMessage({
-        type: 'info',
-        text: `${rejectedCount} records rejected.`,
-      });
+      toast.info(`${rejectedCount} records rejected.`);
       setSelectedIds(new Set());
       setBulkRejectReason('');
       setBulkRejectModalOpen(false);
       loadData();
     } catch (err: unknown) {
-      setBannerMessage({
-        type: 'danger',
-        text: getErrorMessage(err, 'Bulk rejection encountered an error.'),
-      });
+      toast.danger(getErrorMessage(err, 'Bulk rejection encountered an error.'));
     } finally {
       setBulkSubmitting(false);
     }
@@ -746,32 +708,9 @@ export function AttendanceOvertimePage() {
   return (
     <Page maxWidth="default" gap="md">
       {/* ── 1. Page Header (Spec Section 1) ── */}
-      <PageHeader
-        eyebrow="Attendance › Requests"
-        title="Requests"
-        subtitle="Review overtime hours and choose how each record is settled."
-        actions={
-          <AttendanceDateRangeControl
-            startDate={range.startDate}
-            endDate={range.endDate}
-            onChange={(r) => {
-              setRange(r);
-              setPage(1);
-            }}
-          />
-        }
-      />
-
-      <AttendanceSectionTabs group="requests" />
+      <PageHeader title="Requests" actions={<AttendanceSectionTabs group="requests" />} />
 
       <Stack gap="md">
-        {/* Banner Notification */}
-        {bannerMessage && (
-          <Alert variant={bannerMessage.type} dismissible onDismiss={() => setBannerMessage(null)}>
-            {bannerMessage.text}
-          </Alert>
-        )}
-
         {/* ── 12. Locked Month Banner (Spec Section 12) ── */}
         {isLockedMonth && (
           <Alert variant="warning">
@@ -838,51 +777,67 @@ export function AttendanceOvertimePage() {
           ]}
         />
 
-        {/* ── 3. Filter Bar (Spec Section 3 — Workforce Directory Pattern) ── */}
-        <div className="bezent-directory-toolbar">
-          <div className="bezent-directory-toolbar__search">
-            <SearchInput
-              value={search}
-              shape="rounded"
-              aria-label="Search by name or employee ID"
-              placeholder="Search by name or employee ID"
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch('')}
-            />
-          </div>
+        {/* ── 3. Filter Bar (Attendance Records Pattern) ── */}
+        <div className="bezent-directory-toolbar bezent-att-directory-toolbar">
+          <div className="bezent-att-toolbar-left">
+            <div className="bezent-att-search">
+              <SearchInput
+                value={search}
+                shape="rounded"
+                aria-label="Search by name or employee ID"
+                placeholder="Search by name or employee ID"
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch('')}
+              />
+            </div>
 
-          <div className="bezent-directory-toolbar__actions">
             <div className="bezent-filter-anchor">
               <Button
                 variant={activeFilterCount > 0 || isFilterPanelOpen ? 'secondary' : 'outline'}
                 size="md"
                 shape="rounded"
                 className={activeFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                leftIcon={<BezentIcon name="filter" size={16} />}
                 onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+                aria-expanded={isFilterPanelOpen}
+                aria-label={
+                  activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
+                }
+                title={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'}
               >
-                Filters
+                <BezentIcon name="filter" size={16} />
                 {activeFilterCount > 0 && (
-                  <span className="bezent-btn__filter-count">{activeFilterCount}</span>
+                  <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
+                    {activeFilterCount}
+                  </span>
                 )}
               </Button>
-
-              <RequestFilterPanel
-                isOpen={isFilterPanelOpen}
-                onClose={() => setIsFilterPanelOpen(false)}
-                title="Filter Overtime"
-                fields={filterFields}
-                appliedValues={appliedPanelFilters}
-                defaults={OT_FILTER_DEFAULTS}
-                onApply={handleApplyPanelFilters}
-              />
             </div>
 
-            {hasActiveFilters && (
-              <Button variant="ghost" size="md" shape="rounded" onClick={handleResetFilters}>
-                Reset Filters
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="md"
+              shape="rounded"
+              onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              aria-label="Reset all active filters"
+              title="Reset all active filters"
+            >
+              <BezentIcon name="reset" size={16} />
+            </Button>
+
+            <div className="bezent-att-toolbar-date">
+              <AttendanceDateRangeControl
+                startDate={range.startDate}
+                endDate={range.endDate}
+                onChange={(r) => {
+                  setRange(r);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
             <span className="bezent-records-badge">{totalCount} Records</span>
 
             <IconButton
@@ -890,10 +845,7 @@ export function AttendanceOvertimePage() {
               variant="ghost"
               tooltipDirection="down"
               onClick={() => {
-                setBannerMessage({
-                  type: 'info',
-                  text: 'Exporting overtime records for ' + monthLabel + '...',
-                });
+                toast.info('Exporting overtime records for ' + monthLabel + '...');
               }}
             >
               <BezentIcon name="download" size={18} />
@@ -903,83 +855,48 @@ export function AttendanceOvertimePage() {
 
         {/* ── Active Filter Chips ── */}
         {hasActiveFilters && (
-          <div className="bezent-filter-chips-row">
+          <div className="bezent-att-active-chips-bar" aria-label="Active filters">
             {search && (
-              <span className="bezent-filter-chip">
-                Search: &quot;{search}&quot;
+              <span className="bezent-att-chip">
+                <span>Search: &quot;{search}&quot;</span>
                 <button
                   type="button"
-                  className="bezent-filter-chip__remove"
+                  className="bezent-att-chip__remove"
                   onClick={() => setSearch('')}
                   aria-label="Remove search filter"
                 >
-                  <BezentIcon name="x" size={12} />
+                  ×
                 </button>
               </span>
             )}
-            {statusFilter !== 'all' && (
-              <span className="bezent-filter-chip">
-                Status:{' '}
-                {statusFilter === 'pending'
-                  ? 'Pending'
-                  : statusFilter === 'approved'
-                    ? 'Approved'
-                    : 'Rejected'}
-                <button
-                  type="button"
-                  className="bezent-filter-chip__remove"
-                  onClick={() => setStatusFilter('all')}
-                  aria-label="Remove status filter"
-                >
-                  <BezentIcon name="x" size={12} />
-                </button>
-              </span>
+            {buildRequestFilterChips(filterFields, appliedPanelFilters, OT_FILTER_DEFAULTS).map(
+              (chip) => (
+                <span key={chip.key} className="bezent-att-chip">
+                  <span>{chip.label}</span>
+                  <button
+                    type="button"
+                    className="bezent-att-chip__remove"
+                    aria-label={`Remove ${chip.label}`}
+                    onClick={() => {
+                      if (chip.key === 'status') setStatusFilter('all');
+                      else if (chip.key === 'dayType') setDayTypeFilter('all');
+                      else if (chip.key === 'settlement') setSettlementFilter('all');
+                      else if (chip.key === 'department') setDepartmentFilter('all');
+                      setPage(1);
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              ),
             )}
-            {dayTypeFilter !== 'all' && (
-              <span className="bezent-filter-chip">
-                Day Type:{' '}
-                {dayTypeFilter === 'weekday'
-                  ? 'Weekday'
-                  : dayTypeFilter === 'weekly_off'
-                    ? 'Weekly Off'
-                    : 'Holiday'}
-                <button
-                  type="button"
-                  className="bezent-filter-chip__remove"
-                  onClick={() => setDayTypeFilter('all')}
-                  aria-label="Remove day type filter"
-                >
-                  <BezentIcon name="x" size={12} />
-                </button>
-              </span>
-            )}
-            {settlementFilter !== 'all' && (
-              <span className="bezent-filter-chip">
-                Settlement:{' '}
-                {settlementFilter === 'payable' ? 'Pay in Payroll' : 'Convert to Comp-Off'}
-                <button
-                  type="button"
-                  className="bezent-filter-chip__remove"
-                  onClick={() => setSettlementFilter('all')}
-                  aria-label="Remove settlement filter"
-                >
-                  <BezentIcon name="x" size={12} />
-                </button>
-              </span>
-            )}
-            {departmentFilter !== 'all' && (
-              <span className="bezent-filter-chip">
-                Dept: {departmentFilter}
-                <button
-                  type="button"
-                  className="bezent-filter-chip__remove"
-                  onClick={() => setDepartmentFilter('all')}
-                  aria-label="Remove department filter"
-                >
-                  <BezentIcon name="x" size={12} />
-                </button>
-              </span>
-            )}
+            <button
+              type="button"
+              className="bezent-att-chips-clear-all"
+              onClick={handleResetFilters}
+            >
+              Clear all
+            </button>
           </div>
         )}
 
@@ -1017,305 +934,270 @@ export function AttendanceOvertimePage() {
           </div>
         )}
 
-        {/* ── 6. Table & Content States (Spec Section 6 & 13) ── */}
-        {loading ? (
-          <Card variant="default">
-            <div className="bezent-table-scroll-container">
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell className="bezent-table-col--checkbox">
-                      <input type="checkbox" disabled aria-label="Select all" />
-                    </TableHeaderCell>
-                    <TableHeaderCell>Employee</TableHeaderCell>
-                    <TableHeaderCell>Date</TableHeaderCell>
-                    <TableHeaderCell>Day Type</TableHeaderCell>
-                    <TableHeaderCell>Timing</TableHeaderCell>
-                    <TableHeaderCell>Requested</TableHeaderCell>
-                    <TableHeaderCell>Approved</TableHeaderCell>
-                    <TableHeaderCell>Rate</TableHeaderCell>
-                    <TableHeaderCell>Estimated Amount</TableHeaderCell>
-                    <TableHeaderCell>Settlement</TableHeaderCell>
-                    <TableHeaderCell>Status</TableHeaderCell>
-                    <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                      Actions
-                    </TableHeaderCell>
-                  </TableRow>
-                </TableHead>
-                <TableSkeleton rows={8} columns={12} label="Loading overtime records..." />
-              </Table>
-            </div>
-          </Card>
-        ) : error ? (
-          <EmptyState
-            title="Could not load overtime"
-            description="Something went wrong while loading."
-            primaryAction={{
-              label: 'Retry',
-              onClick: loadData,
-            }}
-          />
-        ) : filteredItems.length === 0 ? (
-          statusFilter === 'pending' ? (
-            <EmptyState
-              title="No pending approvals"
-              description="All overtime has been reviewed."
-            />
-          ) : hasActiveFilters ? (
-            <EmptyState
-              title="No matching records"
-              description="No records match your filters."
-              primaryAction={{
-                label: 'Reset Filters',
-                onClick: handleResetFilters,
-              }}
-            />
-          ) : (
-            <EmptyState
-              title="No overtime records"
-              description="There is no overtime for the selected period."
-            />
-          )
-        ) : (
-          <Card padding="none">
-            <div className="bezent-table-scroll-container">
-              <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
-                <TableHead>
-                  <TableRow>
-                    {/* 1. Checkbox */}
-                    <TableHeaderCell className="bezent-table-col--checkbox">
-                      <input
-                        type="checkbox"
-                        checked={isAllSelected}
-                        onChange={handleToggleSelectAll}
-                        aria-label="Select all overtime records on page"
-                      />
-                    </TableHeaderCell>
-                    <TableHeaderCell className="bezent-table-col--employee">
-                      Employee
-                    </TableHeaderCell>
-                    <TableHeaderCell>Date</TableHeaderCell>
-                    <TableHeaderCell>Timing</TableHeaderCell>
-                    <TableHeaderCell>Hours</TableHeaderCell>
-                    <TableHeaderCell>Amount</TableHeaderCell>
-                    <TableHeaderCell>Settlement</TableHeaderCell>
-                    <TableHeaderCell>Status</TableHeaderCell>
-                    {/* 12. Actions (Sticky Right) */}
-                    <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                      Actions
-                    </TableHeaderCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredItems.map((item) => {
-                    const isSelected = selectedIds.has(item.id);
-                    const dayTypeUi = mapDayType(item.dayType);
-                    const timingUi = mapTiming(item.sourceIntervals);
-                    const rateMult = getDayTypeMultiplier(dayTypeUi);
-                    const rateLabel = `${rateMult.toFixed(1)}x`;
-                    const statusMeta = getStatusMeta(
-                      item.status,
-                      item.requestedOtMinutes,
-                      item.approvedOtMinutes,
-                    );
-                    const settlementText = getSettlementLabel(item);
-
-                    // Calculations for rate & amount
-                    const activeMins =
-                      item.approvedOtMinutes > 0 ? item.approvedOtMinutes : item.requestedOtMinutes;
-                    const estimatedItemAmount = Math.round((activeMins / 60) * rateMult * 350);
-
-                    // Limit warnings checks (Spec Section 11)
-                    const exceedsDaily = item.requestedOtMinutes > dailyCap;
-                    const exceedsMonthly = item.requestedOtMinutes > monthlyCap;
-
-                    return (
-                      <TableRow
-                        key={item.id}
-                        className={isSelected ? 'bezent-table-row--selected' : ''}
-                      >
+        {/* ── 6. Table & Right-Side Filter Push Drawer ── */}
+        <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          <div className="bezent-att-table-container">
+            {loading ? (
+              <Card variant="default">
+                <div className="bezent-table-scroll-container">
+                  <Table>
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell className="bezent-table-col--checkbox">
+                          <input type="checkbox" disabled aria-label="Select all" />
+                        </TableHeaderCell>
+                        <TableHeaderCell className="bezent-table-col--employee">
+                          Employee
+                        </TableHeaderCell>
+                        <TableHeaderCell>Date</TableHeaderCell>
+                        <TableHeaderCell>Timing</TableHeaderCell>
+                        <TableHeaderCell>Hours</TableHeaderCell>
+                        <TableHeaderCell>Amount</TableHeaderCell>
+                        <TableHeaderCell>Settlement</TableHeaderCell>
+                        <TableHeaderCell>Status</TableHeaderCell>
+                        <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions bezent-att-col--actions-single">
+                          Actions
+                        </TableHeaderCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableSkeleton rows={8} columns={9} label="Loading overtime records..." />
+                  </Table>
+                </div>
+              </Card>
+            ) : error ? (
+              <EmptyState
+                title="Could not load overtime"
+                description="Something went wrong while loading."
+                primaryAction={{
+                  label: 'Retry',
+                  onClick: loadData,
+                }}
+              />
+            ) : filteredItems.length === 0 ? (
+              statusFilter === 'pending' ? (
+                <EmptyState
+                  title="No pending approvals"
+                  description="All overtime has been reviewed."
+                />
+              ) : hasActiveFilters ? (
+                <EmptyState
+                  title="No matching records"
+                  description="No records match your filters."
+                  primaryAction={{
+                    label: 'Reset Filters',
+                    onClick: handleResetFilters,
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  title="No overtime records"
+                  description="There is no overtime for the selected period."
+                />
+              )
+            ) : (
+              <Card padding="none">
+                <div className="bezent-table-scroll-container">
+                  <Table
+                    compact
+                    hoverable
+                    className="bezent-table--workspace bezent-table--requests"
+                  >
+                    <TableHead>
+                      <TableRow>
                         {/* 1. Checkbox */}
-                        <TableCell className="bezent-table-col--checkbox">
+                        <TableHeaderCell className="bezent-table-col--checkbox">
                           <input
                             type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleSelectRow(item.id)}
-                            aria-label={`Select overtime for ${item.employeeName}`}
+                            checked={isAllSelected}
+                            onChange={handleToggleSelectAll}
+                            aria-label="Select all overtime records on page"
                           />
-                        </TableCell>
-
-                        {/* Employee */}
-                        <TableCell className="bezent-table-col--employee">
-                          <div className="bezent-table-cell--avatar-meta">
-                            <span className="bezent-avatar bezent-avatar--sm">
-                              {item.employeeName.charAt(0).toUpperCase()}
-                            </span>
-                            <div className="bezent-table-meta-group">
-                              <span className="bezent-table-meta-title">{item.employeeName}</span>
-                              <span className="bezent-table-meta-subtitle">
-                                {item.employeeCode || item.employeeId}
-                                {item.departmentName ? ` · ${item.departmentName}` : ''}
-                              </span>
-                            </div>
-                          </div>
-                        </TableCell>
-
-                        {/* Date + day type */}
-                        <TableCell>
-                          <div className="bezent-table-meta-group">
-                            <span className="bezent-table-meta-title">
-                              {formatDate(item.workDate)}
-                            </span>
-                            <span className="bezent-table-meta-subtitle">{dayTypeUi}</span>
-                          </div>
-                        </TableCell>
-
-                        {/* Timing */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">{timingUi}</span>
-                        </TableCell>
-
-                        {/* Hours: requested, with approved beneath */}
-                        <TableCell>
-                          <div className="bezent-table-meta-group">
-                            <Inline gap="xs" align="center">
-                              <span className="bezent-table-meta-title">
-                                {formatMinutes(item.requestedOtMinutes)}
-                              </span>
-                              {(exceedsDaily || exceedsMonthly) && (
-                                <span
-                                  className="bezent-warning-icon-wrap"
-                                  tabIndex={0}
-                                  role="img"
-                                  aria-label={
-                                    exceedsDaily ? 'Daily limit warning' : 'Monthly limit warning'
-                                  }
-                                  title={
-                                    exceedsDaily
-                                      ? `Exceeds the daily overtime limit of ${formatMinutes(dailyCap)}.`
-                                      : `Exceeds the monthly overtime limit of ${formatMinutes(monthlyCap)}.`
-                                  }
-                                >
-                                  <BezentIcon name="alertTriangle" size={14} />
-                                </span>
-                              )}
-                            </Inline>
-                            <span className="bezent-table-meta-subtitle">
-                              {item.approvedOtMinutes > 0
-                                ? `${formatMinutes(item.approvedOtMinutes)} approved`
-                                : 'Not approved yet'}
-                            </span>
-                          </div>
-                        </TableCell>
-
-                        {/* Amount, with rate beneath */}
-                        <TableCell>
-                          <div className="bezent-table-meta-group">
-                            <span className="bezent-table-meta-title">
-                              {formatCurrency(estimatedItemAmount)}
-                            </span>
-                            <span className="bezent-table-meta-subtitle">{rateLabel} rate</span>
-                          </div>
-                        </TableCell>
-
-                        {/* Settlement */}
-                        <TableCell>
-                          <span className="bezent-table-meta-title">{settlementText}</span>
-                        </TableCell>
-
-                        {/* Status */}
-                        <TableCell>
-                          <span title={statusMeta.tooltip}>
-                            <Badge variant={statusMeta.variant} size="sm">
-                              {statusMeta.label}
-                            </Badge>
-                          </span>
-                        </TableCell>
-
-                        {/* 12. Actions (Sticky Right — Spec Section 7) */}
-                        <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions">
-                          <div className="bezent-action-menu-container">
-                            <button
-                              type="button"
-                              className="bezent-action-trigger-btn"
-                              aria-label={`Actions for ${item.employeeName}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveMenuId((prev) => (prev === item.id ? null : item.id));
-                              }}
-                            >
-                              <BezentIcon name="more" size={16} />
-                            </button>
-
-                            {activeMenuId === item.id && (
-                              <div
-                                ref={menuRef}
-                                className="bezent-action-dropdown-menu"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {/* Review (Always) */}
-                                <button
-                                  type="button"
-                                  className="bezent-action-menu-item"
-                                  onClick={() => handleOpenReview(item)}
-                                >
-                                  <BezentIcon name="info" size={14} />
-                                  <span>Review</span>
-                                </button>
-
-                                {/* Approve */}
-                                <button
-                                  type="button"
-                                  className="bezent-action-menu-item"
-                                  onClick={() => handleOpenReview(item)}
-                                  disabled={isLockedMonth || item.status === 'approved'}
-                                  title={
-                                    isLockedMonth ? 'This month is locked for payroll.' : undefined
-                                  }
-                                >
-                                  <BezentIcon name="check" size={14} />
-                                  <span>Approve</span>
-                                </button>
-
-                                {/* Approve with Reduced Hours */}
-                                <button
-                                  type="button"
-                                  className="bezent-action-menu-item"
-                                  onClick={() => handleOpenReview(item, 'reduce')}
-                                  disabled={isLockedMonth || item.status === 'approved'}
-                                  title={
-                                    isLockedMonth ? 'This month is locked for payroll.' : undefined
-                                  }
-                                >
-                                  <BezentIcon name="clock" size={14} />
-                                  <span>Approve with Reduced Hours</span>
-                                </button>
-
-                                {/* Reject */}
-                                <button
-                                  type="button"
-                                  className="bezent-action-menu-item bezent-action-menu-item--danger"
-                                  onClick={() => handleOpenReview(item, 'reject')}
-                                  disabled={isLockedMonth || item.status === 'rejected'}
-                                  title={
-                                    isLockedMonth ? 'This month is locked for payroll.' : undefined
-                                  }
-                                >
-                                  <BezentIcon name="x" size={14} />
-                                  <span>Reject</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </TableCell>
+                        </TableHeaderCell>
+                        <TableHeaderCell className="bezent-table-col--employee">
+                          Employee
+                        </TableHeaderCell>
+                        <TableHeaderCell>Date</TableHeaderCell>
+                        <TableHeaderCell>Timing</TableHeaderCell>
+                        <TableHeaderCell>Hours</TableHeaderCell>
+                        <TableHeaderCell>Amount</TableHeaderCell>
+                        <TableHeaderCell>Settlement</TableHeaderCell>
+                        <TableHeaderCell>Status</TableHeaderCell>
+                        {/* 12. Actions (Sticky Right) */}
+                        <TableHeaderCell className="bezent-table-col--sticky-right bezent-table-col--actions bezent-att-col--actions-single">
+                          Actions
+                        </TableHeaderCell>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          </Card>
-        )}
+                    </TableHead>
+                    <TableBody>
+                      {filteredItems.map((item) => {
+                        const isSelected = selectedIds.has(item.id);
+                        const dayTypeUi = mapDayType(item.dayType);
+                        const timingUi = mapTiming(item.sourceIntervals);
+                        const rateMult = getDayTypeMultiplier(dayTypeUi);
+                        const rateLabel = `${rateMult.toFixed(1)}x`;
+                        const statusMeta = getStatusMeta(
+                          item.status,
+                          item.requestedOtMinutes,
+                          item.approvedOtMinutes,
+                        );
+                        const settlementText = getSettlementLabel(item);
+
+                        // Calculations for rate & amount
+                        const activeMins =
+                          item.approvedOtMinutes > 0
+                            ? item.approvedOtMinutes
+                            : item.requestedOtMinutes;
+                        const estimatedItemAmount = Math.round((activeMins / 60) * rateMult * 350);
+
+                        // Limit warnings checks (Spec Section 11)
+                        const exceedsDaily = item.requestedOtMinutes > dailyCap;
+                        const exceedsMonthly = item.requestedOtMinutes > monthlyCap;
+
+                        return (
+                          <TableRow
+                            key={item.id}
+                            className={isSelected ? 'bezent-table-row--selected' : ''}
+                          >
+                            {/* 1. Checkbox */}
+                            <TableCell className="bezent-table-col--checkbox">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => handleToggleSelectRow(item.id)}
+                                aria-label={`Select overtime for ${item.employeeName}`}
+                              />
+                            </TableCell>
+
+                            {/* Employee */}
+                            <TableCell className="bezent-table-col--employee">
+                              <div className="bezent-table-cell--avatar-meta">
+                                <Avatar
+                                  initials={
+                                    item.employeeName
+                                      ? item.employeeName.slice(0, 2).toUpperCase()
+                                      : 'EM'
+                                  }
+                                  alt={item.employeeName}
+                                  size="sm"
+                                />
+                                <div className="bezent-table-meta-group">
+                                  <span className="bezent-table-meta-title">
+                                    {item.employeeName}
+                                  </span>
+                                  <span className="bezent-table-meta-subtitle">
+                                    {item.employeeCode || item.employeeId}
+                                    {item.departmentName ? ` · ${item.departmentName}` : ''}
+                                  </span>
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            {/* Date */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title" title={dayTypeUi}>
+                                {formatDate(item.workDate)}
+                              </span>
+                            </TableCell>
+
+                            {/* Timing */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">{timingUi}</span>
+                            </TableCell>
+
+                            {/* Hours */}
+                            <TableCell>
+                              <Inline gap="xs" align="center">
+                                <span
+                                  className="bezent-table-meta-title"
+                                  title={
+                                    item.approvedOtMinutes > 0
+                                      ? `Requested: ${formatMinutes(item.requestedOtMinutes)}`
+                                      : undefined
+                                  }
+                                >
+                                  {formatMinutes(
+                                    item.approvedOtMinutes > 0
+                                      ? item.approvedOtMinutes
+                                      : item.requestedOtMinutes,
+                                  )}
+                                </span>
+                                {(exceedsDaily || exceedsMonthly) && (
+                                  <span
+                                    className="bezent-warning-icon-wrap"
+                                    tabIndex={0}
+                                    role="img"
+                                    aria-label={
+                                      exceedsDaily ? 'Daily limit warning' : 'Monthly limit warning'
+                                    }
+                                    title={
+                                      exceedsDaily
+                                        ? `Exceeds the daily overtime limit of ${formatMinutes(dailyCap)}.`
+                                        : `Exceeds the monthly overtime limit of ${formatMinutes(monthlyCap)}.`
+                                    }
+                                  >
+                                    <BezentIcon name="alertTriangle" size={14} />
+                                  </span>
+                                )}
+                              </Inline>
+                            </TableCell>
+
+                            {/* Amount */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title" title={`${rateLabel} rate`}>
+                                {formatCurrency(estimatedItemAmount)}
+                              </span>
+                            </TableCell>
+
+                            {/* Settlement */}
+                            <TableCell>
+                              <span className="bezent-table-meta-title">{settlementText}</span>
+                            </TableCell>
+
+                            {/* Status */}
+                            <TableCell>
+                              <span title={statusMeta.tooltip}>
+                                <Badge variant={statusMeta.variant} size="sm">
+                                  {statusMeta.label}
+                                </Badge>
+                              </span>
+                            </TableCell>
+
+                            {/* 12. Actions (Sticky Right — Eye Review Action) */}
+                            <TableCell className="bezent-table-col--sticky-right bezent-table-col--actions bezent-att-col--actions-single">
+                              <div className="bezent-table-row-actions bezent-att-row-actions">
+                                <IconButton
+                                  label="View and review overtime"
+                                  variant="ghost"
+                                  tooltipDirection="left"
+                                  onClick={() => handleOpenReview(item)}
+                                  aria-label={`View and review overtime for ${item.employeeName}`}
+                                >
+                                  <BezentIcon name="visibility" size={17} />
+                                </IconButton>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </Card>
+            )}
+          </div>
+
+          {isFilterPanelOpen && (
+            <RequestFilterPanel
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              title="Filter Overtime"
+              fields={filterFields}
+              appliedValues={appliedPanelFilters}
+              defaults={OT_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+        </div>
       </Stack>
 
       {/* ── 8. Review Modal (Spec Section 8 & 9) ── */}

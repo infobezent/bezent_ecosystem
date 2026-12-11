@@ -30,6 +30,7 @@ import type {
   CompanyShiftTemplate,
   ShiftRosterSettings,
 } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -43,10 +44,10 @@ const MATCHING_WINDOW_OPTIONS = [
 ];
 
 export function ShiftsTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Shift Settings State
   const [shifts, setShifts] = useState<CompanyShiftTemplate[]>([]);
@@ -181,7 +182,7 @@ export function ShiftsTab() {
           isActive,
           description: description.trim(),
         });
-        setSuccess(`Shift '${shiftName}' updated successfully`);
+        toast.success(`Shift '${shiftName}' updated successfully`);
       } else {
         await createCompanyShift({
           name: shiftName.trim(),
@@ -196,7 +197,7 @@ export function ShiftsTab() {
           isActive,
           description: description.trim(),
         });
-        setSuccess(`Shift '${shiftName}' created successfully`);
+        toast.success(`Shift '${shiftName}' created successfully`);
       }
       setIsModalOpen(false);
       await loadSettings();
@@ -212,7 +213,7 @@ export function ShiftsTab() {
     setDeleting(true);
     try {
       await deleteCompanyShift(deleteTargetId);
-      setSuccess('Shift template deleted successfully');
+      toast.success('Shift template deleted successfully');
       setDeleteTargetId(null);
       await loadSettings();
     } catch (err: unknown) {
@@ -225,7 +226,6 @@ export function ShiftsTab() {
   const handleSaveGlobalRosterRules = async () => {
     setSaving(true);
     setError(null);
-    setSuccess(null);
     try {
       await updateShiftRosterSettings({
         shifts,
@@ -241,7 +241,7 @@ export function ShiftsTab() {
           requireManagerApproval,
         },
       });
-      setSuccess('Shift allocation and roster rules updated successfully');
+      toast.success('Shift allocation and roster rules updated successfully');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save roster rules');
     } finally {
@@ -250,7 +250,25 @@ export function ShiftsTab() {
   };
 
   const toggleWorkingDay = (day: string) => {
+    if (day === 'Saturday') {
+      setWorkingDays((prev) => {
+        const hasSat = prev.some((d) => d === 'Saturday' || d.startsWith('Saturday:'));
+        return hasSat
+          ? prev.filter((d) => d !== 'Saturday' && !d.startsWith('Saturday:'))
+          : [...prev, 'Saturday'];
+      });
+      return;
+    }
     setWorkingDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
+  };
+
+  const selectedSaturdayToken =
+    workingDays.find((d) => d === 'Saturday' || d.startsWith('Saturday:')) ?? null;
+
+  const formatWorkingDayBadge = (day: string) => {
+    if (day === 'Saturday:2nd_4th_off') return 'Sat (1,3,5)';
+    if (day === 'Saturday:1st_3rd_off') return 'Sat (2,4,5)';
+    return day.slice(0, 3);
   };
 
   if (loading) {
@@ -270,11 +288,6 @@ export function ShiftsTab() {
       {error && (
         <Alert variant="danger" dismissible onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert variant="success" dismissible onDismiss={() => setSuccess(null)}>
-          {success}
         </Alert>
       )}
 
@@ -379,7 +392,7 @@ export function ShiftsTab() {
                       <span className="bezent-text-secondary">Working Days:</span>
                       {shift.workingDays.map((day) => (
                         <Badge key={day} variant="neutral">
-                          {day.slice(0, 3)}
+                          {formatWorkingDayBadge(day)}
                         </Badge>
                       ))}
                     </Inline>
@@ -583,16 +596,43 @@ export function ShiftsTab() {
             <Stack gap="xs">
               <span className="bezent-label">Working Days *</span>
               <Grid columns={4} gap="sm">
-                {DAYS_OF_WEEK.map((day) => (
-                  <Inline key={day} gap="xs" align="center">
-                    <Checkbox
-                      checked={workingDays.includes(day)}
-                      onChange={() => toggleWorkingDay(day)}
-                    />
-                    <span className="bezent-text-primary">{day.slice(0, 3)}</span>
-                  </Inline>
-                ))}
+                {DAYS_OF_WEEK.map((day) => {
+                  const isChecked =
+                    day === 'Saturday' ? Boolean(selectedSaturdayToken) : workingDays.includes(day);
+                  return (
+                    <Inline key={day} gap="xs" align="center">
+                      <Checkbox checked={isChecked} onChange={() => toggleWorkingDay(day)} />
+                      <span className="bezent-text-primary">{day.slice(0, 3)}</span>
+                    </Inline>
+                  );
+                })}
               </Grid>
+              {selectedSaturdayToken && (
+                <Stack gap="xs">
+                  <span className="bezent-label">Saturday Schedule</span>
+                  <Select
+                    value={selectedSaturdayToken}
+                    onChange={(e) => {
+                      const nextToken = e.target.value;
+                      setWorkingDays((prev) => [
+                        ...prev.filter((d) => d !== 'Saturday' && !d.startsWith('Saturday:')),
+                        nextToken,
+                      ]);
+                    }}
+                    options={[
+                      { value: 'Saturday', label: 'All Saturdays Working' },
+                      {
+                        value: 'Saturday:2nd_4th_off',
+                        label: '2nd & 4th Saturday Off (1st, 3rd, 5th Working)',
+                      },
+                      {
+                        value: 'Saturday:1st_3rd_off',
+                        label: '1st & 3rd Saturday Off (2nd, 4th, 5th Working)',
+                      },
+                    ]}
+                  />
+                </Stack>
+              )}
             </Stack>
 
             <Grid columns={3} gap="md">

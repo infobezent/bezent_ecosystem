@@ -4,7 +4,6 @@ import {
   authorizedFetch,
   getActiveCompanyId,
   setActiveCompanyId,
-  setSessionToken,
 } from '../session';
 
 const store = new Map<string, string>();
@@ -19,7 +18,6 @@ const windowTarget = new EventTarget();
 describe('Active Company Context Propagation (HRMS & Platform)', () => {
   beforeEach(() => {
     store.clear();
-    setSessionToken(null);
     setActiveCompanyId(null);
     vi.stubGlobal('localStorage', localStorageMock);
     vi.stubGlobal('window', windowTarget);
@@ -31,7 +29,6 @@ describe('Active Company Context Propagation (HRMS & Platform)', () => {
   });
 
   it('automatically sets active company context and injects X-Company-Id on authorizedFetch', async () => {
-    setSessionToken('mock_hr_token');
     setActiveCompanyId('comp_demo_01');
 
     expect(getActiveCompanyId()).toBe('comp_demo_01');
@@ -47,14 +44,13 @@ describe('Active Company Context Propagation (HRMS & Platform)', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith('http://localhost:4000/api/v1/hrms/employees', {
       headers: {
-        Authorization: 'Bearer mock_hr_token',
         'X-Company-Id': 'comp_demo_01',
       },
+      credentials: 'include',
     });
   });
 
   it('preserves existing X-Company-Id if caller provides an explicit override', async () => {
-    setSessionToken('mock_hr_token');
     setActiveCompanyId('comp_demo_01');
 
     const fetchSpy = vi.fn().mockImplementation((_url: string, _init?: RequestInit) => {
@@ -68,9 +64,9 @@ describe('Active Company Context Propagation (HRMS & Platform)', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith('http://localhost:4000/api/v1/hrms/employees', {
       headers: {
-        Authorization: 'Bearer mock_hr_token',
         'X-Company-Id': 'comp_custom_override',
       },
+      credentials: 'include',
     });
   });
 });

@@ -153,6 +153,10 @@ export const superAdminRoutes: RouteObject[] = [
       },
       // 03. Subscriptions
       {
+        path: 'subscriptions',
+        element: <Navigate to={`${SUPER_ADMIN_BASE_PATH}/subscriptions/plans`} replace />,
+      },
+      {
         path: 'subscriptions/plans',
         element: (
           <RequireSuperAdmin>
@@ -178,6 +182,10 @@ export const superAdminRoutes: RouteObject[] = [
       },
       // 04. Applications
       {
+        path: 'applications',
+        element: <Navigate to={`${SUPER_ADMIN_BASE_PATH}/applications/catalog`} replace />,
+      },
+      {
         path: 'applications/catalog',
         element: (
           <RequireSuperAdmin>
@@ -194,6 +202,10 @@ export const superAdminRoutes: RouteObject[] = [
         ),
       },
       // 05. Governance
+      {
+        path: 'governance',
+        element: <Navigate to={`${SUPER_ADMIN_BASE_PATH}/audit-logs`} replace />,
+      },
       {
         path: 'audit-logs',
         element: (
@@ -212,6 +224,10 @@ export const superAdminRoutes: RouteObject[] = [
       },
       // 06. Operations
       {
+        path: 'operations',
+        element: <Navigate to={`${SUPER_ADMIN_BASE_PATH}/operations/health`} replace />,
+      },
+      {
         path: 'operations/health',
         element: (
           <RequireSuperAdmin>
@@ -228,6 +244,10 @@ export const superAdminRoutes: RouteObject[] = [
         ),
       },
       // 07. Support
+      {
+        path: 'support',
+        element: <Navigate to={`${SUPER_ADMIN_BASE_PATH}/support/cases`} replace />,
+      },
       {
         path: 'support/cases',
         element: (

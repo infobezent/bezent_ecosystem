@@ -25,6 +25,7 @@ import {
   Divider,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useCompanyAdmin } from '../context/CompanyAdminContext';
 import { CompanyContextBar } from '../components/CompanyContextBar';
 import {
@@ -37,11 +38,11 @@ import {
 
 export function CompanyUsersPage() {
   const { activeCompanyId, activeCompany } = useCompanyAdmin();
+  const toast = useToast();
   const [users, setUsers] = useState<CompanyUserItem[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState<string>('');
@@ -107,12 +108,11 @@ export function CompanyUsersPage() {
 
     setInviting(true);
     setError(null);
-    setSuccess(null);
     setInviteResultNotice(null);
 
     try {
       const res = await companyAdminApi.inviteUser(inviteData, activeCompanyId);
-      setSuccess(`Invitation created for ${inviteData.email}.`);
+      toast.success(`Invitation created for ${inviteData.email}.`);
       if (res.notice) {
         setInviteResultNotice(`${res.notice} Token: ${res.invitation.token}`);
       }
@@ -130,7 +130,6 @@ export function CompanyUsersPage() {
     if (!activeCompanyId || !editingUser) return;
     setUpdatingRole(true);
     setError(null);
-    setSuccess(null);
 
     try {
       const res = await companyAdminApi.updateUserRole(
@@ -138,7 +137,7 @@ export function CompanyUsersPage() {
         selectedRole,
         activeCompanyId,
       );
-      setSuccess(res.message);
+      toast.success(res.message);
       setEditingUser(null);
       fetchUsers();
     } catch (err: unknown) {
@@ -152,11 +151,10 @@ export function CompanyUsersPage() {
     if (!activeCompanyId) return;
     const newStatus = user.membershipStatus === 'active' ? 'inactive' : 'active';
     setError(null);
-    setSuccess(null);
 
     try {
       const res = await companyAdminApi.updateUserStatus(user.userId, newStatus, activeCompanyId);
-      setSuccess(res.message);
+      toast.success(res.message);
       fetchUsers();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update user membership status');
@@ -174,10 +172,9 @@ export function CompanyUsersPage() {
     }
 
     setError(null);
-    setSuccess(null);
     try {
       const res = await companyAdminApi.revokeMembership(user.userId, activeCompanyId);
-      setSuccess(res.message);
+      toast.success(res.message);
       fetchUsers();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to revoke company membership');
@@ -271,12 +268,6 @@ export function CompanyUsersPage() {
       {error && (
         <Alert variant="error" title="Error">
           {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert variant="success" title="Success">
-          {success}
         </Alert>
       )}
 

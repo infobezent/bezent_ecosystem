@@ -26,8 +26,8 @@ import {
 } from '../../access/service/roleManagement.service.js';
 import { emailService, EmailService } from '../../email/service/email.service.js';
 import { companyService, CompanyService } from '../../companies/service/company.service.js';
-import { and, eq } from 'drizzle-orm';
-import { roleAssignments } from '../../../db/schema.js';
+import { and, eq, or } from 'drizzle-orm';
+import { invitations, memberships, roleAssignments } from '../../../db/schema.js';
 import { getDb } from '../../../db/connection.js';
 import type {
   AuthorizedCompanySummary,
@@ -540,28 +540,79 @@ export class CompanyAdminService {
   }
 
   async acceptInvitation(tokenOrId: string, actor?: { id?: string; email?: string }) {
-    let inv = await this.repo.findInvitationById(tokenOrId);
-    if (!inv) {
-      inv = await this.repo.findInvitationByToken(tokenOrId);
-    }
-    if (!inv) {
-      throw new NotFoundError('Invitation not found');
-    }
-    if (inv.status !== 'pending') {
-      throw new BadRequestError(`Invitation is already ${inv.status}`, 'INVITATION_NOT_PENDING');
-    }
-    if (inv.expiresAt.getTime() <= Date.now()) {
-      await this.repo.updateInvitationStatus(inv.id, 'expired');
-      throw new BadRequestError('Invitation has expired', 'INVITATION_EXPIRED');
-    }
+    const result = await getDb().transaction(async (tx) => {
+      const [inv] = await tx
+        .select()
+        .from(invitations)
+        .where(or(eq(invitations.id, tokenOrId), eq(invitations.token, tokenOrId)))
+        .for('update');
 
-    const user = await this.userRepo.findByEmail(inv.email);
-    if (!user) {
-      throw new NotFoundError(`User identity for '${inv.email}' not found`);
-    }
+      if (!inv) {
+        throw new NotFoundError('Invitation not found');
+      }
+      if (inv.status !== 'pending') {
+        throw new BadRequestError(`Invitation is already ${inv.status}`, 'INVITATION_NOT_PENDING');
+      }
 
-    await getDb().transaction(async (tx) => {
-      await this.repo.updateInvitationStatus(inv.id, 'accepted', new Date());
+      if (inv.expiresAt.getTime() <= Date.now()) {
+        await tx
+          .update(invitations)
+          .set({ status: 'expired', updatedAt: new Date() })
+          .where(eq(invitations.id, inv.id));
+
+        const otherCompanyInvites = await tx
+          .select({ id: invitations.id, status: invitations.status })
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.tenantId, inv.tenantId),
+              eq(invitations.companyId, inv.companyId),
+              eq(invitations.email, inv.email.toLowerCase().trim()),
+            ),
+          );
+
+        const hasOtherPendingInvite = otherCompanyInvites.some(
+          (other) => other.id !== inv.id && other.status === 'pending',
+        );
+
+        if (!hasOtherPendingInvite) {
+          const invitedUser = await this.userRepo.findByEmail(inv.email, tx);
+          if (invitedUser) {
+            await tx
+              .update(memberships)
+              .set({ status: 'revoked' })
+              .where(
+                and(
+                  eq(memberships.userId, invitedUser.id),
+                  eq(memberships.tenantId, inv.tenantId),
+                  eq(memberships.companyId, inv.companyId),
+                  eq(memberships.status, 'active'),
+                ),
+              );
+
+            await tx
+              .update(roleAssignments)
+              .set({ status: 'revoked', revokedAt: new Date(), revokedBy: actor?.id ?? null })
+              .where(
+                and(
+                  eq(roleAssignments.userId, invitedUser.id),
+                  eq(roleAssignments.tenantId, inv.tenantId),
+                  eq(roleAssignments.companyId, inv.companyId),
+                  eq(roleAssignments.status, 'active'),
+                ),
+              );
+          }
+        }
+
+        return { expired: true as const, inv, user: null };
+      }
+
+      const user = await this.userRepo.findByEmail(inv.email, tx);
+      if (!user) {
+        throw new NotFoundError(`User identity for '${inv.email}' not found`);
+      }
+
+      await this.repo.updateInvitationStatus(inv.id, 'accepted', new Date(), tx);
 
       const existingMem = await this.repo.findMembership(inv.companyId, user.id, tx);
       if (existingMem) {
@@ -587,7 +638,15 @@ export class CompanyAdminService {
         role: inv.role,
         actorId: actor?.id ?? user.id,
       });
+
+      return { expired: false as const, inv, user };
     });
+
+    if (result.expired) {
+      throw new BadRequestError('Invitation has expired', 'INVITATION_EXPIRED');
+    }
+
+    const { inv, user } = result;
 
     await this.audit.logEvent({
       actorUserId: actor?.id ?? user.id,
@@ -615,8 +674,8 @@ export class CompanyAdminService {
       try {
         const res = await this.acceptInvitation(inv.id, actor);
         results.push(res);
-      } catch {
-        // Continue processing other pending invitations
+      } catch (err) {
+        console.error(`[CompanyAdminService] Failed to accept pending invitation ${inv.id}:`, err);
       }
     }
     return results;

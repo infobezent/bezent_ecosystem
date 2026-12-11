@@ -3,6 +3,7 @@ import {
   useState,
   useRef,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   Children,
@@ -12,6 +13,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { BezentIcon } from '../../icons';
 import './Select.css';
 
@@ -20,6 +22,8 @@ export type SelectSize = 'sm' | 'md' | 'lg';
 export interface SelectOption {
   value: string | number;
   label: string;
+  triggerLabel?: string;
+  description?: string;
   disabled?: boolean;
 }
 
@@ -34,6 +38,7 @@ export interface SelectProps extends Omit<
   size?: SelectSize;
   width?: 'full' | 'auto';
   placement?: 'bottom' | 'top';
+  align?: 'left' | 'right';
   options?: SelectOption[];
   className?: string;
   children?: ReactNode;
@@ -64,11 +69,15 @@ function extractOptions(children: ReactNode): SelectOption[] {
           value?: string | number;
           children?: ReactNode;
           disabled?: boolean;
+          'data-trigger-label'?: string;
+          'data-description'?: string;
         };
         const labelText = getTextFromReactNode(childProps.children);
         extracted.push({
           value: childProps.value !== undefined ? childProps.value : labelText,
           label: labelText || String(childProps.value ?? ''),
+          triggerLabel: childProps['data-trigger-label'],
+          description: childProps['data-description'],
           disabled: childProps.disabled,
         });
       } else if (child.type === 'optgroup') {
@@ -97,6 +106,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     size = 'md',
     width = 'full',
     placement = 'bottom',
+    align = 'left',
     options: optionsProp,
     id,
     disabled,
@@ -118,10 +128,31 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         : '',
   );
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const [autoAlignRight, setAutoAlignRight] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const listboxRef = useRef<HTMLUListElement>(null);
   const nativeSelectRef = useRef<HTMLSelectElement | null>(null);
+
+  // Auto-detect right viewport edge boundary collision when dropdown opens
+  useEffect(() => {
+    if (!isOpen) {
+      setAutoAlignRight(false);
+      return;
+    }
+
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const estimatedDropdownWidth = 240;
+      if (align === 'right' || rect.left + estimatedDropdownWidth > window.innerWidth - 16) {
+        setAutoAlignRight(true);
+      } else {
+        setAutoAlignRight(false);
+      }
+    }
+  }, [isOpen, align]);
 
   // Sync internal state if controlled value changes
   useEffect(() => {
@@ -146,12 +177,71 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   const selectId =
     id || (label ? `bezent-select-${label.toLowerCase().replace(/\s+/g, '-')}` : undefined);
 
+  // Position portaled dropdown relative to trigger and keep anchored on scroll/resize
+  useLayoutEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      const dropdown = dropdownRef.current;
+      if (!trigger || !dropdown) return;
+
+      const rect = trigger.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const openUpward =
+        placement === 'top' ||
+        (placement === 'bottom' && spaceBelow < 200 && spaceAbove > spaceBelow);
+
+      dropdown.style.position = 'fixed';
+      dropdown.style.zIndex = '9999';
+      dropdown.style.right = 'auto';
+
+      if (width === 'full') {
+        dropdown.style.width = `${rect.width}px`;
+        dropdown.style.minWidth = `${rect.width}px`;
+      } else {
+        dropdown.style.minWidth = `${Math.max(rect.width, 200)}px`;
+      }
+
+      if (align === 'right' || autoAlignRight) {
+        dropdown.style.left = 'auto';
+        dropdown.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`;
+      } else {
+        dropdown.style.left = `${Math.max(8, rect.left)}px`;
+      }
+
+      if (openUpward) {
+        dropdown.style.top = 'auto';
+        dropdown.style.bottom = `${window.innerHeight - rect.top + 5}px`;
+        dropdown.style.maxHeight = `${Math.min(280, Math.max(120, spaceAbove - 16))}px`;
+      } else {
+        dropdown.style.bottom = 'auto';
+        dropdown.style.top = `${rect.bottom + 5}px`;
+        dropdown.style.maxHeight = `${Math.min(280, Math.max(120, spaceBelow - 16))}px`;
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen, placement, width, align, autoAlignRight]);
+
   // Close on outside click
   useEffect(() => {
     if (!isOpen) return;
 
     function handlePointerDown(e: MouseEvent | PointerEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     }
@@ -265,10 +355,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     }
   };
 
+  const effectiveAlign = align === 'right' || autoAlignRight ? 'right' : 'left';
+
   return (
     <div
       ref={containerRef}
-      className={`bezent-select-wrapper bezent-select-wrapper--${size} bezent-select-wrapper--width-${width} bezent-select-wrapper--placement-${placement} ${
+      className={`bezent-select-wrapper bezent-select-wrapper--${size} bezent-select-wrapper--width-${width} bezent-select-wrapper--placement-${placement} bezent-select-wrapper--align-${effectiveAlign} ${
         error ? 'has-error' : ''
       } ${disabled ? 'is-disabled' : ''} ${isOpen ? 'is-open' : ''} ${className || ''}`.trim()}
       onKeyDown={handleKeyDown}
@@ -306,6 +398,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
 
       {/* Custom Themed Select Box Trigger */}
       <div
+        ref={triggerRef}
         className={`bezent-select-box ${isOpen ? 'is-active' : ''}`}
         role="combobox"
         aria-expanded={isOpen}
@@ -320,54 +413,68 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             !selectedOption || selectedOption.value === '' ? 'is-placeholder' : ''
           }`}
         >
-          {selectedOption && selectedOption.label ? selectedOption.label : placeholder}
+          {selectedOption ? selectedOption.triggerLabel || selectedOption.label : placeholder}
         </span>
 
         <span className={`bezent-select-arrow ${isOpen ? 'is-open' : ''}`} aria-hidden="true">
-          <BezentIcon name="chevronDown" size={14} color="currentColor" />
+          <BezentIcon name="chevronDown" size={13} color="currentColor" />
         </span>
       </div>
 
-      {/* Custom Themed Dropdown Menu Popover */}
-      {isOpen && (
-        <div className="bezent-select-dropdown" role="presentation">
-          <ul
-            id={selectId ? `${selectId}-listbox` : undefined}
-            ref={listboxRef}
-            className="bezent-select-dropdown-list"
-            role="listbox"
-            tabIndex={-1}
-          >
-            {parsedOptions.length === 0 ? (
-              <li className="bezent-select-option is-empty">No options</li>
-            ) : (
-              parsedOptions.map((opt, idx) => {
-                const isSelected = String(opt.value) === String(currentValue);
-                const isHighlighted = idx === highlightedIndex;
+      {/* Custom Themed Dropdown Menu Popover (portaled to body so overflow:hidden containers never clip) */}
+      {isOpen &&
+        (() => {
+          const dropdownEl = (
+            <div ref={dropdownRef} className="bezent-select-dropdown" role="presentation">
+              <ul
+                id={selectId ? `${selectId}-listbox` : undefined}
+                ref={listboxRef}
+                className="bezent-select-dropdown-list"
+                role="listbox"
+                tabIndex={-1}
+              >
+                {parsedOptions.length === 0 ? (
+                  <li className="bezent-select-option is-empty">No options</li>
+                ) : (
+                  parsedOptions.map((opt, idx) => {
+                    const isSelected = String(opt.value) === String(currentValue);
+                    const isHighlighted = idx === highlightedIndex;
 
-                return (
-                  <li
-                    key={opt.value}
-                    className={`bezent-select-option ${isSelected ? 'is-selected' : ''} ${
-                      isHighlighted ? 'is-highlighted' : ''
-                    } ${opt.disabled ? 'is-disabled' : ''}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    aria-disabled={opt.disabled}
-                    onClick={() => handleSelect(opt)}
-                    onMouseEnter={() => setHighlightedIndex(idx)}
-                  >
-                    <span className="bezent-select-option-check" aria-hidden="true">
-                      {isSelected && <BezentIcon name="check" size={14} color="currentColor" />}
-                    </span>
-                    <span className="bezent-select-option-label">{opt.label}</span>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </div>
-      )}
+                    return (
+                      <li
+                        key={opt.value}
+                        className={`bezent-select-option ${isSelected ? 'is-selected' : ''} ${
+                          isHighlighted ? 'is-highlighted' : ''
+                        } ${opt.disabled ? 'is-disabled' : ''}`}
+                        role="option"
+                        aria-selected={isSelected}
+                        aria-disabled={opt.disabled}
+                        onClick={() => handleSelect(opt)}
+                        onMouseEnter={() => setHighlightedIndex(idx)}
+                      >
+                        <div className="bezent-select-option-content">
+                          <span className="bezent-select-option-label">{opt.label}</span>
+                          {opt.description && (
+                            <span className="bezent-select-option-desc">{opt.description}</span>
+                          )}
+                        </div>
+                        {isSelected && (
+                          <span className="bezent-select-option-check" aria-hidden="true">
+                            <BezentIcon name="check" size={13} color="currentColor" />
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            </div>
+          );
+
+          return typeof document !== 'undefined'
+            ? createPortal(dropdownEl, document.body)
+            : dropdownEl;
+        })()}
 
       {error ? (
         <span id={`${selectId}-error`} className="bezent-select-feedback is-error" role="alert">

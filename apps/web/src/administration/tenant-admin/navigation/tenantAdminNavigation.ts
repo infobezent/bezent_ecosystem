@@ -7,17 +7,12 @@ import type {
 /**
  * Tenant Administration Navigation Catalog
  *
- * Exactly 5 canonical top-level navigation groups matching the Frozen Tenant Admin V1 IA:
- *
- * 01. Overview     (1 child  → direct navigate to /tenant-admin/dashboard, no flyout)
- * 02. Tenant       (2 children → flyout: Tenant Details, Companies)
- * 03. Access       (2 children → flyout: Users, Roles & Permissions)
- * 04. Applications (2 children → flyout: Application Access, Application Setup)
- * 05. Governance   (1 child  → direct navigate to /tenant-admin/governance/audit-logs, no flyout)
- *
- * Single-destination rule (canItemOpenFlyout in LeftSidebar):
- *   children.length <= 1  → direct navigation, no flyout opened.
- *   children.length  >= 2 → SubNavFlyout opens on hover/click.
+ * 5 canonical top-level navigation groups:
+ * 01. Overview           (1 child  → direct navigate to /tenant-admin/dashboard)
+ * 02. Organization       (2 children → flyout: Tenant Profile, Companies)
+ * 03. Access             (3 children → flyout: Members, Invitations, Roles & Permissions)
+ * 04. Applications       (2 children → flyout: Application Access, Company Applications)
+ * 05. Governance         (1 child  → direct navigate to /tenant-admin/governance/audit-logs)
  */
 
 export const TENANT_ADMIN_NAV_CATEGORIES: readonly NavCategory[] = [
@@ -28,28 +23,28 @@ export const TENANT_ADMIN_NAV_CATEGORIES: readonly NavCategory[] = [
     icon: 'dashboard',
   },
   {
-    id: 'tenant',
-    label: 'Tenant',
-    description: 'Tenant details, legal entities and company management.',
+    id: 'organization',
+    label: 'Organization',
+    description: 'Tenant profile, companies, organization structure, and work locations.',
     icon: 'organization',
   },
   {
-    id: 'access',
+    id: 'workforce-access',
     label: 'Access',
-    description: 'Tenant user directory and role-based access management.',
+    description: 'Tenant members, invitations, and role-based access management.',
     icon: 'employees',
   },
   {
     id: 'applications',
     label: 'Applications',
-    description: 'Application entitlements and company-level access setup.',
+    description: 'Application entitlements and company-level distribution.',
     icon: 'apps',
   },
   {
     id: 'governance',
     label: 'Governance',
     description: 'Tenant-wide audit logging and administrative governance.',
-    icon: 'settings',
+    icon: 'reports',
   },
 ];
 
@@ -60,75 +55,81 @@ export const TENANT_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
     label: 'Overview',
     icon: 'dashboard',
     segment: 'dashboard',
-    subtitle: 'Tenant Operations Overview',
-    description: 'Overview of tenant entities, companies, users, and platform activities.',
+    subtitle: 'Tenant Control Center',
+    description: 'Executive summary of companies, users, applications, and governance.',
     categoryId: 'overview',
     sidebar: true,
     children: [
       {
         id: 'dashboard',
-        label: 'Dashboard',
+        label: 'Overview',
         icon: 'dashboard',
         path: 'dashboard',
       },
     ],
   },
 
-  // 02. Tenant — two children → SubNavFlyout
+  // 02. Organization — 2 children → SubNavFlyout
   {
-    id: 'tenant',
-    label: 'Tenant',
-    flyoutTitle: 'TENANT',
+    id: 'organization',
+    label: 'Organization',
+    flyoutTitle: 'ORGANIZATION',
     icon: 'organization',
     segment: 'tenant',
-    subtitle: 'Tenant Organization & Companies',
-    description: 'Manage tenant details, legal configuration, and company entities.',
-    categoryId: 'tenant',
+    subtitle: 'Tenant & Company Entities',
+    description: 'Manage tenant profile and companies.',
+    categoryId: 'organization',
     sidebar: true,
     children: [
       {
         id: 'tenant-details',
         label: 'Tenant Profile',
-        icon: 'organization',
+        icon: 'home',
         path: 'tenant/details',
       },
       {
         id: 'companies',
         label: 'Companies',
-        icon: 'organization',
+        icon: 'assets',
         path: 'tenant/companies',
       },
     ],
   },
 
-  // 03. Access — two children → SubNavFlyout
+  // 03. Access — 3 children → SubNavFlyout
   {
-    id: 'access',
+    id: 'workforce-access',
     label: 'Access',
     flyoutTitle: 'ACCESS',
     icon: 'employees',
     segment: 'access',
-    subtitle: 'Users & Permissions',
+    subtitle: 'Members, Invitations & Roles',
     description: 'Tenant member directory, invitations, and role authorizations.',
-    categoryId: 'access',
+    categoryId: 'workforce-access',
     sidebar: true,
     children: [
       {
         id: 'users',
-        label: 'Users',
+        label: 'Members',
         icon: 'employees',
         path: 'access/users/members',
       },
       {
+        id: 'invitations',
+        label: 'Invitations',
+        icon: 'mail',
+        path: 'access/users/invitations',
+      },
+      {
         id: 'roles',
         label: 'Roles & Permissions',
-        icon: 'settings',
+        icon: 'security',
         path: 'access/roles',
       },
     ],
   },
 
-  // 04. Applications — two children → SubNavFlyout
+  // 04. Applications — 2 children → SubNavFlyout
   {
     id: 'applications',
     label: 'Applications',
@@ -136,7 +137,7 @@ export const TENANT_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
     icon: 'apps',
     segment: 'applications',
     subtitle: 'Enterprise Applications',
-    description: 'Application entitlements, distribution across companies, and setup.',
+    description: 'Application entitlements and company-level distribution.',
     categoryId: 'applications',
     sidebar: true,
     children: [
@@ -147,10 +148,10 @@ export const TENANT_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
         path: 'applications/access',
       },
       {
-        id: 'application-setup',
-        label: 'Application Setup',
-        icon: 'settings',
-        path: 'applications/setup',
+        id: 'company-applications',
+        label: 'Company Applications',
+        icon: 'operations',
+        path: 'applications/companies',
       },
     ],
   },
@@ -159,7 +160,7 @@ export const TENANT_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
   {
     id: 'governance',
     label: 'Governance',
-    icon: 'settings',
+    icon: 'reports',
     segment: 'governance',
     subtitle: 'Audit & Compliance',
     description: 'Tenant-wide audit logs, security events, and compliance tracking.',
@@ -169,7 +170,7 @@ export const TENANT_ADMIN_NAV_DESTINATIONS: readonly NavDestination[] = [
       {
         id: 'audit-logs',
         label: 'Audit Logs',
-        icon: 'settings',
+        icon: 'reports',
         path: 'governance/audit-logs',
       },
     ],

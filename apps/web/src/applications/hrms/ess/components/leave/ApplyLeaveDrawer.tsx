@@ -1,0 +1,463 @@
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import {
+  Alert,
+  Button,
+  FormGrid,
+  FormSection,
+  Grid,
+  Inline,
+  LocaleDatePicker,
+  Modal,
+  Select,
+  Stack,
+  Textarea,
+} from '../../../../../design-system/components';
+import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
+import {
+  essApi,
+  type EssHalfDaySession,
+  type EssLeaveAttachmentInput,
+  type EssLeaveBalanceItem,
+  type EssLeaveRequest,
+} from '../../api/essApi';
+import { estimateWorkingDays, findOverlappingRequest, formatRangeLabel } from './leaveUtils';
+
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export interface ApplyLeaveDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  balances: EssLeaveBalanceItem[];
+  existingRequests: EssLeaveRequest[];
+  holidays: Array<{ name: string; date: string; dayOfWeek: string; type: string }>;
+  onSuccess: () => Promise<void> | void;
+  initialDate?: string | null;
+}
+
+const DURATION_OPTIONS = [
+  { value: 'full', label: 'Full Day' },
+  { value: 'first_half', label: 'First Half' },
+  { value: 'second_half', label: 'Second Half' },
+];
+
+/**
+ * Right-side drawer for applying for leave, with live working-day calculation,
+ * overlap detection, balance validation, and responsive mobile sheet support.
+ */
+export function ApplyLeaveDrawer({
+  isOpen,
+  onClose,
+  balances,
+  existingRequests,
+  holidays,
+  onSuccess,
+  initialDate,
+}: ApplyLeaveDrawerProps) {
+  const toast = useToast();
+  const [leaveTypeId, setLeaveTypeId] = useState(balances[0]?.leaveTypeId ?? '');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [duration, setDuration] = useState<'full' | 'first_half' | 'second_half'>('full');
+  const [reason, setReason] = useState('');
+  const [attachment, setAttachment] = useState<
+    (EssLeaveAttachmentInput & { sizeBytes: number }) | null
+  >(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && !leaveTypeId && balances[0]?.leaveTypeId) {
+      setLeaveTypeId(balances[0].leaveTypeId);
+    }
+  }, [isOpen, leaveTypeId, balances]);
+
+  useEffect(() => {
+    if (isOpen && initialDate) {
+      setStartDate(initialDate);
+      setEndDate(initialDate);
+      setSubmitError(null);
+    }
+  }, [isOpen, initialDate]);
+
+  const selectedBalance = useMemo(
+    () => balances.find((b) => b.leaveTypeId === leaveTypeId) ?? null,
+    [balances, leaveTypeId],
+  );
+
+  const isSingleDate = Boolean(startDate) && startDate === endDate;
+  const halfDayAvailable = isSingleDate && Boolean(selectedBalance?.allowHalfDay);
+  const effectiveSession: EssHalfDaySession | null =
+    halfDayAvailable && duration !== 'full' ? duration : null;
+
+  const invalidDateRange = Boolean(startDate && endDate && endDate < startDate);
+
+  const workingDays = useMemo(() => {
+    if (invalidDateRange) return 0;
+    return estimateWorkingDays(startDate, endDate, effectiveSession, holidays);
+  }, [startDate, endDate, effectiveSession, holidays, invalidDateRange]);
+
+  const overlappingRequest = useMemo(() => {
+    if (invalidDateRange) return null;
+    return findOverlappingRequest(startDate, endDate, existingRequests);
+  }, [startDate, endDate, existingRequests, invalidDateRange]);
+
+  const exceedsBalance =
+    selectedBalance !== null &&
+    selectedBalance.isTracked &&
+    selectedBalance.availableDays !== null &&
+    workingDays > selectedBalance.availableDays;
+
+  const remainingAfter =
+    selectedBalance !== null && selectedBalance.isTracked && selectedBalance.availableDays !== null
+      ? Math.max(0, Number((selectedBalance.availableDays - workingDays).toFixed(2)))
+      : null;
+
+  const canSubmit =
+    Boolean(leaveTypeId) &&
+    Boolean(startDate) &&
+    Boolean(endDate) &&
+    !invalidDateRange &&
+    workingDays > 0 &&
+    !overlappingRequest &&
+    !exceedsBalance &&
+    Boolean(reason.trim());
+
+  const handleClose = () => {
+    if (submitting) return;
+    setSubmitError(null);
+    onClose();
+  };
+
+  const processSelectedFile = (file: File) => {
+    if (!ALLOWED_ATTACHMENT_TYPES.has(file.type)) {
+      setAttachmentError('Only PDF, PNG, JPG, or WEBP files are supported.');
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setAttachmentError('Attachment must be 5 MB or smaller.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? (result.split(',')[1] ?? '') : result;
+      if (!base64) {
+        setAttachmentError('Could not read the selected file.');
+        return;
+      }
+      setAttachmentError(null);
+      setAttachment({
+        fileName: file.name,
+        mimeType: file.type,
+        dataBase64: base64,
+        sizeBytes: file.size,
+      });
+    };
+    reader.onerror = () => {
+      setAttachmentError('Could not read the selected file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    processSelectedFile(file);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    if (!submitting) setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    setIsDraggingFile(false);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    setIsDraggingFile(false);
+    if (submitting) return;
+    const file = event.dataTransfer.files?.[0];
+    if (file) processSelectedFile(file);
+  };
+
+  const handleSubmit = async () => {
+    if (!canSubmit) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await essApi.applyLeave({
+        leaveTypeId,
+        startDate,
+        endDate,
+        reason: reason.trim(),
+        session: effectiveSession,
+        attachment: attachment
+          ? {
+              fileName: attachment.fileName,
+              mimeType: attachment.mimeType,
+              dataBase64: attachment.dataBase64,
+            }
+          : null,
+      });
+      toast.success('Leave application submitted successfully.');
+      setStartDate('');
+      setEndDate('');
+      setDuration('full');
+      setReason('');
+      setAttachment(null);
+      setAttachmentError(null);
+      await onSuccess();
+      onClose();
+    } catch (err: unknown) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to submit leave request');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      variant="drawer"
+      size="drawer"
+      title="Apply for Leave"
+      description="Submit a new leave request."
+      footer={
+        <Inline gap="sm" justify="end">
+          <Button id="leave-cancel" variant="secondary" onClick={handleClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            id="leave-submit"
+            variant="primary"
+            onClick={handleSubmit}
+            loading={submitting}
+            disabled={!canSubmit}
+          >
+            Submit Leave Request
+          </Button>
+        </Inline>
+      }
+    >
+      <Stack gap="md">
+        {submitError && (
+          <Alert variant="error" title="Submission failed">
+            {submitError}
+          </Alert>
+        )}
+
+        {invalidDateRange && (
+          <Alert variant="error" title="Invalid date range">
+            To Date cannot be earlier than From Date.
+          </Alert>
+        )}
+
+        {overlappingRequest && (
+          <Alert variant="error" title="Overlapping leave request">
+            You already have a {overlappingRequest.status} {overlappingRequest.leaveTypeName}{' '}
+            request covering{' '}
+            {formatRangeLabel(overlappingRequest.startDate, overlappingRequest.endDate)}.
+          </Alert>
+        )}
+
+        {exceedsBalance && selectedBalance && (
+          <Alert variant="warning" title="Insufficient leave balance">
+            Selected working days ({workingDays}) exceed your available{' '}
+            {selectedBalance.leaveTypeName} balance of {selectedBalance.availableDays} day(s).
+          </Alert>
+        )}
+
+        <FormSection title="Leave Details">
+          <FormGrid columns={1}>
+            <Select
+              label="Leave Type"
+              value={leaveTypeId}
+              onChange={(e) => setLeaveTypeId(e.target.value)}
+              options={balances.map((b) => ({
+                value: b.leaveTypeId,
+                label:
+                  b.isTracked && b.availableDays !== null
+                    ? `${b.leaveTypeName} (${b.availableDays} left)`
+                    : b.leaveTypeName,
+              }))}
+            />
+
+            {selectedBalance?.instructions && (
+              <Alert variant="info" title="Policy Guidelines">
+                {selectedBalance.instructions}
+              </Alert>
+            )}
+
+            <Grid columns={2} gap="md">
+              <LocaleDatePicker
+                label="From Date"
+                value={startDate}
+                onChange={(next) => {
+                  setStartDate(next);
+                  if (!endDate || endDate < next) {
+                    setEndDate(next);
+                  }
+                }}
+                disabled={submitting}
+              />
+              <LocaleDatePicker
+                label="To Date"
+                value={endDate}
+                minDate={startDate || undefined}
+                onChange={(next) => setEndDate(next)}
+                disabled={submitting}
+              />
+            </Grid>
+
+            {halfDayAvailable && (
+              <Select
+                label="Duration"
+                value={duration}
+                onChange={(e) => setDuration(e.target.value as typeof duration)}
+                options={DURATION_OPTIONS}
+              />
+            )}
+
+            <Textarea
+              label="Reason for Leave"
+              placeholder="Briefly describe the reason for your leave..."
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+
+            <div className="ess-leave-attachment-field">
+              <label className="bezent-input-label" htmlFor="leave-attachment-input">
+                Supporting Document (Optional)
+              </label>
+              <input
+                ref={fileInputRef}
+                id="leave-attachment-input"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                className="ess-leave-attachment-native-input"
+                onChange={handleFileChange}
+                disabled={submitting}
+              />
+
+              {attachment ? (
+                <div className="ess-leave-attachment-file">
+                  <div className="ess-leave-attachment-file-info">
+                    <span className="ess-leave-attachment-icon-badge" aria-hidden="true">
+                      <BezentIcon name="documents" size={18} color="currentColor" />
+                    </span>
+                    <div className="ess-leave-attachment-file-meta">
+                      <span className="ess-leave-attachment-file-name">{attachment.fileName}</span>
+                      <span className="ess-leave-attachment-file-size">
+                        {formatBytes(attachment.sizeBytes)} · Ready to attach
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="text"
+                    size="sm"
+                    onClick={() => {
+                      setAttachment(null);
+                      setAttachmentError(null);
+                    }}
+                    disabled={submitting}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={`ess-leave-attachment-dropzone${isDraggingFile ? ' is-dragging' : ''}`}
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  disabled={submitting}
+                >
+                  <span className="ess-leave-attachment-icon-badge" aria-hidden="true">
+                    <BezentIcon name="upload" size={18} color="currentColor" />
+                  </span>
+                  <span className="ess-leave-attachment-copy">
+                    <span className="ess-leave-attachment-title">
+                      <span className="ess-leave-attachment-title-accent">Click to upload</span> or
+                      drag &amp; drop
+                    </span>
+                    <span className="ess-leave-attachment-hint">
+                      PDF, PNG, JPG or WEBP · Max 5 MB
+                    </span>
+                  </span>
+                </button>
+              )}
+
+              {attachmentError && (
+                <p className="ess-leave-attachment-error" role="alert">
+                  {attachmentError}
+                </p>
+              )}
+            </div>
+          </FormGrid>
+        </FormSection>
+
+        <div className="ess-leave-summary-box" aria-label="Live leave summary">
+          <span className="ess-leave-summary-title">Live Leave Summary</span>
+          <div className="ess-leave-summary-grid">
+            <div className="ess-leave-summary-metric">
+              <span className="ess-leave-summary-metric-label">Selected Leave Type</span>
+              <span className="ess-leave-summary-metric-value">
+                {selectedBalance?.leaveTypeName ?? '—'}
+              </span>
+            </div>
+            <div className="ess-leave-summary-metric">
+              <span className="ess-leave-summary-metric-label">Total Leave Days</span>
+              <span className="ess-leave-summary-metric-value">
+                {workingDays} {workingDays === 1 ? 'day' : 'days'}
+              </span>
+            </div>
+            <div className="ess-leave-summary-metric">
+              <span className="ess-leave-summary-metric-label">Available Balance</span>
+              <span className="ess-leave-summary-metric-value">
+                {selectedBalance?.isTracked && selectedBalance.availableDays !== null
+                  ? `${selectedBalance.availableDays} days`
+                  : 'Unlimited'}
+              </span>
+            </div>
+            <div className="ess-leave-summary-metric">
+              <span className="ess-leave-summary-metric-label">Remaining After</span>
+              <span
+                className={`ess-leave-summary-metric-value${
+                  exceedsBalance ? ' ess-leave-summary-metric-value--danger' : ''
+                }`}
+              >
+                {remainingAfter !== null ? `${remainingAfter} days` : 'Unlimited'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </Stack>
+    </Modal>
+  );
+}

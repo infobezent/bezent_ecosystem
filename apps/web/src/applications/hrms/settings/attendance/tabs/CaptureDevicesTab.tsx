@@ -11,10 +11,10 @@ import {
   Button,
   Badge,
   Alert,
-  LoadingState,
   Table,
   TableHead,
   TableBody,
+  TableSkeleton,
   TableRow,
   TableHeaderCell,
   TableCell,
@@ -34,13 +34,14 @@ import type {
   DeviceInput,
   DeviceTestResult,
 } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 export function CaptureDevicesTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
   const [importBatches, setImportBatches] = useState<AttendanceImportBatch[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Device Modal
   const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
@@ -98,13 +99,12 @@ export function CaptureDevicesTab() {
         port: port || null,
         serialNumber: serialNumber || null,
       });
-      setSuccess(`Device "${deviceName}" registered successfully.`);
+      toast.success(`Device "${deviceName}" registered successfully.`);
       setIsDeviceModalOpen(false);
       setDeviceName('');
       setDeviceCode('');
       setIpAddress('');
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to register device');
     } finally {
@@ -154,13 +154,12 @@ export function CaptureDevicesTab() {
         fileName,
         rows,
       });
-      setSuccess(
+      toast.success(
         `Import batch processed: ${batch.successRows} imported, ${batch.duplicateRows} duplicates skipped, ${batch.failedRows} rejected.`,
       );
       setIsImportModalOpen(false);
       setCsvContent('');
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Import failed');
     } finally {
@@ -173,22 +172,16 @@ export function CaptureDevicesTab() {
     setError(null);
     try {
       await rollbackImportBatch(batchId);
-      setSuccess('Import batch successfully reversed.');
+      toast.success('Import batch successfully reversed.');
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to rollback batch');
     }
   };
 
-  if (loading) {
-    return <LoadingState label="Loading Attendance Hardware & Capture Devices..." />;
-  }
-
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && <Alert variant="success">{success}</Alert>}
 
       {/* Hardware Terminals */}
       <Card variant="flat">
@@ -211,70 +204,76 @@ export function CaptureDevicesTab() {
               <TableHeaderCell>Action</TableHeaderCell>
             </TableRow>
           </TableHead>
-          <TableBody>
-            {devices.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6}>
-                  <div className="bezent-text-center bezent-text-secondary">
-                    No hardware terminals registered yet.
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : (
-              devices.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>
-                    <div>
-                      <strong>{d.deviceName}</strong>
-                      <div>
-                        <code>{d.deviceCode}</code>
-                      </div>
+          {loading ? (
+            <TableSkeleton rows={4} columns={6} label="Loading hardware terminals..." />
+          ) : (
+            <TableBody>
+              {devices.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <div className="bezent-text-center bezent-text-secondary">
+                      No hardware terminals registered yet.
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <Badge variant="neutral" size="sm">
-                      {d.deviceType.replace('_', ' ')}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {d.ipAddress ? `${d.ipAddress}:${d.port || 4370}` : 'Cloud Push'}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        d.status === 'online'
-                          ? 'success'
-                          : d.status === 'testing'
-                            ? 'info'
-                            : 'danger'
-                      }
-                      size="sm"
-                    >
-                      {d.status.toUpperCase()}
-                    </Badge>
-                    {testResult?.id === d.id && (
-                      <div className="bezent-text-hint">
-                        {testResult.res.latencyMs}ms — {testResult.res.message}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {d.lastHeartbeatAt ? new Date(d.lastHeartbeatAt).toLocaleTimeString() : 'Never'}
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleTestDevice(d.id)}
-                      disabled={testingId === d.id}
-                    >
-                      {testingId === d.id ? 'Testing...' : 'Test Ping'}
-                    </Button>
-                  </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
+              ) : (
+                devices.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell>
+                      <div>
+                        <strong>{d.deviceName}</strong>
+                        <div>
+                          <code>{d.deviceCode}</code>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="neutral" size="sm">
+                        {d.deviceType.replace('_', ' ')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {d.ipAddress ? `${d.ipAddress}:${d.port || 4370}` : 'Cloud Push'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          d.status === 'online'
+                            ? 'success'
+                            : d.status === 'testing'
+                              ? 'info'
+                              : 'danger'
+                        }
+                        size="sm"
+                      >
+                        {d.status.toUpperCase()}
+                      </Badge>
+                      {testResult?.id === d.id && (
+                        <div className="bezent-text-hint">
+                          {testResult.res.latencyMs}ms — {testResult.res.message}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {d.lastHeartbeatAt
+                        ? new Date(d.lastHeartbeatAt).toLocaleTimeString()
+                        : 'Never'}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleTestDevice(d.id)}
+                        disabled={testingId === d.id}
+                      >
+                        {testingId === d.id ? 'Testing...' : 'Test Ping'}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          )}
         </Table>
       </Card>
 
@@ -300,65 +299,69 @@ export function CaptureDevicesTab() {
               <TableHeaderCell>Action</TableHeaderCell>
             </TableRow>
           </TableHead>
-          <TableBody>
-            {importBatches.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <div className="bezent-text-center bezent-text-secondary">
-                    No bulk import batches processed yet.
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : (
-              importBatches.map((b) => (
-                <TableRow key={b.id}>
-                  <TableCell>
-                    <div>
-                      <strong>{b.fileName}</strong>
-                      <div>
-                        <Badge variant="neutral" size="sm">
-                          {b.batchType.replace('_', ' ')}
-                        </Badge>
-                      </div>
+          {loading ? (
+            <TableSkeleton rows={4} columns={7} label="Loading import batches..." />
+          ) : (
+            <TableBody>
+              {importBatches.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7}>
+                    <div className="bezent-text-center bezent-text-secondary">
+                      No bulk import batches processed yet.
                     </div>
                   </TableCell>
-                  <TableCell>{b.totalRows}</TableCell>
-                  <TableCell>
-                    <span className="bezent-text-success">{b.successRows}</span>
-                  </TableCell>
-                  <TableCell>
-                    {b.failedRows > 0 ? (
-                      <span className="bezent-text-danger">{b.failedRows}</span>
-                    ) : (
-                      0
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        b.status === 'completed'
-                          ? 'success'
-                          : b.status === 'reversed'
-                            ? 'warning'
-                            : 'danger'
-                      }
-                      size="sm"
-                    >
-                      {b.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
-                  <TableCell>
-                    {b.status === 'completed' && (
-                      <Button variant="ghost" size="sm" onClick={() => handleRollbackBatch(b.id)}>
-                        Revert Batch
-                      </Button>
-                    )}
-                  </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
+              ) : (
+                importBatches.map((b) => (
+                  <TableRow key={b.id}>
+                    <TableCell>
+                      <div>
+                        <strong>{b.fileName}</strong>
+                        <div>
+                          <Badge variant="neutral" size="sm">
+                            {b.batchType.replace('_', ' ')}
+                          </Badge>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>{b.totalRows}</TableCell>
+                    <TableCell>
+                      <span className="bezent-text-success">{b.successRows}</span>
+                    </TableCell>
+                    <TableCell>
+                      {b.failedRows > 0 ? (
+                        <span className="bezent-text-danger">{b.failedRows}</span>
+                      ) : (
+                        0
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          b.status === 'completed'
+                            ? 'success'
+                            : b.status === 'reversed'
+                              ? 'warning'
+                              : 'danger'
+                        }
+                        size="sm"
+                      >
+                        {b.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
+                    <TableCell>
+                      {b.status === 'completed' && (
+                        <Button variant="ghost" size="sm" onClick={() => handleRollbackBatch(b.id)}>
+                          Revert Batch
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          )}
         </Table>
       </Card>
 

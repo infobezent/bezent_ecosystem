@@ -28,6 +28,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useToast } from '../../../../platform/toast';
 import {
   Page,
   PageHeader,
@@ -48,6 +49,7 @@ import {
   TableHeaderCell,
   TableCell,
   TableSkeleton,
+  LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
@@ -56,6 +58,7 @@ import {
   downloadReportExport,
   fetchReportCatalog,
 } from '../api/attendanceReportsApi';
+import { fetchDepartments } from '../../api/organizationMastersApi';
 import type {
   ReportId,
   ReportPreviewResult,
@@ -231,6 +234,7 @@ function getErrorMessage(err: unknown, fallback: string): string {
 export function AttendanceReportsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const toast = useToast();
 
   // Navigation: null = Landing view (Catalog); template = Active Report View
   const [activeReport, setActiveReport] = useState<CanonicalReportTemplate | null>(null);
@@ -333,10 +337,6 @@ export function AttendanceReportsPage() {
   // ── 5. Export State (Spec Section 5) ───────────────────────────────────────
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
-  const [bannerToast, setBannerToast] = useState<{
-    type: 'success' | 'danger' | 'info';
-    text: string;
-  } | null>(null);
   const exportRef = useRef<HTMLDivElement | null>(null);
 
   // Close export dropdown on outside click
@@ -350,15 +350,14 @@ export function AttendanceReportsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Department options
-  const departmentOptions = [
-    'Engineering',
-    'Product',
-    'Operations',
-    'Human Resources',
-    'Sales',
-    'Finance',
-  ];
+  // Real active departments from organization masters
+  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    fetchDepartments({ status: 'active' })
+      .then((depts) => setDepartments(depts.map((d) => ({ id: d.id, name: d.name }))))
+      .catch(() => setDepartments([]));
+  }, []);
 
   // ── Filter Catalog for Landing View (Search & Category Chips) ───────────────
   const filteredCatalog = useMemo(() => {
@@ -389,11 +388,9 @@ export function AttendanceReportsPage() {
 
   // Open Report from Hub Card Handler
   const handleOpenReportFromCard = (report: ReportDefinition, config: ReportUiConfig) => {
-    if (report.id === 'R12') {
-      const match = CANONICAL_REPORTS.find((r) => r.id === 'R12');
-      if (match) {
-        handleOpenReport(match);
-      }
+    const match = CANONICAL_REPORTS.find((r) => r.id === report.id);
+    if (match) {
+      handleOpenReport(match);
     } else {
       navigate(config.targetRoute);
     }
@@ -507,10 +504,7 @@ export function AttendanceReportsPage() {
     if (!activeReport || !hasGenerated) return;
     setExportMenuOpen(false);
     setExporting(format);
-    setBannerToast({
-      type: 'info',
-      text: 'Preparing your export...',
-    });
+    toast.info('Preparing your export...');
 
     try {
       await downloadReportExport(activeReport.id, {
@@ -523,15 +517,9 @@ export function AttendanceReportsPage() {
           groupBy: selectedGroupBy !== 'none' ? selectedGroupBy : undefined,
         },
       });
-      setBannerToast({
-        type: 'success',
-        text: 'Report exported successfully.',
-      });
+      toast.success('Report exported successfully.');
     } catch {
-      setBannerToast({
-        type: 'danger',
-        text: 'Could not export the report. Please try again.',
-      });
+      toast.danger('Could not export the report. Please try again.');
     } finally {
       setExporting(null);
     }
@@ -609,13 +597,6 @@ export function AttendanceReportsPage() {
       )}
 
       <Stack gap="md">
-        {/* Banner Toast Notification */}
-        {bannerToast && (
-          <Alert variant={bannerToast.type} dismissible onDismiss={() => setBannerToast(null)}>
-            {bannerToast.text}
-          </Alert>
-        )}
-
         {/* ════════════════════════════════════════════════════════════════════
             LANDING VIEW: AVAILABLE REPORTS HUB (Batch 1 Redesign)
             ════════════════════════════════════════════════════════════════════ */}
@@ -682,37 +663,23 @@ export function AttendanceReportsPage() {
                 <Grid columns={5} gap="sm">
                   {/* Date Range Start & End */}
                   <div className="bezent-filter-form-group--full">
-                    <label className="bezent-filter-label" htmlFor="report-start-date">
-                      Date Range (From)
-                    </label>
-                    <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                      <input
-                        id="report-start-date"
-                        type="date"
-                        className="bezent-input-field"
-                        value={dateRangeStart}
-                        max={todayStr}
-                        onChange={(e) => setDateRangeStart(e.target.value)}
-                        aria-label="Start Date"
-                      />
-                    </div>
+                    <LocaleDatePicker
+                      id="report-start-date"
+                      label="Date Range (From)"
+                      value={dateRangeStart}
+                      maxDate={todayStr}
+                      onChange={(val) => setDateRangeStart(val)}
+                    />
                   </div>
 
                   <div className="bezent-filter-form-group--full">
-                    <label className="bezent-filter-label" htmlFor="report-end-date">
-                      Date Range (To)
-                    </label>
-                    <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                      <input
-                        id="report-end-date"
-                        type="date"
-                        className="bezent-input-field"
-                        value={dateRangeEnd}
-                        max={todayStr}
-                        onChange={(e) => setDateRangeEnd(e.target.value)}
-                        aria-label="End Date"
-                      />
-                    </div>
+                    <LocaleDatePicker
+                      id="report-end-date"
+                      label="Date Range (To)"
+                      value={dateRangeEnd}
+                      maxDate={todayStr}
+                      onChange={(val) => setDateRangeEnd(val)}
+                    />
                   </div>
 
                   {/* Department Filter */}
@@ -728,9 +695,9 @@ export function AttendanceReportsPage() {
                         onChange={(e) => setSelectedDepartment(e.target.value)}
                       >
                         <option value="all">All Departments</option>
-                        {departmentOptions.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
+                        {departments.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
                           </option>
                         ))}
                       </select>
@@ -911,87 +878,107 @@ export function AttendanceReportsPage() {
 
                 {/* ── Table View ── */}
                 {viewMode === 'table' ? (
-                  <Card variant="default">
-                    <div className="bezent-table-scroll-container">
-                      <Table>
-                        <TableHead>
-                          <TableRow>
-                            {activeReport.columns.map((col) => (
-                              <TableHeaderCell key={col.id}>{col.label}</TableHeaderCell>
-                            ))}
-                          </TableRow>
-                        </TableHead>
-                        <TableBody>
-                          {reportResult.rows.map((row, idx) => (
-                            <TableRow key={idx}>
-                              {activeReport.columns.map((col) => {
-                                const val = row[col.id];
+                  (() => {
+                    const tableColumns =
+                      reportResult.columns.length > 0 ? reportResult.columns : activeReport.columns;
+                    return (
+                      <Card variant="default">
+                        <div className="bezent-table-scroll-container">
+                          <Table>
+                            <TableHead>
+                              <TableRow>
+                                {tableColumns.map((col) => (
+                                  <TableHeaderCell key={col.id}>{col.label}</TableHeaderCell>
+                                ))}
+                              </TableRow>
+                            </TableHead>
+                            <TableBody>
+                              {reportResult.rows.map((row, idx) => (
+                                <TableRow key={idx}>
+                                  {tableColumns.map((col) => {
+                                    const val = row[col.id];
+                                    const colType = (col as { type?: string }).type;
 
-                                // Status badge
-                                if (col.id === 'status' || col.id === 'attendanceStatus') {
-                                  const str = String(val || 'Present');
-                                  const variant =
-                                    str.toLowerCase() === 'present'
-                                      ? 'success'
-                                      : str.toLowerCase() === 'absent'
-                                        ? 'danger'
-                                        : 'warning';
+                                    // Status / badge column
+                                    if (
+                                      colType === 'status' ||
+                                      colType === 'badge' ||
+                                      col.id === 'status' ||
+                                      col.id === 'attendanceStatus'
+                                    ) {
+                                      if (val === null || val === undefined || val === '') {
+                                        return (
+                                          <TableCell key={col.id}>
+                                            <span className="bezent-table-primary-text">—</span>
+                                          </TableCell>
+                                        );
+                                      }
+                                      const str = String(val);
+                                      const lower = str.toLowerCase();
+                                      const variant =
+                                        lower === 'present' || lower === 'approved'
+                                          ? 'success'
+                                          : lower === 'absent' || lower === 'rejected'
+                                            ? 'danger'
+                                            : 'warning';
+                                      return (
+                                        <TableCell key={col.id}>
+                                          <Badge variant={variant} size="sm">
+                                            {str}
+                                          </Badge>
+                                        </TableCell>
+                                      );
+                                    }
+
+                                    return (
+                                      <TableCell key={col.id}>
+                                        <span className="bezent-table-primary-text">
+                                          {formatNumberValue(val)}
+                                        </span>
+                                      </TableCell>
+                                    );
+                                  })}
+                                </TableRow>
+                              ))}
+
+                              {/* Totals Row (Spec Section 6) */}
+                              <TableRow className="bezent-table-row--total">
+                                {tableColumns.map((col, idx) => {
+                                  if (idx === 0) {
+                                    return (
+                                      <TableCell key={col.id}>
+                                        <strong>Total</strong>
+                                      </TableCell>
+                                    );
+                                  }
+                                  // Calculate column sum if numeric
+                                  const isNumeric = reportResult.rows.every(
+                                    (r) => typeof r[col.id] === 'number',
+                                  );
+                                  if (isNumeric) {
+                                    const sum = reportResult.rows.reduce(
+                                      (acc, curr) => acc + (Number(curr[col.id]) || 0),
+                                      0,
+                                    );
+                                    return (
+                                      <TableCell key={col.id}>
+                                        <strong>{formatNumberValue(sum)}</strong>
+                                      </TableCell>
+                                    );
+                                  }
                                   return (
                                     <TableCell key={col.id}>
-                                      <Badge variant={variant} size="sm">
-                                        {str}
-                                      </Badge>
+                                      <span>—</span>
                                     </TableCell>
                                   );
-                                }
-
-                                return (
-                                  <TableCell key={col.id}>
-                                    <span className="bezent-table-primary-text">
-                                      {formatNumberValue(val)}
-                                    </span>
-                                  </TableCell>
-                                );
-                              })}
-                            </TableRow>
-                          ))}
-
-                          {/* Totals Row (Spec Section 6) */}
-                          <TableRow className="bezent-table-row--total">
-                            {activeReport.columns.map((col, idx) => {
-                              if (idx === 0) {
-                                return (
-                                  <TableCell key={col.id}>
-                                    <strong>Total</strong>
-                                  </TableCell>
-                                );
-                              }
-                              // Calculate column sum if numeric
-                              const isNumeric = reportResult.rows.every(
-                                (r) => typeof r[col.id] === 'number',
-                              );
-                              if (isNumeric) {
-                                const sum = reportResult.rows.reduce(
-                                  (acc, curr) => acc + (Number(curr[col.id]) || 0),
-                                  0,
-                                );
-                                return (
-                                  <TableCell key={col.id}>
-                                    <strong>{formatNumberValue(sum)}</strong>
-                                  </TableCell>
-                                );
-                              }
-                              return (
-                                <TableCell key={col.id}>
-                                  <span>—</span>
-                                </TableCell>
-                              );
-                            })}
-                          </TableRow>
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </Card>
+                                })}
+                              </TableRow>
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </Card>
+                    );
+                  })()
                 ) : (
                   /* ── Chart View (Spec Section 6) ── */
                   <Card variant="default">

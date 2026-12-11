@@ -82,33 +82,10 @@ describe('Company Workspace & Company Overview Verification', () => {
       workLocations: 3,
     });
     vi.spyOn(tenantAdminApi, 'getCompanyApplications').mockResolvedValue(['hrms']);
-    vi.spyOn(tenantAdminApi, 'listMembers').mockResolvedValue([
-      {
-        id: 'usr_mem_1',
-        userId: 'usr_mem_1',
-        email: 'engineer@apj3d.example',
-        firstName: 'Ravi',
-        lastName: 'Varma',
-        status: 'active',
-        tenantAuthority: 'standard',
-        createdAt: '2026-02-01T00:00:00.000Z',
-        companiesAccess: [
-          {
-            companyId: 'comp_apj3d',
-            companyName: 'APJ3D Pvt Ltd',
-            companyCode: 'APJ3D-01',
-            status: 'active',
-            roles: [
-              {
-                roleId: 'role_sys_employee',
-                roleCode: 'employee',
-                roleName: 'Employee',
-              },
-            ],
-          },
-        ],
-      },
-    ]);
+    vi.spyOn(tenantAdminApi, 'getCompanyAccessUsersPaged').mockResolvedValue({
+      items: [],
+      total: 1,
+    });
   });
 
   it('1. Company Workspace Header renders compact company identity, Edit button, and 4 canonical tabs', () => {
@@ -334,10 +311,10 @@ describe('Company Workspace & Company Overview Verification', () => {
       </MemoryRouter>,
     );
 
-    // Preserves CompanyWorkspaceHeader (Edit Company hidden for Access)
+    // Preserves CompanyWorkspaceHeader consistently for Access
     expect(html).toContain('APJ3D');
     expect(html).toContain('APJ3D-01');
-    expect(html).not.toContain('Edit Company');
+    expect(html).toContain('Edit Company');
 
     // Shows the four company workspace tabs (Company Details removed)
     expect(html).toContain('Overview');
@@ -346,10 +323,9 @@ describe('Company Workspace & Company Overview Verification', () => {
     expect(html).toContain('Access');
     expect(html).toContain('Applications');
 
-    // Company Access page header/content
-    expect(html).toContain(
-      'Manage company users, pending invitations, and delegated administrative permissions.',
-    );
+    // Company Access sub-tabs rendered without redundant second PageHeader
+    expect(html).toContain('Users (0)');
+    expect(html).toContain('Roles &amp; Permissions');
   });
 
   it('9. Company Applications renders inside company workspace without redirecting to global applications', () => {
@@ -366,10 +342,10 @@ describe('Company Workspace & Company Overview Verification', () => {
       </MemoryRouter>,
     );
 
-    // Preserves CompanyWorkspaceHeader (Edit Company hidden for Applications)
+    // Preserves CompanyWorkspaceHeader consistently for Applications
     expect(html).toContain('APJ3D');
     expect(html).toContain('APJ3D-01');
-    expect(html).not.toContain('Edit Company');
+    expect(html).toContain('Edit Company');
 
     // Shows the four company workspace tabs (Company Details removed)
     expect(html).toContain('Overview');
@@ -378,8 +354,11 @@ describe('Company Workspace & Company Overview Verification', () => {
     expect(html).toContain('Access');
     expect(html).toContain('Applications');
 
-    // Restrained empty state placeholder
-    expect(html).toContain('Application access for this company will be managed here.');
+    // Renders Applications distribution table with Zero-CLS loading skeleton
+    expect(html).toContain('Application');
+    expect(html).toContain('Tenant Entitlement');
+    expect(html).toContain('Company Status');
+    expect(html).toContain('Loading company applications...');
   });
 
   it('9b. Company Overview renders supported master fields in Company Information section', () => {

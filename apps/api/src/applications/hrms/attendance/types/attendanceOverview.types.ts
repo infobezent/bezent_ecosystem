@@ -197,4 +197,6 @@ export interface OverviewFilterParams {
   startDate?: string;
   endDate?: string;
   departmentId?: string;
+  branchId?: string;
+  shiftId?: string;
 }

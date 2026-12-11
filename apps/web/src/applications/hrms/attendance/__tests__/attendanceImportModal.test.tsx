@@ -13,8 +13,8 @@ describe('HRMS Attendance — Bulk Punch Import Suite', () => {
     );
 
     expect(html).toContain('Import Attendance Punches');
-    expect(html).toContain('Download sample punch CSV template');
-    expect(html).toContain('Validate &amp; Preview');
+    expect(html).toContain('Download sample template');
+    expect(html).toContain('Next');
   });
 
   it('generates a valid CSV sample template Blob with required columns', async () => {

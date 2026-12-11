@@ -6,11 +6,13 @@ import {
   LoadingState,
   Page,
   PageHeader,
+  SearchInput,
   Select,
   Stack,
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type {
   InterviewFeedback,
   InterviewSchedule,
@@ -25,6 +27,7 @@ import { InterviewCalendarView } from '../components/InterviewCalendarView';
 import { ScorecardModal } from '../components/ScorecardModal';
 import { ScheduleInterviewModal } from '../components/ScheduleInterviewModal';
 import { RescheduleCancelModal } from '../components/RescheduleCancelModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchInterviews,
   fetchApplications,
@@ -51,6 +54,7 @@ export function InterviewsPage({
   initialCandidates,
   initialJobs,
 }: InterviewsPageProps = {}) {
+  const toast = useToast();
   const today = '2026-10-30';
 
   // State
@@ -68,7 +72,6 @@ export function InterviewsPage({
   const [jobFilter, setJobFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | InterviewType>('all');
   const [showFilters, setShowFilters] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   // Modal states
   const [selectedInterview, setSelectedInterview] = useState<InterviewSchedule | null>(null);
@@ -241,12 +244,12 @@ export function InterviewsPage({
           i.id === interviewId ? { ...i, status: 'completed', scorecard: feedback } : i,
         ),
       );
-      setBannerNotice(
+      toast.success(
         `Successfully logged scorecard for ${selectedInterview?.candidateName}! Recommendation: ${feedback.recommendation.toUpperCase()}`,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to record feedback';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -295,10 +298,10 @@ export function InterviewsPage({
             : i,
         ),
       );
-      setBannerNotice(`Interview rescheduled to ${newDate} at ${newStart}.`);
+      toast.success(`Interview rescheduled to ${newDate} at ${newStart}.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to reschedule interview';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -311,10 +314,10 @@ export function InterviewsPage({
           i.id === interviewId ? { ...i, status: 'cancelled', cancellationReason: reason } : i,
         ),
       );
-      setBannerNotice('Interview round has been cancelled.');
+      toast.info('Interview round has been cancelled.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to cancel interview';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -348,26 +351,20 @@ export function InterviewsPage({
       });
 
       setInterviews((prev) => [adapted, ...prev]);
-      setBannerNotice(
+      toast.success(
         `Interview booked for ${adapted.candidateName} on ${adapted.scheduledDate} at ${adapted.startTime}.`,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to schedule interview';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
   return (
     <Page>
-      <PageHeader title="Interviews" />
+      <PageHeader title="Interviews" actions={<RecruitmentSectionTabs group="evaluation" />} />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center">
@@ -385,33 +382,30 @@ export function InterviewsPage({
         {/* 2. Unified Toolbar: Search, View Mode, Status Tabs & Actions */}
         <Toolbar
           left={
-            <Inline align="center" gap="sm" wrap>
+            <Inline align="center" gap="sm" className="bezent-toolbar-stretch">
               {/* Search Bar */}
-              <div className="bezent-search-bar">
-                <BezentIcon name="search" size={16} color="var(--text-secondary, #64748b)" />
-                <input
-                  type="search"
-                  placeholder="Search candidate, role, round, panel..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bezent-search-bar__input"
-                  aria-label="Search interviews"
-                />
-              </div>
+              <SearchInput
+                className="bezent-toolbar-search"
+                value={searchQuery}
+                shape="rounded"
+                aria-label="Search interviews"
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onClear={() => setSearchQuery('')}
+                placeholder="Search candidate, role..."
+              />
 
               {/* Filter Button right next to Search */}
               <Button
-                variant={showFilters ? 'dark' : 'outline'}
+                variant={showFilters ? 'secondary' : 'outline'}
                 size="md"
+                shape="rounded"
                 onClick={() => setShowFilters((prev) => !prev)}
                 aria-expanded={showFilters}
                 aria-controls="interviews-filter-panel"
                 aria-label="Toggle interview filters"
+                title="Filters"
               >
-                <Inline align="center" gap="xs">
-                  <BezentIcon name="filter" size="action" />
-                  <span>Filter</span>
-                </Inline>
+                <BezentIcon name="filter" size={16} />
               </Button>
 
               {/* View Mode Toggle: Table vs Calendar */}
@@ -444,7 +438,7 @@ export function InterviewsPage({
 
               {/* Segmented Status Tabs */}
               <div
-                className="bezent-filter-tabs"
+                className="bezent-filter-tabs bezent-filter-tabs--grow"
                 role="tablist"
                 aria-label="Filter interviews by status"
               >
@@ -467,14 +461,12 @@ export function InterviewsPage({
             </Inline>
           }
           right={
-            <Inline align="center" gap="sm">
-              <Button variant="dark" size="md" onClick={() => setIsScheduleOpen(true)}>
-                <Inline align="center" gap="xs">
-                  <BezentIcon name="add" size="action" />
-                  <span>Schedule Interview</span>
-                </Inline>
-              </Button>
-            </Inline>
+            <Button variant="dark" size="md" onClick={() => setIsScheduleOpen(true)}>
+              <Inline align="center" gap="xs">
+                <BezentIcon name="add" size="action" />
+                <span>Schedule Interview</span>
+              </Inline>
+            </Button>
           }
         />
 

@@ -29,10 +29,41 @@ const IMPOSSIBLE_TRAVEL_KMH = 900;
 const EARTH_RADIUS_METERS = 6_371_000;
 
 export interface PunchSecurityInput {
-  punchType: 'in' | 'out';
+  punchType: 'in' | 'out' | 'break_in' | 'break_out';
   clientIp?: string;
   deviceMetadata?: Record<string, unknown>;
+  verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+  strictChannelValidation?: boolean;
   now?: Date;
+}
+
+const SELFIE_MAX_AGE_MS = 15 * 60 * 1000;
+const PLATFORM_MEDIA_PREFIX = '/api/v1/platform/media/';
+
+function isValidImageMagicBytes(mime: string, buf: Buffer): boolean {
+  if (buf.length < 64) return false;
+  if (mime === 'png') {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mime === 'jpeg' || mime === 'jpg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
 }
 
 export interface PunchSecurityDecision {
@@ -47,11 +78,21 @@ interface Coordinates {
 
 export function readCoordinates(meta?: Record<string, unknown>): Coordinates | null {
   if (!meta) return null;
-  const latitude = Number(meta.latitude);
-  const longitude = Number(meta.longitude);
   if (
     meta.latitude === undefined ||
     meta.longitude === undefined ||
+    meta.latitude === null ||
+    meta.longitude === null ||
+    meta.latitude === '' ||
+    meta.longitude === '' ||
+    typeof meta.latitude === 'boolean' ||
+    typeof meta.longitude === 'boolean'
+  ) {
+    return null;
+  }
+  const latitude = Number(meta.latitude);
+  const longitude = Number(meta.longitude);
+  if (
     !Number.isFinite(latitude) ||
     !Number.isFinite(longitude) ||
     Math.abs(latitude) > 90 ||
@@ -132,10 +173,23 @@ export class AttendanceSecurityService {
       return { flags: [], deviceMetadata: baseMetadata };
     }
 
+    const rawSource =
+      typeof input.deviceMetadata?.source === 'string'
+        ? input.deviceMetadata.source.trim().toLowerCase()
+        : '';
+    const rawClientType =
+      typeof input.deviceMetadata?.clientType === 'string'
+        ? input.deviceMetadata.clientType.trim().toLowerCase()
+        : '';
+    const rawPlatform =
+      typeof input.deviceMetadata?.platform === 'string'
+        ? input.deviceMetadata.platform.trim().toLowerCase()
+        : '';
+
     const isWeb =
-      input.deviceMetadata?.source === 'web' ||
-      input.deviceMetadata?.clientType === 'web' ||
-      input.deviceMetadata?.platform === 'web';
+      input.verifiedSource === 'web' ||
+      (!input.verifiedSource &&
+        (rawSource === 'web' || rawClientType === 'web' || rawPlatform === 'web'));
     if (settings.allowWebPunch === false && isWeb) {
       throw new ForbiddenError(
         'Web punch is disabled by your organization attendance policy.',
@@ -144,10 +198,12 @@ export class AttendanceSecurityService {
     }
 
     const isMobile =
-      input.deviceMetadata?.source === 'mobile' ||
-      input.deviceMetadata?.clientType === 'mobile' ||
-      input.deviceMetadata?.platform === 'mobile' ||
-      input.deviceMetadata?.isMobile === true;
+      input.verifiedSource === 'mobile' ||
+      (!input.verifiedSource &&
+        (rawSource === 'mobile' ||
+          rawClientType === 'mobile' ||
+          rawPlatform === 'mobile' ||
+          input.deviceMetadata?.isMobile === true));
     if (settings.allowMobilePunch === false && isMobile) {
       throw new ForbiddenError(
         'Mobile app punch is disabled by your organization attendance policy.',
@@ -155,23 +211,31 @@ export class AttendanceSecurityService {
       );
     }
 
-    if (settings.requireSelfiePunch) {
-      const hasSelfie = Boolean(
-        input.deviceMetadata?.selfieUrl ||
-        input.deviceMetadata?.photoUrl ||
-        input.deviceMetadata?.selfieImage ||
-        input.deviceMetadata?.hasSelfie,
+    if (
+      input.strictChannelValidation &&
+      (settings.allowWebPunch === false || settings.allowMobilePunch === false) &&
+      !isWeb &&
+      !isMobile
+    ) {
+      throw new ForbiddenError(
+        'Punch channel could not be verified or is not permitted for self-service attendance.',
+        'UNTRUSTED_PUNCH_SOURCE',
       );
-      if (!hasSelfie) {
-        throw new BadRequestError(
-          'Selfie photo verification is required to punch attendance.',
-          'SELFIE_REQUIRED',
-        );
-      }
+    }
+
+    const now = input.now ?? new Date();
+
+    if (settings.requireSelfiePunch) {
+      await this.verifySelfieRequirement(
+        tenantId,
+        companyId,
+        employeeId,
+        input.deviceMetadata,
+        now,
+      );
     }
 
     const flags: string[] = [];
-    const now = input.now ?? new Date();
     const coords = readCoordinates(input.deviceMetadata);
 
     const locationInfo = await this.attendanceRepo.getEmployeeLocationInfo(
@@ -197,9 +261,126 @@ export class AttendanceSecurityService {
       flags.push('mock_location_suspected');
     }
 
+    if (input.deviceMetadata && input.deviceMetadata.accuracy !== undefined) {
+      const acc = Number(input.deviceMetadata.accuracy);
+      if (!Number.isFinite(acc) || acc < 0 || acc > 500) {
+        flags.push('low_gps_accuracy');
+      }
+    }
+
     const deviceMetadata =
       flags.length > 0 ? { ...baseMetadata, securityFlags: flags } : baseMetadata;
     return { flags, deviceMetadata };
+  }
+
+  private async verifySelfieRequirement(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    deviceMetadata: Record<string, unknown> | undefined,
+    now: Date,
+  ): Promise<void> {
+    const rawCandidate =
+      deviceMetadata?.selfieUrl ?? deviceMetadata?.photoUrl ?? deviceMetadata?.selfieImage;
+    if (typeof rawCandidate !== 'string' || rawCandidate.trim().length < 12) {
+      throw new BadRequestError(
+        'Selfie photo verification is required to punch attendance.',
+        'SELFIE_REQUIRED',
+      );
+    }
+    const trimmed = rawCandidate.trim();
+
+    // 1. Reject arbitrary external HTTP/HTTPS URLs
+    if (/^https?:\/\//i.test(trimmed)) {
+      throw new BadRequestError(
+        'External selfie URLs are not permitted. Please upload a live selfie.',
+        'SELFIE_REQUIRED',
+      );
+    }
+
+    // 2. Validate inline data URI with real image magic bytes & minimum payload size
+    const dataUriMatch = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(
+      trimmed,
+    );
+    if (dataUriMatch) {
+      const mime = dataUriMatch[1]!.toLowerCase();
+      const b64 = dataUriMatch[2]!;
+      const buf = Buffer.from(b64, 'base64');
+      if (!isValidImageMagicBytes(mime, buf)) {
+        throw new BadRequestError(
+          'Invalid selfie image payload. Please capture a valid photo.',
+          'SELFIE_REQUIRED',
+        );
+      }
+      const alreadyUsed = await this.attendanceRepo.hasSelfieReferenceBeenUsed(
+        tenantId,
+        companyId,
+        trimmed,
+      );
+      if (alreadyUsed) {
+        throw new BadRequestError(
+          'This selfie has already been used for an attendance punch. Please capture a new selfie.',
+          'SELFIE_REPLAYED',
+        );
+      }
+      return;
+    }
+
+    // 3. Validate platform media asset existence, tenant, employee ownership, recency, and single-use
+    if (trimmed.startsWith(PLATFORM_MEDIA_PREFIX)) {
+      const storageKey = trimmed.slice(PLATFORM_MEDIA_PREFIX.length);
+      if (!storageKey || storageKey.includes('..') || !/^[A-Za-z0-9._\-/]+$/.test(storageKey)) {
+        throw new BadRequestError('Invalid selfie media reference.', 'SELFIE_REQUIRED');
+      }
+
+      const [asset, employee] = await Promise.all([
+        this.attendanceRepo.getMediaAssetByStorageKey(storageKey),
+        this.attendanceRepo.getEmployeeRecord(tenantId, companyId, employeeId),
+      ]);
+
+      if (!asset || asset.status !== 'active') {
+        throw new BadRequestError(
+          'Selfie media asset does not exist or is no longer active.',
+          'SELFIE_REQUIRED',
+        );
+      }
+      if (asset.tenantId !== tenantId) {
+        throw new ForbiddenError(
+          'Selfie media asset belongs to another tenant.',
+          'SELFIE_OWNERSHIP_INVALID',
+        );
+      }
+      if (!employee?.userId || !asset.createdBy || asset.createdBy !== employee.userId) {
+        throw new ForbiddenError(
+          'Selfie media asset does not belong to the punching employee.',
+          'SELFIE_OWNERSHIP_INVALID',
+        );
+      }
+      if (now.getTime() - asset.createdAt.getTime() > SELFIE_MAX_AGE_MS) {
+        throw new BadRequestError(
+          'Selfie capture has expired. Please capture a fresh selfie.',
+          'SELFIE_EXPIRED',
+        );
+      }
+
+      const alreadyUsed = await this.attendanceRepo.hasSelfieReferenceBeenUsed(
+        tenantId,
+        companyId,
+        trimmed,
+      );
+      if (alreadyUsed) {
+        throw new BadRequestError(
+          'This selfie has already been used for an attendance punch. Please capture a new selfie.',
+          'SELFIE_REPLAYED',
+        );
+      }
+      return;
+    }
+
+    throw new BadRequestError(
+      'Selfie photo verification is required to punch attendance.',
+      'SELFIE_REQUIRED',
+    );
   }
 
   private checkIpAllowlist(
@@ -226,6 +407,7 @@ export class AttendanceSecurityService {
     flags: string[],
     locationInfo?: { locationId: string | null; locationType: string | null } | null,
   ): void {
+    if (!settings.enableGps) return;
     const fences = settings.geofenceConfigs ?? [];
     if (fences.length === 0) return;
 
@@ -239,12 +421,7 @@ export class AttendanceSecurityService {
       ? fences.find((f) => f.locationId === locationInfo.locationId)
       : null;
 
-    // 3. If employee is assigned to a work location that has NO geofence configured, bypass GPS check
-    if (locationInfo?.locationId && !assignedFence) {
-      return;
-    }
-
-    // 4. Target fences: assigned work location fence if assigned; otherwise fallback to company fences
+    // 3. Target fences: assigned work location fence if configured; otherwise fall back to company fences
     const targetFences = assignedFence ? [assignedFence] : fences;
     const hasStrictFence = targetFences.some((f) => f.enforceStrict);
 

@@ -10,11 +10,10 @@ export const TENANT_LOGO_POLICY: FileValidationPolicy = {
   allowedExtensions: ['.png', '.jpg', '.jpeg', '.webp'],
   maxSizeBytes: 2 * 1024 * 1024, // 2MB
   imageDimensions: {
-    minWidth: 100,
+    minWidth: 64,
     maxWidth: 2048,
-    minHeight: 100,
+    minHeight: 64,
     maxHeight: 2048,
-    aspectRatio: { width: 1, height: 1, tolerance: 0.1 },
   },
 };
 
@@ -28,7 +27,6 @@ export const COMPANY_LOGO_POLICY: FileValidationPolicy = {
     maxWidth: 1024,
     minHeight: 64,
     maxHeight: 1024,
-    aspectRatio: { width: 1, height: 1, tolerance: 0.15 },
   },
 };
 

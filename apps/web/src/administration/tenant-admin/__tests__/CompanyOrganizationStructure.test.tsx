@@ -241,7 +241,7 @@ describe('Tenant Admin → Company Organization Structure (Administration Tree)'
   });
 
   describe('1. Workspace Shell & Header Invariants', () => {
-    it('uses CompanyWorkspaceHeader with Organization tab active, hides Edit Company, and removes obsolete UI', () => {
+    it('uses CompanyWorkspaceHeader with Organization tab active, preserves Edit Company, and removes obsolete UI', () => {
       const orgHtml = renderToStaticMarkup(
         <MemoryRouter>
           <TenantAdminContext.Provider value={mockContext}>
@@ -256,8 +256,8 @@ describe('Tenant Admin → Company Organization Structure (Administration Tree)'
       expect(orgHtml).toContain('APJ3D-01');
       expect(orgHtml).toContain('Active');
 
-      // Edit Company MUST NOT be shown on Organization
-      expect(orgHtml).not.toContain('Edit Company');
+      // Edit Company remains consistently visible across all workspace tabs
+      expect(orgHtml).toContain('Edit Company');
 
       // Canonical 4 Workspace Tabs (Organization active)
       expect(orgHtml).toContain('Overview');
@@ -334,12 +334,9 @@ describe('Tenant Admin → Company Organization Structure (Administration Tree)'
         </MemoryRouter>,
       );
 
-      // Subtitle
-      expect(html).toContain(
-        'Manage the company&#x27;s organizational structure and work locations.',
-      );
       // Sub-navigation tabs
       expect(html).toContain('Structure');
+      expect(html).toContain('Departments');
       expect(html).toContain('Work Locations');
 
       // Structure Toolbar

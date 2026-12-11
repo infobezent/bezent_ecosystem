@@ -13,16 +13,11 @@ import { authorizedFetch } from '../../../platform/auth';
 
 const API_BASE = `${appConfig.apiBaseUrl}/platform`;
 
-function getAuthHeader(): Record<string, string> {
-  const token =
-    typeof localStorage !== 'undefined' ? localStorage.getItem('bezent_platform_token') : null;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  // Authentication travels via the HttpOnly session cookie (ADR-018),
+  // carried automatically by authorizedFetch's credentials: 'include'.
   const headers = {
     'Content-Type': 'application/json',
-    ...getAuthHeader(),
     ...(options.headers || {}),
   };
 
@@ -120,6 +115,33 @@ export interface TenantPrimaryAdminSummary {
   status: 'active' | 'pending';
   invitedAt: string | null;
   acceptedAt: string | null;
+}
+
+export interface PrimaryAdminInvitationRecord {
+  id: string;
+  tenantId: string;
+  email: string;
+  authorityType: string;
+  isPrimaryAdmin: boolean;
+  status: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface PrimaryAdminStatusResponse {
+  primaryAdmin: {
+    id: string;
+    userId: string;
+    tenantId: string;
+    email: string;
+    name: string;
+    avatarUrl: string | null;
+    jobTitle: string | null;
+    isPrimary: boolean;
+    status: string;
+    createdAt: string;
+  } | null;
+  pendingInvitation: PrimaryAdminInvitationRecord | null;
 }
 
 export interface TenantSubscriptionSummary {
@@ -780,6 +802,32 @@ export const superAdminApi = {
 
   getTenant: (id: string) => request<TenantRecord>(`/tenants/${id}`),
 
+  getTenantPrimaryAdmin: (tenantId: string) =>
+    request<PrimaryAdminStatusResponse>(`/tenants/${tenantId}/primary-admin`),
+
+  invitePrimaryAdmin: (tenantId: string, data: { email: string; jobTitle?: string }) =>
+    request<PrimaryAdminInvitationRecord>(`/tenants/${tenantId}/primary-admin/invite`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  resendPrimaryAdminInvitation: (tenantId: string, invitationId: string) =>
+    request<PrimaryAdminInvitationRecord>(
+      `/tenants/${tenantId}/primary-admin/invitations/${invitationId}/resend`,
+      {
+        method: 'POST',
+      },
+    ),
+
+  revokePrimaryAdminInvitation: (tenantId: string, invitationId: string, reason?: string) =>
+    request<{ success: boolean; message: string }>(
+      `/tenants/${tenantId}/primary-admin/invitations/${invitationId}`,
+      {
+        method: 'DELETE',
+        body: reason ? JSON.stringify({ reason }) : undefined,
+      },
+    ),
+
   listPlans: (params?: { applicationCode?: string; status?: string }) => {
     const query = new URLSearchParams();
     if (params?.applicationCode) query.set('applicationCode', params.applicationCode);
@@ -787,6 +835,28 @@ export const superAdminApi = {
     const qs = query.toString() ? `?${query.toString()}` : '';
     return request<PlanRecord[]>(`/plans${qs}`);
   },
+
+  createPlan: (data: {
+    applicationCode: 'hrms' | 'crm' | 'project_management';
+    code: string;
+    name: string;
+    tier: string;
+    status?: 'active' | 'draft' | 'deprecated';
+    defaultSeats?: number;
+    trialEligible?: boolean;
+    trialDurationDays?: number;
+    description?: string;
+    initialPrices?: Array<{
+      currency: string;
+      amount: number;
+      billingCycle: 'monthly' | 'quarterly' | 'annual';
+      status?: string;
+    }>;
+  }) =>
+    request<PlanRecord>('/plans', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 
   preflightTenantOrchestration: (data: TenantOrchestrationPayload) =>
     request<TenantOrchestrationPreflightResult>('/tenants/orchestrate/preflight', {
@@ -1144,9 +1214,7 @@ export const superAdminApi = {
     if (params.startDate) query.set('startDate', params.startDate);
     if (params.endDate) query.set('endDate', params.endDate);
     const qs = query.toString() ? `?${query.toString()}` : '';
-    const res = await authorizedFetch(`${API_BASE}/tenants/${id}/activity/export${qs}`, {
-      headers: { ...getAuthHeader() },
-    });
+    const res = await authorizedFetch(`${API_BASE}/tenants/${id}/activity/export${qs}`);
     if (!res.ok) throw new Error(`Export failed with status ${res.status}`);
     return res.blob();
   },

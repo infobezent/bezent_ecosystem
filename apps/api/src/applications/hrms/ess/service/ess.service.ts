@@ -2,13 +2,17 @@ import { leaveService, type LeaveService } from '../../leave/service/leave.servi
 import { EssRepository } from '../repository/ess.repository.js';
 import { milestoneRepository } from '../../milestones/repository/milestone.repository.js';
 import { attendanceService } from '../../attendance/service/attendance.service.js';
+import { attendancePolicyService } from '../../attendance/service/attendancePolicy.service.js';
 import { attendanceWorkdayService } from '../../attendance/service/attendanceWorkday.service.js';
 import { attendanceEmployeeViewService } from '../../attendance/service/attendanceEmployeeView.service.js';
 import { defaultShiftScheduleProvider } from '../../attendance/service/shiftSchedule.provider.js';
 import { attendanceRegularizationService } from '../../attendance/service/attendanceRegularization.service.js';
 import { attendanceRegularizationEligibilityService } from '../../attendance/service/attendanceRegularizationEligibility.service.js';
 import type { AttendanceRegularization, EmployeeAttendance } from '../../../../db/schema.js';
-import type { RegularizationRequestType } from '../../attendance/types/attendance.types.js';
+import type {
+  ClassificationRulesConfig,
+  RegularizationRequestType,
+} from '../../attendance/types/attendance.types.js';
 import type { EmployeeContext } from '../../../../platform/auth/middleware/auth.middleware.js';
 import { BadRequestError, NotFoundError, ConflictError } from '../../../../app/errors/AppError.js';
 import type {
@@ -77,6 +81,21 @@ export class EssService {
     const leaveBalanceItems = balances.balances;
 
     const todayStr = new Date().toISOString().slice(0, 10);
+    const nextApproved = balances.requests
+      ?.filter(
+        (r) => r.status?.toLowerCase() === 'approved' && (r.endDate || r.startDate) >= todayStr,
+      )
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    let nextApprovedLeaveLabel = 'No upcoming leave';
+    if (nextApproved) {
+      const [ly, lm, ld] = nextApproved.startDate.split('-').map(Number);
+      if (ly && lm && ld) {
+        const lDate = new Date(Date.UTC(ly, lm - 1, ld));
+        const dayStr = String(ld).padStart(2, '0');
+        const monStr = lDate.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+        nextApprovedLeaveLabel = `${dayStr} ${monStr} · ${nextApproved.leaveTypeName}`;
+      }
+    }
     const upcomingHolidays = balances.holidays
       .filter((h) => h.date >= todayStr)
       .slice(0, 6)
@@ -303,7 +322,7 @@ export class EssService {
       monthlyAttendance,
       dailyBriefing,
       leaveBalances: leaveBalanceItems,
-      nextApprovedLeave: 'No upcoming leave',
+      nextApprovedLeave: nextApprovedLeaveLabel,
       pendingRequestsCount,
       assignedTasksCount,
       unreadNotificationsCount,
@@ -694,10 +713,7 @@ export class EssService {
       if (p.punchType === 'break_out') {
         isOnBreak = true;
         currentBreakType = p.notes?.split(':')[0]?.trim() ?? 'Break';
-        currentBreakStartTime = p.punchTime.toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        });
+        currentBreakStartTime = p.punchTime.toISOString();
         lastBreakOut = p.punchTime;
       } else if (p.punchType === 'break_in') {
         isOnBreak = false;
@@ -730,6 +746,63 @@ export class EssService {
     for (const h of targetMonthRecords) {
       recordsMap.set(h.date, h);
     }
+
+    // Merge approved leave dates for the target month so both Attendance KPIs and Calendar reflect scheduled leaves
+    const leaveWorkspace = await this.leave
+      .getWorkspace(ctx.tenantId, ctx.companyId, ctx.id)
+      .catch(() => null);
+    const syntheticLeaveRecords: EmployeeAttendance[] = [];
+    if (leaveWorkspace?.requests?.length) {
+      const holidaySet = new Set((leaveWorkspace.holidays ?? []).map((h) => h.date));
+      for (const req of leaveWorkspace.requests) {
+        if (req.status?.toLowerCase() !== 'approved') continue;
+        const start = req.startDate;
+        const end = req.endDate || req.startDate;
+        if (!start) continue;
+        const [sy, sm, sd] = start.split('-').map(Number);
+        const [ey, em, ed] = end.split('-').map(Number);
+        if (!sy || !sm || !sd || !ey || !em || !ed) continue;
+        const cursor = new Date(Date.UTC(sy, sm - 1, sd));
+        const endUtc = new Date(Date.UTC(ey, em - 1, ed));
+        while (cursor <= endUtc) {
+          const dateKey = cursor.toISOString().slice(0, 10);
+          if (
+            dateKey.startsWith(targetMonthPrefix) &&
+            !holidaySet.has(dateKey) &&
+            !recordsMap.has(dateKey)
+          ) {
+            const leaveRec: EmployeeAttendance = {
+              id: `leave_${req.id}_${dateKey}`,
+              tenantId: ctx.tenantId,
+              companyId: ctx.companyId,
+              employeeId: ctx.id,
+              date: dateKey,
+              checkInTime: null,
+              checkOutTime: null,
+              status: 'on_leave',
+              processingState: 'finalized',
+              workLocation: 'office',
+              notes: req.leaveTypeName ?? 'Approved Leave',
+              workedMinutes: 0,
+              lateMinutes: 0,
+              earlyMinutes: 0,
+              isLate: false,
+              isEarlyExit: false,
+              isMissingPunch: false,
+              isRegularized: false,
+              shiftScheduleRef: null,
+              calculationMetadata: null,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            };
+            recordsMap.set(dateKey, leaveRec);
+            syntheticLeaveRecords.push(leaveRec);
+          }
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
+        }
+      }
+    }
+
     const combinedRecords = Array.from(recordsMap.values());
     const currentMonthRecords = combinedRecords.filter((h) => h.date.startsWith(targetMonthPrefix));
 
@@ -769,21 +842,125 @@ export class EssService {
       ctx.id,
     );
 
-    const shift = await defaultShiftScheduleProvider.getAssignedShiftDetails(
-      ctx.tenantId,
-      ctx.companyId,
-      ctx.id,
-      effectiveTz,
-    );
+    const [shift, effectivePolicy] = await Promise.all([
+      defaultShiftScheduleProvider.getAssignedShiftDetails(
+        ctx.tenantId,
+        ctx.companyId,
+        ctx.id,
+        effectiveTz,
+      ),
+      attendancePolicyService.getEffectivePolicy(
+        ctx.tenantId,
+        ctx.companyId,
+        today,
+        ctx.id,
+        ctx.departmentId ?? undefined,
+      ),
+    ]);
+
+    const autoBreakConfig = (
+      effectivePolicy.classificationRules as ClassificationRulesConfig | null
+    )?.autoBreakConfig;
+
+    // 2. Auto-End Forgotten Break if maxBreakDurationMinutes exceeded
+    if (
+      isOnBreak &&
+      lastBreakOut &&
+      autoBreakConfig?.enableAutoEndBreak &&
+      (autoBreakConfig.maxBreakDurationMinutes ?? 0) > 0
+    ) {
+      const elapsedBreakMins = Math.floor((Date.now() - lastBreakOut.getTime()) / 60000);
+      if (elapsedBreakMins >= autoBreakConfig.maxBreakDurationMinutes!) {
+        try {
+          await attendanceService.recordBreakEnd(
+            ctx.tenantId,
+            ctx.companyId,
+            ctx.id,
+            today,
+            'Auto-ended: max break duration reached',
+          );
+          isOnBreak = false;
+          currentBreakType = null;
+          currentBreakStartTime = null;
+          totalBreakMinutes += elapsedBreakMins;
+        } catch {
+          // Ignore if period locked or concurrent break_in already recorded
+        }
+      }
+    }
+
+    // 3. Scheduled Break Windows & Allowance
+    let breakAllowanceMinutes: number | undefined;
+    let scheduledBreakLabel: string | null = null;
+    let nextScheduledBreak: {
+      label: string;
+      startTime: string;
+      durationMinutes: number;
+    } | null = null;
+    if (autoBreakConfig?.enableScheduledWindows && autoBreakConfig.scheduledWindows?.length) {
+      const refDate = isOnBreak && lastBreakOut ? lastBreakOut : new Date();
+      const localParts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: effectiveTz || 'UTC',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(refDate);
+      const lh = Number(localParts.find((p) => p.type === 'hour')?.value ?? '0');
+      const lm = Number(localParts.find((p) => p.type === 'minute')?.value ?? '0');
+      const refMins = lh * 60 + lm;
+
+      const parsedWindows = autoBreakConfig.scheduledWindows
+        .map((win) => {
+          const [sh, sm] = win.startTime.split(':').map(Number);
+          const [eh, em] = win.endTime.split(':').map(Number);
+          return {
+            win,
+            sMins: (sh || 0) * 60 + (sm || 0),
+            eMins: (eh || 0) * 60 + (em || 0),
+          };
+        })
+        .sort((a, b) => a.sMins - b.sMins);
+
+      const matchedWin = parsedWindows.find(
+        (item) => refMins >= item.sMins && refMins <= item.eMins,
+      );
+      if (matchedWin) {
+        scheduledBreakLabel = matchedWin.win.label;
+        breakAllowanceMinutes = matchedWin.win.durationMinutes;
+      }
+
+      if (!isOnBreak && !todayAtt?.checkOutTime) {
+        const upcoming = parsedWindows.find((item) => item.sMins > refMins);
+        if (upcoming) {
+          nextScheduledBreak = {
+            label: upcoming.win.label,
+            startTime: upcoming.win.startTime,
+            durationMinutes: upcoming.win.durationMinutes,
+          };
+        }
+      }
+    }
+    if (
+      breakAllowanceMinutes === undefined &&
+      autoBreakConfig?.enableAutoEndBreak &&
+      (autoBreakConfig.maxBreakDurationMinutes ?? 0) > 0
+    ) {
+      breakAllowanceMinutes = autoBreakConfig.maxBreakDurationMinutes;
+    }
 
     let returnedHistory = employeeView?.history ?? history;
-    if (month && targetMonthRecords.length > 0) {
+    if ((month && targetMonthRecords.length > 0) || syntheticLeaveRecords.length > 0) {
       const historyMap = new Map<string, EmployeeAttendance>();
       for (const rec of returnedHistory) {
         historyMap.set(rec.date, rec);
       }
       for (const rec of targetMonthRecords) {
         historyMap.set(rec.date, rec);
+      }
+      for (const rec of syntheticLeaveRecords) {
+        if (!historyMap.has(rec.date)) {
+          historyMap.set(rec.date, rec);
+        }
       }
       returnedHistory = Array.from(historyMap.values()).sort((a, b) =>
         b.date.localeCompare(a.date),
@@ -804,6 +981,9 @@ export class EssService {
         isOnBreak,
         currentBreakType,
         currentBreakStartTime,
+        breakAllowanceMinutes,
+        scheduledBreakLabel,
+        nextScheduledBreak,
         shift,
         punches,
       },
@@ -828,6 +1008,13 @@ export class EssService {
       today,
       input.breakType ?? 'tea',
       input.notes,
+      {
+        source: input.source,
+        deviceMetadata: input.deviceMetadata,
+        clientIp: input.clientIp,
+        verifiedSource: input.verifiedSource,
+        strictChannelValidation: input.strictChannelValidation,
+      },
     );
 
     await this.repo.createNotification({
@@ -843,7 +1030,17 @@ export class EssService {
     return result;
   }
 
-  async endBreak(ctx: EmployeeContext, input?: { notes?: string }) {
+  async endBreak(
+    ctx: EmployeeContext,
+    input?: {
+      notes?: string;
+      source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
+      deviceMetadata?: Record<string, unknown>;
+      clientIp?: string;
+      verifiedSource?: 'web' | 'mobile';
+      strictChannelValidation?: boolean;
+    },
+  ) {
     const today = await attendanceWorkdayService.currentWorkday(
       ctx.tenantId,
       ctx.companyId,
@@ -856,6 +1053,13 @@ export class EssService {
       ctx.id,
       today,
       input?.notes,
+      {
+        source: input?.source,
+        deviceMetadata: input?.deviceMetadata,
+        clientIp: input?.clientIp,
+        verifiedSource: input?.verifiedSource,
+        strictChannelValidation: input?.strictChannelValidation,
+      },
     );
 
     await this.repo.createNotification({
@@ -1628,10 +1832,15 @@ export class EssService {
   }
 
   async getRequestsWorkspace(ctx: EmployeeContext) {
-    const [generalRequests, regularizations] = await Promise.all([
-      this.repo.getRequests(ctx.tenantId, ctx.companyId, ctx.id),
-      this.repo.getAttendanceRegularizations(ctx.tenantId, ctx.companyId, ctx.id),
-    ]);
+    const [generalRequests, regularizations, onDutyList, overtimeList, compOffList] =
+      await Promise.all([
+        this.repo.getRequests(ctx.tenantId, ctx.companyId, ctx.id),
+        this.repo.getAttendanceRegularizations(ctx.tenantId, ctx.companyId, ctx.id),
+        this.repo.getAttendanceOnDutyRequests(ctx.tenantId, ctx.companyId, ctx.id),
+        this.repo.getAttendanceOvertimeRequests(ctx.tenantId, ctx.companyId, ctx.id),
+        this.repo.getAttendanceCompOffRequests(ctx.tenantId, ctx.companyId, ctx.id),
+      ]);
+
     const mappedRegs = regularizations.map((r) => ({
       id: r.id,
       tenantId: r.tenantId,
@@ -1654,7 +1863,98 @@ export class EssService {
       createdAt: r.submittedAt,
       updatedAt: r.updatedAt,
     }));
-    return { requests: [...generalRequests, ...mappedRegs] };
+
+    const mappedOd = onDutyList.map((od) => {
+      const isPending = od.status === 'submitted' || od.status === 'under_review';
+      return {
+        id: od.id,
+        tenantId: od.tenantId,
+        companyId: od.companyId,
+        employeeId: od.employeeId,
+        requestType: 'on_duty',
+        subject: `On-Duty: ${od.odTypeName} (${od.startDate}${od.startDate !== od.endDate ? ` to ${od.endDate}` : ''})`,
+        status: (isPending ? 'pending' : od.status) as
+          'pending' | 'approved' | 'rejected' | 'cancelled',
+        reviewerNotes: od.decisionReason ?? null,
+        details: {
+          requestNumber: od.requestNumber,
+          startDate: od.startDate,
+          endDate: od.endDate,
+          durationType: od.durationType,
+          odTypeName: od.odTypeName,
+          reason: od.reason,
+          decisionRemarks: od.decisionReason,
+        },
+        createdAt: od.submittedAt,
+        updatedAt: od.reviewedAt ?? od.submittedAt,
+      };
+    });
+
+    const mappedOt = overtimeList.map((ot) => {
+      const isPending =
+        ot.status === 'pending_approval' ||
+        ot.status === 'submitted' ||
+        (ot.status as string) === 'under_review';
+      return {
+        id: ot.id,
+        tenantId: ot.tenantId,
+        companyId: ot.companyId,
+        employeeId: ot.employeeId,
+        requestType: 'overtime',
+        subject: `Overtime Request for ${ot.workDate} (${ot.requestNumber})`,
+        status: (isPending ? 'pending' : ot.status) as
+          'pending' | 'approved' | 'rejected' | 'cancelled',
+        reviewerNotes: ot.reviewNotes ?? null,
+        details: {
+          requestNumber: ot.requestNumber,
+          workDate: ot.workDate,
+          claimedOtMinutes: ot.eligibleOtMinutes || ot.extraWorkedMinutes,
+          approvedOtMinutes: ot.approvedOtMinutes,
+          reason: ot.reason,
+          decisionRemarks: ot.reviewNotes,
+        },
+        createdAt: ot.createdAt,
+        updatedAt: ot.reviewedAt ?? ot.createdAt,
+      };
+    });
+
+    const mappedCo = compOffList.map((co) => {
+      const isPending =
+        co.status === 'pending_approval' ||
+        co.status === 'submitted' ||
+        (co.status as string) === 'under_review';
+      return {
+        id: co.id,
+        tenantId: co.tenantId,
+        companyId: co.companyId,
+        employeeId: co.employeeId,
+        requestType: 'comp_off',
+        subject: `Comp-Off Request for ${co.workDate} (${co.requestNumber})`,
+        status: (isPending ? 'pending' : co.status) as
+          'pending' | 'approved' | 'rejected' | 'cancelled',
+        reviewerNotes: co.reviewNotes ?? null,
+        details: {
+          requestNumber: co.requestNumber,
+          workDate: co.workDate,
+          requestedCreditDays: co.requestedCreditDays,
+          approvedCreditDays: co.approvedCreditDays,
+          reason: co.reason,
+          decisionRemarks: co.reviewNotes,
+        },
+        createdAt: co.createdAt,
+        updatedAt: co.reviewedAt ?? co.createdAt,
+      };
+    });
+
+    const allRequests = [...generalRequests, ...mappedRegs, ...mappedOd, ...mappedOt, ...mappedCo];
+
+    allRequests.sort((a, b) => {
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateB - dateA;
+    });
+
+    return { requests: allRequests };
   }
 
   async createServiceRequest(
@@ -1691,6 +1991,16 @@ export class EssService {
   }
 
   async cancelRequest(ctx: EmployeeContext, requestId: string) {
+    if (requestId.startsWith('reg_')) {
+      await attendanceRegularizationService.cancelRequest(
+        ctx.tenantId,
+        ctx.companyId,
+        requestId,
+        'Cancelled by employee via ESS',
+        ctx.id,
+      );
+      return { id: requestId, status: 'cancelled' };
+    }
     const cancelled = await this.repo.cancelRequest(requestId, ctx.id);
     return cancelled;
   }

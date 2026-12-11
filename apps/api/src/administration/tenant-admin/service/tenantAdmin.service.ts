@@ -1,6 +1,7 @@
 import {
   tenantAdminRepository,
   TenantAdminRepository,
+  type DbExecutor,
 } from '../repository/tenantAdmin.repository.js';
 import {
   platformUserRepository,
@@ -25,7 +26,7 @@ import {
 } from '../../../platform/companies/service/company.service.js';
 import type { CreateTenantAdminCompanyDto } from '../../../platform/companies/types/company.types.js';
 import { auditService, AuditService } from '../../../platform/audit/service/audit.service.js';
-import { generateSurrogateId } from '../../../platform/auth/security.js';
+import { generateSurrogateId, createUnusableCredential } from '../../../platform/auth/security.js';
 import {
   NotFoundError,
   BadRequestError,
@@ -37,6 +38,8 @@ import type {
   TenantAdminAssignmentResult,
   TenantAdminRecord,
   TenantAdminContextSummary,
+  TenantAuditLogFilter,
+  TenantInvitationFilter,
   TenantMemberListFilter,
   TenantMemberRecord,
   InviteTenantMemberDto,
@@ -61,8 +64,17 @@ import {
 } from '../validation/tenantAdmin.schema.js';
 import { MODULE_CATALOG, type ModuleCode } from '../../../platform/modules/types/module.types.js';
 import { getDb } from '../../../db/connection.js';
-import { memberships, roleAssignments, roles, invitations } from '../../../db/schema.js';
-import { and, eq, or, count } from 'drizzle-orm';
+import {
+  users,
+  tenants,
+  companies,
+  tenantAdmins,
+  memberships,
+  roleAssignments,
+  roles,
+  invitations,
+} from '../../../db/schema.js';
+import { and, eq, or } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import { systemRoleIdForCode } from '../../../platform/access/catalog/accessCatalog.js';
 import { emailService, EmailService } from '../../../platform/email/service/email.service.js';
@@ -249,6 +261,8 @@ export class TenantAdminService {
       status: updated.status,
       contactEmail: updated.contactEmail ?? null,
       contactPhone: updated.contactPhone ?? null,
+      logoUrl: updated.logoUrl ?? null,
+      bannerUrl: updated.bannerUrl ?? null,
       createdAt: updated.createdAt,
       updatedAt: updated.updatedAt,
     };
@@ -271,6 +285,185 @@ export class TenantAdminService {
         canCreateCompany,
       },
     };
+  }
+
+  private assertCompanyActive(
+    comp: { name: string; status: string },
+    actionDescription = 'receive access or invitations',
+  ): void {
+    if (comp.status !== 'active') {
+      throw new ForbiddenError(
+        `Company '${comp.name}' is ${comp.status} and cannot ${actionDescription}`,
+        comp.status === 'suspended' ? 'COMPANY_SUSPENDED' : 'COMPANY_NOT_ACTIVE',
+      );
+    }
+  }
+
+  private assertUserActive(user: { email: string; status?: string }): void {
+    if (user.status && user.status !== 'active') {
+      throw new BadRequestError(
+        `User '${user.email}' is ${user.status} and cannot be assigned`,
+        'USER_NOT_ACTIVE',
+      );
+    }
+  }
+
+  private async assertUserEligibleForTenant(
+    tenantId: string,
+    user: {
+      id: string;
+      email: string;
+      isSuperAdmin?: boolean;
+      memberships?: Array<{ tenantId: string }>;
+    },
+    errorCode: string,
+    db: DbExecutor = getDb(),
+  ): Promise<void> {
+    if (user.isSuperAdmin) {
+      throw new ForbiddenError(
+        'Platform Super Administrator accounts cannot be attached to tenant memberships or roles.',
+        'SUPER_ADMIN_ACCOUNT_RESTRICTED',
+      );
+    }
+
+    if (user.memberships?.some((m) => m.tenantId !== tenantId)) {
+      throw new BadRequestError(
+        `User '${user.email}' is already associated with another tenant. Cross-tenant access is prohibited.`,
+        errorCode,
+      );
+    }
+
+    const dbMemberships = await db
+      .select({ tenantId: memberships.tenantId })
+      .from(memberships)
+      .where(eq(memberships.userId, user.id));
+    if (dbMemberships.some((m) => m.tenantId !== tenantId)) {
+      throw new BadRequestError(
+        `User '${user.email}' is already associated with another tenant. Cross-tenant access is prohibited.`,
+        errorCode,
+      );
+    }
+
+    const otherTenantAdmins = await this.repo.listActiveByUser(user.id, db);
+    if (otherTenantAdmins.some((ta) => ta.tenantId !== tenantId)) {
+      throw new BadRequestError(
+        `User '${user.email}' already holds Tenant Admin authority in another tenant. Cross-tenant access is prohibited.`,
+        errorCode,
+      );
+    }
+
+    const normalizedEmail = user.email.toLowerCase().trim();
+    const pendingInvites = await db
+      .select({ tenantId: invitations.tenantId })
+      .from(invitations)
+      .where(and(eq(invitations.email, normalizedEmail), eq(invitations.status, 'pending')));
+    if (pendingInvites.some((inv) => inv.tenantId !== tenantId)) {
+      throw new BadRequestError(
+        `User '${user.email}' has an active invitation in another tenant. Cross-tenant access is prohibited.`,
+        errorCode,
+      );
+    }
+  }
+
+  private async assertNotLastCompanyAdmin(
+    tx: DbExecutor,
+    companyId: string,
+    targetUserId: string,
+  ): Promise<void> {
+    const COMPANY_ADMIN_ROLE_ID = systemRoleIdForCode('company_admin');
+    const activeAdmins = await tx
+      .select({ id: roleAssignments.id, userId: roleAssignments.userId })
+      .from(roleAssignments)
+      .where(
+        and(
+          eq(roleAssignments.companyId, companyId),
+          eq(roleAssignments.roleId, COMPANY_ADMIN_ROLE_ID),
+          eq(roleAssignments.status, 'active'),
+        ),
+      )
+      .for('update');
+
+    if (activeAdmins.some((a) => a.userId === targetUserId) && activeAdmins.length <= 1) {
+      throw new BadRequestError(
+        'Cannot remove or revoke the sole active Company Administrator for this company',
+        'CANNOT_REMOVE_LAST_COMPANY_ADMIN',
+      );
+    }
+  }
+
+  private async resolveRoleRowsOrThrow(
+    tx: DbExecutor,
+    tenantId: string,
+    companyId: string,
+    roleCodes?: string[],
+    roleIds?: string[],
+  ): Promise<Array<typeof roles.$inferSelect>> {
+    const resolved: Array<typeof roles.$inferSelect> = [];
+    const seenIds = new Set<string>();
+
+    if (roleCodes && roleCodes.length > 0) {
+      for (const rawCode of roleCodes) {
+        const code = rawCode.trim();
+        if (!code) {
+          throw new BadRequestError('Role code cannot be empty', 'INVALID_ROLE');
+        }
+        const [roleRow] = await tx
+          .select()
+          .from(roles)
+          .where(
+            and(
+              eq(roles.code, code),
+              or(
+                and(eq(roles.tenantId, tenantId), eq(roles.companyId, companyId)),
+                eq(roles.isSystem, true),
+              ),
+            ),
+          );
+        if (!roleRow) {
+          throw new BadRequestError(
+            `Role code '${code}' is invalid or does not belong to company '${companyId}'`,
+            'INVALID_ROLE',
+          );
+        }
+        if (!seenIds.has(roleRow.id)) {
+          seenIds.add(roleRow.id);
+          resolved.push(roleRow);
+        }
+      }
+    }
+
+    if (roleIds && roleIds.length > 0) {
+      for (const rawId of roleIds) {
+        const roleId = rawId.trim();
+        if (!roleId) {
+          throw new BadRequestError('Role ID cannot be empty', 'INVALID_ROLE');
+        }
+        const [roleRow] = await tx
+          .select()
+          .from(roles)
+          .where(
+            and(
+              eq(roles.id, roleId),
+              or(
+                and(eq(roles.tenantId, tenantId), eq(roles.companyId, companyId)),
+                eq(roles.isSystem, true),
+              ),
+            ),
+          );
+        if (!roleRow) {
+          throw new BadRequestError(
+            `Role ID '${roleId}' is invalid or does not belong to company '${companyId}'`,
+            'INVALID_ROLE',
+          );
+        }
+        if (!seenIds.has(roleRow.id)) {
+          seenIds.add(roleRow.id);
+          resolved.push(roleRow);
+        }
+      }
+    }
+
+    return resolved;
   }
 
   async createCompany(
@@ -304,86 +497,82 @@ export class TenantAdminService {
         throw new NotFoundError(`User '${dto.userId}' not found`);
       }
 
-      // Cross-tenant protection: check memberships
-      if (user.memberships && user.memberships.length > 0) {
-        const otherTenant = user.memberships.find((m) => m.tenantId !== dto.tenantId);
-        if (otherTenant) {
-          throw new BadRequestError(
-            `User '${user.email}' is already associated with another tenant. Cross-tenant administrator assignment is prohibited.`,
-            'CROSS_TENANT_ADMIN_PROHIBITED',
-          );
-        }
-      }
-
-      // Cross-tenant protection: check existing tenant_admins
-      const otherTenantAdmins = await this.repo.listActiveByUser(user.id);
-      const foreignAdmin = otherTenantAdmins.find((ta) => ta.tenantId !== dto.tenantId);
-      if (foreignAdmin) {
-        throw new BadRequestError(
-          `User '${user.email}' already holds Tenant Admin authority in another tenant. Cross-tenant administrator assignment is prohibited.`,
-          'CROSS_TENANT_ADMIN_PROHIBITED',
-        );
-      }
-
+      await this.assertUserEligibleForTenant(dto.tenantId, user, 'CROSS_TENANT_ADMIN_PROHIBITED');
+      this.assertUserActive(user);
       targetUserId = user.id;
     } else if (dto.newUser) {
       const email = dto.newUser.email.toLowerCase().trim();
       const existingUser = await this.userRepo.findByEmail(email);
 
       if (existingUser) {
-        if (existingUser.memberships && existingUser.memberships.length > 0) {
-          const otherTenant = existingUser.memberships.find((m) => m.tenantId !== dto.tenantId);
-          if (otherTenant) {
-            throw new BadRequestError(
-              `User with email '${email}' already exists in another tenant. Cross-tenant administrator assignment is prohibited.`,
-              'CROSS_TENANT_ADMIN_PROHIBITED',
-            );
-          }
-        }
-
-        const otherTenantAdmins = await this.repo.listActiveByUser(existingUser.id);
-        const foreignAdmin = otherTenantAdmins.find((ta) => ta.tenantId !== dto.tenantId);
-        if (foreignAdmin) {
+        await this.assertUserEligibleForTenant(
+          dto.tenantId,
+          existingUser,
+          'CROSS_TENANT_ADMIN_PROHIBITED',
+        );
+        this.assertUserActive(existingUser);
+        targetUserId = existingUser.id;
+      } else {
+        const db = getDb();
+        const foreignInvites = await db
+          .select({ tenantId: invitations.tenantId })
+          .from(invitations)
+          .where(and(eq(invitations.email, email), eq(invitations.status, 'pending')));
+        if (foreignInvites.some((inv) => inv.tenantId !== dto.tenantId)) {
           throw new BadRequestError(
-            `User with email '${email}' already holds Tenant Admin authority in another tenant. Cross-tenant administrator assignment is prohibited.`,
+            `User with email '${email}' has an active invitation in another tenant. Cross-tenant administrator assignment is prohibited.`,
             'CROSS_TENANT_ADMIN_PROHIBITED',
           );
         }
-
-        targetUserId = existingUser.id;
-      } else {
-        const createdUser = await this.userRepo.create({
-          email,
-          firstName: dto.newUser.firstName.trim(),
-          lastName: dto.newUser.lastName.trim(),
-          phone: dto.newUser.phone?.trim(),
-          isSuperAdmin: false,
-        });
-        targetUserId = createdUser.id;
       }
     } else {
       throw new BadRequestError('Either userId or newUser details must be provided');
     }
 
-    const existingRecord = await this.repo.findByTenantAndUser(dto.tenantId, targetUserId);
-    if (existingRecord && existingRecord.status === 'active') {
-      throw new ConflictError(
-        'User is already an active Tenant Administrator for this tenant',
-        'TENANT_ADMIN_ALREADY_EXISTS',
-      );
-    }
+    const db = getDb();
+    const { record, finalUserId } = await db.transaction(async (tx) => {
+      let resolvedUserId = targetUserId;
+      if (!resolvedUserId && dto.newUser) {
+        const createdUser = await this.userRepo.create(
+          {
+            email: dto.newUser.email.toLowerCase().trim(),
+            firstName: dto.newUser.firstName.trim(),
+            lastName: dto.newUser.lastName.trim(),
+            phone: dto.newUser.phone?.trim(),
+            isSuperAdmin: false,
+          },
+          tx,
+        );
+        resolvedUserId = createdUser.id;
+      }
 
-    let record: TenantAdminRecord;
-    if (existingRecord) {
-      record = await this.repo.updateStatus(existingRecord.id, 'active');
-    } else {
-      record = await this.repo.create({
-        id: generateSurrogateId('ta'),
-        tenantId: dto.tenantId,
-        userId: targetUserId,
-        status: 'active',
-      });
-    }
+      const existingRecord = await this.repo.findByTenantAndUser(dto.tenantId, resolvedUserId, tx);
+      if (existingRecord && existingRecord.status === 'active') {
+        throw new ConflictError(
+          'User is already an active Tenant Administrator for this tenant',
+          'TENANT_ADMIN_ALREADY_EXISTS',
+        );
+      }
+
+      let adminRecord: TenantAdminRecord;
+      if (existingRecord) {
+        adminRecord = await this.repo.updateStatus(existingRecord.id, 'active', tx);
+      } else {
+        adminRecord = await this.repo.create(
+          {
+            id: generateSurrogateId('ta'),
+            tenantId: dto.tenantId,
+            userId: resolvedUserId,
+            status: 'active',
+          },
+          tx,
+        );
+      }
+
+      return { record: adminRecord, finalUserId: resolvedUserId };
+    });
+
+    targetUserId = finalUserId;
 
     const assignedUser = await this.userRepo.findById(targetUserId);
 
@@ -409,32 +598,76 @@ export class TenantAdminService {
     targetUserId: string,
     actor?: { id?: string; email?: string },
   ): Promise<void> {
-    const record = await this.repo.findActiveByTenantAndUser(tenantId, targetUserId);
-    if (!record) {
-      throw new NotFoundError('Active Tenant Administrator assignment not found');
-    }
+    const db = getDb();
+    const revokedRecordId = await db.transaction(async (tx) => {
+      const activeAdmins = await tx
+        .select()
+        .from(tenantAdmins)
+        .where(and(eq(tenantAdmins.tenantId, tenantId), eq(tenantAdmins.status, 'active')))
+        .for('update');
 
-    // Last Tenant Admin Safety Rule: cannot revoke sole active tenant administrator
-    const activeCount = await this.repo.countActiveByTenant(tenantId);
-    if (activeCount <= 1) {
-      throw new BadRequestError(
-        'Cannot revoke or deactivate the sole active Tenant Administrator for this tenant',
-        'CANNOT_REMOVE_LAST_TENANT_ADMIN',
-      );
-    }
+      const record = activeAdmins.find((ta) => ta.userId === targetUserId);
+      if (!record) {
+        throw new NotFoundError('Active Tenant Administrator assignment not found');
+      }
 
-    await this.repo.updateStatus(record.id, 'revoked');
+      // Last Tenant Admin Safety Rule: cannot revoke sole active tenant administrator
+      if (activeAdmins.length <= 1) {
+        throw new BadRequestError(
+          'Cannot revoke or deactivate the sole active Tenant Administrator for this tenant',
+          'CANNOT_REMOVE_LAST_TENANT_ADMIN',
+        );
+      }
+
+      await tx
+        .update(tenantAdmins)
+        .set({ status: 'revoked' })
+        .where(eq(tenantAdmins.id, record.id));
+
+      return record.id;
+    });
 
     await this.audit.logEvent({
       actorUserId: actor?.id ?? null,
       actorEmail: actor?.email ?? null,
       action: 'tenant_admin_revoked',
       targetType: 'tenant_admin',
-      targetId: record.id,
+      targetId: revokedRecordId,
       tenantId,
       companyId: null,
       metadata: { userId: targetUserId },
     });
+  }
+
+  async promoteMemberToAdmin(
+    tenantId: string,
+    userId: string,
+    actor?: { id?: string; email?: string },
+  ): Promise<TenantAdminAssignmentResult> {
+    const user = await this.userRepo.findById(userId);
+    if (!user) {
+      throw new NotFoundError(`User '${userId}' not found`);
+    }
+    if (user.status !== 'active') {
+      throw new BadRequestError(
+        `User '${user.email}' is not active and cannot be promoted to Tenant Administrator`,
+        'USER_NOT_ACTIVE',
+      );
+    }
+
+    await this.assertUserEligibleForTenant(tenantId, user, 'CROSS_TENANT_ADMIN_PROHIBITED');
+
+    const belongsToTenant = (user.memberships ?? []).some(
+      (m) => m.tenantId === tenantId && m.status === 'active',
+    );
+    if (!belongsToTenant) {
+      throw new BadRequestError(
+        `User '${user.email}' does not have an active membership in this tenant`,
+        'MEMBER_TENANT_MISMATCH',
+      );
+    }
+
+    return this.assignTenantAdmin({ tenantId, userId }, actor);
   }
 
   /* ── Phase 2D: Tenant Members Directory & Invitations ───────────────── */
@@ -467,39 +700,25 @@ export class TenantAdminService {
     const email = dto.email.toLowerCase().trim();
     const existingUser = await this.userRepo.findByEmail(email);
 
-    // Cross-tenant protection: check memberships
-    if (existingUser?.memberships && existingUser.memberships.length > 0) {
-      const otherTenant = existingUser.memberships.find((m) => m.tenantId !== tenantId);
-      if (otherTenant) {
+    if (existingUser) {
+      await this.assertUserEligibleForTenant(
+        tenantId,
+        existingUser,
+        'CROSS_TENANT_INVITATION_PROHIBITED',
+      );
+      this.assertUserActive(existingUser);
+    } else {
+      const db = getDb();
+      const allPendingInvites = await db
+        .select()
+        .from(invitations)
+        .where(and(eq(invitations.email, email), eq(invitations.status, 'pending')));
+      if (allPendingInvites.some((inv) => inv.tenantId !== tenantId)) {
         throw new BadRequestError(
           `User with email '${email}' is already associated with another tenant. Cross-tenant user invitation is prohibited.`,
           'CROSS_TENANT_INVITATION_PROHIBITED',
         );
       }
-    }
-
-    // Cross-tenant protection: check tenant_admins
-    if (existingUser) {
-      const otherTAs = await this.repo.listActiveByUser(existingUser.id);
-      if (otherTAs.some((ta) => ta.tenantId !== tenantId)) {
-        throw new BadRequestError(
-          `User with email '${email}' already holds Tenant Admin authority in another tenant. Cross-tenant user invitation is prohibited.`,
-          'CROSS_TENANT_INVITATION_PROHIBITED',
-        );
-      }
-    }
-
-    // Cross-tenant protection: check pending invitations across all tenants
-    const db = getDb();
-    const allPendingInvites = await db
-      .select()
-      .from(invitations)
-      .where(and(eq(invitations.email, email), eq(invitations.status, 'pending')));
-    if (allPendingInvites.some((inv) => inv.tenantId !== tenantId)) {
-      throw new BadRequestError(
-        `User with email '${email}' is already associated with another tenant. Cross-tenant user invitation is prohibited.`,
-        'CROSS_TENANT_INVITATION_PROHIBITED',
-      );
     }
 
     if (dto.authority === 'tenant_admin') {
@@ -530,7 +749,7 @@ export class TenantAdminService {
       );
     }
 
-    // Validate that all specified companies belong to this tenant
+    // Validate that all specified companies belong to this tenant and are active
     for (const compAccess of dto.companyAccess) {
       const comp = await this.companyRepo.findById(compAccess.companyId);
       if (!comp || comp.tenantId !== tenantId) {
@@ -539,44 +758,62 @@ export class TenantAdminService {
           'COMPANY_TENANT_MISMATCH',
         );
       }
+      this.assertCompanyActive(comp, 'receive new invitations');
     }
 
-    const user =
-      existingUser ??
-      (await this.userRepo.create({
-        email,
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        phone: dto.phone,
-        status: 'active',
-        isSuperAdmin: false,
-      }));
+    const db = getDb();
+    const userId = await db.transaction(async (tx) => {
+      await tx
+        .select({ id: tenants.id })
+        .from(tenants)
+        .where(eq(tenants.id, tenantId))
+        .for('update');
 
-    await db.transaction(async (tx) => {
-      for (const compAccess of dto.companyAccess!) {
-        const [existingMem] = await tx
-          .select()
-          .from(memberships)
-          .where(
-            and(eq(memberships.userId, user.id), eq(memberships.companyId, compAccess.companyId)),
+      const txExistingUser = await this.userRepo.findByEmail(email, tx);
+      if (txExistingUser) {
+        await this.assertUserEligibleForTenant(
+          tenantId,
+          txExistingUser,
+          'CROSS_TENANT_INVITATION_PROHIBITED',
+          tx,
+        );
+        this.assertUserActive(txExistingUser);
+      } else {
+        const txForeignInvites = await tx
+          .select({ tenantId: invitations.tenantId })
+          .from(invitations)
+          .where(and(eq(invitations.email, email), eq(invitations.status, 'pending')))
+          .for('update');
+        if (txForeignInvites.some((inv) => inv.tenantId !== tenantId)) {
+          throw new BadRequestError(
+            `User with email '${email}' is already associated with another tenant. Cross-tenant user invitation is prohibited.`,
+            'CROSS_TENANT_INVITATION_PROHIBITED',
           );
-
-        if (existingMem) {
-          await tx
-            .update(memberships)
-            .set({ status: 'active' })
-            .where(eq(memberships.id, existingMem.id));
-        } else {
-          await tx.insert(memberships).values({
-            id: generateSurrogateId('mem'),
-            userId: user.id,
-            tenantId,
-            companyId: compAccess.companyId,
-            role: 'user',
-            status: 'active',
-          });
         }
+      }
 
+      let resolvedUserId: string;
+      if (txExistingUser) {
+        resolvedUserId = txExistingUser.id;
+      } else {
+        resolvedUserId = generateSurrogateId('usr');
+        const { hash, salt } = createUnusableCredential();
+        await tx.insert(users).values({
+          id: resolvedUserId,
+          email,
+          passwordHash: hash,
+          salt,
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          phone: dto.phone ?? null,
+          status: 'active',
+          isSuperAdmin: false,
+        });
+      }
+
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+      for (const compAccess of dto.companyAccess!) {
         const roleCodes =
           compAccess.roleCodes && compAccess.roleCodes.length > 0
             ? compAccess.roleCodes
@@ -584,65 +821,100 @@ export class TenantAdminService {
               ? compAccess.roles
               : ['user'];
 
-        for (const code of roleCodes) {
-          const [roleRow] = await tx
+        const membershipRoleCode = roleCodes.includes('company_admin') ? 'company_admin' : 'user';
+
+        const [existingMem] = await tx
+          .select()
+          .from(memberships)
+          .where(
+            and(
+              eq(memberships.userId, resolvedUserId),
+              eq(memberships.companyId, compAccess.companyId),
+            ),
+          );
+
+        if (existingMem) {
+          await tx
+            .update(memberships)
+            .set({ status: 'active', role: membershipRoleCode })
+            .where(eq(memberships.id, existingMem.id));
+        } else {
+          await tx.insert(memberships).values({
+            id: generateSurrogateId('mem'),
+            userId: resolvedUserId,
+            tenantId,
+            companyId: compAccess.companyId,
+            role: membershipRoleCode,
+            status: 'active',
+          });
+        }
+
+        const resolvedRoles = await this.resolveRoleRowsOrThrow(
+          tx,
+          tenantId,
+          compAccess.companyId,
+          roleCodes,
+        );
+
+        for (const roleRow of resolvedRoles) {
+          const [existingAssign] = await tx
             .select()
-            .from(roles)
+            .from(roleAssignments)
             .where(
               and(
-                eq(roles.code, code),
-                or(
-                  and(eq(roles.tenantId, tenantId), eq(roles.companyId, compAccess.companyId)),
-                  eq(roles.isSystem, true),
-                ),
+                eq(roleAssignments.userId, resolvedUserId),
+                eq(roleAssignments.companyId, compAccess.companyId),
+                eq(roleAssignments.roleId, roleRow.id),
               ),
             );
 
-          if (roleRow) {
-            const [existingAssign] = await tx
-              .select()
-              .from(roleAssignments)
-              .where(
-                and(
-                  eq(roleAssignments.userId, user.id),
-                  eq(roleAssignments.companyId, compAccess.companyId),
-                  eq(roleAssignments.roleId, roleRow.id),
-                ),
-              );
-
-            if (existingAssign) {
-              await tx
-                .update(roleAssignments)
-                .set({ status: 'active', revokedAt: null, revokedBy: null })
-                .where(eq(roleAssignments.id, existingAssign.id));
-            } else {
-              await tx.insert(roleAssignments).values({
-                id: generateSurrogateId('ras'),
-                userId: user.id,
-                roleId: roleRow.id,
-                tenantId,
-                companyId: compAccess.companyId,
-                status: 'active',
-                assignedBy: actor?.id ?? null,
-              });
-            }
+          if (existingAssign) {
+            await tx
+              .update(roleAssignments)
+              .set({ status: 'active', revokedAt: null, revokedBy: null })
+              .where(eq(roleAssignments.id, existingAssign.id));
+          } else {
+            await tx.insert(roleAssignments).values({
+              id: generateSurrogateId('ras'),
+              userId: resolvedUserId,
+              roleId: roleRow.id,
+              tenantId,
+              companyId: compAccess.companyId,
+              status: 'active',
+              assignedBy: actor?.id ?? null,
+            });
           }
         }
-      }
-    });
 
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await db.insert(invitations).values({
-      id: generateSurrogateId('inv'),
-      tenantId,
-      companyId: dto.companyAccess[0]!.companyId,
-      email,
-      role: 'user',
-      token,
-      invitedByUserId: actor?.id ?? null,
-      status: 'pending',
-      expiresAt,
+        const [existingPendingInv] = await tx
+          .select()
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.tenantId, tenantId),
+              eq(invitations.companyId, compAccess.companyId),
+              eq(invitations.email, email),
+              eq(invitations.status, 'pending'),
+            ),
+          )
+          .for('update');
+
+        if (!existingPendingInv) {
+          await tx.insert(invitations).values({
+            id: generateSurrogateId('inv'),
+            tenantId,
+            companyId: compAccess.companyId,
+            email,
+            role: membershipRoleCode,
+            token: crypto.randomBytes(32).toString('hex'),
+            invitedByUserId: actor?.id ?? null,
+            status: 'pending',
+            expiresAt,
+          });
+        }
+      }
+
+      return resolvedUserId;
     });
 
     await this.audit.logEvent({
@@ -650,17 +922,17 @@ export class TenantAdminService {
       actorEmail: actor?.email ?? null,
       action: 'tenant_member_invited',
       targetType: 'user',
-      targetId: user.id,
+      targetId: userId,
       tenantId,
       companyId: dto.companyAccess[0]!.companyId,
       metadata: {
-        email: user.email,
+        email,
         authority: 'standard',
         companies: dto.companyAccess.map((c) => c.companyId),
       },
     });
 
-    const member = await this.getMember(tenantId, user.id);
+    const member = await this.getMember(tenantId, userId);
     return { member, message: 'Tenant member invited successfully' };
   }
 
@@ -674,6 +946,9 @@ export class TenantAdminService {
     const user = await this.userRepo.findById(userId);
     if (!user) throw new NotFoundError(`User '${userId}' not found`);
 
+    await this.assertUserEligibleForTenant(tenantId, user, 'CROSS_TENANT_ACCESS_PROHIBITED');
+    this.assertUserActive(user);
+
     const comp = await this.companyRepo.findById(dto.companyId);
     if (!comp || comp.tenantId !== tenantId) {
       throw new BadRequestError(
@@ -681,9 +956,18 @@ export class TenantAdminService {
         'COMPANY_TENANT_MISMATCH',
       );
     }
+    this.assertCompanyActive(comp, 'receive company access');
 
     const db = getDb();
     await db.transaction(async (tx) => {
+      const roleCodes = dto.roleCodes ?? ['user'];
+      const resolvedRoles = await this.resolveRoleRowsOrThrow(
+        tx,
+        tenantId,
+        dto.companyId,
+        roleCodes,
+      );
+
       const [existingMem] = await tx
         .select()
         .from(memberships)
@@ -705,49 +989,33 @@ export class TenantAdminService {
         });
       }
 
-      const roleCodes = dto.roleCodes ?? ['user'];
-      for (const code of roleCodes) {
-        const [roleRow] = await tx
+      for (const roleRow of resolvedRoles) {
+        const [existingAssign] = await tx
           .select()
-          .from(roles)
+          .from(roleAssignments)
           .where(
             and(
-              eq(roles.code, code),
-              or(
-                and(eq(roles.tenantId, tenantId), eq(roles.companyId, dto.companyId)),
-                eq(roles.isSystem, true),
-              ),
+              eq(roleAssignments.userId, userId),
+              eq(roleAssignments.companyId, dto.companyId),
+              eq(roleAssignments.roleId, roleRow.id),
             ),
           );
 
-        if (roleRow) {
-          const [existingAssign] = await tx
-            .select()
-            .from(roleAssignments)
-            .where(
-              and(
-                eq(roleAssignments.userId, userId),
-                eq(roleAssignments.companyId, dto.companyId),
-                eq(roleAssignments.roleId, roleRow.id),
-              ),
-            );
-
-          if (existingAssign) {
-            await tx
-              .update(roleAssignments)
-              .set({ status: 'active', revokedAt: null, revokedBy: null })
-              .where(eq(roleAssignments.id, existingAssign.id));
-          } else {
-            await tx.insert(roleAssignments).values({
-              id: generateSurrogateId('ras'),
-              userId,
-              roleId: roleRow.id,
-              tenantId,
-              companyId: dto.companyId,
-              status: 'active',
-              assignedBy: actor?.id ?? null,
-            });
-          }
+        if (existingAssign) {
+          await tx
+            .update(roleAssignments)
+            .set({ status: 'active', revokedAt: null, revokedBy: null })
+            .where(eq(roleAssignments.id, existingAssign.id));
+        } else {
+          await tx.insert(roleAssignments).values({
+            id: generateSurrogateId('ras'),
+            userId,
+            roleId: roleRow.id,
+            tenantId,
+            companyId: dto.companyId,
+            status: 'active',
+            assignedBy: actor?.id ?? null,
+          });
         }
       }
     });
@@ -782,41 +1050,30 @@ export class TenantAdminService {
     }
 
     const db = getDb();
-    const COMPANY_ADMIN_ROLE_ID = systemRoleIdForCode('company_admin');
-
-    const [userAdminAssignment] = await db
-      .select()
-      .from(roleAssignments)
-      .where(
-        and(
-          eq(roleAssignments.userId, userId),
-          eq(roleAssignments.companyId, companyId),
-          eq(roleAssignments.roleId, COMPANY_ADMIN_ROLE_ID),
-          eq(roleAssignments.status, 'active'),
-        ),
-      );
-
-    if (userAdminAssignment) {
-      const [countRow] = await db
-        .select({ total: count() })
-        .from(roleAssignments)
-        .where(
-          and(
-            eq(roleAssignments.companyId, companyId),
-            eq(roleAssignments.roleId, COMPANY_ADMIN_ROLE_ID),
-            eq(roleAssignments.status, 'active'),
-          ),
-        );
-
-      if ((countRow?.total ?? 0) <= 1) {
-        throw new BadRequestError(
-          'Cannot remove or revoke the sole active Company Administrator for this company',
-          'CANNOT_REMOVE_LAST_COMPANY_ADMIN',
-        );
-      }
-    }
-
     await db.transaction(async (tx) => {
+      const [targetUser] = await tx
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, userId));
+
+      const pendingUserInvites = targetUser?.email
+        ? await tx
+            .select({ id: invitations.id })
+            .from(invitations)
+            .where(
+              and(
+                eq(invitations.companyId, companyId),
+                eq(invitations.email, targetUser.email.toLowerCase()),
+                eq(invitations.status, 'pending'),
+              ),
+            )
+        : [];
+
+      // Only enforce last-admin lock if the user is not solely an unaccepted pending invitation
+      if (pendingUserInvites.length === 0) {
+        await this.assertNotLastCompanyAdmin(tx, companyId, userId);
+      }
+
       await tx
         .update(memberships)
         .set({ status: 'revoked' })
@@ -836,6 +1093,19 @@ export class TenantAdminService {
             eq(roleAssignments.status, 'active'),
           ),
         );
+
+      if (targetUser?.email && pendingUserInvites.length > 0) {
+        await tx
+          .update(invitations)
+          .set({ status: 'cancelled', updatedAt: new Date() })
+          .where(
+            and(
+              eq(invitations.companyId, companyId),
+              eq(invitations.email, targetUser.email.toLowerCase()),
+              eq(invitations.status, 'pending'),
+            ),
+          );
+      }
     });
 
     await this.audit.logEvent({
@@ -888,97 +1158,41 @@ export class TenantAdminService {
     }
 
     await db.transaction(async (tx) => {
-      if (dto.roleCodes && dto.roleCodes.length > 0) {
-        for (const code of dto.roleCodes) {
-          const [roleRow] = await tx
-            .select()
-            .from(roles)
-            .where(
-              and(
-                eq(roles.code, code),
-                or(
-                  and(eq(roles.tenantId, tenantId), eq(roles.companyId, companyId)),
-                  eq(roles.isSystem, true),
-                ),
-              ),
-            );
+      const resolvedRoles = await this.resolveRoleRowsOrThrow(
+        tx,
+        tenantId,
+        companyId,
+        dto.roleCodes,
+        dto.roleIds,
+      );
 
-          if (roleRow) {
-            const [existing] = await tx
-              .select()
-              .from(roleAssignments)
-              .where(
-                and(
-                  eq(roleAssignments.userId, userId),
-                  eq(roleAssignments.companyId, companyId),
-                  eq(roleAssignments.roleId, roleRow.id),
-                ),
-              );
+      for (const roleRow of resolvedRoles) {
+        const [existing] = await tx
+          .select()
+          .from(roleAssignments)
+          .where(
+            and(
+              eq(roleAssignments.userId, userId),
+              eq(roleAssignments.companyId, companyId),
+              eq(roleAssignments.roleId, roleRow.id),
+            ),
+          );
 
-            if (existing) {
-              await tx
-                .update(roleAssignments)
-                .set({ status: 'active', revokedAt: null, revokedBy: null })
-                .where(eq(roleAssignments.id, existing.id));
-            } else {
-              await tx.insert(roleAssignments).values({
-                id: generateSurrogateId('ras'),
-                userId,
-                roleId: roleRow.id,
-                tenantId,
-                companyId,
-                status: 'active',
-                assignedBy: actor?.id ?? null,
-              });
-            }
-          }
-        }
-      }
-
-      if (dto.roleIds && dto.roleIds.length > 0) {
-        for (const roleId of dto.roleIds) {
-          const [roleRow] = await tx
-            .select()
-            .from(roles)
-            .where(
-              and(
-                eq(roles.id, roleId),
-                or(
-                  and(eq(roles.tenantId, tenantId), eq(roles.companyId, companyId)),
-                  eq(roles.isSystem, true),
-                ),
-              ),
-            );
-
-          if (roleRow) {
-            const [existing] = await tx
-              .select()
-              .from(roleAssignments)
-              .where(
-                and(
-                  eq(roleAssignments.userId, userId),
-                  eq(roleAssignments.companyId, companyId),
-                  eq(roleAssignments.roleId, roleRow.id),
-                ),
-              );
-
-            if (existing) {
-              await tx
-                .update(roleAssignments)
-                .set({ status: 'active', revokedAt: null, revokedBy: null })
-                .where(eq(roleAssignments.id, existing.id));
-            } else {
-              await tx.insert(roleAssignments).values({
-                id: generateSurrogateId('ras'),
-                userId,
-                roleId: roleRow.id,
-                tenantId,
-                companyId,
-                status: 'active',
-                assignedBy: actor?.id ?? null,
-              });
-            }
-          }
+        if (existing) {
+          await tx
+            .update(roleAssignments)
+            .set({ status: 'active', revokedAt: null, revokedBy: null })
+            .where(eq(roleAssignments.id, existing.id));
+        } else {
+          await tx.insert(roleAssignments).values({
+            id: generateSurrogateId('ras'),
+            userId,
+            roleId: roleRow.id,
+            tenantId,
+            companyId,
+            status: 'active',
+            assignedBy: actor?.id ?? null,
+          });
         }
       }
     });
@@ -1016,41 +1230,34 @@ export class TenantAdminService {
     const db = getDb();
     const COMPANY_ADMIN_ROLE_ID = systemRoleIdForCode('company_admin');
 
-    if (roleId === COMPANY_ADMIN_ROLE_ID) {
-      const [countRow] = await db
-        .select({ total: count() })
-        .from(roleAssignments)
+    await db.transaction(async (tx) => {
+      if (roleId === COMPANY_ADMIN_ROLE_ID) {
+        await this.assertNotLastCompanyAdmin(tx, companyId, userId);
+      }
+
+      await tx
+        .update(roleAssignments)
+        .set({
+          status: 'revoked',
+          revokedBy: actor?.id ?? null,
+          revokedAt: new Date(),
+        })
         .where(
           and(
+            eq(roleAssignments.userId, userId),
             eq(roleAssignments.companyId, companyId),
-            eq(roleAssignments.roleId, COMPANY_ADMIN_ROLE_ID),
+            eq(roleAssignments.roleId, roleId),
             eq(roleAssignments.status, 'active'),
           ),
         );
 
-      if ((countRow?.total ?? 0) <= 1) {
-        throw new BadRequestError(
-          'Cannot remove or revoke the sole active Company Administrator for this company',
-          'CANNOT_REMOVE_LAST_COMPANY_ADMIN',
-        );
+      if (roleId === COMPANY_ADMIN_ROLE_ID) {
+        await tx
+          .update(memberships)
+          .set({ role: 'user' })
+          .where(and(eq(memberships.userId, userId), eq(memberships.companyId, companyId)));
       }
-    }
-
-    await db
-      .update(roleAssignments)
-      .set({
-        status: 'revoked',
-        revokedBy: actor?.id ?? null,
-        revokedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(roleAssignments.userId, userId),
-          eq(roleAssignments.companyId, companyId),
-          eq(roleAssignments.roleId, roleId),
-          eq(roleAssignments.status, 'active'),
-        ),
-      );
+    });
 
     await this.audit.logEvent({
       actorUserId: actor?.id ?? null,
@@ -1197,8 +1404,8 @@ export class TenantAdminService {
   async listCompanyAccessUsers(
     tenantId: string,
     companyId: string,
-    filter?: { search?: string; role?: string; status?: string },
-  ): Promise<CompanyAccessUserItem[]> {
+    filter?: { search?: string; role?: string; status?: string; limit?: number; offset?: number },
+  ): Promise<{ items: CompanyAccessUserItem[]; total: number; limit: number; offset: number }> {
     const comp = await this.companyRepo.findById(companyId);
     if (!comp || comp.tenantId !== tenantId) {
       throw new NotFoundError(`Company '${companyId}' not found in this tenant`);
@@ -1232,22 +1439,19 @@ export class TenantAdminService {
     if (!comp || comp.tenantId !== tenantId) {
       throw new NotFoundError(`Company '${companyId}' not found in this tenant`);
     }
+    this.assertCompanyActive(comp, 'receive user assignments');
 
     const user = await this.userRepo.findById(dto.userId);
     if (!user) {
       throw new NotFoundError(`User '${dto.userId}' not found`);
     }
 
-    // Cross-tenant check: ensure user is not tied to another tenant
-    if (user.memberships && user.memberships.length > 0) {
-      const foreign = user.memberships.find((m) => m.tenantId !== tenantId);
-      if (foreign) {
-        throw new BadRequestError(
-          `User '${user.email}' is associated with another tenant. Cross-tenant user assignment is prohibited.`,
-          'CROSS_TENANT_USER_ASSIGNMENT_PROHIBITED',
-        );
-      }
-    }
+    await this.assertUserEligibleForTenant(
+      tenantId,
+      user,
+      'CROSS_TENANT_USER_ASSIGNMENT_PROHIBITED',
+    );
+    this.assertUserActive(user);
 
     const db = getDb();
     const isCompAdmin = dto.role === 'company_admin';
@@ -1255,6 +1459,9 @@ export class TenantAdminService {
     const targetRoleId = systemRoleIdForCode(roleCode);
 
     await db.transaction(async (tx) => {
+      if (!isCompAdmin) {
+        await this.assertNotLastCompanyAdmin(tx, companyId, user.id);
+      }
       const [existingMem] = await tx
         .select()
         .from(memberships)
@@ -1363,94 +1570,90 @@ export class TenantAdminService {
     if (!comp || comp.tenantId !== tenantId) {
       throw new NotFoundError(`Company '${companyId}' not found in this tenant`);
     }
+    this.assertCompanyActive(comp, 'receive new invitations');
 
     const email = dto.email.toLowerCase().trim();
-    const existingUser = await this.userRepo.findByEmail(email);
+    const db = getDb();
+    const isCompAdmin = dto.role === 'company_admin';
+    const roleCode = isCompAdmin ? 'company_admin' : 'user';
+    const targetRoleId = systemRoleIdForCode(roleCode);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-    // Cross-tenant check 1: memberships
-    if (existingUser?.memberships && existingUser.memberships.length > 0) {
-      const foreign = existingUser.memberships.find((m) => m.tenantId !== tenantId);
-      if (foreign) {
+    const txResult = await db.transaction(async (tx) => {
+      await tx
+        .select({ id: companies.id })
+        .from(companies)
+        .where(eq(companies.id, companyId))
+        .for('update');
+
+      const existingUser = await this.userRepo.findByEmail(email, tx);
+      if (existingUser) {
+        await this.assertUserEligibleForTenant(
+          tenantId,
+          existingUser,
+          'CROSS_TENANT_INVITATION_PROHIBITED',
+          tx,
+        );
+        this.assertUserActive(existingUser);
+      }
+
+      const allPendingInvites = await tx
+        .select()
+        .from(invitations)
+        .where(and(eq(invitations.email, email), eq(invitations.status, 'pending')))
+        .for('update');
+      if (allPendingInvites.some((inv) => inv.tenantId !== tenantId)) {
         throw new BadRequestError(
           `User with email '${email}' is already associated with another tenant. Cross-tenant user invitation is prohibited.`,
           'CROSS_TENANT_INVITATION_PROHIBITED',
         );
       }
-    }
 
-    // Cross-tenant check 2: pending invitations in other tenants
-    const db = getDb();
-    const allPendingInvites = await db
-      .select()
-      .from(invitations)
-      .where(and(eq(invitations.email, email), eq(invitations.status, 'pending')));
-    if (allPendingInvites.some((inv) => inv.tenantId !== tenantId)) {
-      throw new BadRequestError(
-        `User with email '${email}' is already associated with another tenant. Cross-tenant user invitation is prohibited.`,
-        'CROSS_TENANT_INVITATION_PROHIBITED',
-      );
-    }
-
-    // Check if user is already an active member of this company
-    if (existingUser) {
-      const [existingMem] = await db
-        .select()
-        .from(memberships)
-        .where(
-          and(
-            eq(memberships.userId, existingUser.id),
-            eq(memberships.companyId, companyId),
-            eq(memberships.status, 'active'),
-          ),
-        );
-      if (existingMem) {
-        throw new ConflictError(`User '${email}' is already an active member of this company`);
+      // Check if user is already an active member of this company
+      if (existingUser) {
+        const [existingMem] = await tx
+          .select()
+          .from(memberships)
+          .where(
+            and(
+              eq(memberships.userId, existingUser.id),
+              eq(memberships.companyId, companyId),
+              eq(memberships.status, 'active'),
+            ),
+          );
+        if (existingMem) {
+          throw new ConflictError(`User '${email}' is already an active member of this company`);
+        }
       }
-    }
 
-    // Check if pending invitation already exists for this email in this company
-    const existingCompInvite = allPendingInvites.find((inv) => inv.companyId === companyId);
-    if (existingCompInvite) {
-      // Resend invitation
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-      await this.repo.resendCompanyInvitation(existingCompInvite.id, expiresAt);
-      await this.emailSvc.sendSignInInvitation({
-        to: email,
-        firstName: dto.firstName || '',
-        companyName: comp.name,
-        roleLabel: dto.role === 'company_admin' ? 'Company Administrator' : 'Member',
-      });
-      return {
-        message: `Invitation extended and re-sent to ${email}`,
-        invitationId: existingCompInvite.id,
-      };
-    }
+      // Check if pending invitation already exists for this email in this company
+      const existingCompInvite = allPendingInvites.find((inv) => inv.companyId === companyId);
+      if (existingCompInvite) {
+        await this.repo.resendCompanyInvitation(existingCompInvite.id, expiresAt, tx);
+        return { resent: true as const, invitationId: existingCompInvite.id };
+      }
 
-    // Create user record if not present (Passwordless identity ADR-018)
-    const user =
-      existingUser ??
-      (await this.userRepo.create({
-        email,
-        firstName: dto.firstName || '',
-        lastName: dto.lastName || '',
-        status: 'active',
-        isSuperAdmin: false,
-      }));
+      // Atomically create user (if needed) + membership + role assignment + invitation
+      const invitationId = generateSurrogateId('inv');
+      const token = crypto.randomBytes(32).toString('hex');
 
-    const isCompAdmin = dto.role === 'company_admin';
-    const roleCode = isCompAdmin ? 'company_admin' : 'user';
-    const targetRoleId = systemRoleIdForCode(roleCode);
+      const resolvedUser =
+        existingUser ??
+        (await this.userRepo.create(
+          {
+            email,
+            firstName: dto.firstName || '',
+            lastName: dto.lastName || '',
+            status: 'active',
+            isSuperAdmin: false,
+          },
+          tx,
+        ));
 
-    // Atomically establish membership + role assignment + invitation
-    const invitationId = generateSurrogateId('inv');
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-    await db.transaction(async (tx) => {
       const [existingMem] = await tx
         .select()
         .from(memberships)
-        .where(and(eq(memberships.userId, user.id), eq(memberships.companyId, companyId)));
+        .where(and(eq(memberships.userId, resolvedUser.id), eq(memberships.companyId, companyId)));
 
       if (existingMem) {
         await tx
@@ -1460,7 +1663,7 @@ export class TenantAdminService {
       } else {
         await tx.insert(memberships).values({
           id: generateSurrogateId('mem'),
-          userId: user.id,
+          userId: resolvedUser.id,
           tenantId,
           companyId,
           role: roleCode,
@@ -1474,7 +1677,7 @@ export class TenantAdminService {
         .from(roleAssignments)
         .where(
           and(
-            eq(roleAssignments.userId, user.id),
+            eq(roleAssignments.userId, resolvedUser.id),
             eq(roleAssignments.companyId, companyId),
             eq(roleAssignments.roleId, targetRoleId),
           ),
@@ -1488,7 +1691,7 @@ export class TenantAdminService {
       } else {
         await tx.insert(roleAssignments).values({
           id: generateSurrogateId('ras'),
-          userId: user.id,
+          userId: resolvedUser.id,
           roleId: targetRoleId,
           tenantId,
           companyId,
@@ -1508,7 +1711,34 @@ export class TenantAdminService {
         status: 'pending',
         expiresAt,
       });
+
+      return { resent: false as const, invitationId, user: resolvedUser };
     });
+
+    if (txResult.resent) {
+      await this.emailSvc.sendSignInInvitation({
+        to: email,
+        firstName: dto.firstName || '',
+        companyName: comp.name,
+        roleLabel: isCompAdmin ? 'Company Administrator' : 'Member',
+      });
+      await this.audit.logEvent({
+        actorUserId: actor?.id ?? null,
+        actorEmail: actor?.email ?? null,
+        action: 'company_invitation_resent',
+        targetType: 'invitation',
+        targetId: txResult.invitationId,
+        tenantId,
+        companyId,
+        metadata: { email, role: dto.role },
+      });
+      return {
+        message: `Invitation extended and re-sent to ${email}`,
+        invitationId: txResult.invitationId,
+      };
+    }
+
+    const { invitationId, user } = txResult;
 
     await this.audit.logEvent({
       actorUserId: actor?.id ?? null,
@@ -1551,57 +1781,49 @@ export class TenantAdminService {
     if (!comp || comp.tenantId !== tenantId) {
       throw new NotFoundError(`Company '${companyId}' not found in this tenant`);
     }
+    this.assertCompanyActive(comp, 'modify user roles');
 
     const user = await this.userRepo.findById(targetUserId);
     if (!user) throw new NotFoundError(`User '${targetUserId}' not found`);
+
+    await this.assertUserEligibleForTenant(tenantId, user, 'CROSS_TENANT_ACCESS_PROHIBITED');
+    this.assertUserActive(user);
 
     const db = getDb();
     const isDemotion = newRole === 'member';
     const COMPANY_ADMIN_ROLE_ID = systemRoleIdForCode('company_admin');
     const USER_ROLE_ID = systemRoleIdForCode('user');
 
-    if (isDemotion) {
-      // Check last company admin safety rule
-      const [userAdminAssignment] = await db
-        .select()
-        .from(roleAssignments)
-        .where(
-          and(
-            eq(roleAssignments.userId, targetUserId),
-            eq(roleAssignments.companyId, companyId),
-            eq(roleAssignments.roleId, COMPANY_ADMIN_ROLE_ID),
-            eq(roleAssignments.status, 'active'),
-          ),
-        );
-
-      if (userAdminAssignment) {
-        const [countRow] = await db
-          .select({ total: count() })
-          .from(roleAssignments)
-          .where(
-            and(
-              eq(roleAssignments.companyId, companyId),
-              eq(roleAssignments.roleId, COMPANY_ADMIN_ROLE_ID),
-              eq(roleAssignments.status, 'active'),
-            ),
-          );
-
-        if ((countRow?.total ?? 0) <= 1) {
-          throw new BadRequestError(
-            'Cannot remove or revoke the sole active Company Administrator for this company',
-            'CANNOT_REMOVE_LAST_COMPANY_ADMIN',
-          );
-        }
-      }
-    }
-
     const targetMembershipRole = newRole === 'company_admin' ? 'company_admin' : 'user';
 
     await db.transaction(async (tx) => {
+      const [existingMem] = await tx
+        .select()
+        .from(memberships)
+        .where(
+          and(
+            eq(memberships.userId, targetUserId),
+            eq(memberships.tenantId, tenantId),
+            eq(memberships.companyId, companyId),
+            eq(memberships.status, 'active'),
+          ),
+        );
+
+      if (!existingMem) {
+        throw new BadRequestError(
+          'User does not hold active access to this company',
+          'ACTIVE_MEMBERSHIP_REQUIRED',
+        );
+      }
+
+      if (isDemotion) {
+        await this.assertNotLastCompanyAdmin(tx, companyId, targetUserId);
+      }
+
       await tx
         .update(memberships)
         .set({ role: targetMembershipRole })
-        .where(and(eq(memberships.userId, targetUserId), eq(memberships.companyId, companyId)));
+        .where(eq(memberships.id, existingMem.id));
 
       if (newRole === 'company_admin') {
         const [existingAdminAssign] = await tx
@@ -1706,14 +1928,96 @@ export class TenantAdminService {
     if (!comp || comp.tenantId !== tenantId) {
       throw new NotFoundError(`Company '${companyId}' not found in this tenant`);
     }
-
-    const inv = await this.repo.findCompanyInvitationById(companyId, invitationId);
-    if (!inv || inv.tenantId !== tenantId) {
-      throw new NotFoundError('Invitation not found');
-    }
+    this.assertCompanyActive(comp, 're-send invitations');
 
     const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await this.repo.resendCompanyInvitation(invitationId, newExpiresAt);
+    const db = getDb();
+
+    const inv = await db.transaction(async (tx) => {
+      const [lockedInv] = await tx
+        .select()
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.id, invitationId),
+            eq(invitations.tenantId, tenantId),
+            eq(invitations.companyId, companyId),
+          ),
+        )
+        .for('update');
+
+      if (!lockedInv) {
+        throw new NotFoundError('Invitation not found');
+      }
+      if (lockedInv.status !== 'pending' && lockedInv.status !== 'expired') {
+        throw new BadRequestError(
+          `Only pending or expired invitations can be re-sent (current status: '${lockedInv.status}')`,
+          'INVITATION_NOT_PENDING',
+        );
+      }
+
+      await this.repo.resendCompanyInvitation(invitationId, newExpiresAt, tx);
+
+      // If invitation had expired and membership/role were revoked, restore them
+      if (lockedInv.status === 'expired') {
+        const invitedUser = await this.userRepo.findByEmail(lockedInv.email, tx);
+        if (invitedUser) {
+          const roleCode = lockedInv.role === 'company_admin' ? 'company_admin' : 'user';
+          const targetRoleId = systemRoleIdForCode(roleCode);
+
+          const [existingMem] = await tx
+            .select()
+            .from(memberships)
+            .where(
+              and(eq(memberships.userId, invitedUser.id), eq(memberships.companyId, companyId)),
+            );
+          if (existingMem) {
+            await tx
+              .update(memberships)
+              .set({ status: 'active', role: roleCode })
+              .where(eq(memberships.id, existingMem.id));
+          } else {
+            await tx.insert(memberships).values({
+              id: generateSurrogateId('mem'),
+              userId: invitedUser.id,
+              tenantId,
+              companyId,
+              role: roleCode,
+              status: 'active',
+            });
+          }
+
+          const [existingAssign] = await tx
+            .select()
+            .from(roleAssignments)
+            .where(
+              and(
+                eq(roleAssignments.userId, invitedUser.id),
+                eq(roleAssignments.companyId, companyId),
+                eq(roleAssignments.roleId, targetRoleId),
+              ),
+            );
+          if (existingAssign) {
+            await tx
+              .update(roleAssignments)
+              .set({ status: 'active', revokedAt: null, revokedBy: null })
+              .where(eq(roleAssignments.id, existingAssign.id));
+          } else {
+            await tx.insert(roleAssignments).values({
+              id: generateSurrogateId('ras'),
+              userId: invitedUser.id,
+              roleId: targetRoleId,
+              tenantId,
+              companyId,
+              status: 'active',
+              assignedBy: actor?.id ?? null,
+            });
+          }
+        }
+      }
+
+      return lockedInv;
+    });
 
     await this.audit.logEvent({
       actorUserId: actor?.id ?? null,
@@ -1752,8 +2056,94 @@ export class TenantAdminService {
     if (!inv || inv.tenantId !== tenantId) {
       throw new NotFoundError('Invitation not found');
     }
+    if (inv.status !== 'pending') {
+      throw new BadRequestError(
+        `Only pending invitations can be cancelled (current status: '${inv.status}')`,
+        'INVITATION_NOT_PENDING',
+      );
+    }
 
-    await this.repo.updateCompanyInvitationStatus(invitationId, 'cancelled');
+    const db = getDb();
+
+    const cancelledEmail = await db.transaction(async (tx) => {
+      const [lockedInv] = await tx
+        .select()
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.id, invitationId),
+            eq(invitations.tenantId, tenantId),
+            eq(invitations.companyId, companyId),
+          ),
+        )
+        .for('update');
+
+      if (!lockedInv) {
+        throw new NotFoundError('Invitation not found');
+      }
+      if (lockedInv.status !== 'pending') {
+        throw new BadRequestError(
+          `Only pending invitations can be cancelled (current status: '${lockedInv.status}')`,
+          'INVITATION_NOT_PENDING',
+        );
+      }
+
+      const otherCompanyInvites = await tx
+        .select({ id: invitations.id, status: invitations.status })
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.tenantId, tenantId),
+            eq(invitations.companyId, companyId),
+            eq(invitations.email, lockedInv.email.toLowerCase().trim()),
+          ),
+        );
+
+      const hasOtherPendingInvite = otherCompanyInvites.some(
+        (other) => other.id !== invitationId && other.status === 'pending',
+      );
+
+      if (!hasOtherPendingInvite) {
+        const invitedUser = await this.userRepo.findByEmail(lockedInv.email);
+        if (invitedUser) {
+          // Cancelling an unaccepted pending invitation should not be blocked by last-admin lock
+          await tx
+            .update(memberships)
+            .set({ status: 'revoked' })
+            .where(
+              and(
+                eq(memberships.userId, invitedUser.id),
+                eq(memberships.tenantId, tenantId),
+                eq(memberships.companyId, companyId),
+                eq(memberships.status, 'active'),
+              ),
+            );
+
+          await tx
+            .update(roleAssignments)
+            .set({
+              status: 'revoked',
+              revokedBy: actor?.id ?? null,
+              revokedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(roleAssignments.userId, invitedUser.id),
+                eq(roleAssignments.tenantId, tenantId),
+                eq(roleAssignments.companyId, companyId),
+                eq(roleAssignments.status, 'active'),
+              ),
+            );
+        }
+      }
+
+      await tx
+        .update(invitations)
+        .set({ status: 'cancelled' })
+        .where(eq(invitations.id, invitationId));
+
+      return lockedInv.email;
+    });
 
     await this.audit.logEvent({
       actorUserId: actor?.id ?? null,
@@ -1763,10 +2153,10 @@ export class TenantAdminService {
       targetId: invitationId,
       tenantId,
       companyId,
-      metadata: { email: inv.email },
+      metadata: { email: cancelledEmail },
     });
 
-    return { message: `Invitation for ${inv.email} cancelled successfully` };
+    return { message: `Invitation for ${cancelledEmail} cancelled successfully` };
   }
 
   async getCompanyRolesOverview(
@@ -1808,6 +2198,14 @@ export class TenantAdminService {
           'Does not grant Tenant Administrator authority across other companies. Business application permissions are governed separately.',
       },
     ];
+  }
+
+  async listAuditLogs(tenantId: string, filter: TenantAuditLogFilter = {}) {
+    return this.repo.listTenantAuditLogs(tenantId, filter);
+  }
+
+  async listTenantInvitations(tenantId: string, filter: TenantInvitationFilter = {}) {
+    return this.repo.listTenantInvitations(tenantId, filter);
   }
 }
 

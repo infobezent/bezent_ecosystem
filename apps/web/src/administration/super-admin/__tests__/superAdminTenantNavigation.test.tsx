@@ -107,7 +107,7 @@ describe('Super Admin — Direct Tenants Navigation & Routing Verification', () 
   });
 
   describe('3. Regression Protection for Other Navigation Groups', () => {
-    it('All other 7 navigation groups remain intact and unaffected', () => {
+    it('All other 6 left-rail navigation groups remain intact and unaffected', () => {
       const destinationIds = superAdminNavigation.destinations.map((d) => d.id);
       expect(destinationIds).toEqual([
         'overview',
@@ -117,7 +117,6 @@ describe('Super Admin — Direct Tenants Navigation & Routing Verification', () 
         'governance',
         'operations',
         'support',
-        'settings',
       ]);
     });
 
@@ -139,12 +138,10 @@ describe('Super Admin — Direct Tenants Navigation & Routing Verification', () 
       expect(canItemOpenFlyout(govItem)).toBe(true);
     });
 
-    it('Direct items (Tenants, Overview, Settings) do not open flyout', () => {
+    it('Direct items (Tenants, Overview) do not open flyout', () => {
       const overview = shellItems.find((i) => i.id === 'overview')!;
-      const settings = shellItems.find((i) => i.id === 'settings')!;
       expect(canItemOpenFlyout(overview)).toBe(false);
       expect(canItemOpenFlyout(tenantsItem)).toBe(false);
-      expect(canItemOpenFlyout(settings)).toBe(false);
     });
   });
 });

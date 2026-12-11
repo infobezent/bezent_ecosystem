@@ -9,6 +9,7 @@ import {
   Button,
   Input,
   Select,
+  CountrySelect,
   Alert,
   LoadingState,
   ProgressBar,
@@ -16,10 +17,7 @@ import {
 import { BezentIcon } from '../../../design-system/icons';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { tenantAdminApi, TenantAdminApiError } from '../api/tenantAdminApi';
-import type {
-  TenantApplicationSummary,
-  TenantAdminCompanySummary,
-} from '../types/tenantAdmin.types';
+import type { TenantApplicationSummary } from '../types/tenantAdmin.types';
 import {
   referenceDataApi,
   type CountryOption,
@@ -54,7 +52,7 @@ const FINANCIAL_YEAR_OPTIONS = [
 
 export function CreateCompanyPage() {
   const navigate = useNavigate();
-  const { tenant, capacity, refresh, selectCompany } = useTenantAdmin();
+  const { tenant, capacity, refresh } = useTenantAdmin();
 
   // Wizard state
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -129,8 +127,6 @@ export function CreateCompanyPage() {
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
-  const [createdCompany, setCreatedCompany] = useState<TenantAdminCompanySummary | null>(null);
-  const [distributionWarning, setDistributionWarning] = useState<string | null>(null);
 
   // Field validation errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -276,10 +272,10 @@ export function CreateCompanyPage() {
       .listApplications()
       .then((apps) => {
         if (!active) return;
+        setEntitledApps(apps);
         const entitled = apps.filter(
           (app) => app.tenantEntitled === true || app.status === 'active',
         );
-        setEntitledApps(entitled);
         if (entitled.some((a) => a.code === 'hrms' || a.moduleCode === 'hrms')) {
           setSelectedApps(['hrms']);
         } else if (entitled.length > 0) {
@@ -478,7 +474,6 @@ export function CreateCompanyPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setSubmissionError(null);
-    setDistributionWarning(null);
 
     try {
       // 1. Create company record with complete persisted fields (logo not stored as preview URL)
@@ -508,7 +503,6 @@ export function CreateCompanyPage() {
       };
 
       const result = await tenantAdminApi.createCompany(payload);
-      setCreatedCompany(result);
 
       const postCreationWarnings: string[] = [];
 
@@ -552,14 +546,29 @@ export function CreateCompanyPage() {
         }
       }
 
-      if (postCreationWarnings.length > 0) {
-        setDistributionWarning(
-          `Company created successfully, but please note: ${postCreationWarnings.join(' | ')}`,
-        );
-      }
+      const warningMessage =
+        postCreationWarnings.length > 0
+          ? `Company created successfully, but please note: ${postCreationWarnings.join(' | ')}`
+          : null;
 
-      // 3. Refresh tenant capacity & context
+      // 4. Refresh tenant capacity & context, then show popup on Companies page
       void refresh();
+      navigate('/tenant-admin/tenant/companies', {
+        replace: true,
+        state: {
+          createdCompany: {
+            id: result.id,
+            name: result.name || displayName.trim(),
+            code: result.code || code.trim().toUpperCase(),
+            legalName: result.legalName || legalName.trim() || null,
+            industry: result.industry || industry.trim() || null,
+            city: result.city || city.trim() || null,
+            country: result.country || country.trim() || null,
+            enabledModules: selectedApps,
+            warning: warningMessage,
+          },
+        },
+      });
     } catch (err) {
       if (err instanceof TenantAdminApiError) {
         if (err.status === 409) {
@@ -580,94 +589,6 @@ export function CreateCompanyPage() {
       setIsSubmitting(false);
     }
   };
-
-  // SUCCESS SCREEN
-  if (createdCompany) {
-    return (
-      <Page>
-        <PageHeader
-          breadcrumbs={
-            <Inline gap="xs" align="center">
-              <BezentIcon name="organization" size={14} />
-              <span>Tenant</span>
-              <span>&gt;</span>
-              <span>Companies</span>
-              <span>&gt;</span>
-              <strong>Success</strong>
-            </Inline>
-          }
-          title="Company Created"
-          subtitle={`${createdCompany.name || displayName} (${createdCompany.code || code}) is now active.`}
-        />
-
-        <div className="bezent-wizard-layout">
-          <div className="bezent-wizard-card">
-            <Stack gap="xl" align="center">
-              <div className="bezent-wizard-success-icon" aria-hidden="true">
-                <BezentIcon name="checkCircle" size={48} />
-              </div>
-
-              <div className="bezent-wizard-success-meta">
-                <h2>{createdCompany.name || displayName}</h2>
-                <p>
-                  Company Code: <strong>{createdCompany.code || code}</strong>
-                </p>
-                <Badge variant="success">Active</Badge>
-              </div>
-
-              {distributionWarning && <Alert variant="warning">{distributionWarning}</Alert>}
-
-              <div className="bezent-wizard-success-summary">
-                <div className="bezent-review-block">
-                  <h4>Setup Details</h4>
-                  <p>
-                    <strong>Legal Name:</strong> {createdCompany.legalName || legalName || '—'}
-                  </p>
-                  <p>
-                    <strong>Industry:</strong> {createdCompany.industry || industry || '—'}
-                  </p>
-                  <p>
-                    <strong>Location:</strong> {createdCompany.city || city},{' '}
-                    {createdCompany.country || country}
-                  </p>
-                  <p>
-                    <strong>Timezone:</strong> {createdCompany.timeZone || timeZone}
-                  </p>
-                  <p>
-                    <strong>Currency:</strong> {createdCompany.currency || currency || '—'}
-                  </p>
-                  <p>
-                    <strong>Enabled Applications:</strong>{' '}
-                    {selectedApps.join(', ').toUpperCase() || 'None'}
-                  </p>
-                </div>
-              </div>
-
-              <Inline gap="md">
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    selectCompany(createdCompany.id);
-                    navigate(
-                      `/tenant-admin/tenant/companies/${encodeURIComponent(createdCompany.id)}/overview`,
-                    );
-                  }}
-                >
-                  Go to Company
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => navigate('/tenant-admin/tenant/companies')}
-                >
-                  Back to Companies
-                </Button>
-              </Inline>
-            </Stack>
-          </div>
-        </div>
-      </Page>
-    );
-  }
 
   // CAPACITY REACHED STATE
   if (isAtCapacity) {
@@ -722,22 +643,6 @@ export function CreateCompanyPage() {
   }
 
   // Prepared dynamic dropdown options
-  const countryOptions =
-    countries.length > 0
-      ? countries.map((c) => ({
-          value: c.code,
-          label: `${c.flagEmoji ? c.flagEmoji + ' ' : ''}${c.name}`,
-        }))
-      : [
-          { value: 'IN', label: '🇮🇳 India' },
-          { value: 'US', label: '🇺🇸 United States' },
-          { value: 'GB', label: '🇬🇧 United Kingdom' },
-          { value: 'SG', label: '🇸🇬 Singapore' },
-          { value: 'AE', label: '🇦🇪 United Arab Emirates' },
-          { value: 'DE', label: '🇩🇪 Germany' },
-          { value: 'AU', label: '🇦🇺 Australia' },
-          { value: 'CA', label: '🇨🇦 Canada' },
-        ];
 
   const industryOptions =
     industries.length > 0
@@ -822,20 +727,19 @@ export function CreateCompanyPage() {
   // WIZARD NORMAL VIEW
   return (
     <Page>
-      {/* 1. HEADER & BREADCRUMBS */}
+      {/* 1. HEADER */}
       <PageHeader
-        breadcrumbs={
-          <Inline gap="xs" align="center">
-            <BezentIcon name="organization" size={14} />
-            <span>Tenant</span>
-            <span>&gt;</span>
-            <span>Companies</span>
-            <span>&gt;</span>
-            <strong>Add Company</strong>
-          </Inline>
-        }
         title="Add Company"
-        subtitle="Create a legal entity under this tenant and configure its organization, regional settings, and application access."
+        actions={
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => navigate('/tenant-admin/tenant/companies')}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </Button>
+        }
       />
 
       <Stack gap="xl">
@@ -908,7 +812,7 @@ export function CreateCompanyPage() {
             {/* STEP 1: BASIC INFORMATION */}
             {/* ============================================================== */}
             {currentStep === 1 && (
-              <Stack gap="lg">
+              <Stack gap="md">
                 <div className="bezent-wizard-section-header">
                   <div className="bezent-wizard-section-header__icon" aria-hidden="true">
                     <BezentIcon name="organization" size={22} />
@@ -939,62 +843,67 @@ export function CreateCompanyPage() {
                     </div>
 
                     <div className="bezent-logo-compact__controls">
-                      <Inline gap="xs" align="center">
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          className="bezent-sr-only"
-                          onChange={handleLogoUpload}
-                        />
-                        <Button
-                          variant="secondary"
-                          size="sm"
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="bezent-sr-only"
+                        onChange={handleLogoUpload}
+                      />
+                      <div
+                        className="bezent-logo-segmented"
+                        role="group"
+                        aria-label="Company logo source"
+                      >
+                        <button
+                          type="button"
+                          className={`bezent-logo-segmented__option ${
+                            logoMode === 'upload' ? 'bezent-logo-segmented__option--active' : ''
+                          }`}
                           onClick={() => fileInputRef.current?.click()}
                           aria-label="Upload Company Logo"
                         >
-                          <Inline gap="xs" align="center">
-                            <BezentIcon name="plusSign" size={14} />
-                            <span>Upload Logo</span>
-                          </Inline>
-                        </Button>
+                          <BezentIcon name="upload" size={14} />
+                          <span>Upload Logo</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={`bezent-logo-segmented__option ${
+                            logoMode === 'tenant' ? 'bezent-logo-segmented__option--active' : ''
+                          }`}
+                          onClick={() => setLogoMode('tenant')}
+                          disabled={!tenant?.logoUrl}
+                        >
+                          <span>Use Tenant Logo</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={`bezent-logo-segmented__option ${
+                            logoMode === 'initials' ? 'bezent-logo-segmented__option--active' : ''
+                          }`}
+                          onClick={() => setLogoMode('initials')}
+                        >
+                          <span>Use Company Initials</span>
+                        </button>
+                      </div>
+
+                      <Inline gap="sm" align="center">
+                        <span className="bezent-logo-compact__hint">PNG, JPG, WebP (Max 1MB)</span>
                         {uploadedLogoPreview && (
                           <Button variant="danger" size="sm" onClick={handleRemoveLogo}>
                             Remove
                           </Button>
                         )}
                       </Inline>
-                      <span className="bezent-logo-compact__hint">PNG, JPG, WebP (Max 1MB)</span>
-
-                      <div className="bezent-logo-compact__radios">
-                        <label className="bezent-logo-compact__radio-label">
-                          <input
-                            type="radio"
-                            name="logoMode"
-                            checked={logoMode === 'initials'}
-                            onChange={() => setLogoMode('initials')}
-                          />
-                          <span>Use Company Initials</span>
-                        </label>
-
-                        <label className="bezent-logo-compact__radio-label">
-                          <input
-                            type="radio"
-                            name="logoMode"
-                            checked={logoMode === 'tenant'}
-                            onChange={() => setLogoMode('tenant')}
-                            disabled={!tenant?.logoUrl}
-                          />
-                          <span>Use Tenant Logo</span>
-                        </label>
-                      </div>
                     </div>
                   </div>
                   {errors.logo && <Alert variant="error">{errors.logo}</Alert>}
                 </Stack>
 
                 {/* Form Fields Grid */}
-                <div className="bezent-wizard-form-grid">
+                <div className="bezent-wizard-form-grid bezent-wizard-form-grid--3col">
                   <Input
                     label="Legal Company Name *"
                     placeholder=""
@@ -1057,7 +966,7 @@ export function CreateCompanyPage() {
                     </h4>
                   </div>
 
-                  <div className="bezent-wizard-form-grid">
+                  <div className="bezent-wizard-form-grid bezent-wizard-form-grid--3col">
                     <Input
                       label="Contact Name"
                       placeholder=""
@@ -1112,12 +1021,12 @@ export function CreateCompanyPage() {
                     onChange={(e) => setAddressLine2(e.target.value)}
                   />
 
-                  <Select
+                  <CountrySelect
                     label="Country *"
-                    options={countryOptions}
                     value={country}
-                    onChange={(e) => handleCountryChange(e.target.value)}
+                    onChange={(selectedCode) => handleCountryChange(selectedCode)}
                     error={errors.country}
+                    required
                   />
 
                   {availableRegions.length > 0 ? (
@@ -1242,14 +1151,15 @@ export function CreateCompanyPage() {
                   <LoadingState label="Loading tenant entitlements..." />
                 ) : entitledApps.length === 0 ? (
                   <Alert variant="warning">
-                    No application entitlements found for this tenant. You can continue creating the
-                    company and distribute applications later.
+                    No applications are configured for this tenant yet. You can continue creating
+                    the company and distribute applications later.
                   </Alert>
                 ) : (
                   <div className="bezent-app-selection-list">
                     {entitledApps.map((app) => {
                       const modCode = app.code || app.moduleCode || '';
-                      const isEnabled = selectedApps.includes(modCode);
+                      const isEntitled = app.tenantEntitled === true || app.status === 'active';
+                      const isEnabled = isEntitled && selectedApps.includes(modCode);
                       const iconClass =
                         modCode === 'hrms'
                           ? 'bezent-app-selection-card__icon--hrms'
@@ -1262,7 +1172,7 @@ export function CreateCompanyPage() {
                           key={app.id || modCode}
                           className={`bezent-app-selection-card ${
                             isEnabled ? 'bezent-app-selection-card--selected' : ''
-                          }`}
+                          } ${!isEntitled ? 'bezent-app-selection-card--disabled' : ''}`}
                         >
                           <div className={`bezent-app-selection-card__icon ${iconClass}`}>
                             <BezentIcon
@@ -1278,18 +1188,36 @@ export function CreateCompanyPage() {
                           </div>
 
                           <div className="bezent-app-selection-card__info">
-                            <span className="bezent-app-selection-card__name">
-                              {app.name || modCode.toUpperCase()}
-                            </span>
+                            <Inline gap="xs" align="center">
+                              <span className="bezent-app-selection-card__title">
+                                {app.name || modCode.toUpperCase()}
+                              </span>
+                              {isEntitled ? (
+                                <Badge variant="success" size="sm">
+                                  Entitled
+                                </Badge>
+                              ) : (
+                                <Badge variant="neutral" size="sm">
+                                  Not available
+                                </Badge>
+                              )}
+                            </Inline>
                             <span className="bezent-app-selection-card__desc">
                               {app.description || `${app.name} capability for your business`}
                             </span>
+                            {!isEntitled && (
+                              <span className="bezent-app-selection-card__hint">
+                                Not included in this tenant&apos;s current plan. Contact your Super
+                                Administrator to enable it.
+                              </span>
+                            )}
                           </div>
 
                           <Button
                             variant={isEnabled ? 'primary' : 'secondary'}
                             size="sm"
                             onClick={() => toggleApplication(modCode)}
+                            disabled={!isEntitled}
                           >
                             {isEnabled ? 'Enabled' : 'Enable'}
                           </Button>
@@ -1317,8 +1245,13 @@ export function CreateCompanyPage() {
                   {/* Basic Info Block */}
                   <div className="bezent-review-block">
                     <div className="bezent-review-block__header">
-                      <BezentIcon name="organization" size={16} />
-                      <h4>Company Identity</h4>
+                      <Inline gap="xs" align="center">
+                        <BezentIcon name="organization" size={16} />
+                        <h4>Company Identity &amp; Contact</h4>
+                      </Inline>
+                      <Button variant="text" size="sm" onClick={() => setCurrentStep(1)}>
+                        Edit
+                      </Button>
                     </div>
                     <div className="bezent-review-grid">
                       <div>
@@ -1349,7 +1282,7 @@ export function CreateCompanyPage() {
                         <span>Logo Mode:</span>
                         <strong>
                           {logoMode === 'upload'
-                            ? 'Uploaded (local preview; cloud storage pending)'
+                            ? 'Uploaded on company creation'
                             : logoMode === 'tenant'
                               ? 'Tenant Logo'
                               : 'Initials Fallback'}
@@ -1361,8 +1294,13 @@ export function CreateCompanyPage() {
                   {/* Registered Address Block */}
                   <div className="bezent-review-block">
                     <div className="bezent-review-block__header">
-                      <BezentIcon name="organization" size={16} />
-                      <h4>Registered Address</h4>
+                      <Inline gap="xs" align="center">
+                        <BezentIcon name="organization" size={16} />
+                        <h4>Registered Address</h4>
+                      </Inline>
+                      <Button variant="text" size="sm" onClick={() => setCurrentStep(2)}>
+                        Edit
+                      </Button>
                     </div>
                     <div className="bezent-review-grid">
                       <div>
@@ -1395,8 +1333,13 @@ export function CreateCompanyPage() {
                   {/* Regional Settings Block */}
                   <div className="bezent-review-block">
                     <div className="bezent-review-block__header">
-                      <BezentIcon name="settings" size={16} />
-                      <h4>Regional Settings</h4>
+                      <Inline gap="xs" align="center">
+                        <BezentIcon name="settings" size={16} />
+                        <h4>Regional Defaults</h4>
+                      </Inline>
+                      <Button variant="text" size="sm" onClick={() => setCurrentStep(3)}>
+                        Edit
+                      </Button>
                     </div>
                     <div className="bezent-review-grid">
                       <div>
@@ -1429,8 +1372,13 @@ export function CreateCompanyPage() {
                   {/* Enabled Applications Block */}
                   <div className="bezent-review-block">
                     <div className="bezent-review-block__header">
-                      <BezentIcon name="dashboard" size={16} />
-                      <h4>Enabled Applications</h4>
+                      <Inline gap="xs" align="center">
+                        <BezentIcon name="dashboard" size={16} />
+                        <h4>Enabled Applications</h4>
+                      </Inline>
+                      <Button variant="text" size="sm" onClick={() => setCurrentStep(4)}>
+                        Edit
+                      </Button>
                     </div>
                     <Inline gap="xs">
                       {selectedApps.length > 0 ? (
@@ -1479,17 +1427,20 @@ export function CreateCompanyPage() {
             {/* ============================================================== */}
             <div className="bezent-wizard-footer">
               <Inline gap="sm">
-                <Button
-                  variant="secondary"
-                  onClick={() => navigate('/tenant-admin/tenant/companies')}
-                  disabled={isSubmitting}
-                >
-                  Cancel
-                </Button>
-
-                {currentStep > 1 && (
+                {currentStep === 1 ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => navigate('/tenant-admin/tenant/companies')}
+                    disabled={isSubmitting}
+                  >
+                    Cancel
+                  </Button>
+                ) : (
                   <Button variant="secondary" onClick={goToPrevStep} disabled={isSubmitting}>
-                    Back
+                    <Inline gap="xs" align="center">
+                      <BezentIcon name="arrowLeft" size={14} />
+                      <span>Back</span>
+                    </Inline>
                   </Button>
                 )}
               </Inline>
@@ -1524,7 +1475,7 @@ export function CreateCompanyPage() {
             <div className="bezent-company-preview-card">
               <div className="bezent-company-preview-header">
                 <span className="bezent-company-preview-title">Company Preview</span>
-                <Badge variant="success">Draft</Badge>
+                <Badge variant="info">Draft</Badge>
               </div>
 
               <div className="bezent-company-preview-identity">
@@ -1558,8 +1509,23 @@ export function CreateCompanyPage() {
               organizationType.trim() ||
               contactName.trim() ||
               businessEmail.trim() ||
-              contactPhone.trim() ? (
+              contactPhone.trim() ||
+              city.trim() ||
+              country.trim() ? (
                 <div className="bezent-company-preview-details">
+                  {(city.trim() || country.trim()) && (
+                    <div className="bezent-company-preview-row">
+                      <span className="bezent-company-preview-row__icon">
+                        <BezentIcon name="organization" size={14} />
+                      </span>
+                      <span>
+                        {[city.trim(), countries.find((c) => c.code === country)?.name || country]
+                          .filter(Boolean)
+                          .join(', ') || '—'}
+                      </span>
+                    </div>
+                  )}
+
                   {industry.trim() && (
                     <div className="bezent-company-preview-row">
                       <span className="bezent-company-preview-row__icon">
@@ -1577,6 +1543,15 @@ export function CreateCompanyPage() {
                       <span>{organizationType}</span>
                     </div>
                   )}
+
+                  <div className="bezent-company-preview-row">
+                    <span className="bezent-company-preview-row__icon">
+                      <BezentIcon name="settings" size={14} />
+                    </span>
+                    <span>
+                      {currency || '—'} &bull; {timeZone || '—'}
+                    </span>
+                  </div>
 
                   {(contactName.trim() || businessEmail.trim() || contactPhone.trim()) && (
                     <div className="bezent-company-preview-row">
@@ -1600,6 +1575,27 @@ export function CreateCompanyPage() {
                   )}
                 </div>
               ) : null}
+
+              <div className="bezent-company-preview-apps">
+                {selectedApps.length > 0 ? (
+                  selectedApps.map((a) => (
+                    <Badge key={a} variant="info" size="sm">
+                      {a.toUpperCase()}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="bezent-company-preview-placeholder">
+                    No applications selected yet
+                  </span>
+                )}
+              </div>
+
+              <div className="bezent-company-preview-capacity">
+                <span>Capacity Impact</span>
+                <strong>
+                  {capacityUsed}/{capacityMax} &rarr; {capacityUsed + 1}/{capacityMax}
+                </strong>
+              </div>
             </div>
 
             {/* Setup Progress Card */}

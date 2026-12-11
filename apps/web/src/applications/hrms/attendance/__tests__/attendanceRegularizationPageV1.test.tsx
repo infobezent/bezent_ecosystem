@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AttendanceRegularizationPage } from '../pages/AttendanceRegularizationPage';
+import {
+  EMPTY_REGULARIZATION_FILTER_STATE,
+  RegularizationFilterPanel,
+} from '../components/RegularizationFilterPanel';
 import * as attendanceApi from '../api/attendanceApi';
 import type { RegularizationItemV1 } from '../types/attendance.types';
 
@@ -62,7 +66,7 @@ describe('BEZENT HRMS — Attendance Regularization V1.0 Frontend Workspace', ()
     });
   });
 
-  it('renders PageHeader with Attendance › Requests › Regularization breadcrumb, Export, and New Request actions', () => {
+  it('renders clean Requests PageHeader without eyebrow or subtitle, plus Export and New Request actions', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttendanceRegularizationPage />
@@ -70,8 +74,8 @@ describe('BEZENT HRMS — Attendance Regularization V1.0 Frontend Workspace', ()
     );
 
     expect(html).toContain('Requests');
-    expect(html).toContain('Attendance › Requests');
-    expect(html).toContain('Submit, review and manage attendance correction requests');
+    expect(html).not.toContain('Attendance › Requests');
+    expect(html).not.toContain('Submit, review and manage attendance correction requests');
     expect(html).toContain('Export');
     expect(html).toContain('New Request');
   });
@@ -114,5 +118,60 @@ describe('BEZENT HRMS — Attendance Regularization V1.0 Frontend Workspace', ()
     expect(html).toContain('Manager Review Queue');
     expect(html).toContain('HR Review Queue');
     expect(html).toContain('Unassigned HR Queue');
+  });
+
+  it('places section tabs in header and search, filter, reset, and date controls in compact toolbar order', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AttendanceRegularizationPage />
+      </MemoryRouter>,
+    );
+
+    const headerStart = html.indexOf('bezent-page-header__actions');
+    const toolbarStart = html.indexOf('bezent-att-directory-toolbar');
+    const headerSlice = html.slice(headerStart, toolbarStart);
+    expect(headerStart).toBeGreaterThan(-1);
+    expect(toolbarStart).toBeGreaterThan(headerStart);
+    expect(headerSlice).toContain('Regularization');
+    expect(headerSlice).toContain('Comp-Off');
+    expect(headerSlice).not.toContain('bezent-date-range-trigger');
+
+    const searchIdx = html.indexOf('bezent-att-search', toolbarStart);
+    const filterIdx = html.indexOf('aria-label="Filters"', toolbarStart);
+    const resetIdx = html.indexOf('aria-label="Reset all active filters"', toolbarStart);
+    const dateIdx = html.indexOf('bezent-att-toolbar-date', toolbarStart);
+    const queueTabsIdx = html.indexOf('bezent-att-toolbar-tabs', toolbarStart);
+    const rightActionsIdx = html.indexOf('bezent-att-toolbar-actions', toolbarStart);
+    expect(searchIdx).toBeGreaterThan(toolbarStart);
+    expect(filterIdx).toBeGreaterThan(searchIdx);
+    expect(resetIdx).toBeGreaterThan(filterIdx);
+    expect(dateIdx).toBeGreaterThan(resetIdx);
+    expect(queueTabsIdx).toBeGreaterThan(dateIdx);
+    expect(rightActionsIdx).toBeGreaterThan(queueTabsIdx);
+    expect(html.slice(queueTabsIdx, rightActionsIdx)).toContain('All Requests');
+    expect(html.slice(queueTabsIdx, rightActionsIdx)).toContain('Unassigned HR Queue');
+    expect(html.slice(dateIdx, queueTabsIdx)).toContain('bezent-date-range-trigger');
+    expect(html).toContain('bezent-att-workspace-layout');
+    expect(html).toContain('bezent-att-table-container');
+    expect(html).toContain('bezent-att-col--actions-single');
+    expect(html).toContain('>Request<');
+    expect(html).toContain('>Status<');
+    expect(html).not.toContain('bezent-filter-panel');
+    expect(html).not.toContain('>Related Exception<');
+    expect(html).not.toContain('Stage 1 Approved (Pending HR)');
+    expect(html).not.toContain('>Filters<');
+    expect(html).not.toContain('>Reset<');
+
+    const drawerHtml = renderToStaticMarkup(
+      <RegularizationFilterPanel
+        isOpen={true}
+        onClose={() => {}}
+        appliedFilters={{ ...EMPTY_REGULARIZATION_FILTER_STATE, approvalStatus: 'submitted' }}
+        onApply={() => {}}
+      />,
+    );
+    expect(drawerHtml).toContain('bezent-att-filter-drawer');
+    expect(drawerHtml).toContain('Apply Filters (1)');
+    expect(drawerHtml).not.toContain('bezent-filter-panel__body-compact');
   });
 });

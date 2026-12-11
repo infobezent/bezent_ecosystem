@@ -17,6 +17,7 @@ import {
   Stack,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import type {
   OnboardingDocumentRequirement,
   CreateOnboardingDocumentRequirementDto,
@@ -40,8 +41,8 @@ export function DocumentsSection({
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<OnboardingDocumentRequirement | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   const openCreateModal = () => {
     setSelectedDoc(null);
@@ -64,7 +65,7 @@ export function DocumentsSection({
     setError(null);
     try {
       await onDeleteDocument(doc.id);
-      setSuccess(`Document requirement "${doc.name}" removed.`);
+      toast.success(`Document requirement "${doc.name}" removed.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete document requirement');
     } finally {
@@ -93,8 +94,6 @@ export function DocumentsSection({
             </Button>
           }
         />
-
-        {success && <Alert variant="success">{success}</Alert>}
 
         {error && <Alert variant="danger">{error}</Alert>}
 

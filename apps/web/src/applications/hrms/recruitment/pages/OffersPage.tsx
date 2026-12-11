@@ -13,6 +13,7 @@ import {
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import { INITIAL_OFFERS } from '../data/mockOffers';
 import { INITIAL_CANDIDATES } from '../data/mockCandidates';
 import type { JobOffer, OfferStatus } from '../types/offer';
@@ -21,9 +22,11 @@ import { OffersTable } from '../components/OffersTable';
 import { OfferDetailsModal } from '../components/OfferDetailsModal';
 import { CreateOfferModal } from '../components/CreateOfferModal';
 import { ApproveOfferModal } from '../components/ApproveOfferModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
 export function OffersPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [offers, setOffers] = useState<JobOffer[]>(INITIAL_OFFERS);
   const [tabFilter, setTabFilter] = useState<'all' | 'pending' | 'sent' | 'accepted' | 'declined'>(
     'all',
@@ -35,7 +38,6 @@ export function OffersPage() {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isApproveOpen, setIsApproveOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   // Tab counts
   const counts = useMemo(() => {
@@ -123,11 +125,11 @@ export function OffersPage() {
         };
       }),
     );
-    setBannerNotice(
-      decision === 'approved'
-        ? `Offer ${offerId} was successfully approved and marked ready to send.`
-        : `Offer ${offerId} was rejected with comments. Re-routing to recruiter.`,
-    );
+    if (decision === 'approved') {
+      toast.success(`Offer ${offerId} was successfully approved and marked ready to send.`);
+    } else {
+      toast.info(`Offer ${offerId} was rejected with comments. Re-routing to recruiter.`);
+    }
   };
 
   const handleSendOffer = (offerId: string) => {
@@ -141,7 +143,7 @@ export function OffersPage() {
         };
       }),
     );
-    setBannerNotice(`Formal offer letter for ${offerId} has been dispatched to candidate.`);
+    toast.success(`Formal offer letter for ${offerId} has been dispatched to candidate.`);
   };
 
   const handleInitiateHandoff = (offer: JobOffer) => {
@@ -153,7 +155,7 @@ export function OffersPage() {
 
   const handleCreateOffer = (newOffer: JobOffer) => {
     setOffers((prev) => [newOffer, ...prev]);
-    setBannerNotice(
+    toast.success(
       `Created new offer ${newOffer.offerNumber} for ${newOffer.candidateName}. Routed for internal sign-off.`,
     );
   };
@@ -165,6 +167,7 @@ export function OffersPage() {
         subtitle="Manage offer letters, compensation packages, multi-tier approvals, and track acceptance before onboarding handoff."
         actions={
           <Inline gap="sm">
+            <RecruitmentSectionTabs group="offers" />
             <Button variant="primary" onClick={() => setIsCreateOpen(true)}>
               <Inline align="center" gap="xs">
                 <BezentIcon name="add" size="action" />
@@ -176,11 +179,9 @@ export function OffersPage() {
       />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
+        <Alert variant="info" title="Preview data">
+          This page is showing sample offers and is not yet connected to live records.
+        </Alert>
 
         {/* 1. Metrics */}
         <OfferMetrics offers={offers} />

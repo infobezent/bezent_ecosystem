@@ -67,11 +67,9 @@ describe('Create Company Wizard (Add Company) Comprehensive Verification', () =>
       </MemoryRouter>,
     );
 
-    // Header & Breadcrumb
+    // Header & Cancel action
     expect(html).toContain('Add Company');
-    expect(html).toContain('Tenant');
-    expect(html).toContain('Companies');
-    expect(html).toContain('Create a legal entity under this tenant');
+    expect(html).toContain('Cancel');
 
     // Stepper labels - All 5 canonical steps (clean without subtitles)
     expect(html).toContain('Company');
@@ -148,7 +146,7 @@ describe('Create Company Wizard (Add Company) Comprehensive Verification', () =>
 
     // Verified that no super admin or foreign tenant ID is exposed or accepted in UI
     expect(html).not.toContain('Super Admin');
-    expect(html).toContain('Create a legal entity under this tenant');
+    expect(html).toContain('Add Company');
   });
 
   it('4. Renders truthful logo guidance indicating persistent storage is handled later', () => {
@@ -186,5 +184,21 @@ describe('Create Company Wizard (Add Company) Comprehensive Verification', () =>
 
     // In context without logoUrl, Use Tenant Logo option is rendered as disabled or unavailable
     expect(html).toContain('Use Tenant Logo');
+  });
+
+  it('6. Shows live capacity impact and selected application badges in the preview rail', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/tenant-admin/tenant/companies/new']}>
+        <TenantAdminContext.Provider value={baseContext}>
+          <CreateCompanyPage />
+        </TenantAdminContext.Provider>
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Company Preview');
+    expect(html).toContain('Capacity Impact');
+    expect(html).toContain('2/5');
+    expect(html).toContain('3/5');
+    expect(html).toContain('HRMS');
   });
 });

@@ -8,6 +8,7 @@ import {
 } from '../validation/auth.schema.js';
 import { isReviewPasswordAuthEnabled } from '../../../app/config/env.js';
 import { AppError } from '../../../app/errors/AppError.js';
+import { setSessionCookie, clearSessionCookie } from '../cookies.js';
 
 export class AuthController {
   constructor(
@@ -43,6 +44,7 @@ export class AuthController {
     try {
       const { challengeId, code } = validateOtpVerifyPayload(req.body);
       const result = await this.otp.verifyCode(challengeId, code);
+      setSessionCookie(res, result.token, new Date(result.expiresAt));
       res.status(200).json({ data: result });
     } catch (err) {
       next(err);
@@ -61,6 +63,7 @@ export class AuthController {
       }
       const { email, password } = validatePasswordLoginPayload(req.body);
       const result = await this.service.passwordLogin(email, password);
+      setSessionCookie(res, result.token, new Date(result.expiresAt));
       res.status(200).json({ data: result });
     } catch (err) {
       next(err);
@@ -83,6 +86,7 @@ export class AuthController {
       if (req.sessionToken) {
         await this.service.logout(req.sessionToken, req.user?.id, req.user?.email);
       }
+      clearSessionCookie(res);
       res.status(200).json({ data: { message: 'Logged out successfully' } });
     } catch (err) {
       next(err);

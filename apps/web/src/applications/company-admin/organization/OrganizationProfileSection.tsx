@@ -22,6 +22,7 @@ import {
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
 import { useAuth, useAuthorization } from '../../../platform/auth';
+import { useToast } from '../../../platform/toast';
 import {
   fetchOrganizationProfile,
   updateOrganizationProfile,
@@ -145,6 +146,13 @@ export function validateOrganizationProfile(
     errors.displayName = 'Display name must not exceed 255 characters';
   }
 
+  if (form.logoUrl && form.logoUrl.trim()) {
+    const logoUrlRegex = /^https?:\/\/[^\s]+$/;
+    if (!logoUrlRegex.test(form.logoUrl.trim())) {
+      errors.logoUrl = 'Please enter a valid image URL starting with http:// or https://';
+    }
+  }
+
   if (!form.organizationType.trim()) {
     errors.organizationType = 'Organization type is required';
   }
@@ -240,6 +248,7 @@ export const PROFILE_FIELD_ORDER: (keyof OrganizationProfileFormValues)[] = [
   'organizationType',
   'industry',
   'website',
+  'logoUrl',
   'primaryEmail',
   'phoneNumber',
   'alternateEmail',
@@ -258,7 +267,7 @@ export const PROFILE_FIELD_ELEMENT_IDS: Record<keyof OrganizationProfileFormValu
   organizationType: 'org-type',
   industry: 'org-industry',
   website: 'org-website',
-  logoUrl: 'org-logo-upload',
+  logoUrl: 'org-logo-url',
   primaryEmail: 'org-primary-email',
   phoneNumber: 'org-phone-number',
   alternateEmail: 'org-alternate-email',
@@ -322,11 +331,11 @@ export function OrganizationProfileSection({
       'company.profile.update',
     ]) || isCompanyAdmin;
 
+  const toast = useToast();
   const [loading, setLoading] = useState(!initialProfile);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [logoBlockedNotice, setLogoBlockedNotice] = useState<string | null>(null);
 
   const [form, setForm] = useState<OrganizationProfileFormValues>(
@@ -370,7 +379,6 @@ export function OrganizationProfileSection({
   const updateField = (field: keyof OrganizationProfileFormValues, value: string | null) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     setIsDirty(true);
-    setSuccessNotice(null);
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -393,7 +401,6 @@ export function OrganizationProfileSection({
       };
     });
     setIsDirty(true);
-    setSuccessNotice(null);
     setFieldErrors((prev) => {
       if (!prev.country && !prev.state) return prev;
       const next = { ...prev };
@@ -408,7 +415,6 @@ export function OrganizationProfileSection({
     setFieldErrors({});
     setIsDirty(false);
     setErrorNotice(null);
-    setSuccessNotice(null);
     setLogoBlockedNotice(null);
   };
 
@@ -466,7 +472,7 @@ export function OrganizationProfileSection({
       setIsDirty(false);
       setFieldErrors({});
       setErrorNotice(null);
-      setSuccessNotice('Organization profile changes saved successfully.');
+      toast.success('Organization profile changes saved successfully.');
       onSaveSuccess?.(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to update organization profile';
@@ -584,17 +590,6 @@ export function OrganizationProfileSection({
           </Alert>
         )}
 
-        {successNotice && (
-          <Alert
-            variant="success"
-            title="Success"
-            dismissible
-            onDismiss={() => setSuccessNotice(null)}
-          >
-            {successNotice}
-          </Alert>
-        )}
-
         {errorNotice && (
           <Alert variant="danger" title="Notice" dismissible onDismiss={() => setErrorNotice(null)}>
             {errorNotice}
@@ -663,6 +658,20 @@ export function OrganizationProfileSection({
                 <span className="bezent-form-field__helper">
                   Recommended size: 200 x 200 px. PNG, JPG or SVG. Max 2 MB.
                 </span>
+                <FormField
+                  label="Logo URL"
+                  error={fieldErrors.logoUrl}
+                  htmlFor="org-logo-url"
+                  helperText="Direct file upload isn't available yet — paste a link to an already-hosted image instead. Shown in the top navigation and in email/letter template previews."
+                >
+                  <Input
+                    id="org-logo-url"
+                    value={form.logoUrl ?? ''}
+                    onChange={(e) => updateField('logoUrl', e.target.value || null)}
+                    disabled={!canEdit}
+                    placeholder="https://cdn.example.com/logo.png"
+                  />
+                </FormField>
               </Stack>
 
               {/* Right Column: Organization Details */}

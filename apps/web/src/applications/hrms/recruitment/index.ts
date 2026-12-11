@@ -1,6 +1,5 @@
 export * from './types/jobOpening';
 export * from './types/candidate';
-export * from './types/pipeline';
 export * from './types/interview';
 export * from './types/assessment';
 export * from './types/offer';
@@ -23,8 +22,6 @@ export * from './components/CandidateMetrics';
 export * from './components/CandidatesTable';
 export * from './components/CandidateProfileDrawer';
 export * from './components/AddCandidateModal';
-export * from './components/PipelineCandidateCard';
-export * from './components/PipelineColumn';
 export * from './components/InterviewMetrics';
 export * from './components/InterviewScheduleTable';
 export * from './components/InterviewCalendarView';

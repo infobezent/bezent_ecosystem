@@ -17,6 +17,7 @@ import {
   type BadgeVariant,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import { essApi, type EssTask } from '../api/essApi';
 
 const STATUS_FILTER_OPTIONS = [
@@ -27,11 +28,11 @@ const STATUS_FILTER_OPTIONS = [
 ];
 
 export function EssTasksPage() {
+  const toast = useToast();
   const [tasks, setTasks] = useState<EssTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Status Filter
   const [statusFilter, setStatusFilter] = useState('all');
@@ -57,10 +58,10 @@ export function EssTasksPage() {
     setUpdatingId(id);
     try {
       await essApi.updateTaskStatus(id, status);
-      setSuccessMsg(`Task marked as ${status.replace('_', ' ')}.`);
+      toast.success(`Task marked as ${status.replace('_', ' ')}.`, 'Updated');
       await load();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to update task');
+      toast.danger(err instanceof Error ? err.message : 'Failed to update task');
     } finally {
       setUpdatingId(null);
     }
@@ -98,12 +99,6 @@ export function EssTasksPage() {
         title="My Tasks"
         subtitle="Assigned onboarding, compliance, performance, and general administrative action items"
       />
-
-      {successMsg && (
-        <Alert variant="success" title="Updated">
-          {successMsg}
-        </Alert>
-      )}
 
       {/* ── Summary Counters Strip ─────────────────────────────────── */}
       <Section title="Tasks Overview">

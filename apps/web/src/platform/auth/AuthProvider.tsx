@@ -15,13 +15,7 @@ import {
   type ModuleCode,
   type SignInResult,
 } from './authApi';
-import {
-  SESSION_ENDED_EVENT,
-  getActiveCompanyId,
-  getSessionToken,
-  setActiveCompanyId,
-  setSessionToken,
-} from './session';
+import { SESSION_ENDED_EVENT, getActiveCompanyId, setActiveCompanyId } from './session';
 
 export type AuthStatus = 'loading' | 'anonymous' | 'authenticated' | 'error';
 export type AuthErrorKind =
@@ -125,9 +119,9 @@ export function isTransientAuthError(err: unknown): boolean {
  * token and which authorized company is selected.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<AuthStatus>(() =>
-    getSessionToken() ? 'loading' : 'anonymous',
-  );
+  // The session lives in an HttpOnly cookie the client cannot read, so
+  // whether one exists is only known once the server has been asked.
+  const [status, setStatus] = useState<AuthStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<AuthErrorKind>(null);
   const [access, setAccess] = useState<AccessOverview | null>(null);
@@ -136,7 +130,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const endSession = useCallback(() => {
-    setSessionToken(null);
     setActiveCompanyId(null);
     setAccess(null);
     setActiveCompanyIdState(null);
@@ -157,10 +150,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshAccess = useCallback(
     async (retryCount = 0): Promise<void> => {
-      if (!getSessionToken()) {
-        endSession();
-        return;
-      }
       const MAX_RETRIES = 3;
       const RETRY_DELAYS = [800, 1500, 2500];
 
@@ -194,7 +183,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (getSessionToken()) void refreshAccess();
+    // Always ask: an HttpOnly cookie can't be inspected client-side, so the
+    // server's answer is the only way to know if a session exists.
+    void refreshAccess();
   }, [refreshAccess]);
 
   useEffect(() => {
@@ -205,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const completeSignIn = useCallback(
     (result: SignInResult) => {
-      setSessionToken(result.token);
+      // The API already set the session as an HttpOnly cookie; nothing to store here.
       applyAccess(result.access);
     },
     [applyAccess],
@@ -224,7 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
-      if (getSessionToken()) await authApi.logout();
+      await authApi.logout();
     } catch {
       // The session is ended locally regardless; the server session expires on its own.
     } finally {

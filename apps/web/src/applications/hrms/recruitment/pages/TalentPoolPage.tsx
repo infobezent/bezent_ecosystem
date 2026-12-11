@@ -10,6 +10,7 @@ import {
   Tabs,
   Toolbar,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { INITIAL_TALENT_PROFILES } from '../data/mockTalentPool';
 import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
 import type { EngagementTouchpoint, ReEngageInput, TalentProfile } from '../types/talentPool';
@@ -17,8 +18,10 @@ import { TalentMetrics } from '../components/TalentMetrics';
 import { TalentTable } from '../components/TalentTable';
 import { TalentProfileModal } from '../components/TalentProfileModal';
 import { ReEngageModal } from '../components/ReEngageModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
 export function TalentPoolPage() {
+  const toast = useToast();
   const [talent, setTalent] = useState<TalentProfile[]>(INITIAL_TALENT_PROFILES);
   const [tabFilter, setTabFilter] = useState<
     'all' | 'silver_medalists' | 'available' | 'consent_due'
@@ -29,7 +32,6 @@ export function TalentPoolPage() {
   const [selectedProfile, setSelectedProfile] = useState<TalentProfile | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isReEngageOpen, setIsReEngageOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   // Counts
   const counts = useMemo(() => {
@@ -105,7 +107,7 @@ export function TalentPoolPage() {
     );
 
     const job = INITIAL_JOB_OPENINGS.find((j) => j.id === input.targetJobId);
-    setBannerNotice(
+    toast.success(
       `Successfully re-engaged ${selectedProfile?.fullName} into ${job?.title || 'requisition'} at ${input.fastTrackStage} stage!`,
     );
   };
@@ -127,14 +129,13 @@ export function TalentPoolPage() {
       <PageHeader
         title="Talent Pool &amp; Network"
         subtitle="Rediscover past applicants, runner-ups (silver medalists), and high-potential talent with statutory DPDP/GDPR consent management."
+        actions={<RecruitmentSectionTabs group="candidates" />}
       />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="success" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
+        <Alert variant="info" title="Preview data">
+          This page is showing sample talent profiles and is not yet connected to live records.
+        </Alert>
 
         {/* 1. Metrics */}
         <TalentMetrics talent={talent} />

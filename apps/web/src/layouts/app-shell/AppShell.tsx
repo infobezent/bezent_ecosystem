@@ -4,6 +4,7 @@ import { LeftSidebar } from './LeftSidebar';
 import { RightRail } from './RightRail';
 import { BottomBar } from './BottomBar';
 import { MoreLauncher } from './MoreLauncher';
+import { EssMobileShellChrome } from './EssMobileShellChrome';
 import type { ShellLauncher, ShellNavItem, ShellRailItem, WorkspaceVariant } from './types';
 import './AppShell.css';
 
@@ -18,6 +19,12 @@ export interface AppShellProps {
   onSubSelect?: (itemId: string, subId: string) => void;
   /** More launcher data; when omitted the sidebar has no More button. */
   launcher?: ShellLauncher;
+  /** Custom logo of the purchasing company / tenant. */
+  companyLogo?: string | null;
+  /** Custom name of the purchasing company / tenant. */
+  companyName?: string | null;
+  /** Show a neutral dashed "Your Logo Here" placeholder instead of the BEZENT mark when no companyLogo is set. */
+  showLogoPlaceholder?: boolean;
   /** Initials shown in the profile avatar. */
   userInitials: string;
   userName?: string;
@@ -45,12 +52,15 @@ export interface AppShellProps {
   notificationsOpen?: boolean;
   onNotificationsToggle?: () => void;
   onSettingsClick?: () => void;
+  isSettingsActive?: boolean;
   /**
    * Workspace presentation variant.
    * - 'default': standard floating card workspace with outer margins, radius, and shadow.
    * - 'flush': edge-to-edge center workspace without card margins, radius, or shadow.
    */
   workspaceVariant?: WorkspaceVariant;
+  /** Enables mobile-first ESS top bar + bottom nav below 640px (desktop unchanged). */
+  mobileEssMode?: boolean;
   /** Main workspace content (the router outlet). */
   children: ReactNode;
 }
@@ -73,6 +83,9 @@ export function AppShell({
   activeSubId,
   onSubSelect,
   launcher,
+  companyLogo,
+  companyName,
+  showLogoPlaceholder = false,
   userInitials,
   userName,
   userEmail,
@@ -94,21 +107,29 @@ export function AppShell({
   notificationsOpen,
   onNotificationsToggle,
   onSettingsClick,
+  isSettingsActive: isSettingsActiveProp,
   workspaceVariant = 'default',
+  mobileEssMode = false,
   children,
 }: AppShellProps) {
   const [railOpen, setRailOpen] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
 
+  const isSettingsActive =
+    isSettingsActiveProp ??
+    (activeNavId === 'settings' ||
+      launcher?.activeItemId === 'settings' ||
+      (typeof window !== 'undefined' && window.location.pathname.includes('/settings')));
+
   // More shows a marker when the active destination lives only in the launcher.
   const moreActive =
+    !isSettingsActive &&
     !!launcher?.activeItemId &&
+    launcher.activeItemId !== 'settings' &&
     launcher.items.some((i) => i.id === launcher.activeItemId) &&
     !navItems.some((n) => n.id === launcher.activeItemId);
 
-  const hasLauncherOnlyItems = Boolean(
-    launcher?.items.some((launcherItem) => !navItems.some((nav) => nav.id === launcherItem.id)),
-  );
+  const hasLauncherOnlyItems = Boolean(launcher?.items && launcher.items.length > 0);
 
   return (
     <div
@@ -116,11 +137,39 @@ export function AppShell({
         'app-shell',
         railOpen && 'app-shell--rail-open',
         utilityDrawer && 'app-shell--drawer-open',
+        mobileEssMode && 'app-shell--mobile-ess',
       ]
         .filter(Boolean)
         .join(' ')}
     >
+      {mobileEssMode && (
+        <EssMobileShellChrome
+          companyLogo={companyLogo}
+          companyName={companyName}
+          showLogoPlaceholder={showLogoPlaceholder}
+          topNavSearch={topNavSearch}
+          navItems={navItems}
+          activeNavId={activeNavId}
+          onNavSelect={onNavSelect}
+          launcher={launcher}
+          userInitials={userInitials}
+          userName={userName}
+          userEmail={userEmail}
+          userPhoto={userPhoto}
+          userRole={userRole}
+          onMyProfile={onMyProfile}
+          onAccountSettings={onAccountSettings}
+          onSignOut={onSignOut}
+          notificationCount={notificationCount}
+          onNotificationsToggle={onNotificationsToggle}
+          notificationsOpen={notificationsOpen}
+          notificationsPanel={notificationsPanel}
+        />
+      )}
       <TopNav
+        companyLogo={companyLogo}
+        companyName={companyName}
+        showLogoPlaceholder={showLogoPlaceholder}
         userInitials={userInitials}
         userName={userName}
         userEmail={userEmail}
@@ -186,6 +235,7 @@ export function AppShell({
         notificationsOpen={notificationsOpen}
         onNotificationsToggle={onNotificationsToggle}
         onAccountSettings={onSettingsClick || onAccountSettings}
+        isSettingsActive={isSettingsActive}
       />
       <BottomBar />
     </div>

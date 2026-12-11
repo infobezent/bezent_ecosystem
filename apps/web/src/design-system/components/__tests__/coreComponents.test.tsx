@@ -65,6 +65,14 @@ describe('Design System Core Primitives', () => {
       );
       expect(html).toContain('bezent-select-wrapper--width-auto');
       expect(html).toContain('bezent-select-wrapper--sm');
+      expect(html).toContain('bezent-select-wrapper--align-left');
+    });
+
+    it('renders align-right modifier class when align is right', () => {
+      const html = renderToStaticMarkup(
+        <Select width="auto" size="sm" align="right" options={[{ value: '25', label: '25' }]} />,
+      );
+      expect(html).toContain('bezent-select-wrapper--align-right');
     });
   });
 
@@ -236,13 +244,14 @@ describe('Design System Core Primitives', () => {
       expect(html).toContain('aria-busy="true"');
     });
 
-    it('renders branded splash variant with logo and progress track', () => {
+    it('renders branded splash variant with logo and orbital ring', () => {
       const html = renderToStaticMarkup(
         <LoadingState variant="branded" label="Initializing workspace…" fill />,
       );
       expect(html).toContain('bezent-loading-state--branded');
       expect(html).toContain('bezent-loading-state__logo-wrap');
-      expect(html).toContain('bezent-loading-state__track');
+      expect(html).toContain('bezent-loading-state__ring');
+      expect(html).toContain('bezent-loading-state__ring-arc');
       expect(html).toContain('Initializing workspace…');
     });
   });

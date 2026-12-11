@@ -5,7 +5,7 @@ import {
   FormField,
   FormGrid,
   Inline,
-  Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
@@ -153,11 +153,7 @@ export function ConvertHandoffModal({
 
           <FormGrid columns={2} gap="md">
             <FormField label="Confirmed Joining Date" required>
-              <Input
-                type="date"
-                value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
-              />
+              <LocaleDatePicker value={targetDate} onChange={(val) => setTargetDate(val)} />
             </FormField>
 
             <FormField label="Identity Record Handling">

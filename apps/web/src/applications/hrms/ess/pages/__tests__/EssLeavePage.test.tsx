@@ -196,49 +196,84 @@ describe('EssLeavePage Component — Render & Integration Tests', () => {
     expect(html).toContain('Loading leave workspace...');
   });
 
-  it('renders page header, title, subtitle, and primary apply button', () => {
+  it('renders page header, navigation switcher, cycle pill, and primary apply button', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[]} />
       </MemoryRouter>,
     );
 
-    expect(html).toContain('Leave Management');
-    expect(html).toContain(
-      'View annual leave balances, submit leave applications, track approvals, and holiday calendar',
-    );
-    expect(html).toContain('Apply for Leave');
-    expect(html).toContain('Standard Corporate Policy');
+    expect(html).toContain('My Leave');
+    expect(html).toContain('Leave Calendar');
     expect(html).toContain('2026');
+    expect(html).toContain('Apply Leave');
   });
 
-  it('renders leave balance cards with days left, quota used, and progress bar', () => {
+  it('renders four compact KPI indicators with computed totals', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[]} />
       </MemoryRouter>,
     );
+
+    expect(html).toContain('Available Balance');
+    expect(html).toContain('22'); // 12 + 3 + 7
+    expect(html).toContain('Leave Taken');
+    expect(html).toContain('9'); // 6 + 2 + 1
+    expect(html).toContain('Pending Requests');
+    expect(html).toContain('Approved Leaves');
+  });
+
+  it('renders leave balances with remaining/total days, used count, and View Ledger', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[]} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Leave Balances');
+    expect(html).toContain('View Ledger');
 
     // Annual Leave
     expect(html).toContain('Annual Leave');
-    expect(html).toContain('12');
-    expect(html).toContain('days left');
-    expect(html).toContain('Used: 6 of 18');
+    expect(html).toContain('/ 18d left');
+    expect(html).toContain('6d used');
 
     // Casual Leave with pending counter
     expect(html).toContain('Casual Leave');
-    expect(html).toContain('3');
-    expect(html).toContain('Used: 2 of 6');
+    expect(html).toContain('/ 6d left');
     expect(html).toContain('Pending: 1');
 
     // Sick Leave
     expect(html).toContain('Sick Leave');
-    expect(html).toContain('7');
-    expect(html).toContain('Used: 1 of 8');
+    expect(html).toContain('/ 8d left');
 
     // Loss of Pay (untracked)
     expect(html).toContain('Loss of Pay');
     expect(html).toContain('No quota limit');
+  });
+
+  it('renders Upcoming Leaves card and empty state when none are upcoming', () => {
+    const pastOnlyWorkspace = {
+      ...mockWorkspace,
+      requests: [
+        {
+          ...mockWorkspace.requests[2]!,
+          startDate: '2020-01-01',
+          endDate: '2020-01-02',
+          status: 'approved' as const,
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <EssLeavePage initialWorkspace={pastOnlyWorkspace} initialApprovals={[]} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Upcoming Leaves');
+    expect(html).toContain('No upcoming leaves');
   });
 
   it('renders warnings when policy or holiday calendar is missing', () => {
@@ -266,7 +301,6 @@ describe('EssLeavePage Component — Render & Integration Tests', () => {
     );
 
     expect(html).toContain('Team Approvals');
-    expect(html).toContain('Leave requests awaiting your decision');
     expect(html).toContain('Rohan Sharma');
     expect(html).toContain('Home maintenance');
     expect(html).toContain('Approve');
@@ -281,47 +315,33 @@ describe('EssLeavePage Component — Render & Integration Tests', () => {
     );
 
     expect(html).not.toContain('Team Approvals');
-    expect(html).not.toContain('Leave requests awaiting your decision');
   });
 
-  it('renders My Leave History table with requests, dates, status badges, and actions', () => {
+  it('renders My Leave Requests table with columns, status filters, badges, and actions', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[]} />
       </MemoryRouter>,
     );
 
-    expect(html).toContain('My Leave History');
-    expect(html).toContain('Track approval status or cancel pending leave requests');
-    expect(html).toContain('Family vacation to Ooty');
-    expect(html).toContain('3 day(s)');
+    expect(html).toContain('My Leave Requests');
+    expect(html).toContain('All Requests');
+    expect(html).toContain('From Date');
+    expect(html).toContain('To Date');
+    expect(html).toContain('Duration');
+    expect(html).toContain('Applied On');
+    expect(html).toContain('Approver');
+    expect(html).toContain('3 days');
     expect(html).toContain('Approved');
 
     // Half-day session
-    expect(html).toContain('Personal errand morning');
-    expect(html).toContain('0.5 day(s) (First half)');
+    expect(html).toContain('0.5 days (First Half)');
     expect(html).toContain('Pending');
     expect(html).toContain('id="cancel-leave-req-2"');
 
     // Rejected & Cancelled
-    expect(html).toContain('Viral fever rest');
     expect(html).toContain('Rejected');
-    expect(html).toContain('Bank visit');
     expect(html).toContain('Cancelled');
-  });
-
-  it('renders upcoming holidays cards with mandatory and optional badges', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[]} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('Upcoming Holidays');
-    expect(html).toContain('Deepavali');
-    expect(html).toContain('Christmas');
-    expect(html).toContain('New Year&#x27;s Eve');
-    expect(html).toContain('Optional');
   });
 
   it('renders EmptyState when user has no leave requests', () => {
@@ -336,124 +356,7 @@ describe('EssLeavePage Component — Render & Integration Tests', () => {
       </MemoryRouter>,
     );
 
-    expect(html).toContain('No Leave Requests Found');
-    expect(html).toContain('You have not submitted any leave applications yet.');
-  });
-
-  it('renders Tabs containing "My Leave Requests" and "Leave Balance Ledger"', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[]} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('My Leave Requests');
-    expect(html).toContain('Leave Balance Ledger');
-  });
-
-  it('renders "View Ledger" quick action button on tracked balance cards', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[]} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('View Ledger');
-  });
-
-  it('renders Leave Balance Ledger table with columns, credit/debit indicators, and running balance', () => {
-    const mockTransactions: EssLeaveTransactionItem[] = [
-      {
-        id: 'txn-1',
-        balanceId: 'bal-1',
-        cycleStartDate: '2026-01-01',
-        createdAt: '2026-01-01T00:00:00Z',
-        transactionDate: '2026-01-01T00:00:00Z',
-        effectiveDate: '2026-01-01',
-        leaveTypeId: 'lt-al',
-        leaveTypeCode: 'AL',
-        leaveTypeName: 'Annual Leave',
-        colorToken: 'success',
-        txnType: 'opening',
-        direction: 'credit',
-        days: 18,
-        credit: 18,
-        debit: 0,
-        runningBalance: 18,
-        description: 'Annual opening balance credit (18 days)',
-        referenceType: 'cycle_opening',
-        referenceId: null,
-        reason: 'Annual cycle grant',
-        createdBy: 'System Auto-Credit',
-      },
-      {
-        id: 'txn-2',
-        balanceId: 'bal-1',
-        cycleStartDate: '2026-01-01',
-        createdAt: '2026-02-15T10:30:00Z',
-        transactionDate: '2026-02-15T10:30:00Z',
-        effectiveDate: '2026-02-15',
-        leaveTypeId: 'lt-al',
-        leaveTypeCode: 'AL',
-        leaveTypeName: 'Annual Leave',
-        colorToken: 'success',
-        txnType: 'usage_confirm',
-        direction: 'debit',
-        days: -2,
-        credit: 0,
-        debit: 2,
-        runningBalance: 16,
-        description: 'Approved leave deduction (2 days)',
-        referenceType: 'leave_request',
-        referenceId: 'req-01',
-        reason: 'Vacation time',
-        createdBy: 'HR Admin',
-      },
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <EssLeavePage
-          initialWorkspace={mockWorkspace}
-          initialApprovals={[]}
-          initialActiveTab="ledger"
-          initialTransactions={mockTransactions}
-        />
-      </MemoryRouter>,
-    );
-
-    // Filter controls and ledger header
-    expect(html).toContain('Leave Balance Ledger');
-    expect(html).toContain('Transaction Date');
-    expect(html).toContain('Leave Type');
-    expect(html).toContain('Details &amp; Reason');
-    expect(html).toContain('Credit (+)');
-    expect(html).toContain('Debit (-)');
-    expect(html).toContain('Balance Available');
-
-    // Transaction rows
-    expect(html).toContain('Annual opening balance credit (18 days)');
-    expect(html).toContain('+18 days');
-    expect(html).toContain('Approved leave deduction (2 days)');
-    expect(html).toContain('-2 days');
-    expect(html).toContain('16 days');
-  });
-
-  it('renders EmptyState when ledger has no transaction records', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <EssLeavePage
-          initialWorkspace={mockWorkspace}
-          initialApprovals={[]}
-          initialActiveTab="ledger"
-          initialTransactions={[]}
-        />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('No Leave Transactions Recorded');
-    expect(html).toContain(
-      'No balance movements (entitlement, accrual, deduction, or adjustment) match the selected criteria.',
-    );
+    expect(html).toContain('No leave requests found');
+    expect(html).toContain('When you apply for leave, your requests will appear here.');
   });
 });

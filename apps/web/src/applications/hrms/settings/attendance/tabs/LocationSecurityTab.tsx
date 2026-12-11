@@ -2,22 +2,26 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Card,
   Grid,
+  Inline,
   Input,
   Select,
   Switch,
   Stack,
   Button,
   Alert,
-  LoadingState,
   Table,
   TableHead,
   TableBody,
+  TableSkeleton,
   TableRow,
   TableHeaderCell,
   TableCell,
   Divider,
   Actions,
+  Badge,
 } from '../../../../../design-system/components';
+import { BezentIcon } from '../../../../../design-system/icons';
+import { readCurrentPosition } from '../../../../../shared/utils/geolocation';
 import { SettingsRow } from '../components/SettingsRow';
 import {
   fetchSecuritySettings,
@@ -31,12 +35,40 @@ import {
   fetchHrmsWorkLocations,
   type WorkLocationRecord,
 } from '../../../api/organizationMastersApi';
+import { useToast } from '../../../../../platform/toast';
+
+function parseCoordinatesInput(raw: string): { lat: string; lng: string } | null {
+  const text = raw.trim();
+  if (!text) return null;
+
+  // Google Maps !3d<lat>!4d<lng>
+  const d3Match = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  // Google Maps @lat,lng or ?q=lat,lng or ?ll=lat,lng or plain "lat, lng"
+  const pairMatch =
+    d3Match ||
+    text.match(/@(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/) ||
+    text.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/) ||
+    text.match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+
+  if (!pairMatch?.[1] || !pairMatch?.[2]) return null;
+  const latNum = Number(pairMatch[1]);
+  const lngNum = Number(pairMatch[2]);
+  if (
+    !Number.isFinite(latNum) ||
+    !Number.isFinite(lngNum) ||
+    Math.abs(latNum) > 90 ||
+    Math.abs(lngNum) > 180
+  ) {
+    return null;
+  }
+  return { lat: String(latNum), lng: String(lngNum) };
+}
 
 export function LocationSecurityTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
 
   const [enableGps, setEnableGps] = useState(true);
   const [geofences, setGeofences] = useState<GeofenceConfigItem[]>([]);
@@ -61,6 +93,8 @@ export function LocationSecurityTab() {
   const [geoLng, setGeoLng] = useState('77.5946');
   const [geoRadius, setGeoRadius] = useState(100);
   const [geoStrict] = useState(true);
+  const [locating, setLocating] = useState(false);
+  const [mapLinkInput, setMapLinkInput] = useState('');
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -123,10 +157,47 @@ export function LocationSecurityTab() {
     setGeofences((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const handleUseCurrentLocation = async () => {
+    setLocating(true);
+    try {
+      const coords = await readCurrentPosition({ enableHighAccuracy: true, timeout: 10000 });
+      setGeoLat(coords.latitude.toFixed(6));
+      setGeoLng(coords.longitude.toFixed(6));
+      toast.success('Current location captured into Latitude & Longitude.');
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Unable to capture current location. Please allow browser location access.',
+      );
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleMapLinkChange = (raw: string) => {
+    setMapLinkInput(raw);
+    const parsed = parseCoordinatesInput(raw);
+    if (parsed) {
+      setGeoLat(parsed.lat);
+      setGeoLng(parsed.lng);
+      toast.success('Latitude & Longitude extracted from Google Maps link.');
+    }
+  };
+
+  const hasValidPreviewCoords =
+    Boolean(geoLat.trim()) &&
+    Boolean(geoLng.trim()) &&
+    Number.isFinite(Number(geoLat)) &&
+    Number.isFinite(Number(geoLng));
+
+  const previewMapUrl = hasValidPreviewCoords
+    ? `https://www.google.com/maps?q=${encodeURIComponent(`${geoLat.trim()},${geoLng.trim()}`)}`
+    : null;
+
   const handleSave = async () => {
     setSaving(true);
     setError(null);
-    setSuccess(false);
     try {
       const ipList = ipAllowlist
         .split(',')
@@ -149,8 +220,7 @@ export function LocationSecurityTab() {
         requireSelfiePunch,
         allowPunchOutsideGeofence,
       });
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 4000);
+      toast.success('Location & Security settings updated successfully.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save security settings');
     } finally {
@@ -158,16 +228,9 @@ export function LocationSecurityTab() {
     }
   };
 
-  if (loading) {
-    return <LoadingState label="Loading Attendance Location & Security Settings..." />;
-  }
-
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && (
-        <Alert variant="success">Location & Security settings updated successfully.</Alert>
-      )}
 
       {/* Self-Service (ESS) Remote & Mobile Punch Controls */}
       <Card variant="flat" padding="lg">
@@ -245,30 +308,59 @@ export function LocationSecurityTab() {
                       <TableHeaderCell>Actions</TableHeaderCell>
                     </TableRow>
                   </TableHead>
-                  <TableBody>
-                    {geofences.map((g, idx) => (
-                      <TableRow key={g.locationId}>
-                        <TableCell>
-                          <strong>{g.name}</strong>
-                        </TableCell>
-                        <TableCell>
-                          {g.latitude}, {g.longitude}
-                        </TableCell>
-                        <TableCell>{g.radiusMeters}m</TableCell>
-                        <TableCell>{g.enforceStrict ? 'Strict' : 'Advisory'}</TableCell>
-                        <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveGeofence(idx)}
-                          >
-                            Remove
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
+                  {loading ? (
+                    <TableSkeleton
+                      rows={2}
+                      columns={5}
+                      hasAvatarFirstCol={false}
+                      label="Loading geofences..."
+                    />
+                  ) : (
+                    <TableBody>
+                      {geofences.map((g, idx) => (
+                        <TableRow key={g.locationId}>
+                          <TableCell>
+                            <strong>{g.name}</strong>
+                          </TableCell>
+                          <TableCell>
+                            <Inline gap="xs" align="center">
+                              <span>
+                                {Number(g.latitude).toFixed(6)}, {Number(g.longitude).toFixed(6)}
+                              </span>
+                              <a
+                                href={`https://www.google.com/maps?q=${encodeURIComponent(`${g.latitude},${g.longitude}`)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <BezentIcon name="openInNew" size={13} />
+                              </a>
+                            </Inline>
+                          </TableCell>
+                          <TableCell>{g.radiusMeters}m</TableCell>
+                          <TableCell>{g.enforceStrict ? 'Strict' : 'Advisory'}</TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleRemoveGeofence(idx)}
+                            >
+                              Remove
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  )}
                 </Table>
+
+                {/* Quick-fill from Google Maps Link */}
+                <Input
+                  label="Google Maps Link or Coordinates (Optional)"
+                  value={mapLinkInput}
+                  onChange={(e) => handleMapLinkChange(e.target.value)}
+                  placeholder="Paste Google Maps link (https://maps.google.com/...) or '12.9716, 77.5946'"
+                  helperText="Automatically extracts Latitude & Longitude when pasted"
+                />
 
                 {/* Add geofence inline */}
                 <Grid columns={3} gap="sm">
@@ -312,8 +404,26 @@ export function LocationSecurityTab() {
                     value={String(geoRadius)}
                     onChange={(e) => setGeoRadius(Number(e.target.value))}
                   />
-                  <div>
-                    <label className="bezent-label">&nbsp;</label>
+                  <Inline gap="sm" align="end" wrap>
+                    <Button
+                      variant="secondary"
+                      onClick={handleUseCurrentLocation}
+                      loading={locating}
+                      leftIcon={<BezentIcon name="pin" size={14} />}
+                    >
+                      Use My Current Location
+                    </Button>
+                    {previewMapUrl && (
+                      <a href={previewMapUrl} target="_blank" rel="noopener noreferrer">
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          leftIcon={<BezentIcon name="openInNew" size={14} />}
+                        >
+                          View on Map
+                        </Button>
+                      </a>
+                    )}
                     <Button
                       variant="outline"
                       onClick={handleAddGeofence}
@@ -321,7 +431,7 @@ export function LocationSecurityTab() {
                     >
                       Add Geofence Boundary
                     </Button>
-                  </div>
+                  </Inline>
                 </Grid>
               </Stack>
             </Card>
@@ -362,18 +472,22 @@ export function LocationSecurityTab() {
           <SettingsRow
             label="Device Binding Limit"
             icon="devices"
-            info="Max registered unique devices per employee."
+            info="Max registered unique devices per employee. (Not yet enforced — requires device registration)."
           >
-            <Select
-              value={String(maxDevicesPerEmployee)}
-              onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
-              options={[
-                { value: '1', label: '1 Device (Strict)' },
-                { value: '2', label: '2 Devices (Mobile + PC)' },
-                { value: '3', label: '3 Devices' },
-                { value: '5', label: '5 Devices' },
-              ]}
-            />
+            <Actions gap="sm">
+              <Badge variant="neutral">Not Yet Enforced</Badge>
+              <Select
+                disabled
+                value={String(maxDevicesPerEmployee)}
+                onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
+                options={[
+                  { value: '1', label: '1 Device (Strict)' },
+                  { value: '2', label: '2 Devices (Mobile + PC)' },
+                  { value: '3', label: '3 Devices' },
+                  { value: '5', label: '5 Devices' },
+                ]}
+              />
+            </Actions>
           </SettingsRow>
 
           <Divider spacing="sm" />
@@ -402,12 +516,16 @@ export function LocationSecurityTab() {
           <SettingsRow
             label="Allow Shared Kiosk Mode"
             icon="devices"
-            info="Permits multiple employees to punch in from a registered tablet kiosk."
+            info="Permits multiple employees to punch in from a registered tablet kiosk. (Not yet enforced — requires kiosk station auth)."
           >
-            <Switch
-              checked={allowSharedKiosk}
-              onChange={(e) => setAllowSharedKiosk(e.target.checked)}
-            />
+            <Actions gap="sm">
+              <Badge variant="neutral">Not Yet Enforced</Badge>
+              <Switch
+                disabled
+                checked={allowSharedKiosk}
+                onChange={(e) => setAllowSharedKiosk(e.target.checked)}
+              />
+            </Actions>
           </SettingsRow>
 
           <Divider spacing="sm" />
@@ -444,9 +562,16 @@ export function LocationSecurityTab() {
           <SettingsRow
             label="Flag Anonymous VPN / Residential Proxies"
             icon="security"
-            info="Audits punches submitted through suspicious proxy tunnels."
+            info="Audits punches submitted through suspicious proxy tunnels. (Not yet enforced — requires IP-intelligence feed)."
           >
-            <Switch checked={flagVpnProxy} onChange={(e) => setFlagVpnProxy(e.target.checked)} />
+            <Actions gap="sm">
+              <Badge variant="neutral">Not Yet Enforced</Badge>
+              <Switch
+                disabled
+                checked={flagVpnProxy}
+                onChange={(e) => setFlagVpnProxy(e.target.checked)}
+              />
+            </Actions>
           </SettingsRow>
         </Stack>
       </Card>

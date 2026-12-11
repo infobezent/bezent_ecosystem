@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { LocaleDatePicker } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { OrganizationMasters } from '../../api/organizationMastersApi';
 import type {
@@ -216,35 +217,18 @@ export const TransfersFilterPanel: React.FC<TransfersFilterPanelProps> = ({
         <div className="bezent-filter-form-group--full">
           <label className="bezent-filter-label">Effective Date Range</label>
           <div className="bezent-filter-dates-grid">
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={15} />
-              </span>
-              <input
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="From date"
-                placeholder="From date"
-                value={draft.effectiveDateFrom}
-                onChange={(e) =>
-                  setDraft((prev) => ({ ...prev, effectiveDateFrom: e.target.value }))
-                }
-              />
-            </div>
-
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={15} />
-              </span>
-              <input
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="To date"
-                placeholder="To date"
-                value={draft.effectiveDateTo}
-                onChange={(e) => setDraft((prev) => ({ ...prev, effectiveDateTo: e.target.value }))}
-              />
-            </div>
+            <LocaleDatePicker
+              ariaLabel="From date"
+              placeholder="From date"
+              value={draft.effectiveDateFrom}
+              onChange={(val) => setDraft((prev) => ({ ...prev, effectiveDateFrom: val }))}
+            />
+            <LocaleDatePicker
+              ariaLabel="To date"
+              placeholder="To date"
+              value={draft.effectiveDateTo}
+              onChange={(val) => setDraft((prev) => ({ ...prev, effectiveDateTo: val }))}
+            />
           </div>
         </div>
       </div>

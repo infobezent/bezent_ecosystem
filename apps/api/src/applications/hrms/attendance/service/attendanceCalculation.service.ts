@@ -1,6 +1,7 @@
 import type {
   CalculationInput,
   CalculationResult,
+  ClassificationRulesConfig,
   ShiftSchedule,
   OnDutyRulesConfig,
   AttendanceStatus,
@@ -38,6 +39,36 @@ export const DEFAULT_WORK_SCHEDULE: ShiftSchedule = {
   scheduleRef: 'default_9_to_6',
 };
 
+/**
+ * Evaluates whether `dateStr` (YYYY-MM-DD) is a scheduled working day for the given `workingDays`
+ * configuration, supporting both weekday names and alternate-Saturday rules
+ * (`Saturday:2nd_4th_off` and `Saturday:1st_3rd_off`).
+ */
+export function isScheduledWorkingDay(
+  workingDays: Array<string | number>,
+  dateStr: string,
+): boolean {
+  const dt = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(dt.getTime())) return false;
+  const dayIndex = dt.getUTCDay(); // 0 = Sun .. 6 = Sat
+  const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const dayName = dayNames[dayIndex]!;
+  const nthOccurrence = Math.ceil(dt.getUTCDate() / 7);
+
+  return workingDays.some((d) => {
+    if (typeof d === 'number') {
+      return d === dayIndex || (d === 7 && dayIndex === 0);
+    }
+    const token = String(d).trim().toLowerCase();
+    if (dayName === 'saturday') {
+      if (token === 'saturday') return true;
+      if (token === 'saturday:2nd_4th_off') return nthOccurrence !== 2 && nthOccurrence !== 4;
+      if (token === 'saturday:1st_3rd_off') return nthOccurrence !== 1 && nthOccurrence !== 3;
+    }
+    return token === dayName;
+  });
+}
+
 export class AttendanceCalculationService {
   /**
    * Deterministically calculates daily worked duration, late/early flags,
@@ -65,13 +96,10 @@ export class AttendanceCalculationService {
     }
 
     const dayName = getDayOfWeekName(date);
-    const dayIndex = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-    const isWorkingDay = (schedule.workingDays as Array<string | number>).some((d) => {
-      if (typeof d === 'number') {
-        return d === dayIndex || (d === 7 && dayIndex === 0);
-      }
-      return String(d).toLowerCase() === dayName.toLowerCase();
-    });
+    const isWorkingDay = isScheduledWorkingDay(
+      schedule.workingDays as Array<string | number>,
+      date,
+    );
 
     // 2. Off-day / Public Holiday handling (Priority 2 & 3 when no punches present)
     if (!checkInTime && !checkOutTime) {
@@ -216,14 +244,45 @@ export class AttendanceCalculationService {
             ? checkOutMinutes - checkInMinutes
             : 1440 - checkInMinutes + checkOutMinutes;
 
-        // Break deduction based on breakDeductionMethod
+        // Break deduction based on breakDeductionMethod & autoBreakConfig
+        const autoBreak = (policy.classificationRules as ClassificationRulesConfig | null)
+          ?.autoBreakConfig;
         let breakDeduction = 0;
-        if (policy.breakDeductionMethod === 'none') {
+        if (policy.breakDeductionMethod === 'none' && !autoBreak?.enableAutoDeduction) {
           breakDeduction = 0;
         } else if (policy.breakDeductionMethod === 'actual') {
-          breakDeduction =
-            schedule.lunchMinutes ||
-            (grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0);
+          if ((input.actualBreakMinutes ?? 0) > 0) {
+            breakDeduction = Math.min(grossMinutes, input.actualBreakMinutes!);
+          } else if (autoBreak?.enableAutoDeduction) {
+            const minMins = Math.round((autoBreak.minWorkHoursForAutoDeduction ?? 5) * 60);
+            const deductMins =
+              autoBreak.autoDeductionMinutes && autoBreak.autoDeductionMinutes > 0
+                ? autoBreak.autoDeductionMinutes
+                : (schedule.breakMinutes ?? 0);
+            breakDeduction = grossMinutes >= minMins ? Math.min(grossMinutes, deductMins) : 0;
+          } else {
+            breakDeduction =
+              schedule.lunchMinutes ||
+              (grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0);
+          }
+        } else if (autoBreak?.enableScheduledWindows && autoBreak.scheduledWindows?.length) {
+          const windowSum = autoBreak.scheduledWindows.reduce((sum, win) => {
+            const wStart = timeToMinutes(win.startTime);
+            const wEnd = timeToMinutes(win.endTime);
+            const overlaps =
+              checkOutMinutes >= checkInMinutes
+                ? checkInMinutes <= wStart && checkOutMinutes >= wEnd
+                : grossMinutes >= 240;
+            return overlaps ? sum + Math.max(0, Number(win.durationMinutes) || 0) : sum;
+          }, 0);
+          breakDeduction = Math.min(grossMinutes, windowSum);
+        } else if (autoBreak?.enableAutoDeduction) {
+          const minMins = Math.round((autoBreak.minWorkHoursForAutoDeduction ?? 4) * 60);
+          const deductMins =
+            autoBreak.autoDeductionMinutes && autoBreak.autoDeductionMinutes > 0
+              ? autoBreak.autoDeductionMinutes
+              : (schedule.breakMinutes ?? 0);
+          breakDeduction = grossMinutes >= minMins ? Math.min(grossMinutes, deductMins) : 0;
         } else {
           // 'scheduled'
           breakDeduction = grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0;
@@ -246,6 +305,22 @@ export class AttendanceCalculationService {
     let halfDayThresholdHours = Number(policy.halfDayThresholdHours ?? 4.0);
     let fullDayThresholdHours = Number(policy.fullDayThresholdHours ?? 8.0);
 
+    // Safeguard: Clamp thresholds so full-day requirement never exceeds scheduled shift net hours.
+    // E.g., if a 9:00-18:00 shift has 1h lunch (8.0h net work), requiring 8.5h for full-day is physically impossible.
+    const shiftGrossMinutes = isOvernightShift
+      ? endMinutes + 1440 - startMinutes
+      : endMinutes - startMinutes;
+    const scheduledNetMinutes = Math.max(0, shiftGrossMinutes - (schedule.breakMinutes ?? 0));
+    const scheduledNetHours = scheduledNetMinutes / 60;
+    if (scheduledNetHours > 0) {
+      if (fullDayThresholdHours > scheduledNetHours) {
+        fullDayThresholdHours = scheduledNetHours;
+      }
+      if (halfDayThresholdHours > fullDayThresholdHours) {
+        halfDayThresholdHours = Math.max(1.0, fullDayThresholdHours / 2);
+      }
+    }
+
     const classificationRules = policy.classificationRules as Record<string, unknown> | null;
     if (classificationRules?.thresholdMode === 'percentage_of_shift') {
       const shiftGrossHours = Math.max(
@@ -258,9 +333,6 @@ export class AttendanceCalculationService {
       halfDayThresholdHours = (halfPct / 100) * shiftGrossHours;
     }
 
-    const effectiveFullDayThreshold = isLate
-      ? fullDayThresholdHours
-      : Math.max(halfDayThresholdHours, fullDayThresholdHours - gracePeriod / 60);
     const workedHours = workedMinutes / 60;
 
     let status: AttendanceStatus = 'present';
@@ -296,9 +368,18 @@ export class AttendanceCalculationService {
         } else {
           status = workedHours >= 1.0 ? 'half_day' : 'absent';
         }
-      } else if (workedHours < effectiveFullDayThreshold) {
+      } else if (isEarlyExit) {
+        // Cleared the half-day floor but left before the shift's scheduled end
+        // (beyond any configured early-exit grace): a genuinely short day.
         status = 'half_day';
       } else {
+        // Late arrival never shrinks the full-day bar (audit finding C1):
+        // lateness is reported independently via isLate/lateMinutes above.
+        // Full-day status instead depends on completing the shift through to
+        // its scheduled end (not flagged early exit) plus clearing the
+        // half-day floor just above — not on raw workedHours vs
+        // fullDayThresholdHours, which a late arrival would otherwise fail
+        // through no fault of its own.
         status = 'present';
       }
 
@@ -350,6 +431,8 @@ export class AttendanceCalculationService {
         scheduledEnd: schedule.endTime,
         gracePeriodApplied: gracePeriod,
         workedHours: Math.round(workedHours * 100) / 100,
+        halfDayThresholdHours,
+        fullDayThresholdHours,
         dayName,
       },
     };

@@ -344,8 +344,7 @@ describe('Stage 1 — Canonical Super Admin API Client Consolidation', () => {
     });
   });
 
-  it('12. preserves activity CSV export download behavior and authorization headers', async () => {
-    mockLocalStorage.setItem('bezent_platform_token', 'test_jwt_bearer_token');
+  it('12. preserves activity CSV export download behavior', async () => {
     const mockBlob = new Blob(['col1,col2\nval1,val2'], { type: 'text/csv' });
     vi.mocked(authorizedFetch).mockResolvedValue({
       ok: true,
@@ -361,17 +360,14 @@ describe('Stage 1 — Canonical Super Admin API Client Consolidation', () => {
     expect(blob).toBe(mockBlob);
     const call = vi.mocked(authorizedFetch).mock.calls[0]!;
     const url = String(call[0]);
-    const init = call[1];
     expect(url).toContain('/platform/tenants/t_999/activity/export?');
     expect(url).toContain('action=TENANT_CREATED');
     expect(url).toContain('startDate=2026-01-01');
-    expect((init?.headers as Record<string, string>)?.Authorization).toBe(
-      'Bearer test_jwt_bearer_token',
-    );
+    // Authentication now travels via the HttpOnly session cookie (ADR-018),
+    // carried automatically by authorizedFetch — not a header this client sets.
   });
 
-  it('13. preserves authorization headers from localStorage', async () => {
-    mockLocalStorage.setItem('bezent_platform_token', 'operator_active_jwt');
+  it('13. delegates to authorizedFetch, which carries the HttpOnly session cookie', async () => {
     vi.mocked(authorizedFetch).mockResolvedValue({
       ok: true,
       status: 200,
@@ -380,10 +376,7 @@ describe('Stage 1 — Canonical Super Admin API Client Consolidation', () => {
 
     await canonicalModule.superAdminApi.getMe();
     const call = vi.mocked(authorizedFetch).mock.calls[0]!;
-    const init = call[1];
-    expect((init?.headers as Record<string, string>)?.Authorization).toBe(
-      'Bearer operator_active_jwt',
-    );
+    expect(call[0]).toContain('/platform/auth/me');
   });
 
   it('14. normalizes API error responses properly', async () => {

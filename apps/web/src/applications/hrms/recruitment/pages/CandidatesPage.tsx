@@ -7,17 +7,20 @@ import {
   LoadingState,
   Page,
   PageHeader,
+  SearchInput,
   Select,
   Stack,
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type { Candidate, CandidateStage, AddCandidateInput } from '../types/candidate';
 import type { JobOpening } from '../types/jobOpening';
 import { CandidateMetrics } from '../components/CandidateMetrics';
 import { CandidatesTable } from '../components/CandidatesTable';
 import { CandidateProfileDrawer } from '../components/CandidateProfileDrawer';
 import { AddCandidateModal } from '../components/AddCandidateModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchCandidates,
   fetchApplications,
@@ -38,6 +41,7 @@ export interface CandidatesPageProps {
 export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPageProps = {}) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const toast = useToast();
 
   // Selected job from URL if arrived from Job Openings
   const urlJobId = searchParams.get('jobId') || 'all';
@@ -59,7 +63,6 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const loadCandidatesData = useCallback(async () => {
     setIsLoading(true);
@@ -191,13 +194,13 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
         prev.map((c) => (c.id === candidateId ? { ...c, currentStage: newStage } : c)),
       );
       if (candidate) {
-        setBannerNotice(
+        toast.success(
           `Candidate "${candidate.fullName}" transitioned to stage: ${newStage.toUpperCase()}.`,
         );
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update candidate stage';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -234,12 +237,12 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
 
       const adapted = adaptCandidateToFrontend(created, app);
       setCandidates((prev) => [adapted, ...prev]);
-      setBannerNotice(
+      toast.success(
         `Successfully added candidate "${adapted.fullName}" (${adapted.candidateNumber}).`,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to add candidate';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -249,15 +252,12 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
 
   return (
     <Page>
-      <PageHeader title="Candidate Directory" />
+      <PageHeader
+        title="Candidate Directory"
+        actions={<RecruitmentSectionTabs group="candidates" />}
+      />
 
       <Stack gap="md">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center">
@@ -275,33 +275,30 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
         {/* 2. Exact Filter Bar & Toolbar from Screenshot */}
         <Toolbar
           left={
-            <Inline align="center" gap="sm" wrap>
+            <Inline align="center" gap="sm" className="bezent-toolbar-stretch">
               {/* Compact Search Bar */}
-              <div className="bezent-search-bar">
-                <BezentIcon name="search" size={16} color="var(--text-secondary, #64748b)" />
-                <input
-                  type="search"
-                  placeholder="Search candidates, skills, roles..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bezent-search-bar__input"
-                  aria-label="Search candidates"
-                />
-              </div>
+              <SearchInput
+                className="bezent-toolbar-search"
+                value={searchQuery}
+                shape="rounded"
+                aria-label="Search candidates"
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onClear={() => setSearchQuery('')}
+                placeholder="Search candidates..."
+              />
 
               {/* Filter Button right next to Search */}
               <Button
-                variant={showFilters ? 'dark' : 'outline'}
+                variant={showFilters ? 'secondary' : 'outline'}
                 size="md"
+                shape="rounded"
                 onClick={() => setShowFilters((prev) => !prev)}
                 aria-expanded={showFilters}
                 aria-controls="candidates-filter-panel"
                 aria-label="Toggle candidate filters"
+                title="Filters"
               >
-                <Inline align="center" gap="xs">
-                  <BezentIcon name="filter" size="action" />
-                  <span>Filter</span>
-                </Inline>
+                <BezentIcon name="filter" size={16} />
               </Button>
 
               {/* View Mode Toggle: List vs Grid */}
@@ -334,7 +331,7 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
 
               {/* Horizontal Status Filter Tabs */}
               <div
-                className="bezent-filter-tabs"
+                className="bezent-filter-tabs bezent-filter-tabs--grow"
                 role="tablist"
                 aria-label="Filter candidates by recruitment stage"
               >
@@ -354,14 +351,12 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
             </Inline>
           }
           right={
-            <Inline align="center" gap="sm">
-              <Button variant="dark" size="md" onClick={() => setIsAddOpen(true)}>
-                <Inline align="center" gap="xs">
-                  <BezentIcon name="add" size="action" />
-                  <span>Add Candidate</span>
-                </Inline>
-              </Button>
-            </Inline>
+            <Button variant="dark" size="md" onClick={() => setIsAddOpen(true)}>
+              <Inline align="center" gap="xs">
+                <BezentIcon name="add" size="action" />
+                <span>Add Candidate</span>
+              </Inline>
+            </Button>
           }
         />
 

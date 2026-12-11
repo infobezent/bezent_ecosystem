@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
 import {
   Alert,
   Avatar,
@@ -22,10 +23,12 @@ import {
   TableRow,
   Tabs,
   Textarea,
+  Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useAuthorization } from '../../../../platform/auth';
-import { LeaveStatGrid } from '../../settings/leave/LeaveStatGrid';
+import { useToast } from '../../../../platform/toast';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { ApprovalQueueItem, ApprovalStats } from '../types/leaveOperations.types';
 import {
@@ -46,6 +49,7 @@ export interface LeaveApprovalsPageProps {
 
 export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApprovalsPageProps = {}) {
   const { canAny } = useAuthorization();
+  const toast = useToast();
   // Mirrors the API: only HR administrators may view every pending approval.
   const canSeeAll = canAny(['hrms.leave.settings_manage', 'hrms.leave.settings.manage']);
   const [scope, setScope] = useState<Scope>('mine');
@@ -53,7 +57,6 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
   const [stats, setStats] = useState<ApprovalStats | null>(initialStats ?? null);
   const [loading, setLoading] = useState(!initialQueue);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState<ApprovalQueueItem | null>(null);
@@ -84,13 +87,12 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
 
   const approve = async (item: ApprovalQueueItem) => {
     setBusy(true);
-    setError(null);
     try {
       await leaveOperationsApi.approve(item.approvalId);
-      setSuccess(`Approved ${item.employeeName}'s ${item.leaveTypeName}.`);
+      toast.success(`Approved ${item.employeeName}'s ${item.leaveTypeName}.`);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve');
+      toast.danger(err instanceof Error ? err.message : 'Failed to approve');
     } finally {
       setBusy(false);
     }
@@ -98,15 +100,18 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
 
   const bulkApprove = async () => {
     setBusy(true);
-    setError(null);
     try {
       const res = await leaveOperationsApi.bulkApprove([...selected]);
       const failed = res.results.filter((r) => !r.ok);
-      setSuccess(`Approved ${res.approved} request(s).`);
-      if (failed.length) setError(`${failed.length} could not be approved: ${failed[0]!.error}`);
+      if (res.approved > 0) {
+        toast.success(`Approved ${res.approved} request(s).`);
+      }
+      if (failed.length) {
+        toast.warning(`${failed.length} could not be approved: ${failed[0]!.error}`);
+      }
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve');
+      toast.danger(err instanceof Error ? err.message : 'Failed to approve');
     } finally {
       setBusy(false);
     }
@@ -115,15 +120,14 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
   const confirmReject = async () => {
     if (!rejecting) return;
     setBusy(true);
-    setError(null);
     try {
       await leaveOperationsApi.reject(rejecting.approvalId, rejectComment.trim());
-      setSuccess(`Rejected ${rejecting.employeeName}'s ${rejecting.leaveTypeName}.`);
+      toast.info(`Rejected ${rejecting.employeeName}'s ${rejecting.leaveTypeName}.`);
       setRejecting(null);
       setRejectComment('');
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reject');
+      toast.danger(err instanceof Error ? err.message : 'Failed to reject');
     } finally {
       setBusy(false);
     }
@@ -140,38 +144,9 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
 
   return (
     <Page>
-      <PageHeader
-        eyebrow="HRMS · Leave"
-        title="Leave Approvals"
-        subtitle="Requests and cancellations awaiting a decision, with their approval SLA"
-        actions={
-          <Inline gap="sm" align="center">
-            <Button
-              variant="secondary"
-              leftIcon={<BezentIcon name="sync" size={16} />}
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              Refresh
-            </Button>
-            <Button
-              variant="primary"
-              leftIcon={<BezentIcon name="check" size={16} />}
-              disabled={selected.size === 0 || busy}
-              onClick={() => void bulkApprove()}
-            >
-              Approve Selected{selected.size ? ` (${selected.size})` : ''}
-            </Button>
-          </Inline>
-        }
-      />
+      <PageHeader title="Leave Approvals" actions={<LeaveSectionTabs group="requests" />} />
 
       <Stack gap="lg">
-        {success && (
-          <Alert variant="success" dismissible onDismiss={() => setSuccess(null)}>
-            {success}
-          </Alert>
-        )}
         {error && (
           <Alert variant="error" dismissible onDismiss={() => setError(null)}>
             {error}
@@ -179,47 +154,80 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
         )}
 
         {stats && (
-          <LeaveStatGrid
+          <RequestStatStrip
+            ariaLabel="Leave approvals summary"
             stats={[
               {
                 label: 'Awaiting Me',
                 value: stats.awaitingMe,
-                caption: 'Assigned To You',
-                tone: 'blue',
+                tone: 'info',
+                hint: 'Assigned to you',
               },
               {
                 label: 'Overdue',
                 value: stats.overdue,
-                caption: stats.overdue > 0 ? 'Past SLA' : 'On Track',
-                tone: stats.overdue > 0 ? 'red' : 'green',
+                tone: stats.overdue > 0 ? 'danger' : 'success',
+                hint: stats.overdue > 0 ? 'Past SLA' : 'On Track',
               },
               {
                 label: 'Cancellations',
                 value: stats.cancellations,
-                caption: 'Cancel Requests',
-                tone: 'purple',
+                tone: 'warning',
+                hint: 'Cancel requests',
               },
               {
                 label: 'Approved (24h)',
                 value: stats.approvedToday,
-                caption: 'Decisions',
-                tone: 'green',
+                tone: 'success',
+                hint: 'Decisions made in the last 24h',
               },
             ]}
           />
         )}
 
-        {canSeeAll && (
-          <Tabs
-            variant="pills"
-            activeId={scope}
-            onChange={(id) => setScope(id as Scope)}
-            items={[
-              { id: 'mine', label: 'Assigned to me' },
-              { id: 'all', label: 'All pending' },
-            ]}
-          />
-        )}
+        <Toolbar
+          left={
+            <Inline gap="sm" align="center" wrap={false}>
+              {canSeeAll && (
+                <Tabs
+                  variant="pills"
+                  activeId={scope}
+                  onChange={(id) => setScope(id as Scope)}
+                  items={[
+                    { id: 'mine', label: 'Assigned to me' },
+                    { id: 'all', label: 'All pending' },
+                  ]}
+                />
+              )}
+              <Button
+                variant="outline"
+                size="md"
+                shape="rounded"
+                type="button"
+                onClick={() => void load()}
+                disabled={loading}
+                aria-label="Refresh approvals queue"
+                title="Refresh approvals queue"
+              >
+                <BezentIcon name="sync" size={16} />
+              </Button>
+            </Inline>
+          }
+          right={
+            <Inline gap="sm" align="center" wrap={false}>
+              <Button
+                variant="primary"
+                size="md"
+                leftIcon={<BezentIcon name="check" size={16} />}
+                disabled={selected.size === 0 || busy}
+                onClick={() => void bulkApprove()}
+              >
+                Approve Selected{selected.size ? ` (${selected.size})` : ''}
+              </Button>
+              <Badge variant="neutral">{queue.length} Pending</Badge>
+            </Inline>
+          }
+        />
 
         <Card padding="none">
           {loading && queue.length === 0 ? (

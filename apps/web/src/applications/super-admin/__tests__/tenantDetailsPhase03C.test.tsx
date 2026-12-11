@@ -4,7 +4,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { TenantDetailsPage } from '../pages/TenantDetailsPage';
 import { TenantsPage } from '../pages/TenantsPage';
 import { CreateTenantPage } from '../pages/CreateTenantPage';
-import { superAdminNavigation } from '../../../administration/super-admin/navigation/superAdminNavigation';
+import { superAdminNavigation } from '../navigation/superAdminNavigation';
 import {
   type TenantRecord,
   type TenantOverviewData,
@@ -979,9 +979,7 @@ describe('BEZENT Phase 03C — Super Admin Tenant Details Automated Test Suite',
       );
 
       expect(html).toContain('Create Tenant');
-      expect(html).toContain(
-        'Set up a new customer organization, administrator, and application access.',
-      );
+      expect(html).toContain('Company Information');
     });
 
     it('23. Super Admin Navigation includes Customer Tenants item', () => {

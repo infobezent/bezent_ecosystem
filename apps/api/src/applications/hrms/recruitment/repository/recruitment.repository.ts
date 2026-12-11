@@ -33,7 +33,7 @@ import {
   type NewRecruitmentOnboarding,
   type Employee,
 } from '../../../../db/schema.js';
-import { eq, and, desc, asc, like, or, count, type SQL } from 'drizzle-orm';
+import { eq, and, desc, asc, like, or, count, inArray, type SQL } from 'drizzle-orm';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import type {
   RequisitionFilterQuery,
@@ -1252,6 +1252,65 @@ export class RecruitmentRepository {
           eq(employees.companyId, companyId),
           eq(employees.firstName, firstName.trim()),
           eq(employees.lastName, lastName.trim()),
+        ),
+      );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Display-Name Resolution (for enriching list/detail responses)
+  // ---------------------------------------------------------------------------
+
+  async getDepartmentNameMap(
+    tenantId: string,
+    companyId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<Map<string, string>> {
+    const rows = await executor
+      .select({ id: departments.id, name: departments.name })
+      .from(departments)
+      .where(and(eq(departments.tenantId, tenantId), eq(departments.companyId, companyId)));
+    return new Map(rows.map((r) => [r.id, r.name]));
+  }
+
+  async getEmployeeNameMap(
+    tenantId: string,
+    companyId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<Map<string, string>> {
+    const rows = await executor
+      .select({ id: employees.id, firstName: employees.firstName, lastName: employees.lastName })
+      .from(employees)
+      .where(and(eq(employees.tenantId, tenantId), eq(employees.companyId, companyId)));
+    return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
+  }
+
+  async getCandidatesByIds(
+    tenantId: string,
+    ids: string[],
+    executor: DbExecutor = getDb(),
+  ): Promise<Candidate[]> {
+    if (ids.length === 0) return [];
+    return executor
+      .select()
+      .from(candidates)
+      .where(and(eq(candidates.tenantId, tenantId), inArray(candidates.id, ids)));
+  }
+
+  async getRequisitionsByIds(
+    tenantId: string,
+    companyId: string,
+    ids: string[],
+    executor: DbExecutor = getDb(),
+  ): Promise<JobRequisition[]> {
+    if (ids.length === 0) return [];
+    return executor
+      .select()
+      .from(jobRequisitions)
+      .where(
+        and(
+          eq(jobRequisitions.tenantId, tenantId),
+          eq(jobRequisitions.companyId, companyId),
+          inArray(jobRequisitions.id, ids),
         ),
       );
   }

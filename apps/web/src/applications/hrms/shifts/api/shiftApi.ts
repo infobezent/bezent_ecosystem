@@ -1,7 +1,7 @@
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
 
-const API_BASE = `${appConfig.apiBaseUrl}/api/v1/hrms`;
+const API_BASE = `${appConfig.apiBaseUrl}/hrms`;
 
 export interface FrontendShift {
   id: string;

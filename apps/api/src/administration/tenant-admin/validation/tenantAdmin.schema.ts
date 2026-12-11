@@ -9,6 +9,11 @@ import type {
   InviteCompanyUserDto,
   UpdateCompanyUserRoleDto,
   CompanyAccessRole,
+  AssignTenantAdminDto,
+  TenantAdminStatus,
+  TenantMemberListFilter,
+  TenantAuditLogFilter,
+  TenantInvitationFilter,
 } from '../types/tenantAdmin.types.js';
 
 export function validateInviteTenantMember(body: unknown): InviteTenantMemberDto {
@@ -297,4 +302,225 @@ export function validateUpdateCompanyUserRole(body: unknown): UpdateCompanyUserR
   return {
     role: role as CompanyAccessRole,
   };
+}
+
+function validateNewAdminUser(
+  rawNewUser: unknown,
+  errors: Record<string, string>,
+): AssignTenantAdminDto['newUser'] | undefined {
+  if (typeof rawNewUser !== 'object' || rawNewUser === null || Array.isArray(rawNewUser)) {
+    errors.newUser = 'newUser must be an object';
+    return undefined;
+  }
+  const u = rawNewUser as Record<string, unknown>;
+  const email = typeof u.email === 'string' ? u.email.trim().toLowerCase() : '';
+  const firstName = typeof u.firstName === 'string' ? u.firstName.trim() : '';
+  const lastName = typeof u.lastName === 'string' ? u.lastName.trim() : '';
+  const phone = typeof u.phone === 'string' && u.phone.trim() ? u.phone.trim() : undefined;
+
+  if (!email) {
+    errors['newUser.email'] = 'Email address is required';
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors['newUser.email'] = 'Valid email address is required';
+  }
+  if (!firstName) {
+    errors['newUser.firstName'] = 'First name is required';
+  } else if (firstName.length > 100) {
+    errors['newUser.firstName'] = 'First name cannot exceed 100 characters';
+  }
+  if (!lastName) {
+    errors['newUser.lastName'] = 'Last name is required';
+  } else if (lastName.length > 100) {
+    errors['newUser.lastName'] = 'Last name cannot exceed 100 characters';
+  }
+  if (u.phone !== undefined && u.phone !== null && u.phone !== '') {
+    if (typeof u.phone !== 'string' || u.phone.trim().length > 50) {
+      errors['newUser.phone'] = 'Phone number cannot exceed 50 characters';
+    }
+  }
+
+  if (Object.keys(errors).length > 0) return undefined;
+  return { email, firstName, lastName, phone };
+}
+
+export function validateAssignTenantAdminBody(
+  body: unknown,
+  options?: { requireTenantId?: boolean },
+): Omit<AssignTenantAdminDto, 'tenantId'> & { tenantId?: string } {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new ValidationError('Invalid request body');
+  }
+  const data = body as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  let tenantId: string | undefined;
+  if (options?.requireTenantId) {
+    if (typeof data.tenantId !== 'string' || !data.tenantId.trim()) {
+      errors.tenantId = 'Tenant ID is required';
+    } else {
+      tenantId = data.tenantId.trim();
+    }
+  }
+
+  const userId =
+    typeof data.userId === 'string' && data.userId.trim() ? data.userId.trim() : undefined;
+  if (data.userId !== undefined && data.userId !== null && typeof data.userId !== 'string') {
+    errors.userId = 'userId must be a string';
+  }
+
+  let newUser: AssignTenantAdminDto['newUser'] | undefined;
+  if (data.newUser !== undefined && data.newUser !== null) {
+    newUser = validateNewAdminUser(data.newUser, errors);
+  }
+
+  if (!userId && !newUser && !errors.newUser) {
+    errors.user = 'Either userId or newUser details must be provided';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Validation failed', errors);
+  }
+
+  return { tenantId, userId, newUser };
+}
+
+export function validatePlatformListTenantAdminsQuery(query: unknown): {
+  tenantId?: string;
+  status?: TenantAdminStatus;
+} {
+  if (typeof query !== 'object' || query === null) {
+    return {};
+  }
+  const q = query as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  let tenantId: string | undefined;
+  if (q.tenantId !== undefined && q.tenantId !== '') {
+    if (typeof q.tenantId !== 'string' || !q.tenantId.trim()) {
+      errors.tenantId = 'tenantId must be a non-empty string';
+    } else {
+      tenantId = q.tenantId.trim();
+    }
+  }
+
+  let status: TenantAdminStatus | undefined;
+  if (q.status !== undefined && q.status !== '') {
+    if (q.status !== 'active' && q.status !== 'revoked') {
+      errors.status = "status must be 'active' or 'revoked'";
+    } else {
+      status = q.status;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Invalid query parameters', errors);
+  }
+
+  return { tenantId, status };
+}
+
+function parsePositiveInt(
+  raw: unknown,
+  field: string,
+  min: number,
+  max: number,
+  errors: Record<string, string>,
+): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const num = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < min || num > max) {
+    errors[field] = `${field} must be an integer between ${min} and ${max}`;
+    return undefined;
+  }
+  return num;
+}
+
+export function validateListMembersQuery(query: unknown): TenantMemberListFilter {
+  if (typeof query !== 'object' || query === null) {
+    return {};
+  }
+  const q = query as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  const search = typeof q.search === 'string' && q.search.trim() ? q.search.trim() : undefined;
+  const companyId =
+    typeof q.companyId === 'string' && q.companyId.trim() ? q.companyId.trim() : undefined;
+
+  let authority: TenantMemberAuthority | undefined;
+  if (q.authority !== undefined && q.authority !== '') {
+    if (q.authority !== 'tenant_admin' && q.authority !== 'standard') {
+      errors.authority = "authority must be 'tenant_admin' or 'standard'";
+    } else {
+      authority = q.authority;
+    }
+  }
+
+  const limit = parsePositiveInt(q.limit, 'limit', 1, 100, errors);
+  const offset = parsePositiveInt(q.offset, 'offset', 0, 100000, errors);
+  const page = parsePositiveInt(q.page, 'page', 1, 100000, errors);
+
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Invalid query parameters', errors);
+  }
+
+  return { search, authority, companyId, limit, offset, page };
+}
+
+export function validateListAuditLogsQuery(query: unknown): TenantAuditLogFilter {
+  if (typeof query !== 'object' || query === null) {
+    return {};
+  }
+  const q = query as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  const search = typeof q.search === 'string' && q.search.trim() ? q.search.trim() : undefined;
+  const action = typeof q.action === 'string' && q.action.trim() ? q.action.trim() : undefined;
+  const companyId =
+    typeof q.companyId === 'string' && q.companyId.trim() ? q.companyId.trim() : undefined;
+
+  const limit = parsePositiveInt(q.limit, 'limit', 1, 100, errors);
+  const offset = parsePositiveInt(q.offset, 'offset', 0, 100000, errors);
+  const page = parsePositiveInt(q.page, 'page', 1, 100000, errors);
+
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Invalid query parameters', errors);
+  }
+
+  return { search, action, companyId, limit, offset, page };
+}
+
+export function validateListInvitationsQuery(query: unknown): TenantInvitationFilter {
+  if (typeof query !== 'object' || query === null) {
+    return {};
+  }
+  const q = query as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  const search = typeof q.search === 'string' && q.search.trim() ? q.search.trim() : undefined;
+  const companyId =
+    typeof q.companyId === 'string' && q.companyId.trim() ? q.companyId.trim() : undefined;
+
+  let status: TenantInvitationFilter['status'];
+  if (q.status !== undefined && q.status !== '') {
+    if (
+      q.status !== 'pending' &&
+      q.status !== 'accepted' &&
+      q.status !== 'expired' &&
+      q.status !== 'cancelled'
+    ) {
+      errors.status = "status must be 'pending', 'accepted', 'expired', or 'cancelled'";
+    } else {
+      status = q.status;
+    }
+  }
+
+  const limit = parsePositiveInt(q.limit, 'limit', 1, 100, errors);
+  const offset = parsePositiveInt(q.offset, 'offset', 0, 100000, errors);
+  const page = parsePositiveInt(q.page, 'page', 1, 100000, errors);
+
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Invalid query parameters', errors);
+  }
+
+  return { search, status, companyId, limit, offset, page };
 }

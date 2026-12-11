@@ -59,6 +59,7 @@ export * from './Modal';
 
 /* ─── Navigation ──────────────────────────────────────────────────────────── */
 export * from './Tabs';
+export * from './SettingsShell';
 export * from './JourneyNav';
 export * from './EditorialHeader';
 export * from './ChapterFocusCarousel';
@@ -67,5 +68,6 @@ export * from './ChapterFocusCarousel';
 export * from './Avatar';
 export * from './EmployeeCartoonAvatar';
 export * from './Card';
+export * from './StatCard';
 export * from './Logo/BezentLogo';
 export * from './Logo/BezentWordmark';

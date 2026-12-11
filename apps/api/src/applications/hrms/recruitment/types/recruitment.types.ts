@@ -296,9 +296,15 @@ export interface InterviewFilterQuery {
   scheduledDate?: string;
 }
 
+export interface EnrichedJobRequisition extends JobRequisition {
+  departmentName?: string | null;
+  hiringManagerName?: string | null;
+  recruiterName?: string | null;
+}
+
 export interface CandidateApplicationDetail extends CandidateApplication {
   candidate?: Candidate | null;
-  requisition?: JobRequisition | null;
+  requisition?: EnrichedJobRequisition | null;
   posting?: JobPosting | null;
   interviews?: RecruitmentInterviewWithPanel[];
   activities?: RecruitmentActivity[];

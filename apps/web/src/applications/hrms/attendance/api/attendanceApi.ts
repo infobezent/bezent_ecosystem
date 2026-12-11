@@ -87,6 +87,8 @@ export async function fetchAttendanceOverview(
     endDate?: string;
     month?: string;
     departmentId?: string;
+    branchId?: string;
+    shiftId?: string;
   },
 ): Promise<AttendanceOverviewKpis> {
   const query = new URLSearchParams();
@@ -96,6 +98,8 @@ export async function fetchAttendanceOverview(
   if (options?.endDate) query.set('endDate', options.endDate);
   if (options?.month) query.set('month', options.month);
   if (options?.departmentId) query.set('departmentId', options.departmentId);
+  if (options?.branchId) query.set('branchId', options.branchId);
+  if (options?.shiftId) query.set('shiftId', options.shiftId);
 
   const qs = query.toString();
   const url = `${appConfig.apiBaseUrl}/hrms/attendance/overview${qs ? `?${qs}` : ''}`;
@@ -1609,8 +1613,10 @@ export async function fetchPunchLogs(params: PunchLogFilter): Promise<PunchLogRe
   if (params.punchType) query.set('punchType', params.punchType);
   if (params.validationStatus) query.set('validationStatus', params.validationStatus);
   if (params.processingState) query.set('processingState', params.processingState);
+  if (params.result) query.set('result', params.result);
   if (params.departmentId) query.set('departmentId', params.departmentId);
   if (params.locationId) query.set('locationId', params.locationId);
+  if (params.device) query.set('device', params.device);
   if (params.search) query.set('search', params.search);
   if (params.page) query.set('page', String(params.page));
   if (params.limit) query.set('limit', String(params.limit));
@@ -1709,8 +1715,10 @@ export async function exportPunchLogsCsv(
   if (params.punchType) query.set('punchType', params.punchType);
   if (params.validationStatus) query.set('validationStatus', params.validationStatus);
   if (params.processingState) query.set('processingState', params.processingState);
+  if (params.result) query.set('result', params.result);
   if (params.departmentId) query.set('departmentId', params.departmentId);
   if (params.locationId) query.set('locationId', params.locationId);
+  if (params.device) query.set('device', params.device);
   if (params.search) query.set('search', params.search);
   if (selectedIds && selectedIds.length > 0) query.set('selectedIds', selectedIds.join(','));
 
@@ -1736,6 +1744,18 @@ export async function fetchMonthlySummaryWorkspace(
   if (filter.departmentId) query.set('departmentId', filter.departmentId);
   if (filter.payrollReadiness) query.set('payrollReadiness', filter.payrollReadiness);
   if (filter.reviewState) query.set('reviewState', filter.reviewState);
+  if (filter.shiftId) query.set('shiftId', filter.shiftId);
+  if (filter.locationId) query.set('locationId', filter.locationId);
+  if (filter.employmentType) query.set('employmentType', filter.employmentType);
+  if (filter.minAbsentDays !== undefined) query.set('minAbsentDays', String(filter.minAbsentDays));
+  if (filter.minPendingDays !== undefined) {
+    query.set('minPendingDays', String(filter.minPendingDays));
+  }
+  if (filter.minLateDays !== undefined) query.set('minLateDays', String(filter.minLateDays));
+  if (filter.maxAttendancePct !== undefined) {
+    query.set('maxAttendancePct', String(filter.maxAttendancePct));
+  }
+  if (filter.hasMissedPunch) query.set('hasMissedPunch', 'true');
   if (filter.isLocked !== undefined) query.set('isLocked', String(filter.isLocked));
   if (filter.hasExceptions) query.set('hasExceptions', 'true');
   if (filter.hasPendingCorrections) query.set('hasPendingCorrections', 'true');
@@ -1765,15 +1785,32 @@ export async function fetchMonthlySummaryById(id: string): Promise<MonthlySummar
   return body.data;
 }
 
-export async function fetchMonthlySummaryDays(id: string): Promise<MonthlySummaryDailyRecord[]> {
+export async function fetchMonthlySummaryDays(
+  id: string,
+  month?: string,
+): Promise<MonthlySummaryDailyRecord[]> {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : '';
   const res = await authorizedFetch(
-    `${appConfig.apiBaseUrl}/hrms/attendance/monthly-summary/${encodeURIComponent(id)}/days`,
+    `${appConfig.apiBaseUrl}/hrms/attendance/monthly-summary/${encodeURIComponent(id)}/days${qs}`,
   );
   const body = await res.json();
   if (!res.ok || !body?.data) {
     throw new Error(body?.error?.message ?? `Failed to fetch daily breakdown: ${res.status}`);
   }
   return body.data;
+}
+
+export async function exportMonthlySummaryHistory(
+  id: string,
+  format: 'csv' | 'pdf',
+): Promise<Blob> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/monthly-summary/${encodeURIComponent(id)}/history/export?format=${encodeURIComponent(format)}`,
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to export history: ${res.status}`);
+  }
+  return res.blob();
 }
 
 export async function fetchMonthlySummaryReadiness(

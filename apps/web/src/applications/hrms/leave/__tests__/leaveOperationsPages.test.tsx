@@ -194,14 +194,14 @@ describe('Leave Operations pages (P1)', () => {
   });
 
   it('Requests register shows status counts, filters and the row with applied-by-HR', () => {
-    const html = wrap(<LeaveRequestsPage initialData={list} />);
+    const html = wrap(<LeaveRequestsPage initialData={list} initialFilterOpen />);
     expect(html).toContain('Leave Requests');
     expect(html).toContain('All statuses');
     expect(html).toContain('Applied by HR only');
     expect(html).toContain('Priya Sharma');
     expect(html).toContain('By HR');
     expect(html).toContain('Level 1');
-    expect(html).toContain('Confirmed');
+    expect(html).toContain('Leave requests summary');
   });
 
   it('Approvals queue shows SLA state, stage and bulk approve', () => {

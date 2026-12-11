@@ -10,7 +10,24 @@ import type {
 
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const VALID_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const VALID_DAYS = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Saturday:2nd_4th_off',
+  'Saturday:1st_3rd_off',
+  'Sunday',
+];
+
+function normalizeWorkingDayToken(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const matched = VALID_DAYS.find((vd) => vd.toLowerCase() === trimmed.toLowerCase());
+  return matched ?? null;
+}
 
 export function timeToMinutes(timeStr: string): number {
   const [hours, minutes] = timeStr.split(':').map(Number);
@@ -67,8 +84,8 @@ export function validateCreateShift(input: unknown): CreateShiftDto {
   let workingDays: string[] = [];
   if (Array.isArray(raw.workingDays) && raw.workingDays.length > 0) {
     workingDays = raw.workingDays
-      .map((d) => (typeof d === 'string' ? d.trim() : ''))
-      .filter((d) => VALID_DAYS.some((vd) => vd.toLowerCase() === d.toLowerCase()));
+      .map(normalizeWorkingDayToken)
+      .filter((d): d is string => d !== null);
   }
   if (workingDays.length === 0) {
     workingDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
@@ -148,8 +165,8 @@ export function validateUpdateShift(input: unknown): UpdateShiftDto {
 
   if (raw.workingDays !== undefined && Array.isArray(raw.workingDays)) {
     const days = raw.workingDays
-      .map((d) => (typeof d === 'string' ? d.trim() : ''))
-      .filter((d) => VALID_DAYS.some((vd) => vd.toLowerCase() === d.toLowerCase()));
+      .map(normalizeWorkingDayToken)
+      .filter((d): d is string => d !== null);
     if (days.length === 0) {
       throw new ValidationError('Shift must have at least one valid working day');
     }

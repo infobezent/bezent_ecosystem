@@ -1,6 +1,13 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Page, Stack, Badge, EmptyState, LoadingState } from '../../../design-system/components';
+import {
+  Page,
+  Stack,
+  StatStrip,
+  Badge,
+  EmptyState,
+  LoadingState,
+} from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { CompanyWorkspaceHeader } from '../components/CompanyWorkspaceHeader';
@@ -45,19 +52,6 @@ export interface CompanyOverviewPageProps {
   initialRecentActivity?: CompanyRecentActivityEvent[];
 }
 
-const DEFAULT_ACTIVE_ORG_COUNTS: CompanyOrgCounts = {
-  businessUnits: 2,
-  divisions: 4,
-  departments: 5,
-  workLocations: 3,
-};
-
-const DEFAULT_ACTIVE_ADMIN_COUNTS: AdministrationCounts = {
-  companyAdmins: 2,
-  usersWithAccess: 42,
-  pendingInvitations: 1,
-};
-
 /**
  * Canonical Selected-Company Overview Page.
  *
@@ -78,7 +72,12 @@ export function CompanyOverviewPage({
 }: CompanyOverviewPageProps = {}) {
   const { companyId } = useParams<{ companyId: string }>();
   const navigate = useNavigate();
-  const { companies, isLoading: isContextLoading, selectCompany } = useTenantAdmin();
+  const {
+    companies,
+    isLoading: isContextLoading,
+    selectCompany,
+    refreshContext,
+  } = useTenantAdmin();
 
   // Match company from active tenant context
   const companyFromContext = useMemo(
@@ -86,37 +85,18 @@ export function CompanyOverviewPage({
     [companies, companyId],
   );
 
-  const isActiveCompany = companyFromContext ? companyFromContext.status === 'active' : true;
-
   const [companyDetail, setCompanyDetail] = useState<TenantAdminCompanySummary | null>(null);
-  const [recentActivityEvents] = useState<CompanyRecentActivityEvent[]>(
+  const [recentActivityEvents, setRecentActivityEvents] = useState<CompanyRecentActivityEvent[]>(
     initialRecentActivity || [],
   );
   const [orgCounts, setOrgCounts] = useState<CompanyOrgCounts>(
-    initialOrgCounts ||
-      (isActiveCompany
-        ? DEFAULT_ACTIVE_ORG_COUNTS
-        : {
-            businessUnits: 0,
-            divisions: 0,
-            departments: 0,
-            workLocations: 0,
-          }),
+    initialOrgCounts || { businessUnits: 0, divisions: 0, departments: 0, workLocations: 0 },
   );
   const [companyApps, setCompanyApps] = useState<string[]>(
-    initialCompanyApps ||
-      companyFromContext?.enabledModules ||
-      (isActiveCompany ? ['hrms', 'crm'] : []),
+    initialCompanyApps || companyFromContext?.enabledModules || [],
   );
   const [adminCounts, setAdminCounts] = useState<AdministrationCounts>(
-    initialAdminCounts ||
-      (isActiveCompany
-        ? DEFAULT_ACTIVE_ADMIN_COUNTS
-        : {
-            companyAdmins: 0,
-            usersWithAccess: 0,
-            pendingInvitations: 0,
-          }),
+    initialAdminCounts || { companyAdmins: 0, usersWithAccess: 0, pendingInvitations: 0 },
   );
   const [isDataLoading, setIsDataLoading] = useState<boolean>(true);
   const [accessDenied, setAccessDenied] = useState<boolean>(false);
@@ -194,34 +174,24 @@ export function CompanyOverviewPage({
         if (mounted) setCompanyApps([]);
       });
 
-    // 4. Fetch company members and count explicit delegated company admins + members
-    const membersPromise = tenantAdminApi
-      .listMembers({ companyId })
-      .then((members) => {
+    // 4. Fetch company members, pending invitations, and recent audit activity
+    const membersPromise = Promise.all([
+      tenantAdminApi
+        .getCompanyAccessUsersPaged(companyId, { limit: 1 })
+        .catch(() => ({ items: [], total: 0 })),
+      tenantAdminApi
+        .getCompanyAccessUsersPaged(companyId, { role: 'company_admin', limit: 1 })
+        .catch(() => ({ items: [], total: 0 })),
+      tenantAdminApi
+        .listInvitations({ companyId, status: 'pending', limit: 1 })
+        .catch(() => ({ items: [], total: 0 })),
+    ])
+      .then(([allUsersRes, adminUsersRes, pendingInvRes]) => {
         if (!mounted) return;
-        if (!Array.isArray(members)) {
-          setAdminCounts({ companyAdmins: 0, usersWithAccess: 0, pendingInvitations: 0 });
-          return;
-        }
-
-        let delegatedAdmins = 0;
-        members.forEach((m) => {
-          const compAccess = m.companiesAccess?.find((ca) => ca.companyId === companyId);
-          if (compAccess) {
-            const hasAdminRole = compAccess.roles?.some(
-              (r) =>
-                r.roleCode === 'company_admin' ||
-                r.roleId === 'role_sys_company_admin' ||
-                r.roleName?.toLowerCase().includes('company admin'),
-            );
-            if (hasAdminRole) delegatedAdmins++;
-          }
-        });
-
         setAdminCounts({
-          companyAdmins: delegatedAdmins,
-          usersWithAccess: members.length,
-          pendingInvitations: 0,
+          companyAdmins: adminUsersRes.total,
+          usersWithAccess: allUsersRes.total,
+          pendingInvitations: pendingInvRes.total,
         });
       })
       .catch(() => {
@@ -230,9 +200,28 @@ export function CompanyOverviewPage({
         }
       });
 
-    Promise.all([profilePromise, orgPromise, appsPromise, membersPromise]).finally(() => {
-      if (mounted) setIsDataLoading(false);
-    });
+    const activityPromise = tenantAdminApi
+      .listAuditLogs({ companyId, limit: 5 })
+      .then((res) => {
+        if (!mounted) return;
+        setRecentActivityEvents(
+          res.items.map((item) => ({
+            id: item.id,
+            title: item.action.replace(/_/g, ' '),
+            actor: item.actorEmail || item.actorUserId || 'System',
+            date: new Date(item.createdAt).toLocaleString(),
+          })),
+        );
+      })
+      .catch(() => {
+        // Keep empty state on audit fetch failure
+      });
+
+    Promise.all([profilePromise, orgPromise, appsPromise, membersPromise, activityPromise]).finally(
+      () => {
+        if (mounted) setIsDataLoading(false);
+      },
+    );
 
     return () => {
       mounted = false;
@@ -307,211 +296,150 @@ export function CompanyOverviewPage({
           onEditCompany={() => setIsEditDrawerOpen(true)}
         />
 
-        {/* 2. Company Information */}
-        <section aria-labelledby="company-information-heading">
-          <div className="bezent-snapshot-card">
-            <div className="bezent-snapshot-card__header" id="company-information-heading">
-              <BezentIcon name="organization" size={18} />
-              <span>Company Information</span>
-            </div>
-            <div className="bezent-snapshot-grid">
-              {/* Row 1 */}
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Legal Company Name</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.legalName || effectiveCompany.name || '—'}
-                </span>
-              </div>
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Company Code</span>
-                <span className="bezent-snapshot-item__value">{effectiveCompany.code || '—'}</span>
-              </div>
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Company Type</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.organizationType || '—'}
-                </span>
-              </div>
-
-              {/* Row 2 */}
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Registration Number</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.registrationNumber || '—'}
-                </span>
-              </div>
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Registered Office</span>
-                <span className="bezent-snapshot-item__value">{registeredOfficeDisplay}</span>
-              </div>
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Country</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.country || '—'}
-                </span>
-              </div>
-
-              {/* Row 3 */}
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Time Zone</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.timeZone || '—'}
-                </span>
-              </div>
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Currency</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.currency || '—'}
-                </span>
-              </div>
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Primary Email</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.businessEmail || '—'}
-                </span>
-              </div>
-
-              {/* Row 4 */}
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Primary Phone</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.contactPhone || '—'}
-                </span>
-              </div>
-              <div className="bezent-snapshot-item">
-                <span className="bezent-snapshot-item__label">Website</span>
-                <span className="bezent-snapshot-item__value">
-                  {effectiveCompany.website || '—'}
-                </span>
-              </div>
-            </div>
-          </div>
+        {/* 2. Key Metrics Strip (Unified StatStrip at top) */}
+        <section aria-label="Key Company Metrics">
+          <StatStrip
+            aria-label="Key Company Metrics"
+            loading={isDataLoading}
+            items={[
+              {
+                key: 'work-locations',
+                label: 'Work Locations',
+                tone: 'teal',
+                value: orgCounts.workLocations,
+                onClick: () =>
+                  navigate(
+                    `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization/work-locations`,
+                  ),
+              },
+              {
+                key: 'departments',
+                label: 'Departments',
+                tone: 'blue',
+                value: orgCounts.departments,
+                onClick: () =>
+                  navigate(
+                    `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization/departments`,
+                  ),
+              },
+              {
+                key: 'users',
+                label: 'Users',
+                tone: 'success',
+                value: adminCounts.usersWithAccess,
+                onClick: () =>
+                  navigate(
+                    `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/access`,
+                  ),
+              },
+              {
+                key: 'applications',
+                label: 'Applications',
+                tone: 'warning',
+                value: companyApps.length,
+                onClick: () =>
+                  navigate(
+                    `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/applications`,
+                  ),
+              },
+            ]}
+          />
         </section>
 
-        {/* 3. Key Metrics Strip (Horizontal interactive cards) */}
-        <section aria-label="Key Company Metrics">
-          <div className="bezent-overview-metrics-strip">
-            {/* Work Locations */}
-            <button
-              type="button"
-              className="bezent-overview-metric-card"
-              onClick={() =>
-                navigate(
-                  `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization/locations`,
-                )
-              }
-              aria-label={`Work Locations: ${orgCounts.workLocations}`}
-            >
-              <div className="bezent-overview-metric-card__left">
-                <div className="bezent-overview-metric-card__icon-bubble bezent-overview-metric-card__icon-bubble--locations">
-                  <BezentIcon name="pin" size={18} />
-                </div>
-                <div className="bezent-overview-metric-card__content">
-                  <span className="bezent-overview-metric-card__value">
-                    {orgCounts.workLocations}
+        {/* 3. Balanced 2-Column Company Profile & Contact Grid */}
+        <section aria-labelledby="company-information-heading">
+          <div className="bezent-overview-info-grid">
+            {/* Left Card: Company Information */}
+            <div className="bezent-overview-card">
+              <div className="bezent-overview-card__header" id="company-information-heading">
+                <div className="bezent-overview-card__title-wrap">
+                  <span className="bezent-overview-card__icon-box" aria-hidden="true">
+                    <BezentIcon name="organization" size={16} />
                   </span>
-                  <div className="bezent-overview-metric-card__label-row">
-                    <span>Work Locations</span>
-                    <BezentIcon
-                      name="chevronRight"
-                      size={13}
-                      className="bezent-overview-metric-card__chevron"
-                    />
-                  </div>
+                  <span>Company Information</span>
                 </div>
               </div>
-            </button>
 
-            {/* Departments */}
-            <button
-              type="button"
-              className="bezent-overview-metric-card"
-              onClick={() =>
-                navigate(
-                  `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/organization/structure`,
-                )
-              }
-              aria-label={`Departments: ${orgCounts.departments}`}
-            >
-              <div className="bezent-overview-metric-card__left">
-                <div className="bezent-overview-metric-card__icon-bubble bezent-overview-metric-card__icon-bubble--departments">
-                  <BezentIcon name="organization" size={18} />
-                </div>
-                <div className="bezent-overview-metric-card__content">
-                  <span className="bezent-overview-metric-card__value">
-                    {orgCounts.departments}
+              <div className="bezent-overview-kv-list">
+                <div className="bezent-overview-kv-row">
+                  <span className="bezent-overview-kv-label">Legal Company Name</span>
+                  <span className="bezent-overview-kv-value">
+                    {effectiveCompany.legalName || effectiveCompany.name || '—'}
                   </span>
-                  <div className="bezent-overview-metric-card__label-row">
-                    <span>Departments</span>
-                    <BezentIcon
-                      name="chevronRight"
-                      size={13}
-                      className="bezent-overview-metric-card__chevron"
-                    />
-                  </div>
                 </div>
-              </div>
-            </button>
-
-            {/* Users */}
-            <button
-              type="button"
-              className="bezent-overview-metric-card"
-              onClick={() =>
-                navigate(
-                  `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/access`,
-                )
-              }
-              aria-label={`Users: ${adminCounts.usersWithAccess}`}
-            >
-              <div className="bezent-overview-metric-card__left">
-                <div className="bezent-overview-metric-card__icon-bubble bezent-overview-metric-card__icon-bubble--users">
-                  <BezentIcon name="user" size={18} />
+                <div className="bezent-overview-kv-row">
+                  <span className="bezent-overview-kv-label">Company Code</span>
+                  <span className="bezent-overview-kv-value">{effectiveCompany.code || '—'}</span>
                 </div>
-                <div className="bezent-overview-metric-card__content">
-                  <span className="bezent-overview-metric-card__value">
-                    {adminCounts.usersWithAccess}
+                <div className="bezent-overview-kv-row">
+                  <span className="bezent-overview-kv-label">Company Type</span>
+                  <span className="bezent-overview-kv-value">
+                    {effectiveCompany.organizationType || '—'}
                   </span>
-                  <div className="bezent-overview-metric-card__label-row">
-                    <span>Users</span>
-                    <BezentIcon
-                      name="chevronRight"
-                      size={13}
-                      className="bezent-overview-metric-card__chevron"
-                    />
-                  </div>
+                </div>
+                <div className="bezent-overview-kv-row">
+                  <span className="bezent-overview-kv-label">Registration Number</span>
+                  <span className="bezent-overview-kv-value">
+                    {effectiveCompany.registrationNumber || '—'}
+                  </span>
+                </div>
+                <div className="bezent-overview-kv-address">
+                  <span className="bezent-overview-kv-label">Registered Office</span>
+                  <span className="bezent-overview-kv-address-val">{registeredOfficeDisplay}</span>
                 </div>
               </div>
-            </button>
+            </div>
 
-            {/* Applications */}
-            <button
-              type="button"
-              className="bezent-overview-metric-card"
-              onClick={() =>
-                navigate(
-                  `/tenant-admin/tenant/companies/${encodeURIComponent(effectiveCompany.id)}/applications`,
-                )
-              }
-              aria-label={`Applications: ${companyApps.length}`}
-            >
-              <div className="bezent-overview-metric-card__left">
-                <div className="bezent-overview-metric-card__icon-bubble bezent-overview-metric-card__icon-bubble--apps">
-                  <BezentIcon name="apps" size={18} />
-                </div>
-                <div className="bezent-overview-metric-card__content">
-                  <span className="bezent-overview-metric-card__value">{companyApps.length}</span>
-                  <div className="bezent-overview-metric-card__label-row">
-                    <span>Applications</span>
-                    <BezentIcon
-                      name="chevronRight"
-                      size={13}
-                      className="bezent-overview-metric-card__chevron"
-                    />
-                  </div>
+            {/* Right Card: Contact & Regional */}
+            <div className="bezent-overview-card">
+              <div className="bezent-overview-card__header">
+                <div className="bezent-overview-card__title-wrap">
+                  <span className="bezent-overview-card__icon-box" aria-hidden="true">
+                    <BezentIcon name="pin" size={16} />
+                  </span>
+                  <span>Contact & Regional</span>
                 </div>
               </div>
-            </button>
+
+              <div className="bezent-overview-contact-grid">
+                <div className="bezent-snapshot-item">
+                  <span className="bezent-snapshot-item__label">Primary Email</span>
+                  <span className="bezent-snapshot-item__value">
+                    {effectiveCompany.businessEmail || '—'}
+                  </span>
+                </div>
+                <div className="bezent-snapshot-item">
+                  <span className="bezent-snapshot-item__label">Primary Phone</span>
+                  <span className="bezent-snapshot-item__value">
+                    {effectiveCompany.contactPhone || '—'}
+                  </span>
+                </div>
+                <div className="bezent-snapshot-item">
+                  <span className="bezent-snapshot-item__label">Time Zone</span>
+                  <span className="bezent-snapshot-item__value">
+                    {effectiveCompany.timeZone || '—'}
+                  </span>
+                </div>
+                <div className="bezent-snapshot-item">
+                  <span className="bezent-snapshot-item__label">Currency</span>
+                  <span className="bezent-snapshot-item__value">
+                    {effectiveCompany.currency || '—'}
+                  </span>
+                </div>
+                <div className="bezent-snapshot-item">
+                  <span className="bezent-snapshot-item__label">Country</span>
+                  <span className="bezent-snapshot-item__value">
+                    {effectiveCompany.country || '—'}
+                  </span>
+                </div>
+                <div className="bezent-snapshot-item">
+                  <span className="bezent-snapshot-item__label">Website</span>
+                  <span className="bezent-snapshot-item__value">
+                    {effectiveCompany.website || '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -733,6 +661,7 @@ export function CompanyOverviewPage({
           onSaveSuccess={(updated) => {
             setCompanyDetail(updated);
             setIsEditDrawerOpen(false);
+            refreshContext();
           }}
         />
       )}

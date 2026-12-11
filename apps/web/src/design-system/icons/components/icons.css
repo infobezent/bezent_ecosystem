@@ -68,6 +68,20 @@ span.material-symbols-outlined {
 }
 
 /* Sizing scale — controls font-size, width, height, and optical size (opsz) */
+.bezent-icon-sz-8,
+.bezent-material-icon[data-size='8'] {
+  font-size: 8px;
+  width: 8px;
+  height: 8px;
+  --icon-opsz-val: 20;
+}
+.bezent-icon-sz-9,
+.bezent-material-icon[data-size='9'] {
+  font-size: 9px;
+  width: 9px;
+  height: 9px;
+  --icon-opsz-val: 20;
+}
 .bezent-icon-sz-10,
 .bezent-material-icon[data-size='10'] {
   font-size: 10px;

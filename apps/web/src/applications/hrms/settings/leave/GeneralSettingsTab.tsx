@@ -8,6 +8,7 @@ import {
   Grid,
   Button,
   Input,
+  LocaleDatePicker,
   Select,
   Textarea,
   Modal,
@@ -26,6 +27,7 @@ import {
 } from '../../../../design-system/components';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import {
   fetchLeaveGeneralSettings,
   updateLeaveGeneralSettings,
@@ -52,9 +54,9 @@ export function GeneralSettingsTab({
   initialVersions,
   canManage = true,
 }: GeneralSettingsTabProps = {}) {
+  const toast = useToast();
   const [loading, setLoading] = useState<boolean>(!initialData);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Settings state
   const [serverSettings, setServerSettings] = useState<LeaveGeneralSettings | null>(
@@ -264,7 +266,6 @@ export function GeneralSettingsTab({
     setMaxBackdatedDays(serverSettings.maxBackdatedDays);
     setMaxAdvanceBookingDays(serverSettings.maxAdvanceBookingDays);
     setErrorMsg(null);
-    setSuccessMsg(null);
   };
 
   const handleOpenModal = () => {
@@ -302,7 +303,7 @@ export function GeneralSettingsTab({
       });
 
       setIsModalOpen(false);
-      setSuccessMsg('Settings updated successfully.');
+      toast.success('Settings updated successfully.');
       await loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to publish settings';
@@ -364,9 +365,8 @@ export function GeneralSettingsTab({
         }
       />
 
-      {/* Global Alerts for Errors, Success, and Scheduled Versions */}
+      {/* Global Alerts for Errors and Scheduled Versions */}
       {errorMsg && <Alert variant="danger">{errorMsg}</Alert>}
-      {successMsg && <Alert variant="success">{successMsg}</Alert>}
 
       {hasScheduled && latestPublished && (
         <Alert variant="info">
@@ -447,12 +447,11 @@ export function GeneralSettingsTab({
                 <CardDescription>Official cut-over date for active leave tracking.</CardDescription>
               </Stack>
               <FormField htmlFor="goLiveDate" required disabled={isActivated}>
-                <Input
+                <LocaleDatePicker
                   id="goLiveDate"
-                  type="date"
                   value={goLiveDate}
                   disabled={isActivated}
-                  onChange={(e) => setGoLiveDate(e.target.value)}
+                  onChange={(val) => setGoLiveDate(val)}
                 />
               </FormField>
             </Grid>

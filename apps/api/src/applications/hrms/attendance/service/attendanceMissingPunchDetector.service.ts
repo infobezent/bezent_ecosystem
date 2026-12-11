@@ -23,6 +23,10 @@ import {
   defaultShiftScheduleProvider,
   type DefaultShiftScheduleProvider,
 } from './shiftSchedule.provider.js';
+import {
+  attendanceWorkdayService,
+  type AttendanceWorkdayService,
+} from './attendanceWorkday.service.js';
 import { attendanceAlertService, type AttendanceAlertService } from './attendanceAlert.service.js';
 
 export const MISSING_PUNCH_INTERVAL_MS = 30 * 60 * 1000; // Sweep every 30 minutes
@@ -43,6 +47,10 @@ export class AttendanceMissingPunchDetectorService {
     private readonly calculator: AttendanceCalculationService = attendanceCalculationService,
     private readonly scheduleProvider: DefaultShiftScheduleProvider = defaultShiftScheduleProvider,
     private readonly alertService: AttendanceAlertService = attendanceAlertService,
+    private readonly workdayService: Pick<
+      AttendanceWorkdayService,
+      'currentWorkday'
+    > = attendanceWorkdayService,
   ) {}
 
   /**
@@ -88,22 +96,10 @@ export class AttendanceMissingPunchDetectorService {
       const tenantId = comp.tenantId;
       const companyId = comp.id;
 
-      // Determine today's workday in company's local timezone
-      const timeZone = comp.timeZone || 'Asia/Kolkata';
-      let localDateStr: string;
-      try {
-        localDateStr = new Intl.DateTimeFormat('en-CA', {
-          timeZone,
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-        }).format(now);
-      } catch {
-        localDateStr = now.toISOString().slice(0, 10);
-      }
-
-      // Max evaluation date: defaults to yesterday so active today's punches aren't flagged prematurely
-      const cutoffDate = options.targetDate ?? localDateStr;
+      // Broad DB upper bound (+1 day UTC) so timezone-ahead shifts are not filtered out before
+      // per-employee workday resolution via AttendanceWorkdayService (Shift TZ -> General Settings TZ -> UTC + dayBoundaryTime).
+      const cutoffDate =
+        options.targetDate ?? new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
 
       // Find open daily attendance records where check-in exists, check-out is null, and not yet flagged
       const recordsToEvaluate = await db
@@ -133,8 +129,13 @@ export class AttendanceMissingPunchDetectorService {
         .limit(200);
 
       for (const rec of recordsToEvaluate) {
-        // Skip records for today unless targetDate was explicitly specified
-        if (!options.targetDate && rec.date >= localDateStr) {
+        // Resolve the employee's current workday using Shift TZ -> General Settings TZ -> UTC + dayBoundaryTime
+        const employeeWorkday = options.targetDate
+          ? options.targetDate
+          : await this.workdayService.currentWorkday(tenantId, companyId, now, rec.employeeId);
+
+        // Skip records for today's active workday unless targetDate was explicitly specified
+        if (!options.targetDate && rec.date >= employeeWorkday) {
           continue;
         }
 

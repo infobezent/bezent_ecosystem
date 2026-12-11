@@ -25,6 +25,7 @@ import {
   TableCell,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import {
   superAdminApi,
   type CompanyRecord,
@@ -70,9 +71,9 @@ export function CompanyDetailsPage({
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialAuditLogs ?? []);
   const [tenantUsers, setTenantUsers] = useState<PlatformUserSummary[]>([]);
 
+  const toast = useToast();
   const [loading, setLoading] = useState<boolean>(!initialCompany);
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // Edit Modal State
   const [isEditOpen, setIsEditOpen] = useState<boolean>(false);
@@ -167,7 +168,7 @@ export function CompanyDetailsPage({
       });
       setCompany(updated);
       setIsEditOpen(false);
-      setActionSuccess('Company details updated successfully.');
+      toast.success('Company details updated successfully.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update company');
     } finally {
@@ -183,7 +184,7 @@ export function CompanyDetailsPage({
       const updated = await superAdminApi.suspendCompany(companyId);
       setCompany(updated);
       setIsSuspendConfirmOpen(false);
-      setActionSuccess('Company suspended.');
+      toast.success('Company suspended.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to suspend company');
     } finally {
@@ -196,7 +197,7 @@ export function CompanyDetailsPage({
     try {
       const updated = await superAdminApi.activateCompany(companyId);
       setCompany(updated);
-      setActionSuccess('Company reactivated.');
+      toast.success('Company reactivated.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to activate company');
     }
@@ -211,10 +212,10 @@ export function CompanyDetailsPage({
     try {
       if (currentStatus === 'enabled') {
         await superAdminApi.disableModule(company.tenantId, moduleCode, company.id);
-        setActionSuccess(`Application '${moduleCode.toUpperCase()}' disabled for this company.`);
+        toast.success(`Application '${moduleCode.toUpperCase()}' disabled for this company.`);
       } else {
         await superAdminApi.enableModule(company.tenantId, moduleCode, company.id);
-        setActionSuccess(`Application '${moduleCode.toUpperCase()}' enabled for this company.`);
+        toast.success(`Application '${moduleCode.toUpperCase()}' enabled for this company.`);
       }
       const refreshedMods = await superAdminApi.getTenantModules(company.tenantId, company.id);
       setCompanyModules(refreshedMods);
@@ -276,7 +277,7 @@ export function CompanyDetailsPage({
 
       const res = await superAdminApi.assignCompanyAdmin(payload);
       setIsAssignAdminOpen(false);
-      setActionSuccess(
+      toast.success(
         res.invitationDelivery.message || 'Company Administrator assigned successfully.',
       );
       const refreshedAdmins = await superAdminApi.listCompanyAdmins({ companyId: company.id });
@@ -296,7 +297,7 @@ export function CompanyDetailsPage({
     if (!confirm('Are you sure you want to revoke this Company Administrator access?')) return;
     try {
       await superAdminApi.revokeCompanyAdmin(membershipId);
-      setActionSuccess('Company Administrator access revoked.');
+      toast.success('Company Administrator access revoked.');
       const refreshedAdmins = await superAdminApi.listCompanyAdmins({ companyId: company.id });
       setAdmins(refreshedAdmins);
       const refreshedComp = await superAdminApi.getCompany(company.id);
@@ -310,7 +311,7 @@ export function CompanyDetailsPage({
   const handleResendInvitation = async (membershipId: string) => {
     try {
       const res = await superAdminApi.resendCompanyAdminInvitation(membershipId);
-      setActionSuccess(res.invitationDelivery.message || 'Sign-in invitation resent.');
+      toast.success(res.invitationDelivery.message || 'Sign-in invitation resent.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to resend sign-in invitation');
     }
@@ -426,12 +427,6 @@ export function CompanyDetailsPage({
       {error && (
         <Alert variant="error" title="Error" onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-
-      {actionSuccess && (
-        <Alert variant="info" title="Success" onDismiss={() => setActionSuccess(null)}>
-          {actionSuccess}
         </Alert>
       )}
 

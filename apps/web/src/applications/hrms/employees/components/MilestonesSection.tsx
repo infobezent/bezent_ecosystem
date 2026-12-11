@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useToast } from '../../../../platform/toast';
 import {
   Alert,
   Badge,
@@ -24,11 +25,11 @@ export interface MilestonesSectionProps {
 }
 
 export function MilestonesSection({ employeeId }: MilestonesSectionProps) {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [evaluating, setEvaluating] = useState(false);
   const [publishing, setPublishing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [overview, setOverview] = useState<EmployeeMilestoneOverview | null>(null);
 
   const loadData = useCallback(async () => {
@@ -51,13 +52,11 @@ export function MilestonesSection({ employeeId }: MilestonesSectionProps) {
   const handleEvaluate = async () => {
     try {
       setEvaluating(true);
-      setError(null);
-      setSuccessMessage(null);
       const updated = await milestonesApi.evaluateEmployeeMilestones(employeeId);
       setOverview(updated);
-      setSuccessMessage('Working hours recalculated and milestones evaluated successfully.');
+      toast.success('Working hours recalculated and milestones evaluated successfully.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to evaluate working hours');
+      toast.danger(err instanceof Error ? err.message : 'Failed to evaluate working hours');
     } finally {
       setEvaluating(false);
     }
@@ -66,12 +65,11 @@ export function MilestonesSection({ employeeId }: MilestonesSectionProps) {
   const handlePublishPoster = async (achievementId: string) => {
     try {
       setPublishing(achievementId);
-      setError(null);
       const res = await milestonesApi.publishAchievementPoster(achievementId);
-      setSuccessMessage(res.message || 'Recognition poster published to company feed!');
+      toast.success(res.message || 'Recognition poster published to company feed!');
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to publish poster to feed');
+      toast.danger(err instanceof Error ? err.message : 'Failed to publish poster to feed');
     } finally {
       setPublishing(null);
     }
@@ -99,18 +97,6 @@ export function MilestonesSection({ employeeId }: MilestonesSectionProps) {
 
   return (
     <Stack gap="xl">
-      {error && (
-        <Alert variant="error" title="Error">
-          {error}
-        </Alert>
-      )}
-
-      {successMessage && (
-        <Alert variant="success" title="Success">
-          {successMessage}
-        </Alert>
-      )}
-
       {/* ── 1. Lifetime Working Hours Control Card ─────────────────────── */}
       <Section
         title="Verified Lifetime Working Hours"

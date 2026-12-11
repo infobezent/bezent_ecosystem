@@ -2,6 +2,12 @@ import type { EmployeeLeaveBalance, EmployeeLeaveRequest } from '../../../../db/
 import type { HalfDaySession } from './settings.types.js';
 import type { ScheduleBreakdownItem } from '../rules/leaveCalendar.js';
 
+export interface LeaveAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+}
+
 export interface ApplyLeaveInput {
   leaveTypeId: string;
   startDate: string;
@@ -9,6 +15,8 @@ export interface ApplyLeaveInput {
   reason: string;
   /** Set for a single-date half-day request. */
   session?: HalfDaySession | null;
+  /** Optional supporting document (PDF, PNG, JPG, WEBP up to 5 MB). */
+  attachment?: LeaveAttachmentInput | null;
 }
 
 /** A leave type the employee may apply for, with its balance in the current cycle. */
@@ -34,6 +42,7 @@ export interface LeaveRequestView extends Omit<EmployeeLeaveRequest, 'totalDays'
   leaveTypeCode: string;
   leaveTypeName: string;
   colorToken: string;
+  attachmentUrl?: string | null;
 }
 
 export interface EmployeeHoliday {

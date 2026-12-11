@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { WorkforceSettingsSection } from '../WorkforceSettingsSection';
+import { WorkforceSettingsSection, WORKFORCE_SETTINGS_GROUPS } from '../WorkforceSettingsSection';
 import { GeneralNumberingTab } from '../tabs/GeneralNumberingTab';
+import { EmploymentTypesTab } from '../tabs/EmploymentTypesTab';
 import { ProbationConfirmationTab } from '../tabs/ProbationConfirmationTab';
 import { TransfersLifecycleTab } from '../tabs/TransfersLifecycleTab';
 import { OffboardingClearanceTab } from '../tabs/OffboardingClearanceTab';
@@ -130,32 +131,63 @@ const mockClearanceTemplates: WorkforceClearanceChecklistTemplate[] = [
   },
 ];
 
-describe('Workforce Settings Canonical 7 Tabs UI', () => {
-  it('WorkforceSettingsSection renders loading state initially', () => {
+describe('Workforce Settings with top tabs', () => {
+  it('renders top underline tabs covering all categories and an inline loading pane', () => {
     const html = renderToStaticMarkup(<WorkforceSettingsSection />);
+
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('Numbering');
     expect(html).toContain('Loading Workforce Settings...');
   });
 
-  it('Tab 1: GeneralNumberingTab renders auto-numbering live preview and employment types', () => {
+  it('defines the 3 rail groups covering all 13 settings categories', () => {
+    expect(WORKFORCE_SETTINGS_GROUPS.map((g) => g.label)).toEqual([
+      'Setup & Hierarchy',
+      'Onboarding',
+      'Employee Lifecycle',
+    ]);
+    const allIds = WORKFORCE_SETTINGS_GROUPS.flatMap((g) => g.items.map((i) => i.id));
+    expect(allIds).toEqual([
+      'numbering',
+      'employment-types',
+      'designations',
+      'joblevels',
+      'ob-general',
+      'ob-pipeline',
+      'ob-checklist',
+      'ob-docs',
+      'ob-conversion',
+      'ob-notify',
+      'lc-probation',
+      'lc-transfer',
+      'lc-offboard',
+    ]);
+  });
+
+  it('GeneralNumberingTab renders the auto-numbering engine without the employment types master', () => {
     const html = renderToStaticMarkup(
-      <GeneralNumberingTab
-        initialSettings={mockGeneralSettings}
-        initialEmploymentTypes={mockEmploymentTypes}
-        onReload={() => {}}
-      />,
+      <GeneralNumberingTab initialSettings={mockGeneralSettings} onReload={() => {}} />,
     );
 
     expect(html).toContain('Employee Auto-Numbering Engine');
     expect(html).toContain('Next ID Preview:');
     expect(html).toContain('EMP-1001');
     expect(html).toContain('Generation Mode');
-    expect(html).toContain('Employment Types Master');
-    expect(html).toContain('Full Time Regular');
-    expect(html).toContain('Part Time');
     expect(html).toContain('Auto-provision User Account');
+    expect(html).not.toContain('Employment Types');
   });
 
-  it('Tab 5: ProbationConfirmationTab renders evaluation rules and confirmation mode', () => {
+  it('EmploymentTypesTab renders the employment types master as its own category', () => {
+    const html = renderToStaticMarkup(
+      <EmploymentTypesTab initialEmploymentTypes={mockEmploymentTypes} onReload={() => {}} />,
+    );
+
+    expect(html).toContain('Employment Types');
+    expect(html).toContain('Full Time Regular');
+    expect(html).toContain('Part Time');
+  });
+
+  it('ProbationConfirmationTab renders evaluation rules and confirmation mode', () => {
     const html = renderToStaticMarkup(
       <ProbationConfirmationTab initialPolicy={mockProbationPolicy} onReload={() => {}} />,
     );
@@ -167,7 +199,7 @@ describe('Workforce Settings Canonical 7 Tabs UI', () => {
     expect(html).toContain('Auto-generate Confirmation Letter');
   });
 
-  it('Tab 6: TransfersLifecycleTab renders dual-manager and cross-module policies', () => {
+  it('TransfersLifecycleTab renders dual-manager and cross-module policies', () => {
     const html = renderToStaticMarkup(
       <TransfersLifecycleTab initialPolicy={mockLifecyclePolicy} onReload={() => {}} />,
     );
@@ -179,7 +211,7 @@ describe('Workforce Settings Canonical 7 Tabs UI', () => {
     expect(html).toContain('Auto-Reassign Leave Approver');
   });
 
-  it('Tab 7: OffboardingClearanceTab renders notice matrix and department clearance items', () => {
+  it('OffboardingClearanceTab renders notice matrix and department clearance items', () => {
     const html = renderToStaticMarkup(
       <OffboardingClearanceTab
         initialPolicy={mockOffboardingPolicy}

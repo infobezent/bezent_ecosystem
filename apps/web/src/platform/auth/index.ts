@@ -31,8 +31,6 @@ export { resolveProfileIdentity, type ResolvedProfileIdentity } from './profileI
 export {
   ACTIVE_COMPANY_KEY,
   SESSION_ENDED_EVENT,
-  SESSION_TOKEN_KEY,
   authorizedFetch,
   getActiveCompanyId,
-  getSessionToken,
 } from './session';

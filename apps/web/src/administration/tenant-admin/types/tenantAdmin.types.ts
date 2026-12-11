@@ -124,6 +124,7 @@ export interface TenantMemberSummary {
   status: string;
   tenantAuthority: 'tenant_admin' | 'standard';
   companyMembershipsCount?: number;
+  companies?: TenantMemberCompanyAccess[];
   companiesAccess?: TenantMemberCompanyAccess[];
   createdAt: string;
 }
@@ -280,28 +281,29 @@ export interface WorkLocationRecord {
 export type CompanyAccessRole = 'member' | 'company_admin';
 
 export interface CompanyAccessUserItem {
-  id: string;
-  type: 'member' | 'invitation';
   userId?: string;
   invitationId?: string;
   email: string;
-  firstName?: string | null;
-  lastName?: string | null;
-  name: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
   role: CompanyAccessRole;
   roleLabel: string;
-  status: 'active' | 'pending' | 'inactive';
-  addedAt: string;
+  status: 'active' | 'inactive' | 'pending_invitation' | 'revoked';
+  statusLabel: string;
+  joinedAt?: string;
+  invitedAt?: string;
   expiresAt?: string;
+  isInvitation: boolean;
 }
 
 export interface AvailableTenantUserItem {
-  userId: string;
+  id: string;
   email: string;
-  firstName?: string | null;
-  lastName?: string | null;
-  name: string;
-  isTenantAdmin: boolean;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  tenantAuthority: 'tenant_admin' | 'standard';
 }
 
 export interface AssignCompanyUserPayload {
@@ -327,4 +329,30 @@ export interface CompanyRoleOverviewItem {
   description: string;
   administrativeCapabilities: string[];
   disclaimer: string;
+}
+
+export interface TenantAuditLogItem {
+  id: string;
+  actorUserId: string | null;
+  actorEmail: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  tenantId: string | null;
+  companyId: string | null;
+  companyName: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface TenantInvitationItem {
+  id: string;
+  email: string;
+  companyId: string;
+  companyName: string;
+  role: CompanyAccessRole;
+  roleLabel: string;
+  status: 'pending' | 'accepted' | 'expired' | 'cancelled';
+  expiresAt: string;
+  createdAt: string;
 }

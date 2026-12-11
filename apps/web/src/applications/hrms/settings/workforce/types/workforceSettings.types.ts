@@ -166,11 +166,32 @@ export interface CreateClearanceTemplateDto {
   displayOrder?: number;
 }
 
+/** Canonical SettingsShell rail category ids for Workforce Settings. */
+export type WorkforceCategoryId =
+  | 'numbering'
+  | 'employment-types'
+  | 'designations'
+  | 'joblevels'
+  | 'ob-general'
+  | 'ob-pipeline'
+  | 'ob-checklist'
+  | 'ob-docs'
+  | 'ob-conversion'
+  | 'ob-notify'
+  | 'lc-probation'
+  | 'lc-transfer'
+  | 'lc-offboard';
+
+/** Accepts both canonical category ids and legacy coarse tab ids for deep-link compatibility. */
 export type WorkforceTabId =
+  | WorkforceCategoryId
+  | 'setup'
+  | 'onboarding'
+  | 'forms-onboarding'
+  | 'lifecycle'
   | 'general'
   | 'organization'
   | 'registration-forms'
   | 'onboarding-workflows'
   | 'probation'
-  | 'lifecycle'
   | 'offboarding';

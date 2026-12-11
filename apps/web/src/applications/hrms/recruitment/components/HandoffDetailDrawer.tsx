@@ -36,7 +36,9 @@ export function HandoffDetailDrawer({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      size="lg"
+      variant="drawer"
+      size="drawer"
+      className="bezent-hiring-drawer"
       title={
         <Inline align="center" gap="sm">
           <BezentIcon name="onboarding" size="action" />

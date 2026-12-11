@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Badge,
   Button,
   Card,
+  CardDescription,
   CardHeader,
   CardTitle,
-  CardDescription,
+  Divider,
+  EmptyState,
   FormGrid,
-  FormSection,
   Grid,
   Inline,
   Input,
@@ -17,16 +18,17 @@ import {
   Stack,
   Switch,
   Table,
-  TableHead,
   TableBody,
-  TableRow,
-  TableHeaderCell,
   TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
   Tabs,
   Textarea,
   Toolbar,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
+import { useToast } from '../../../../../platform/toast';
 import type {
   WorkforceOffboardingPolicy,
   WorkforceClearanceChecklistTemplate,
@@ -49,7 +51,6 @@ export function OffboardingClearanceTab({
   initialClearanceTemplates,
   onReload,
 }: OffboardingClearanceTabProps) {
-  // Notice period state
   const [probationNoticeDays, setProbationNoticeDays] = useState(initialPolicy.probationNoticeDays);
   const [confirmedNoticeDays, setConfirmedNoticeDays] = useState(initialPolicy.confirmedNoticeDays);
   const [leadershipNoticeDays, setLeadershipNoticeDays] = useState(
@@ -61,14 +62,11 @@ export function OffboardingClearanceTab({
     initialPolicy.resignationWithdrawalWindowDays,
   );
 
+  const toast = useToast();
   const [savingPolicy, setSavingPolicy] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
-  // Clearance templates state
   const [deptFilter, setDeptFilter] = useState<'all' | 'it' | 'admin' | 'finance' | 'hr'>('all');
+  const [taskSearch, setTaskSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [newItemDept, setNewItemDept] = useState<'it' | 'admin' | 'finance' | 'hr'>('it');
   const [newItemTitle, setNewItemTitle] = useState('');
@@ -78,10 +76,18 @@ export function OffboardingClearanceTab({
   const [savingItem, setSavingItem] = useState(false);
   const [itemError, setItemError] = useState<string | null>(null);
 
+  const handleResetPolicy = () => {
+    setProbationNoticeDays(initialPolicy.probationNoticeDays);
+    setConfirmedNoticeDays(initialPolicy.confirmedNoticeDays);
+    setLeadershipNoticeDays(initialPolicy.leadershipNoticeDays);
+    setAllowNoticeBuyout(initialPolicy.allowNoticeBuyout);
+    setAllowLeaveOffset(initialPolicy.allowLeaveOffset);
+    setResignationWithdrawalWindowDays(initialPolicy.resignationWithdrawalWindowDays);
+  };
+
   const handleSavePolicy = async () => {
     try {
       setSavingPolicy(true);
-      setStatusMessage(null);
       await updateOffboardingPolicy({
         probationNoticeDays,
         confirmedNoticeDays,
@@ -90,16 +96,10 @@ export function OffboardingClearanceTab({
         allowLeaveOffset,
         resignationWithdrawalWindowDays,
       });
-      setStatusMessage({
-        type: 'success',
-        text: 'Offboarding & notice policy updated successfully.',
-      });
+      toast.success('Offboarding & notice policy updated successfully.');
       onReload();
     } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save offboarding policy',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to save offboarding policy');
     } finally {
       setSavingPolicy(false);
     }
@@ -134,75 +134,122 @@ export function OffboardingClearanceTab({
       await deleteClearanceTemplate(id);
       onReload();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete clearance item');
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete clearance item');
     }
   };
 
-  const filteredTemplates =
-    deptFilter === 'all'
-      ? initialClearanceTemplates
-      : initialClearanceTemplates.filter((t) => t.department === deptFilter);
+  const filteredTemplates = useMemo(() => {
+    const byDept =
+      deptFilter === 'all'
+        ? initialClearanceTemplates
+        : initialClearanceTemplates.filter((t) => t.department === deptFilter);
+    const q = taskSearch.trim().toLowerCase();
+    if (!q) return byDept;
+    return byDept.filter(
+      (t) =>
+        t.itemTitle.toLowerCase().includes(q) || (t.description ?? '').toLowerCase().includes(q),
+    );
+  }, [initialClearanceTemplates, deptFilter, taskSearch]);
+
+  const mandatoryCount = initialClearanceTemplates.filter((t) => t.isMandatory).length;
+  const maxNotice = Math.max(1, probationNoticeDays, confirmedNoticeDays, leadershipNoticeDays);
 
   const deptTabs = [
-    { id: 'all', label: 'All Departments' },
-    { id: 'it', label: 'IT & Security' },
-    { id: 'admin', label: 'Admin & Facilities' },
-    { id: 'finance', label: 'Finance & Payroll' },
-    { id: 'hr', label: 'HR & People Ops' },
+    { id: 'all', label: `All Departments (${initialClearanceTemplates.length})` },
+    {
+      id: 'it',
+      label: `IT & Security (${initialClearanceTemplates.filter((t) => t.department === 'it').length})`,
+    },
+    {
+      id: 'admin',
+      label: `Admin & Facilities (${initialClearanceTemplates.filter((t) => t.department === 'admin').length})`,
+    },
+    {
+      id: 'finance',
+      label: `Finance & Payroll (${initialClearanceTemplates.filter((t) => t.department === 'finance').length})`,
+    },
+    {
+      id: 'hr',
+      label: `HR & People Ops (${initialClearanceTemplates.filter((t) => t.department === 'hr').length})`,
+    },
   ];
 
   return (
     <Stack gap="lg">
-      {statusMessage && (
-        <Alert variant={statusMessage.type === 'success' ? 'success' : 'error'}>
-          {statusMessage.text}
-        </Alert>
-      )}
+      {/* 1. Notice Period Governance Matrix */}
+      <Toolbar
+        left={
+          <Inline gap="sm" align="center">
+            <h2 className="bezent-att-trends-title">Notice Period Governance Matrix</h2>
+            <Badge variant="success">● Active</Badge>
+          </Inline>
+        }
+        right={
+          <Inline gap="sm" align="center">
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={handleResetPolicy}
+              disabled={savingPolicy}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="button"
+              onClick={handleSavePolicy}
+              disabled={savingPolicy}
+            >
+              {savingPolicy ? 'Saving...' : 'Save Notice Policy'}
+            </Button>
+          </Inline>
+        }
+      />
 
-      {/* Notice Period Matrix Card */}
-      <Card variant="default" padding="lg">
-        <Stack gap="md">
-          <CardHeader>
-            <div>
-              <CardTitle>Notice Period Governance Matrix</CardTitle>
-              <CardDescription>
-                Define mandatory notice periods by employment status and resignation withdrawal
-                terms.
-              </CardDescription>
-            </div>
-          </CardHeader>
+      <Grid columns={2} gap="lg">
+        <Stack gap="lg">
+          <Card variant="flat" padding="lg">
+            <Stack gap="md">
+              <CardHeader>
+                <CardTitle>Notice Durations (Days)</CardTitle>
+              </CardHeader>
+              <FormGrid columns={2}>
+                <Input
+                  label="Probationary Notice"
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={probationNoticeDays}
+                  onChange={(e) => setProbationNoticeDays(parseInt(e.target.value, 10) || 15)}
+                  helperText="Applicable during probation period"
+                />
+                <Input
+                  label="Confirmed Employee Notice"
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={confirmedNoticeDays}
+                  onChange={(e) => setConfirmedNoticeDays(parseInt(e.target.value, 10) || 60)}
+                  helperText="Standard notice after confirmation"
+                />
+                <Input
+                  label="Leadership / Executive Notice"
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={leadershipNoticeDays}
+                  onChange={(e) => setLeadershipNoticeDays(parseInt(e.target.value, 10) || 90)}
+                  helperText="For senior leadership & executives"
+                />
+              </FormGrid>
+            </Stack>
+          </Card>
 
-          <FormSection title="Notice Durations (Days)">
-            <FormGrid columns={3}>
-              <Input
-                label="Probationary Notice"
-                type="number"
-                min={0}
-                max={365}
-                value={probationNoticeDays}
-                onChange={(e) => setProbationNoticeDays(parseInt(e.target.value, 10) || 15)}
-              />
-              <Input
-                label="Confirmed Employee Notice"
-                type="number"
-                min={0}
-                max={365}
-                value={confirmedNoticeDays}
-                onChange={(e) => setConfirmedNoticeDays(parseInt(e.target.value, 10) || 60)}
-              />
-              <Input
-                label="Leadership / Executive Notice"
-                type="number"
-                min={0}
-                max={365}
-                value={leadershipNoticeDays}
-                onChange={(e) => setLeadershipNoticeDays(parseInt(e.target.value, 10) || 90)}
-              />
-            </FormGrid>
-          </FormSection>
-
-          <FormSection title="Settlement Rules & Windows">
-            <FormGrid columns={2}>
+          <Card variant="flat" padding="lg">
+            <Stack gap="md">
+              <CardHeader>
+                <CardTitle>Settlement Rules &amp; Windows</CardTitle>
+              </CardHeader>
               <Input
                 label="Resignation Withdrawal Window (Days)"
                 type="number"
@@ -212,103 +259,203 @@ export function OffboardingClearanceTab({
                 onChange={(e) =>
                   setResignationWithdrawalWindowDays(parseInt(e.target.value, 10) || 7)
                 }
+                helperText="Days an employee has to retract resignation before processing"
               />
-            </FormGrid>
-            <Grid columns={2} gap="md">
+              <Divider />
               <Switch
-                label="Allow Notice Buyout (Pay or deduct salary in lieu of shortfall days)"
+                label="Allow Notice Buyout"
                 checked={allowNoticeBuyout}
                 onChange={(e) => setAllowNoticeBuyout(e.target.checked)}
               />
               <Switch
-                label="Allow Unused Leave Offset (Offset accrued leaves against remaining notice)"
+                label="Allow Unused Leave Offset"
                 checked={allowLeaveOffset}
                 onChange={(e) => setAllowLeaveOffset(e.target.checked)}
               />
-            </Grid>
-          </FormSection>
+            </Stack>
+          </Card>
         </Stack>
-      </Card>
 
+        <Card variant="flat" padding="lg">
+          <Stack gap="md">
+            <CardHeader>
+              <CardTitle>Notice Matrix &amp; Settlement Summary</CardTitle>
+            </CardHeader>
+
+            <Stack gap="sm">
+              {[
+                {
+                  label: 'Probationary Notice',
+                  sub: 'During probation period',
+                  days: probationNoticeDays,
+                },
+                {
+                  label: 'Confirmed Notice',
+                  sub: 'Standard confirmed employees',
+                  days: confirmedNoticeDays,
+                },
+                {
+                  label: 'Leadership Notice',
+                  sub: 'Executive & leadership roles',
+                  days: leadershipNoticeDays,
+                },
+              ].map((row) => (
+                <Stack key={row.label} gap="xs">
+                  <Inline justify="between" align="center">
+                    <strong>{row.label}</strong>
+                    <strong>{row.days} Days</strong>
+                  </Inline>
+                  <svg
+                    viewBox="0 0 240 6"
+                    width="100%"
+                    height="6"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <rect x="0" y="0" width="240" height="6" rx="3" fill="#e2e8f0" />
+                    <rect
+                      x="0"
+                      y="0"
+                      width={Math.max(8, Math.round((row.days / maxNotice) * 240))}
+                      height="6"
+                      rx="3"
+                      fill="#6c2bd9"
+                    />
+                  </svg>
+                  <CardDescription>{row.sub}</CardDescription>
+                </Stack>
+              ))}
+            </Stack>
+
+            <Divider />
+
+            <Stack gap="sm">
+              <Inline justify="between" align="center">
+                <CardDescription>Withdrawal Window</CardDescription>
+                <strong>{resignationWithdrawalWindowDays} Days</strong>
+              </Inline>
+              <Inline justify="between" align="center">
+                <CardDescription>Notice Buyout</CardDescription>
+                <Badge variant={allowNoticeBuyout ? 'success' : 'neutral'}>
+                  {allowNoticeBuyout ? 'Permitted' : 'Disallowed'}
+                </Badge>
+              </Inline>
+              <Inline justify="between" align="center">
+                <CardDescription>Unused Leave Offset</CardDescription>
+                <Badge variant={allowLeaveOffset ? 'success' : 'neutral'}>
+                  {allowLeaveOffset ? 'Permitted' : 'Disallowed'}
+                </Badge>
+              </Inline>
+              <Inline justify="between" align="center">
+                <CardDescription>Policy Status</CardDescription>
+                <Badge variant="success">Active</Badge>
+              </Inline>
+            </Stack>
+          </Stack>
+        </Card>
+      </Grid>
+
+      {/* 2. Department Clearance Checklist Templates */}
       <Toolbar
+        left={
+          <Inline gap="sm" align="center">
+            <h2 className="bezent-att-trends-title">Department Clearance Checklist Templates</h2>
+            <Badge variant="info">{mandatoryCount} mandatory tasks</Badge>
+          </Inline>
+        }
         right={
-          <Button variant="primary" onClick={handleSavePolicy} disabled={savingPolicy}>
-            <BezentIcon name="check" size={16} />
-            {savingPolicy ? 'Saving...' : 'Save Notice Policy'}
+          <Button
+            variant="primary"
+            size="sm"
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            leftIcon={<BezentIcon name="plus" size={14} />}
+          >
+            Add Checklist Item
           </Button>
         }
       />
 
-      {/* Clearance Checklist Templates Card */}
-      <Card variant="default" padding="lg">
-        <Stack gap="md">
-          <CardHeader>
-            <div>
-              <CardTitle>Department Clearance Checklist Templates</CardTitle>
-              <CardDescription>
-                Define mandatory handover tasks across IT, Administration, Finance, and HR before
-                Full & Final (F&F) settlement.
-              </CardDescription>
-            </div>
-            <Button variant="secondary" onClick={() => setShowAddModal(true)}>
-              <BezentIcon name="plus" size={16} />
-              Add Checklist Item
-            </Button>
-          </CardHeader>
-
+      <Toolbar
+        left={
           <Tabs
             items={deptTabs}
             activeId={deptFilter}
             onChange={(id) => setDeptFilter(id as typeof deptFilter)}
-            variant="underline"
+            variant="pills"
           />
+        }
+        right={
+          <Input
+            value={taskSearch}
+            onChange={(e) => setTaskSearch(e.target.value)}
+            placeholder="Filter tasks..."
+            size="sm"
+          />
+        }
+      />
 
-          <Table>
-            <TableHead>
+      <Card variant="flat" padding="none">
+        <Table hoverable>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Order</TableHeaderCell>
+              <TableHeaderCell>Department</TableHeaderCell>
+              <TableHeaderCell>Task Title &amp; Description</TableHeaderCell>
+              <TableHeaderCell>Type</TableHeaderCell>
+              <TableHeaderCell align="right">Actions</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {filteredTemplates.length === 0 ? (
               <TableRow>
-                <TableHeaderCell>Department</TableHeaderCell>
-                <TableHeaderCell>Task Title</TableHeaderCell>
-                <TableHeaderCell>Description</TableHeaderCell>
-                <TableHeaderCell>Type</TableHeaderCell>
-                <TableHeaderCell>Display Order</TableHeaderCell>
-                <TableHeaderCell>Actions</TableHeaderCell>
+                <TableCell colSpan={5}>
+                  <EmptyState
+                    title="No clearance tasks found"
+                    description="Adjust the department filter or add a new clearance checklist item."
+                  />
+                </TableCell>
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredTemplates.map((item) => (
+            ) : (
+              filteredTemplates.map((item) => (
                 <TableRow key={item.id}>
+                  <TableCell>
+                    <Badge variant="neutral">#{item.displayOrder}</Badge>
+                  </TableCell>
                   <TableCell>
                     <Badge variant="info">{item.department.toUpperCase()}</Badge>
                   </TableCell>
                   <TableCell>
-                    <strong>{item.itemTitle}</strong>
+                    <Stack gap="none">
+                      <strong>{item.itemTitle}</strong>
+                      {item.description && <CardDescription>{item.description}</CardDescription>}
+                    </Stack>
                   </TableCell>
-                  <TableCell>{item.description || '—'}</TableCell>
                   <TableCell>
                     {item.isMandatory ? (
-                      <Badge variant="danger">Mandatory (Blocks F&F)</Badge>
+                      <Badge variant="danger">Mandatory (Blocks F&amp;F)</Badge>
                     ) : (
                       <Badge variant="neutral">Optional</Badge>
                     )}
                   </TableCell>
-                  <TableCell>{item.displayOrder}</TableCell>
-                  <TableCell>
-                    <Inline gap="xs">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDeleteClearanceItem(item.id, item.itemTitle)}
-                      >
+                  <TableCell align="right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      onClick={() => void handleDeleteClearanceItem(item.id, item.itemTitle)}
+                    >
+                      <Inline gap="xs" align="center" wrap={false}>
                         <BezentIcon name="trash" size={14} />
-                        Delete
-                      </Button>
-                    </Inline>
+                        <span>Delete</span>
+                      </Inline>
+                    </Button>
                   </TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Stack>
+              ))
+            )}
+          </TableBody>
+        </Table>
       </Card>
 
       {/* Add Clearance Checklist Modal */}
@@ -374,3 +521,5 @@ export function OffboardingClearanceTab({
     </Stack>
   );
 }
+
+export default OffboardingClearanceTab;

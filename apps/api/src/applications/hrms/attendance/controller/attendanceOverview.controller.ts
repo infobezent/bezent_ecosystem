@@ -29,6 +29,8 @@ export class AttendanceOverviewController {
         endDate: typeof req.query.endDate === 'string' ? req.query.endDate : undefined,
         departmentId:
           typeof req.query.departmentId === 'string' ? req.query.departmentId : undefined,
+        branchId: typeof req.query.branchId === 'string' ? req.query.branchId : undefined,
+        shiftId: typeof req.query.shiftId === 'string' ? req.query.shiftId : undefined,
       };
 
       const data = await this.service.getCombinedOverview(

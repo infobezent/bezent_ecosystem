@@ -385,12 +385,26 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
 
   const handleStartBreak = useCallback(
     async (breakType: 'tea' | 'lunch' | 'personal' = 'tea', notes?: string): Promise<boolean> => {
+      const safeBreakType =
+        breakType === 'tea' || breakType === 'lunch' || breakType === 'personal'
+          ? breakType
+          : 'tea';
+      const safeNotes = typeof notes === 'string' ? notes : undefined;
       setPunchLoading(true);
       setPunchError(null);
       setPunchSuccess(null);
       try {
-        await essApi.startBreak({ breakType, notes });
-        setPunchSuccess(`Started ${breakType} break.`);
+        await executePunchWithLocation((deviceMetadata) =>
+          essApi.startBreak({
+            breakType: safeBreakType,
+            notes: safeNotes,
+            deviceMetadata: {
+              ...(deviceMetadata ?? {}),
+              source: 'web',
+            },
+          }),
+        );
+        setPunchSuccess(`Started ${safeBreakType} break.`);
         if (onRefresh) {
           await onRefresh();
         }
@@ -407,11 +421,20 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
 
   const handleEndBreak = useCallback(
     async (notes?: string): Promise<boolean> => {
+      const safeNotes = typeof notes === 'string' ? notes : undefined;
       setPunchLoading(true);
       setPunchError(null);
       setPunchSuccess(null);
       try {
-        await essApi.endBreak({ notes });
+        await executePunchWithLocation((deviceMetadata) =>
+          essApi.endBreak({
+            notes: safeNotes,
+            deviceMetadata: {
+              ...(deviceMetadata ?? {}),
+              source: 'web',
+            },
+          }),
+        );
         setPunchSuccess('Break ended. Back to work!');
         if (onRefresh) {
           await onRefresh();

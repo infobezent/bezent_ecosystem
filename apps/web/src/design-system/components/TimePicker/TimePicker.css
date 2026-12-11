@@ -122,6 +122,42 @@
   user-select: none;
 }
 
+/* 12h AM/PM Segmented Toggle */
+.bezent-time-meridiem-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 2px;
+  background: var(--bg-surface-secondary, #f1f5f9);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 6px;
+}
+
+.bezent-time-meridiem-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.bezent-time-meridiem-btn:hover:not(:disabled):not(.is-active) {
+  color: var(--text-primary, #0f172a);
+}
+
+.bezent-time-meridiem-btn.is-active {
+  background: #1a73e8;
+  color: #ffffff;
+}
+
 /* Stepper buttons (▲ / ▼) */
 .bezent-time-steppers {
   display: flex;
@@ -159,4 +195,304 @@
 .bezent-time-step-btn:active {
   background: #d2e3fc;
   color: #115e59;
+}
+
+/* ── Clock Trigger & Material Analog Clock Popover ── */
+.bezent-time-picker-wrapper {
+  position: relative;
+}
+
+.bezent-time-picker-trigger {
+  width: 100%;
+  height: var(--input-height, 42px);
+  padding: 0 12px;
+  border: 1px solid var(--border-default, #dadce0);
+  border-radius: 8px;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #0f172a);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.bezent-time-picker-trigger:hover:not(:disabled) {
+  border-color: var(--border-hover, #94a3b8);
+}
+
+.bezent-time-picker-trigger.is-open,
+.bezent-time-picker-trigger:focus-visible {
+  outline: none;
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.14);
+}
+
+.bezent-time-picker-trigger__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bezent-time-picker-trigger__icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary, #64748b);
+}
+
+.bezent-time-picker-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #64748b);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.bezent-time-picker-icon-btn:hover:not(:disabled) {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.bezent-time-clock-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-popover, 1100);
+  width: 232px;
+  padding: 12px 14px 10px;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 10px;
+  box-shadow:
+    0 16px 36px -8px rgba(15, 23, 42, 0.22),
+    0 4px 12px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.bezent-time-clock-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary, #64748b);
+}
+
+.bezent-time-clock-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bezent-time-clock-box {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  background: var(--bg-surface-secondary, #eef1f6);
+  color: var(--text-primary, #0f172a);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  cursor: text;
+  box-sizing: border-box;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.bezent-time-clock-box.is-active,
+.bezent-time-clock-box:focus {
+  background: #ede9fe;
+  border-color: #7c3aed;
+  color: #6d28d9;
+}
+
+.bezent-time-clock-colon {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+  line-height: 1;
+}
+
+.bezent-time-clock-ampm {
+  display: flex;
+  flex-direction: column;
+  width: 38px;
+  height: 42px;
+  border: 1px solid var(--border-default, #cbd5e1);
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.bezent-time-clock-ampm-btn {
+  flex: 1;
+  border: none;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-secondary, #64748b);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.bezent-time-clock-ampm-btn + .bezent-time-clock-ampm-btn {
+  border-top: 1px solid var(--border-default, #cbd5e1);
+}
+
+.bezent-time-clock-ampm-btn.is-active {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.bezent-time-clock-dial {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--bg-surface-secondary, #eceef2);
+}
+
+.bezent-time-clock-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bezent-time-clock-center-dot,
+.bezent-time-clock-knob {
+  fill: #7c3aed;
+}
+
+.bezent-time-clock-hand {
+  stroke: #7c3aed;
+  stroke-width: 2;
+}
+
+.bezent-time-clock-num {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-primary, #0f172a);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.14s ease;
+}
+
+.bezent-time-clock-num.is-selected {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.bezent-time-clock-pos-0 {
+  left: 50%;
+  top: 12.73%;
+}
+.bezent-time-clock-pos-1 {
+  left: 68.64%;
+  top: 17.72%;
+}
+.bezent-time-clock-pos-2 {
+  left: 82.28%;
+  top: 31.36%;
+}
+.bezent-time-clock-pos-3 {
+  left: 87.27%;
+  top: 50%;
+}
+.bezent-time-clock-pos-4 {
+  left: 82.28%;
+  top: 68.64%;
+}
+.bezent-time-clock-pos-5 {
+  left: 68.64%;
+  top: 82.28%;
+}
+.bezent-time-clock-pos-6 {
+  left: 50%;
+  top: 87.27%;
+}
+.bezent-time-clock-pos-7 {
+  left: 31.36%;
+  top: 82.28%;
+}
+.bezent-time-clock-pos-8 {
+  left: 17.72%;
+  top: 68.64%;
+}
+.bezent-time-clock-pos-9 {
+  left: 12.73%;
+  top: 50%;
+}
+.bezent-time-clock-pos-10 {
+  left: 17.72%;
+  top: 31.36%;
+}
+.bezent-time-clock-pos-11 {
+  left: 31.36%;
+  top: 17.72%;
+}
+
+.bezent-time-clock-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bezent-time-clock-footer-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #6d28d9;
+  cursor: pointer;
+}
+
+.bezent-time-clock-footer-btn:hover {
+  background: #ede9fe;
 }

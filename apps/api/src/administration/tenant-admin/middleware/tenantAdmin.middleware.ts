@@ -87,7 +87,7 @@ export async function requireTenantAdmin(
 
     // Verify tenant exists and is active
     const tenant = await tenantRepository.findById(targetAdmin.tenantId);
-    if (!tenant || tenant.status === 'suspended' || tenant.status === 'archived') {
+    if (!tenant || tenant.status !== 'active') {
       throw new ForbiddenError('Tenant account is not active', 'TENANT_NOT_ACTIVE');
     }
 
@@ -123,7 +123,12 @@ export async function requireTenantAdminCompanyContext(
       throw new UnauthorizedError('Tenant Admin context must be resolved first');
     }
 
-    const rawCompanyId = req.params.companyId || req.headers['x-company-id'] || req.query.companyId;
+    const bodyCompanyId =
+      typeof req.body === 'object' && req.body !== null
+        ? (req.body as Record<string, unknown>).companyId
+        : undefined;
+    const rawCompanyId =
+      req.params.companyId || req.headers['x-company-id'] || req.query.companyId || bodyCompanyId;
     const companyId =
       typeof rawCompanyId === 'string'
         ? rawCompanyId.trim()

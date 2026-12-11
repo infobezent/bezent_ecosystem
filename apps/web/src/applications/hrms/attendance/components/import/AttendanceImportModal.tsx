@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Modal } from '../../../../../design-system';
+import { Modal, Button, BezentIcon } from '../../../../../design-system';
 import { AttendanceImportStepUpload } from './AttendanceImportStepUpload';
 import { AttendanceImportStepValidationPreview } from './AttendanceImportStepValidationPreview';
 import { AttendanceImportStepProcessing } from './AttendanceImportStepProcessing';
@@ -10,6 +10,7 @@ import {
   processPunchImport,
   type PunchValidationSummary,
   type ProcessPunchImportResult,
+  type PunchImportOptions,
 } from '../../api/attendanceImportApi';
 
 export interface AttendanceImportModalProps {
@@ -32,6 +33,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [summary, setSummary] = useState<PunchValidationSummary | null>(null);
   const [result, setResult] = useState<ProcessPunchImportResult | null>(null);
+  const [options, setOptions] = useState<PunchImportOptions | undefined>(undefined);
 
   const handleClose = () => {
     // Reset state on modal close
@@ -39,14 +41,16 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
     setValidationError(null);
     setSummary(null);
     setResult(null);
+    setOptions(undefined);
     onClose();
   };
 
-  const handleFileValidated = async (file: File) => {
+  const handleFileValidated = async (file: File, opts?: PunchImportOptions) => {
     try {
       setIsValidating(true);
       setValidationError(null);
-      const res = await validatePunchImportFile(file);
+      setOptions(opts);
+      const res = await validatePunchImportFile(file, opts);
       setSummary(res);
       setStep('preview');
     } catch (err: unknown) {
@@ -63,7 +67,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
     try {
       setIsProcessing(true);
       setStep('processing');
-      const res = await processPunchImport(summary.fileName, summary.rows);
+      const res = await processPunchImport(summary.fileName, summary.rows, options);
       setResult(res);
       setStep('results');
       onImportSuccess?.(res);
@@ -88,11 +92,24 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
       case 'upload':
         return 'Import Attendance Punches';
       case 'preview':
-        return 'Punch Import — Validation & Preview';
+        return 'Punch Import — Data Validation & Preview';
       case 'processing':
-        return 'Importing Punches...';
+        return 'Importing Attendance Punches...';
       case 'results':
-        return 'Import Results & Summary';
+        return 'Punch Import Results & Summary';
+    }
+  };
+
+  const getDescription = () => {
+    switch (step) {
+      case 'upload':
+        return 'Upload biometric terminal logs or attendance punch spreadsheets to reconcile workforce attendance.';
+      case 'preview':
+        return 'Review automated validation results, punch directions, and verify records before importing.';
+      case 'processing':
+        return 'Ingesting verified biometric punches and updating daily attendance in organization database.';
+      case 'results':
+        return 'Summary of synchronized punch logs and automatically reconciled daily attendance.';
     }
   };
 
@@ -101,7 +118,16 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
       isOpen={isOpen}
       onClose={handleClose}
       title={getTitle()}
-      size={step === 'preview' ? 'lg' : 'md'}
+      description={getDescription()}
+      size="2xl"
+      headerActions={
+        step === 'preview' ? (
+          <Button variant="ghost" size="sm" onClick={() => setStep('upload')}>
+            <BezentIcon name="chevronLeft" size={14} />
+            Back
+          </Button>
+        ) : undefined
+      }
     >
       {step === 'upload' && (
         <AttendanceImportStepUpload

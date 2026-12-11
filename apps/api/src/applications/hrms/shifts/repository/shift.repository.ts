@@ -24,6 +24,7 @@ import type {
   EnrichedShiftAssignment,
 } from '../types/shift.types.js';
 import { timeToMinutes } from '../validation/shift.schema.js';
+import { DEFAULT_COMPANY_SHIFTS } from '../../attendance/repository/attendanceSettings.repository.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -70,7 +71,35 @@ export class ShiftRepository {
         ),
       )
       .limit(1);
-    return row ?? null;
+    if (row) return row;
+
+    const defaultShift = DEFAULT_COMPANY_SHIFTS.find((s) => s.id === id);
+    if (defaultShift) {
+      const now = new Date();
+      return {
+        id: defaultShift.id,
+        tenantId,
+        companyId,
+        name: defaultShift.name,
+        code: defaultShift.code,
+        description: defaultShift.description ?? null,
+        startTime: defaultShift.startTime,
+        endTime: defaultShift.endTime,
+        workingDays: defaultShift.workingDays,
+        breakMinutes: defaultShift.breakMinutes,
+        lunchMinutes: defaultShift.lunchMinutes,
+        graceMinutes: defaultShift.graceMinutes,
+        isOvernight: defaultShift.isOvernight,
+        color: defaultShift.color ?? '#2563EB',
+        isActive: defaultShift.isActive,
+        createdBy: null,
+        updatedBy: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
+    return null;
   }
 
   async getShiftByCode(
@@ -133,6 +162,36 @@ export class ShiftRepository {
       .orderBy(asc(hrmsShifts.name))
       .limit(limit)
       .offset(offset);
+
+    // If database table has no shift records yet, provide company default shifts
+    if (items.length === 0 && offset === 0 && !query.search && query.status !== 'inactive') {
+      const now = new Date();
+      const defaultShifts: HrmsShift[] = DEFAULT_COMPANY_SHIFTS.map((s) => ({
+        id: s.id,
+        tenantId,
+        companyId,
+        name: s.name,
+        code: s.code,
+        description: s.description ?? null,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        workingDays: s.workingDays,
+        breakMinutes: s.breakMinutes,
+        lunchMinutes: s.lunchMinutes,
+        graceMinutes: s.graceMinutes,
+        isOvernight: s.isOvernight,
+        color: s.color ?? '#2563EB',
+        isActive: s.isActive,
+        createdBy: null,
+        updatedBy: null,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      return {
+        items: defaultShifts,
+        total: defaultShifts.length,
+      };
+    }
 
     return {
       items,

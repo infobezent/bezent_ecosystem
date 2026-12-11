@@ -6,6 +6,7 @@ import {
   FormField,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
@@ -250,10 +251,9 @@ export function CreateJobModal({
               </FormField>
 
               <FormField label="Target Close Date" required>
-                <Input
-                  type="date"
+                <LocaleDatePicker
                   value={targetCloseDate}
-                  onChange={(e) => setTargetCloseDate(e.target.value)}
+                  onChange={(val) => setTargetCloseDate(val)}
                 />
               </FormField>
 

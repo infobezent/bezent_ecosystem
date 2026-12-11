@@ -62,7 +62,7 @@ describe('BEZENT HRMS — Attendance Exceptions V1.0 Frontend Page', () => {
     });
   });
 
-  it('renders PageHeader with compact title and breadcrumbs', () => {
+  it('renders clean Exceptions PageHeader without eyebrow or subtitle, plus Export action', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttendanceExceptionsPage />
@@ -70,8 +70,8 @@ describe('BEZENT HRMS — Attendance Exceptions V1.0 Frontend Page', () => {
     );
 
     expect(html).toContain('Exceptions');
-    expect(html).toContain('Attendance › Exceptions');
-    expect(html).toContain('bezent-date-range-trigger');
+    expect(html).not.toContain('Attendance › Exceptions');
+    expect(html).not.toContain('Review, assign and resolve attendance exceptions.');
     expect(html).toContain('Export');
   });
 
@@ -90,14 +90,33 @@ describe('BEZENT HRMS — Attendance Exceptions V1.0 Frontend Page', () => {
     expect(html).toContain('Resolved today');
   });
 
-  it('renders primary filter bar controls and quick date presets', () => {
+  it('renders compact toolbar, push drawer layout, clean single-line columns, and Eye actions', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttendanceExceptionsPage />
       </MemoryRouter>,
     );
 
+    const headerStart = html.indexOf('bezent-page-header');
+    const toolbarStart = html.indexOf('bezent-att-directory-toolbar');
+    expect(toolbarStart).toBeGreaterThan(headerStart);
+
+    const searchIdx = html.indexOf('bezent-att-search', toolbarStart);
+    const filterIdx = html.indexOf('aria-label="Filters"', toolbarStart);
+    const resetIdx = html.indexOf('aria-label="Reset all active filters"', toolbarStart);
+    const dateIdx = html.indexOf('bezent-att-toolbar-date', toolbarStart);
     expect(html).toContain('Search employee, ID or case');
-    expect(html).toContain('Filters');
+    expect(searchIdx).toBeGreaterThan(toolbarStart);
+    expect(filterIdx).toBeGreaterThan(searchIdx);
+    expect(resetIdx).toBeGreaterThan(filterIdx);
+    expect(dateIdx).toBeGreaterThan(resetIdx);
+    expect(html.slice(dateIdx)).toContain('bezent-date-range-trigger');
+
+    expect(html).toContain('bezent-att-workspace-layout');
+    expect(html).toContain('bezent-att-table-container');
+    expect(html).toContain('bezent-att-col--actions-single');
+    expect(html).not.toContain('>Related Record<');
+    expect(html).not.toContain('>Filters<');
+    expect(html).not.toContain('>Reset Filters<');
   });
 });

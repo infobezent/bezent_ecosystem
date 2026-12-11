@@ -3,7 +3,6 @@ import { authorizedFetch } from '../../../../platform/auth';
 
 const API_BASE = `${appConfig.apiBaseUrl}/ess`;
 
-export const PLATFORM_TOKEN_KEY = 'bezent_platform_token';
 export const ACTIVE_COMPANY_KEY = 'bezent_active_company_id';
 
 /* ── Domain Types ─────────────────────────────────────────────────── */
@@ -112,6 +111,13 @@ export interface EssTodayAttendance {
   isOnBreak?: boolean;
   currentBreakType?: string | null;
   currentBreakStartTime?: string | null;
+  breakAllowanceMinutes?: number;
+  scheduledBreakLabel?: string | null;
+  nextScheduledBreak?: {
+    label: string;
+    startTime: string;
+    durationMinutes: number;
+  } | null;
   shift?: EssShiftDetails;
   punches?: EssPunchEvent[];
   timezone?: string;
@@ -319,6 +325,12 @@ export interface EssDashboardData {
   upcomingHolidays: Array<{ name: string; date: string; dayOfWeek: string }>;
 }
 
+export interface EssLeaveAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+}
+
 export interface EssLeaveRequest {
   id: string;
   leaveTypeId: string;
@@ -330,6 +342,10 @@ export interface EssLeaveRequest {
   totalDays: number;
   session: EssHalfDaySession | null;
   reason: string;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSizeBytes?: number | null;
+  attachmentUrl?: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   createdAt: string;
   updatedAt: string;
@@ -403,7 +419,13 @@ export interface EssDocument {
 export interface EssRequest {
   id: string;
   requestType:
-    'profile_change' | 'attendance_regularization' | 'document_request' | 'general_service';
+    | 'profile_change'
+    | 'attendance_regularization'
+    | 'on_duty'
+    | 'overtime'
+    | 'comp_off'
+    | 'document_request'
+    | 'general_service';
   subject: string;
   details: Record<string, unknown>;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -547,14 +569,13 @@ export interface EssFullProfile {
 
 /* ── HTTP client ──────────────────────────────────────────────────── */
 
+// Authentication travels via the HttpOnly session cookie (ADR-018), carried
+// automatically by authorizedFetch's credentials: 'include'.
 function getHeaders(): Record<string, string> {
-  const token =
-    typeof localStorage !== 'undefined' ? localStorage.getItem(PLATFORM_TOKEN_KEY) : null;
   const companyId =
     typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_COMPANY_KEY) : null;
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
   if (companyId) headers['X-Company-Id'] = companyId;
   return headers;
 }
@@ -662,12 +683,16 @@ export const essApi = {
       method: 'POST',
       body: JSON.stringify(payload ?? {}),
     }),
-  startBreak: (payload: { breakType?: 'tea' | 'lunch' | 'personal'; notes?: string }) =>
+  startBreak: (payload: {
+    breakType?: 'tea' | 'lunch' | 'personal';
+    notes?: string;
+    deviceMetadata?: PunchDeviceMetadata;
+  }) =>
     req<{ message: string; punch: EssPunchEvent }>('/attendance/break-start', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  endBreak: (payload?: { notes?: string }) =>
+  endBreak: (payload?: { notes?: string; deviceMetadata?: PunchDeviceMetadata }) =>
     req<{ message: string; punch: EssPunchEvent }>('/attendance/break-end', {
       method: 'POST',
       body: JSON.stringify(payload || {}),
@@ -719,6 +744,7 @@ export const essApi = {
     endDate: string;
     reason: string;
     session?: EssHalfDaySession | null;
+    attachment?: EssLeaveAttachmentInput | null;
   }) =>
     req<{ id: string; totalDays: string }>('/leave/apply', {
       method: 'POST',

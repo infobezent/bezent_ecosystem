@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { isTransientAuthError, classifyAuthError } from '../AuthProvider';
 import { AuthApiError } from '../authApi';
-import { setSessionToken, getSessionToken, SESSION_TOKEN_KEY } from '../session';
+import { getActiveCompanyId, setActiveCompanyId } from '../session';
 
 // Provide browser globals
 const store = new Map<string, string>();
@@ -105,15 +105,16 @@ describe('Session Restore Transient Recovery Logic', () => {
     });
   });
 
-  describe('Session Token Preservation across Failures', () => {
-    it('retains the session token in localStorage across temporary failures', () => {
-      const token = 'persisted_session_token_xyz';
-      setSessionToken(token);
+  // The session itself is an HttpOnly cookie now (ADR-018 / security hardening):
+  // the client has nothing to read or persist for it, so there is no longer a
+  // client-side token to assert on here. What the client still keeps across a
+  // transient failure is the user's selected company (non-sensitive UI state);
+  // only an explicit 401 (via AuthProvider.endSession) clears it.
+  describe('Active company selection preserved across transient failures', () => {
+    it('keeps the selected company through a transient-error classification', () => {
+      setActiveCompanyId('comp_persisted');
+      expect(getActiveCompanyId()).toBe('comp_persisted');
 
-      expect(getSessionToken()).toBe(token);
-      expect(localStorageMock.getItem(SESSION_TOKEN_KEY)).toBe(token);
-
-      // Simulating a transient DB outage error: token MUST NOT be deleted
       const transientErr = new AuthApiError(
         'Database service is unavailable',
         500,
@@ -121,17 +122,16 @@ describe('Session Restore Transient Recovery Logic', () => {
       );
       expect(isTransientAuthError(transientErr)).toBe(true);
 
-      // Verify token remains intact
-      expect(getSessionToken()).toBe(token);
+      // A transient classification must never, by itself, clear client state.
+      expect(getActiveCompanyId()).toBe('comp_persisted');
     });
 
-    it('clears the session token only on explicit 401 sign-out or session end', () => {
-      const token = 'token_to_clear';
-      setSessionToken(token);
-      expect(getSessionToken()).toBe(token);
+    it('clears the selected company when the session ends', () => {
+      setActiveCompanyId('comp_to_clear');
+      expect(getActiveCompanyId()).toBe('comp_to_clear');
 
-      setSessionToken(null);
-      expect(getSessionToken()).toBeNull();
+      setActiveCompanyId(null);
+      expect(getActiveCompanyId()).toBeNull();
     });
   });
 });

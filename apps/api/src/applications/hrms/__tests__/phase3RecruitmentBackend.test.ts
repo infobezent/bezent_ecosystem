@@ -401,6 +401,16 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
         }
         return Promise.resolve(null);
       }),
+      getDepartmentNameMap: vi.fn().mockResolvedValue(new Map([['dept_eng', 'Engineering']])),
+      getEmployeeNameMap: vi.fn().mockResolvedValue(
+        new Map([
+          ['emp_hm_01', 'Test Employee'],
+          ['emp_rec_01', 'Test Employee'],
+          ['emp_int_01', 'Test Employee'],
+        ]),
+      ),
+      getCandidatesByIds: vi.fn().mockResolvedValue([sampleCandidate]),
+      getRequisitionsByIds: vi.fn().mockResolvedValue([sampleRequisition]),
     };
 
     service = new RecruitmentService(mockRepo as RecruitmentRepository, auditService);

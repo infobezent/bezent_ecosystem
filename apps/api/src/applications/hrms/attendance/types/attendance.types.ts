@@ -49,6 +49,8 @@ export interface CheckInInput {
   deviceMetadata?: Record<string, unknown>;
   /** Set by the server from the request, never from the client body. */
   clientIp?: string;
+  verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+  strictChannelValidation?: boolean;
 }
 
 export interface RegularizeAttendanceInput {
@@ -100,6 +102,7 @@ export interface CalculationInput {
   checkOutTime: string | null;
   schedule: ShiftSchedule;
   policy: AttendancePolicy;
+  actualBreakMinutes?: number;
   isOnApprovedLeave?: boolean;
   isOnApprovedOd?: boolean;
   isHoliday?: boolean;
@@ -111,6 +114,7 @@ export interface CalculationResult {
   status: AttendanceStatus;
   processingState: AttendanceProcessingState;
   workedMinutes: number;
+  breakMinutes?: number;
   lateMinutes: number;
   earlyMinutes: number;
   isLate: boolean;
@@ -138,6 +142,7 @@ export interface DailyAttendanceItem {
   processingState?: DailyAttendanceProcessingState;
   workLocation: string;
   workedMinutes: number;
+  breakMinutes?: number;
   lateMinutes: number;
   earlyMinutes: number;
   isLate: boolean;
@@ -169,6 +174,13 @@ export interface DailyLogSummaryCounters {
 export interface DailyLogFilter {
   date: string;
   employeeId?: string;
+  /**
+   * Restricts results to employees whose reportingManagerId matches this
+   * employee id. Set by the controller for callers who hold only
+   * hrms.attendance.regularize (not .correct) -- team scope, not company-wide
+   * (audit finding C4).
+   */
+  reportingManagerEmployeeId?: string;
   departmentId?: string;
   status?: string;
   search?: string;
@@ -391,8 +403,10 @@ export interface PunchLogFilter {
   validationStatus?: string;
   punchType?: string;
   processingState?: string;
+  result?: string;
   departmentId?: string;
   locationId?: string;
+  device?: string;
   deviceId?: string;
   importBatchId?: string;
   syncJobId?: string;
@@ -790,6 +804,25 @@ export interface OnDutyRulesConfig {
   countAsPresent?: boolean;
 }
 
+export interface ScheduledBreakWindow {
+  id: string;
+  label: string;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+}
+
+export interface AutoBreakConfig {
+  enableAutoDeduction?: boolean;
+  minWorkHoursForAutoDeduction?: number;
+  autoDeductionMinutes?: number;
+  enableAutoEndBreak?: boolean;
+  maxBreakDurationMinutes?: number;
+  autoEndBreakOnCheckOut?: boolean;
+  enableScheduledWindows?: boolean;
+  scheduledWindows?: ScheduledBreakWindow[];
+}
+
 export interface ClassificationRulesConfig {
   thresholdMode?: 'fixed_hours' | 'percentage_of_shift';
   fullDayPercentage?: number;
@@ -801,6 +834,7 @@ export interface ClassificationRulesConfig {
   workingHoursConfig?: WorkingHoursConfig;
   lateArrivalConfig?: LateArrivalConfig;
   earlyExitConfig?: EarlyExitConfig;
+  autoBreakConfig?: AutoBreakConfig;
 }
 
 export interface EffectivePolicyResolution {
@@ -1183,8 +1217,10 @@ export interface RegularizationSummaryCounters {
   pendingReview: number;
   underReview: number;
   awaitingInfo: number;
+  approved: number;
   approvedToday: number;
   applicationIssues: number;
+  rejected: number;
   rejectedToday: number;
 }
 

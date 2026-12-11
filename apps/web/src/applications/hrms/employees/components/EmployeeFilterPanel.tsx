@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { LocaleDatePicker } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { OrganizationMasters } from '../../api/organizationMastersApi';
 import type { EmploymentType, EmploymentStatus } from '../api/employeesApi';
@@ -262,33 +263,18 @@ export const EmployeeFilterPanel: React.FC<EmployeeFilterPanelProps> = ({
         <div className="bezent-filter-form-group--full">
           <label className="bezent-filter-label">Joining Date</label>
           <div className="bezent-filter-dates-grid">
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={15} />
-              </span>
-              <input
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="From date"
-                placeholder="From date"
-                value={draft.joiningDateFrom}
-                onChange={(e) => setDraft((prev) => ({ ...prev, joiningDateFrom: e.target.value }))}
-              />
-            </div>
-
-            <div className="bezent-filter-date-field">
-              <span className="bezent-filter-date-icon">
-                <BezentIcon name="calendar" size={15} />
-              </span>
-              <input
-                type="date"
-                className="bezent-filter-date-native-input"
-                aria-label="To date"
-                placeholder="To date"
-                value={draft.joiningDateTo}
-                onChange={(e) => setDraft((prev) => ({ ...prev, joiningDateTo: e.target.value }))}
-              />
-            </div>
+            <LocaleDatePicker
+              ariaLabel="From date"
+              placeholder="From date"
+              value={draft.joiningDateFrom}
+              onChange={(val) => setDraft((prev) => ({ ...prev, joiningDateFrom: val }))}
+            />
+            <LocaleDatePicker
+              ariaLabel="To date"
+              placeholder="To date"
+              value={draft.joiningDateTo}
+              onChange={(val) => setDraft((prev) => ({ ...prev, joiningDateTo: val }))}
+            />
           </div>
         </div>
       </div>

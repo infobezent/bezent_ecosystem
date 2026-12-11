@@ -184,6 +184,7 @@ export class AttendanceOverviewService {
     date: string,
     access?: CompanyAccess,
     user?: AuthenticatedUser,
+    filterParams?: { departmentId?: string; branchId?: string; shiftId?: string },
   ): Promise<TodayAttendanceKpis> {
     const { timezone, companyLocalToday } = await this.resolveTimezoneAndDate(
       tenantId,
@@ -206,6 +207,13 @@ export class AttendanceOverviewService {
       or(isNull(employees.lastWorkingDate), gte(employees.lastWorkingDate, date)),
       sql`(${employees.employmentStatus} NOT IN ('terminated', 'resigned') OR ${employees.lastWorkingDate} >= ${date})`,
     ];
+
+    if (filterParams?.departmentId) {
+      empConditions.push(eq(employees.departmentId, filterParams.departmentId));
+    }
+    if (filterParams?.branchId) {
+      empConditions.push(eq(employees.locationId, filterParams.branchId));
+    }
 
     if (scopedEmployeeIds && scopedEmployeeIds.length > 0) {
       empConditions.push(inArray(employees.id, scopedEmployeeIds));
@@ -483,6 +491,12 @@ export class AttendanceOverviewService {
       lte(employees.joiningDate, endDate),
       or(isNull(employees.lastWorkingDate), gte(employees.lastWorkingDate, startDate)),
     ];
+    if (params.departmentId) {
+      empConditions.push(eq(employees.departmentId, params.departmentId));
+    }
+    if (params.branchId) {
+      empConditions.push(eq(employees.locationId, params.branchId));
+    }
     if (scopedEmployeeIds && scopedEmployeeIds.length > 0) {
       empConditions.push(inArray(employees.id, scopedEmployeeIds));
     } else if (scopedEmployeeIds && scopedEmployeeIds.length === 0) {
@@ -691,6 +705,7 @@ export class AttendanceOverviewService {
     date: string,
     access?: CompanyAccess,
     user?: AuthenticatedUser,
+    filterParams?: { departmentId?: string; branchId?: string },
   ): Promise<DepartmentComparisonItem[]> {
     const { companyLocalToday } = await this.resolveTimezoneAndDate(tenantId, companyId, date);
     const { scopedEmployeeIds } = await this.resolveUserScope(tenantId, companyId, user, access);
@@ -713,6 +728,12 @@ export class AttendanceOverviewService {
       lte(employees.joiningDate, date),
       or(isNull(employees.lastWorkingDate), gte(employees.lastWorkingDate, date)),
     ];
+    if (filterParams?.departmentId) {
+      empConditions.push(eq(employees.departmentId, filterParams.departmentId));
+    }
+    if (filterParams?.branchId) {
+      empConditions.push(eq(employees.locationId, filterParams.branchId));
+    }
     if (scopedEmployeeIds && scopedEmployeeIds.length > 0) {
       empConditions.push(inArray(employees.id, scopedEmployeeIds));
     } else if (scopedEmployeeIds && scopedEmployeeIds.length === 0) {
@@ -1579,9 +1600,16 @@ export class AttendanceOverviewService {
 
     const [todayKpis, trends, departmentsList, actionQueue, processingHealth, monthlyReadiness] =
       await Promise.all([
-        this.getTodayKpis(tenantId, companyId, workDate, access, user),
+        this.getTodayKpis(tenantId, companyId, workDate, access, user, {
+          departmentId: params.departmentId,
+          branchId: params.branchId,
+          shiftId: params.shiftId,
+        }),
         this.getTrends(tenantId, companyId, { ...params, date: workDate }, access, user),
-        this.getDepartmentComparison(tenantId, companyId, workDate, access, user),
+        this.getDepartmentComparison(tenantId, companyId, workDate, access, user, {
+          departmentId: params.departmentId,
+          branchId: params.branchId,
+        }),
         this.getActionQueue(tenantId, companyId, access, user),
         this.getProcessingHealth(tenantId, companyId, workDate, access, user),
         this.getMonthlyPayrollReadiness(tenantId, companyId, month, access, user),

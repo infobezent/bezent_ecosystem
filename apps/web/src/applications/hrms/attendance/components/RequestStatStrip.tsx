@@ -4,6 +4,8 @@ export interface RequestStat {
   label: string;
   value: number | string;
   tone?: 'warning' | 'info' | 'success' | 'danger' | 'neutral';
+  /** Highlights the stat cell when representing the currently active quick filter. */
+  active?: boolean;
   /** Makes the stat a quick filter when provided. */
   onClick?: () => void;
   hint?: string;
@@ -15,8 +17,8 @@ interface RequestStatStripProps {
 }
 
 /**
- * One slim summary row for the Attendance request pages. Replaces a wall of KPI cards
- * with a single card of counts that still work as quick filters.
+ * One slim summary row for Attendance workspace pages. Replaces a wall of KPI cards
+ * with a single card of counts that also work as quick filters.
  */
 export const RequestStatStrip: React.FC<RequestStatStripProps> = ({
   stats,
@@ -40,7 +42,8 @@ export const RequestStatStrip: React.FC<RequestStatStripProps> = ({
         <button
           key={stat.label}
           type="button"
-          className="bezent-req-stats__item bezent-req-stats__item--action"
+          className={`bezent-req-stats__item bezent-req-stats__item--action${stat.active ? ' bezent-req-stats__item--active' : ''}`}
+          aria-pressed={stat.active}
           title={stat.hint}
           onClick={stat.onClick}
         >

@@ -18,16 +18,17 @@ import {
   EmptyState,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useCompanyAdmin } from '../context/CompanyAdminContext';
 import { CompanyContextBar } from '../components/CompanyContextBar';
 import { companyAdminApi, type InvitationItem } from '../api/companyAdminApi';
 
 export function CompanyInvitationsPage() {
   const { activeCompanyId, activeCompany } = useCompanyAdmin();
+  const toast = useToast();
   const [invitations, setInvitations] = useState<InvitationItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const fetchInvitations = useCallback(async () => {
@@ -51,12 +52,11 @@ export function CompanyInvitationsPage() {
   const handleResend = async (id: string, email: string) => {
     if (!activeCompanyId) return;
     setError(null);
-    setSuccess(null);
     setActionNotice(null);
 
     try {
       const res = await companyAdminApi.resendInvitation(id, activeCompanyId);
-      setSuccess(`Invitation token refreshed for ${email}.`);
+      toast.success(`Invitation token refreshed for ${email}.`);
       if (res.notice) {
         setActionNotice(`${res.notice} Updated Token: ${res.invitation.token}`);
       }
@@ -73,10 +73,9 @@ export function CompanyInvitationsPage() {
     }
 
     setError(null);
-    setSuccess(null);
     try {
       const res = await companyAdminApi.cancelInvitation(id, activeCompanyId);
-      setSuccess(res.message);
+      toast.success(res.message);
       fetchInvitations();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to cancel invitation');
@@ -104,12 +103,6 @@ export function CompanyInvitationsPage() {
       {error && (
         <Alert variant="error" title="Error">
           {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert variant="success" title="Success">
-          {success}
         </Alert>
       )}
 

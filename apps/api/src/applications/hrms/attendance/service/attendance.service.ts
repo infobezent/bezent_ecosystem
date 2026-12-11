@@ -21,7 +21,16 @@ import {
 } from './shiftSchedule.provider.js';
 import { AttendanceHolidayService, attendanceHolidayService } from './attendanceHoliday.service.js';
 import { attendanceWorkdayService, formatTimeInTimezone } from './attendanceWorkday.service.js';
-import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
+import {
+  AttendanceRegularizationService,
+  attendanceRegularizationService,
+} from './attendanceRegularization.service.js';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../../../app/errors/AppError.js';
 import type {
   CheckInInput,
   EmployeeAttendance,
@@ -50,6 +59,7 @@ import type {
   UpdateExceptionStatusInput,
   OverrideExceptionSeverityInput,
   BulkExceptionActionInput,
+  RegularizationRequestType,
 } from '../types/attendance.types.js';
 
 export class AttendanceService {
@@ -62,6 +72,7 @@ export class AttendanceService {
     private readonly manualEntryService: AttendanceManualEntryService = attendanceManualEntryService,
     private readonly alertService: AttendanceAlertService = attendanceAlertService,
     private readonly holidayService: AttendanceHolidayService = attendanceHolidayService,
+    private readonly regularizationService: AttendanceRegularizationService = attendanceRegularizationService,
   ) {}
 
   getCurrentTimeString(now: Date = new Date(), timeZone?: string): string {
@@ -127,6 +138,8 @@ export class AttendanceService {
         punchType: 'in',
         clientIp: input.clientIp,
         deviceMetadata: input.deviceMetadata,
+        verifiedSource: input.verifiedSource,
+        strictChannelValidation: input.strictChannelValidation,
       },
     );
 
@@ -135,12 +148,16 @@ export class AttendanceService {
         if (typeof (this.repo as any).transaction === 'function') {
           return (this.repo as any).transaction(cb);
         }
+        let db: ReturnType<typeof getDb> | null = null;
         try {
-          const db = getDb();
-          return await db.transaction(cb);
+          db = getDb();
         } catch {
-          return await cb();
+          db = null;
         }
+        if (db) {
+          return await db.transaction(cb);
+        }
+        return await cb();
       };
 
       const { updated, lateArrivalAlert } = await executeTx(async (tx) => {
@@ -157,12 +174,16 @@ export class AttendanceService {
         );
 
         // 2. Audit punch event
+        const auditSource =
+          input.verifiedSource === 'web' || input.verifiedSource === 'mobile'
+            ? input.verifiedSource
+            : (input.source ?? 'web');
         await this.repo.recordPunch(
           tenantId,
           companyId,
           employeeId,
           'in',
-          input.source ?? 'web',
+          auditSource,
           input.workLocation ?? 'office',
           input.notes,
           security.deviceMetadata,
@@ -262,6 +283,8 @@ export class AttendanceService {
       notes?: string;
       clientIp?: string;
       deviceMetadata?: Record<string, unknown>;
+      verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+      strictChannelValidation?: boolean;
     },
   ): Promise<{ updated: EmployeeAttendance; checkOutTime: string }> {
     // 1. Check payroll lock before mutation
@@ -289,6 +312,8 @@ export class AttendanceService {
         punchType: 'out',
         clientIp: input?.clientIp,
         deviceMetadata: input?.deviceMetadata,
+        verifiedSource: input?.verifiedSource,
+        strictChannelValidation: input?.strictChannelValidation,
       },
     );
 
@@ -309,13 +334,66 @@ export class AttendanceService {
           throw new ConflictError('Check out already recorded for today');
         }
 
+        const [schedule, policy, onLeave, holidayRes, dayPunchesRes] = await Promise.all([
+          this.scheduleProvider.getEmployeeSchedule(tenantId, companyId, employeeId, date),
+          this.policyService.getEffectivePolicy(tenantId, companyId, date, employeeId),
+          this.scheduleProvider.isEmployeeOnApprovedLeave(tenantId, companyId, employeeId, date),
+          this.holidayService.resolveHolidayForEmployee(tenantId, companyId, employeeId, date),
+          this.repo.getPunches(tenantId, companyId, { employeeId, date, limit: 50 }),
+        ]);
+
+        const toMs = (t: string | Date) =>
+          t instanceof Date ? t.getTime() : new Date(t).getTime();
+        const sortedDayPunches = [...dayPunchesRes.punches].sort(
+          (a, b) => toMs(a.punchTime) - toMs(b.punchTime),
+        );
+        let openBreakStartMs: number | null = null;
+        let actualBreakMinutes = 0;
+        for (const p of sortedDayPunches) {
+          if (p.punchType === 'break_out') {
+            openBreakStartMs = toMs(p.punchTime);
+          } else if (p.punchType === 'break_in' && openBreakStartMs !== null) {
+            actualBreakMinutes += Math.max(
+              0,
+              Math.round((toMs(p.punchTime) - openBreakStartMs) / 60000),
+            );
+            openBreakStartMs = null;
+          }
+        }
+
+        const autoBreakConfig = (
+          policy.classificationRules as {
+            autoBreakConfig?: { autoEndBreakOnCheckOut?: boolean };
+          } | null
+        )?.autoBreakConfig;
+        const outAuditSource =
+          input?.verifiedSource === 'web' || input?.verifiedSource === 'mobile'
+            ? input.verifiedSource
+            : (input?.source ?? 'web');
+        if (openBreakStartMs !== null && autoBreakConfig?.autoEndBreakOnCheckOut !== false) {
+          await this.repo.recordPunch(
+            tenantId,
+            companyId,
+            employeeId,
+            'break_in',
+            outAuditSource,
+            todayAtt.workLocation,
+            'Auto-ended on check-out',
+            security.deviceMetadata,
+            now,
+            date,
+            tx,
+          );
+          actualBreakMinutes += Math.max(0, Math.round((now.getTime() - openBreakStartMs) / 60000));
+        }
+
         // 1. Audit punch event
         await this.repo.recordPunch(
           tenantId,
           companyId,
           employeeId,
           'out',
-          input?.source ?? 'web',
+          outAuditSource,
           todayAtt.workLocation,
           input?.notes,
           security.deviceMetadata,
@@ -328,19 +406,13 @@ export class AttendanceService {
         await this.repo.checkOut(todayAtt.id, checkOutTime, tx);
 
         // 3. Calculation engine
-        const [schedule, policy, onLeave, holidayRes] = await Promise.all([
-          this.scheduleProvider.getEmployeeSchedule(tenantId, companyId, employeeId, date),
-          this.policyService.getEffectivePolicy(tenantId, companyId, date, employeeId),
-          this.scheduleProvider.isEmployeeOnApprovedLeave(tenantId, companyId, employeeId, date),
-          this.holidayService.resolveHolidayForEmployee(tenantId, companyId, employeeId, date),
-        ]);
-
         const calc = this.calculator.calculate({
           date,
           checkInTime: todayAtt.checkInTime,
           checkOutTime,
           schedule,
           policy,
+          actualBreakMinutes,
           isOnApprovedLeave: onLeave,
           isHoliday: holidayRes.isHoliday,
           holidayName: holidayRes.holidayName,
@@ -414,6 +486,13 @@ export class AttendanceService {
     date: string,
     breakType: 'tea' | 'lunch' | 'personal' = 'tea',
     notes?: string,
+    securityInput?: {
+      source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
+      deviceMetadata?: Record<string, unknown>;
+      clientIp?: string;
+      verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+      strictChannelValidation?: boolean;
+    },
   ) {
     const isLocked = await this.repo.checkDateInLockedPeriod(tenantId, companyId, date, date);
     if (isLocked) {
@@ -429,6 +508,19 @@ export class AttendanceService {
       employeeId,
     );
     const startTime = this.getCurrentTimeString(now, effectiveTz);
+
+    const security = await this.securityService.assertPunchAllowed(
+      tenantId,
+      companyId,
+      employeeId,
+      {
+        punchType: 'break_out',
+        clientIp: securityInput?.clientIp,
+        deviceMetadata: securityInput?.deviceMetadata,
+        verifiedSource: securityInput?.verifiedSource,
+        strictChannelValidation: securityInput?.strictChannelValidation,
+      },
+    );
 
     const db = getDb();
     const breakPunch = await db.transaction(async (tx) => {
@@ -460,15 +552,19 @@ export class AttendanceService {
         throw new ConflictError('Already on a break');
       }
 
+      const breakStartSource =
+        securityInput?.verifiedSource === 'web' || securityInput?.verifiedSource === 'mobile'
+          ? securityInput.verifiedSource
+          : (securityInput?.source ?? 'web');
       return await this.repo.recordPunch(
         tenantId,
         companyId,
         employeeId,
         'break_out',
-        'web',
+        breakStartSource,
         todayAtt.workLocation,
         notes ? `${breakType}: ${notes}` : breakType,
-        undefined,
+        security.deviceMetadata,
         now,
         date,
         tx,
@@ -484,6 +580,13 @@ export class AttendanceService {
     employeeId: string,
     date: string,
     notes?: string,
+    securityInput?: {
+      source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
+      deviceMetadata?: Record<string, unknown>;
+      clientIp?: string;
+      verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
+      strictChannelValidation?: boolean;
+    },
   ) {
     const isLocked = await this.repo.checkDateInLockedPeriod(tenantId, companyId, date, date);
     if (isLocked) {
@@ -499,6 +602,19 @@ export class AttendanceService {
       employeeId,
     );
     const endTime = this.getCurrentTimeString(now, effectiveTz);
+
+    const security = await this.securityService.assertPunchAllowed(
+      tenantId,
+      companyId,
+      employeeId,
+      {
+        punchType: 'break_in',
+        clientIp: securityInput?.clientIp,
+        deviceMetadata: securityInput?.deviceMetadata,
+        verifiedSource: securityInput?.verifiedSource,
+        strictChannelValidation: securityInput?.strictChannelValidation,
+      },
+    );
 
     const db = getDb();
     const breakPunch = await db.transaction(async (tx) => {
@@ -530,15 +646,19 @@ export class AttendanceService {
         throw new BadRequestError('Not currently on a break');
       }
 
+      const breakEndSource =
+        securityInput?.verifiedSource === 'web' || securityInput?.verifiedSource === 'mobile'
+          ? securityInput.verifiedSource
+          : (securityInput?.source ?? 'web');
       return await this.repo.recordPunch(
         tenantId,
         companyId,
         employeeId,
         'break_in',
-        'web',
+        breakEndSource,
         todayAtt.workLocation,
         notes,
-        undefined,
+        security.deviceMetadata,
         now,
         date,
         tx,
@@ -634,6 +754,25 @@ export class AttendanceService {
           inPunches.length > 0 ? toTimeStr(inPunches[inPunches.length - 1]?.punchTime) : null;
         const lastOutTime = outPunches.length > 0 ? toTimeStr(outPunches[0]?.punchTime) : null;
 
+        const toMs = (t: string | Date) =>
+          t instanceof Date ? t.getTime() : new Date(t).getTime();
+        const sortedPunches = [...punches.punches].sort(
+          (a, b) => toMs(a.punchTime) - toMs(b.punchTime),
+        );
+        let openBreakMs: number | null = null;
+        let actualBreakMinutes = 0;
+        for (const p of sortedPunches) {
+          if (p.punchType === 'break_out') {
+            openBreakMs = toMs(p.punchTime);
+          } else if (p.punchType === 'break_in' && openBreakMs !== null) {
+            actualBreakMinutes += Math.max(
+              0,
+              Math.round((toMs(p.punchTime) - openBreakMs) / 60000),
+            );
+            openBreakMs = null;
+          }
+        }
+
         const isToday = date === new Date().toISOString().slice(0, 10);
 
         const calc = this.calculator.calculate({
@@ -642,6 +781,7 @@ export class AttendanceService {
           checkOutTime: lastOutTime,
           schedule,
           policy,
+          actualBreakMinutes,
           isOnApprovedLeave: onLeave,
           isHoliday: holidayRes.isHoliday,
           holidayName: holidayRes.holidayName,
@@ -1022,9 +1162,9 @@ export class AttendanceService {
     actor?: ManualEntryActor,
   ): Promise<EmployeeAttendance> {
     // Company manual-entry settings apply to interactive admin entries only.
-    const { reasonRequired } = actor
+    const { reasonRequired, teamScopeManagerId, requiresApproval } = actor
       ? await this.manualEntryService.assertAllowed(tenantId, companyId, input, actor)
-      : { reasonRequired: true };
+      : { reasonRequired: true, teamScopeManagerId: null, requiresApproval: false };
     if (!input.employeeId || !input.date || (reasonRequired && !input.reason?.trim())) {
       throw new BadRequestError(
         reasonRequired
@@ -1040,6 +1180,15 @@ export class AttendanceService {
         `Employee with ID '${input.employeeId}' not found in the selected company`,
       );
     }
+    // A reporting manager (not HR/company_admin/super_admin) may only correct
+    // their own direct reports -- company-wide access stays with
+    // hrms.attendance.correct holders (audit finding C4).
+    if (teamScopeManagerId && targetEmployee.reportingManagerId !== teamScopeManagerId) {
+      throw new ForbiddenError(
+        'You can only correct attendance for your direct reports.',
+        'FORBIDDEN_TEAM_SCOPE',
+      );
+    }
     const ineligibleStatuses = ['terminated', 'resigned', 'suspended', 'pending_activation'];
     if (ineligibleStatuses.includes(targetEmployee.employmentStatus)) {
       throw new BadRequestError(
@@ -1049,6 +1198,33 @@ export class AttendanceService {
     }
 
     const reason = input.reason?.trim() || 'Manual correction';
+
+    // A reporting manager's correction is routed through the existing
+    // regularization approval pipeline instead of applied directly when the
+    // company requires approval for manual entries (audit finding C4:
+    // approvalMode was stored but never read).
+    if (requiresApproval) {
+      const requestType: RegularizationRequestType =
+        input.checkInTime || input.checkOutTime ? 'incorrect_time' : 'status_correction';
+      await this.regularizationService.submitRequest(
+        tenantId,
+        companyId,
+        {
+          employeeId: input.employeeId,
+          workday: input.date,
+          requestType,
+          proposedCheckIn: input.checkInTime,
+          proposedCheckOut: input.checkOutTime,
+          proposedStatus: input.status,
+          reason,
+        },
+        adminUserId,
+      );
+      throw new BadRequestError(
+        'This correction requires HR approval and has been submitted as a regularization request instead of being applied directly.',
+        'MANUAL_ENTRY_PENDING_APPROVAL',
+      );
+    }
 
     const isLocked = await this.repo.checkDateInLockedPeriod(
       tenantId,
@@ -1123,17 +1299,39 @@ export class AttendanceService {
       input.date,
     );
 
+    const finalStatus = input.status ?? (calc.status === 'incomplete' ? 'present' : calc.status);
+    const finalCheckInTime = input.checkInTime ?? existing?.checkInTime ?? null;
+    let finalCheckOutTime = input.checkOutTime ?? existing?.checkOutTime ?? null;
+    let finalWorkedMinutes = calc.workedMinutes;
+
+    if (finalStatus === 'half_day') {
+      const halfDayMinutes = Math.round(Number(policy.halfDayThresholdHours ?? 4.0) * 60);
+      finalWorkedMinutes = Math.min(
+        calc.workedMinutes > 0 ? calc.workedMinutes : halfDayMinutes,
+        halfDayMinutes,
+      );
+      if (finalCheckInTime === '09:00' && finalCheckOutTime === '18:00') {
+        finalCheckOutTime = '13:00';
+      }
+    } else if (
+      finalStatus === 'absent' ||
+      finalStatus === 'on_leave' ||
+      finalStatus === 'holiday'
+    ) {
+      finalWorkedMinutes = 0;
+    }
+
     const recordData = {
       tenantId,
       companyId,
       employeeId: input.employeeId,
       date: input.date,
-      checkInTime: input.checkInTime ?? existing?.checkInTime ?? null,
-      checkOutTime: input.checkOutTime ?? existing?.checkOutTime ?? null,
-      status: input.status ?? (calc.status === 'incomplete' ? 'present' : calc.status),
+      checkInTime: finalCheckInTime,
+      checkOutTime: finalCheckOutTime,
+      status: finalStatus,
       processingState: 'finalized' as const,
       workLocation: input.workLocation ?? existing?.workLocation ?? 'office',
-      workedMinutes: calc.workedMinutes,
+      workedMinutes: finalWorkedMinutes,
       lateMinutes: calc.lateMinutes,
       earlyMinutes: calc.earlyMinutes,
       isLate: calc.isLate,

@@ -165,6 +165,17 @@ describe('Company Admin — Organization Profile UI & Logic', () => {
       const errors = validateOrganizationProfile(form);
       expect(errors.website).toBe('Please enter a valid website URL (e.g. www.apj3d.com)');
     });
+
+    it('validates URL format for logo URL, allowing it to be left empty', () => {
+      const emptyLogo = { ...profileRecordToForm(mockProfile), logoUrl: null };
+      expect(validateOrganizationProfile(emptyLogo).logoUrl).toBeUndefined();
+
+      const badLogo = { ...profileRecordToForm(mockProfile), logoUrl: 'not-a-url' };
+      const errors = validateOrganizationProfile(badLogo);
+      expect(errors.logoUrl).toBe(
+        'Please enter a valid image URL starting with http:// or https://',
+      );
+    });
   });
 
   describe('Component Rendering', () => {
@@ -182,6 +193,9 @@ describe('Company Admin — Organization Profile UI & Logic', () => {
       expect(html).toContain('IT Services');
       expect(html).toContain('hr@apj3d.com');
       expect(html).toContain('No. 123, Industrial Estate, SIPCOT Phase II');
+      expect(html).toContain('Logo URL');
+      expect(html).toContain('id="org-logo-url"');
+      expect(html).toContain('value="https://cdn.example.com/logo.png"');
     });
 
     it('PROFILE_FIELD_ORDER and PROFILE_FIELD_ELEMENT_IDS accurately reflect form layout and inputs', () => {
@@ -191,6 +205,7 @@ describe('Company Admin — Organization Profile UI & Logic', () => {
         'organizationType',
         'industry',
         'website',
+        'logoUrl',
         'primaryEmail',
         'phoneNumber',
         'alternateEmail',

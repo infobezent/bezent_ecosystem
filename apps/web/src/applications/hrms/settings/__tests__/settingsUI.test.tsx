@@ -52,6 +52,7 @@ describe('BEZENT Common Portal Settings Center UI', () => {
     expect(html).toContain('Timesheets');
     expect(html).toContain('Performance');
     expect(html).toContain('Milestones &amp; Rewards');
+    expect(html).toContain('Templates');
   });
 
   it('hrmsRoutes routes /hrms/settings to real SettingsPage', () => {
@@ -62,7 +63,9 @@ describe('BEZENT Common Portal Settings Center UI', () => {
     expect(settingsRoute?.element).toBeDefined();
 
     const html = renderToStaticMarkup(
-      <AuthProvider>{settingsRoute!.element as ReactElement}</AuthProvider>,
+      <AuthProvider>
+        <SettingsPage />
+      </AuthProvider>,
     );
     expect(html).toContain('Settings');
     expect(html).toContain('Configure and manage settings across the BEZENT portal.');
@@ -108,9 +111,9 @@ describe('BEZENT Common Portal Settings Center UI', () => {
     const html = renderToStaticMarkup(<AttendanceSettingsSection />);
 
     expect(html).toContain('General');
-    expect(html).toContain('Attendance Policies');
+    expect(html).toContain('Policies');
     expect(html).toContain('Regularization');
-    expect(html).toContain('Capture &amp; Devices');
+    expect(html).toContain('Devices');
   });
 
   it('TimesheetsSettingsSection renders entry rules and time categories', () => {

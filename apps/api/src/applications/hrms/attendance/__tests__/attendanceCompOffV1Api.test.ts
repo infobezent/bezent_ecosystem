@@ -37,7 +37,18 @@ describe.skipIf(!isDatabaseConfigured)(
     const reviewerEmpId = 'emp_co_reviewer_001';
     const reviewerUserId = 'usr_co_reviewer_operator';
     const reviewerEmail = 'co.reviewer@bezent-test.example';
-    const testDate = '2026-10-11'; // Sunday (weekly off)
+    // The submission deadline (policy: 60 days) and entitlement expiry are measured
+    // against "now", so fixed calendar dates in this suite expire and break CI. Use
+    // the most recent Sunday (weekly off) that is at least 7 days ago: always a
+    // weekly off, always in the past, always well inside the submission window.
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+    const testDate = (() => {
+      const d = new Date(Date.now() - 7 * DAY_MS);
+      d.setUTCDate(d.getUTCDate() - d.getUTCDay()); // getUTCDay(): 0 = Sunday
+      return isoDay(d);
+    })();
+    const futureExpiry = isoDay(new Date(Date.now() + 30 * DAY_MS));
     let testRequestId: string;
     let testEntitlementId: string;
     let testOtSettlementId: string;
@@ -454,7 +465,7 @@ describe.skipIf(!isDatabaseConfigured)(
         earnedDays: '1.00',
         earnedMinutes: 480,
         validFrom: '2026-10-01',
-        expiresAt: '2026-12-31',
+        expiresAt: futureExpiry,
         status: 'active',
       });
 

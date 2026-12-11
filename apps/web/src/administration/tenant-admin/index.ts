@@ -1,4 +1,5 @@
 import type { BezentApplication } from '../../shared/types/application';
+import '../../design-system/styles/applications/tenant-admin/tenant.css';
 import { tenantAdminNavigation } from './navigation/tenantAdminNavigation';
 import {
   TENANT_ADMIN_BASE_PATH,

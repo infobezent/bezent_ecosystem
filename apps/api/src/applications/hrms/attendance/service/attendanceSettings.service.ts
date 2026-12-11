@@ -334,6 +334,28 @@ export class AttendanceSettingsService {
           throw new BadRequestError('Early exit grace minutes cannot be negative');
         }
       }
+
+      if (cr.autoBreakConfig) {
+        const ab = cr.autoBreakConfig;
+        if (
+          ab.minWorkHoursForAutoDeduction !== undefined &&
+          (ab.minWorkHoursForAutoDeduction < 0 || ab.minWorkHoursForAutoDeduction > 24)
+        ) {
+          throw new BadRequestError('Auto break minimum work hours must be between 0 and 24');
+        }
+        if (
+          ab.autoDeductionMinutes !== undefined &&
+          (ab.autoDeductionMinutes < 0 || ab.autoDeductionMinutes > 480)
+        ) {
+          throw new BadRequestError('Auto break deduction minutes must be between 0 and 480');
+        }
+        if (
+          ab.maxBreakDurationMinutes !== undefined &&
+          (ab.maxBreakDurationMinutes < 1 || ab.maxBreakDurationMinutes > 480)
+        ) {
+          throw new BadRequestError('Max break duration must be between 1 and 480 minutes');
+        }
+      }
     }
 
     // Validate penaltyRules if provided

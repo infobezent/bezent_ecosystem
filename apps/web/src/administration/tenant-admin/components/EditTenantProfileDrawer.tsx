@@ -100,10 +100,11 @@ export function EditTenantProfileDrawer({
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
 
-  // Sync state whenever drawer opens
+  // Sync state only when drawer transitions from closed -> open
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       setFormData(initialData);
       setInitialSnapshot(initialData);
       setSelectedLogoFile(null);
@@ -116,6 +117,7 @@ export function EditTenantProfileDrawer({
       setEmailError(null);
       setNameError(null);
     }
+    wasOpenRef.current = isOpen;
   }, [isOpen, initialData]);
 
   // Check dirty state
@@ -285,9 +287,6 @@ export function EditTenantProfileDrawer({
 
       if (warnings.length > 0) {
         setErrorMessage(warnings.join(' | '));
-        if (onSaveSuccess) {
-          onSaveSuccess(updatedFormData);
-        }
         return;
       }
 
@@ -306,12 +305,12 @@ export function EditTenantProfileDrawer({
   };
 
   // Platform managed read-only values
-  const tenantCode = tenant?.code || 'ACME-IN-01';
-  const tenantId = tenant?.id || 'TEN-ACME-001';
+  const tenantCode = tenant?.code || '—';
+  const tenantId = tenant?.id || '—';
   const tenantStatus = tenant?.status || 'active';
-  const capacityMax = capacity?.max ?? 5;
-  const capacityUsed = capacity?.used ?? 3;
-  const createdAtFormatted = tenant?.createdAt ? formatDate(tenant.createdAt) : '18 Sep 2026';
+  const capacityMax = capacity?.max ?? 0;
+  const capacityUsed = capacity?.used ?? 0;
+  const createdAtFormatted = tenant?.createdAt ? formatDate(tenant.createdAt) : '—';
 
   return (
     <Modal
@@ -460,6 +459,8 @@ export function EditTenantProfileDrawer({
               value={formData.industry}
               onChange={(e) => handleFieldChange('industry', e.target.value)}
               options={INDUSTRY_OPTIONS}
+              disabled
+              helperText="Managed at platform level"
             />
 
             <Select
@@ -467,6 +468,8 @@ export function EditTenantProfileDrawer({
               value={formData.country}
               onChange={(e) => handleFieldChange('country', e.target.value)}
               options={COUNTRY_OPTIONS}
+              disabled
+              helperText="Managed at platform level"
             />
 
             <Input
@@ -474,6 +477,8 @@ export function EditTenantProfileDrawer({
               value={formData.state}
               onChange={(e) => handleFieldChange('state', e.target.value)}
               placeholder="e.g. Karnataka"
+              disabled
+              helperText="Managed at platform level"
             />
 
             <Input
@@ -481,6 +486,8 @@ export function EditTenantProfileDrawer({
               value={formData.city}
               onChange={(e) => handleFieldChange('city', e.target.value)}
               placeholder="e.g. Bengaluru"
+              disabled
+              helperText="Managed at platform level"
             />
           </Stack>
         </section>
@@ -500,6 +507,8 @@ export function EditTenantProfileDrawer({
               value={formData.contactName}
               onChange={(e) => handleFieldChange('contactName', e.target.value)}
               placeholder="e.g. Arjun Kumar"
+              disabled
+              helperText="Managed at platform level"
             />
 
             <Input

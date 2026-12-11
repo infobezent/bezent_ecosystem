@@ -34,9 +34,7 @@ describe('Super Admin API Authentication Client', () => {
     expect('login' in superAdminApi).toBe(false);
   });
 
-  it('includes Authorization header with Bearer token for authenticated requests', async () => {
-    mockLocalStorage.setItem('bezent_platform_token', 'valid_session_token_xyz');
-
+  it('sends the HttpOnly session cookie for authenticated requests', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -48,9 +46,7 @@ describe('Super Admin API Authentication Client', () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       `${appConfig.apiBaseUrl}/platform/tenants`,
       expect.objectContaining({
-        headers: expect.objectContaining({
-          Authorization: 'Bearer valid_session_token_xyz',
-        }),
+        credentials: 'include',
       }),
     );
   });

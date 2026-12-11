@@ -90,19 +90,26 @@ tenantAdminRouter.post('/members', tenantAdminController.inviteMember);
 tenantAdminRouter.get('/members/:userId', tenantAdminController.getMember);
 
 // 8. Company Access Management
-tenantAdminRouter.post('/members/:userId/companies', tenantAdminController.grantCompanyAccess);
+tenantAdminRouter.post(
+  '/members/:userId/companies',
+  requireTenantAdminCompanyContext,
+  tenantAdminController.grantCompanyAccess,
+);
 tenantAdminRouter.delete(
   '/members/:userId/companies/:companyId',
+  requireTenantAdminCompanyContext,
   tenantAdminController.revokeCompanyAccess,
 );
 
 // 9. Company Role Management
 tenantAdminRouter.post(
   '/members/:userId/companies/:companyId/roles',
+  requireTenantAdminCompanyContext,
   tenantAdminController.assignCompanyRoles,
 );
 tenantAdminRouter.delete(
   '/members/:userId/companies/:companyId/roles/:roleId',
+  requireTenantAdminCompanyContext,
   tenantAdminController.revokeCompanyRole,
 );
 
@@ -197,3 +204,10 @@ tenantAdminRouter.get(
   requireTenantAdminCompanyContext,
   tenantAdminController.getCompanyRolesOverview,
 );
+
+// =========================================================================
+// Governance & Tenant Invitations
+// =========================================================================
+
+tenantAdminRouter.get('/audit-logs', tenantAdminController.listAuditLogs);
+tenantAdminRouter.get('/invitations', tenantAdminController.listInvitations);

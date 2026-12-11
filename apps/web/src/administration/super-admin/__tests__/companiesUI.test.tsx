@@ -460,8 +460,8 @@ describe('Super Admin Companies — Frontend UI & Regression Suite', () => {
       expect(childPaths).toContain('companies/:companyId');
     });
 
-    it('38 & 39. Super Admin Main Nav count matches the 8 canonical groups', () => {
-      expect(superAdminNavigation.destinations.length).toBe(8);
+    it('38 & 39. Super Admin Main Nav count matches the 7 left-rail groups', () => {
+      expect(superAdminNavigation.destinations.length).toBe(7);
       expect(superAdminNavigation.destinations.map((g) => g.id)).toEqual([
         'overview',
         'tenants',
@@ -470,7 +470,6 @@ describe('Super Admin Companies — Frontend UI & Regression Suite', () => {
         'governance',
         'operations',
         'support',
-        'settings',
       ]);
     });
   });

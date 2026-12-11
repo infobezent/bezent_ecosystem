@@ -715,36 +715,13 @@ export const GLOBAL_ICON_DEFINITIONS: Record<string, IconDefinition> = {
     label: 'Filter',
     category: 'global',
     outline: ({ size, color, strokeWidth = 1.75 }) => (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M10 5H3" {...S(color, strokeWidth)} />
-        <path d="M12 19H3" {...S(color, strokeWidth)} />
-        <path d="M14 3v4" {...S(color, strokeWidth)} />
-        <path d="M16 17v4" {...S(color, strokeWidth)} />
-        <path d="M21 12h-9" {...S(color, strokeWidth)} />
-        <path d="M21 19h-5" {...S(color, strokeWidth)} />
-        <path d="M21 5h-7" {...S(color, strokeWidth)} />
-        <path d="M8 10v4" {...S(color, strokeWidth)} />
-        <path d="M8 12H3" {...S(color, strokeWidth)} />
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 6h16M7 12h10M10 18h4" {...S(color, strokeWidth)} />
       </svg>
     ),
     solid: ({ size, color, structuralColor }) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M10 5H3 M12 19H3 M21 12h-9 M21 19h-5 M21 5h-7"
-          stroke={color}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-        />
-        <path
-          d="M14 3v4 M16 17v4 M8 10v4"
-          stroke={structuralColor}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-        />
-        <path d="M8 12H3" stroke={structuralColor} strokeWidth={2.2} strokeLinecap="round" />
-        <circle cx="14" cy="5" r="2.2" fill={structuralColor} />
-        <circle cx="16" cy="19" r="2.2" fill={structuralColor} />
-        <circle cx="8" cy="12" r="2.2" fill={structuralColor} />
+        <path d="M4 6h16M7 12h10M10 18h4" stroke={color} strokeWidth={2.4} strokeLinecap="round" />
       </svg>
     ),
   },
@@ -1284,6 +1261,12 @@ export const GLOBAL_ICON_DEFINITIONS: Record<string, IconDefinition> = {
     <path d="m6 9 6 6 6-6" {...S(c, sw)} />
   )),
   check: glyph('check', 'Check', (c, sw) => <path d="M20 6 9 17l-5-5" {...S(c, sw)} />),
+  checkCircle: glyph('checkCircle', 'Check circle', (c, sw) => (
+    <g {...S(c, sw)}>
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+      <path d="m9 11 3 3L22 4" />
+    </g>
+  )),
   arrowRight: glyph('arrowRight', 'Arrow right', (c, sw) => (
     <path d="M5 12h14m-7-7 7 7-7 7" {...S(c, sw)} />
   )),
@@ -1500,6 +1483,45 @@ export const GLOBAL_ICON_DEFINITIONS: Record<string, IconDefinition> = {
       <rect x="14" y="3" width="7" height="7" rx="1.5" />
       <rect x="3" y="14" width="7" height="7" rx="1.5" />
       <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </g>
+  )),
+  eye: glyph('eye', 'View', (c, sw) => (
+    <g {...S(c, sw)}>
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </g>
+  )),
+  block: glyph('block', 'Block / Deactivate', (c, sw) => (
+    <g {...S(c, sw)}>
+      <circle cx="12" cy="12" r="10" />
+      <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+    </g>
+  )),
+  send: glyph('send', 'Send', (c, sw) => (
+    <g {...S(c, sw)}>
+      <line x1="22" y1="2" x2="11" y2="13" />
+      <polygon points="22 2 15 22 11 13 2 9 22 2" fill="none" />
+    </g>
+  )),
+  undo: glyph('undo', 'Undo / Send Back', (c, sw) => (
+    <g {...S(c, sw)}>
+      <path d="M3 7v6h6" fill="none" />
+      <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" fill="none" />
+    </g>
+  )),
+  share: glyph('share', 'Share', (c, sw) => (
+    <g {...S(c, sw)}>
+      <circle cx="18" cy="5" r="3" fill="none" />
+      <circle cx="6" cy="12" r="3" fill="none" />
+      <circle cx="18" cy="19" r="3" fill="none" />
+      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+    </g>
+  )),
+  reply: glyph('reply', 'Reply / Return', (c, sw) => (
+    <g {...S(c, sw)}>
+      <polyline points="9 17 4 12 9 7" fill="none" />
+      <path d="M20 18v-2a4 4 0 0 0-4-4H4" fill="none" />
     </g>
   )),
 };

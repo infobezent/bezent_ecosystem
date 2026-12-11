@@ -25,6 +25,7 @@ import {
   TableRow,
   Textarea,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
 import { workflowsApi } from './api/leaveAdminApi';
@@ -73,10 +74,10 @@ export function ApprovalWorkflowTab({
   canManage = true,
   initialWorkflows,
 }: ApprovalWorkflowTabProps = {}) {
+  const toast = useToast();
   const [workflows, setWorkflows] = useState<ApprovalWorkflowItem[]>(initialWorkflows ?? []);
   const [loading, setLoading] = useState(!initialWorkflows);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [editing, setEditing] = useState<ApprovalWorkflowItem | 'new' | null>(null);
   const [roles, setRoles] = useState<Option[]>([]);
   const [employees, setEmployees] = useState<Option[]>([]);
@@ -145,11 +146,6 @@ export function ApprovalWorkflowTab({
         }
       />
 
-      {success && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setSuccess(null)}>
-          {success}
-        </Alert>
-      )}
       {error && (
         <Alert variant="error" title="Error" dismissible onDismiss={() => setError(null)}>
           {error}
@@ -276,7 +272,7 @@ export function ApprovalWorkflowTab({
           onClose={() => setEditing(null)}
           onSaved={(wf) => {
             setEditing(null);
-            setSuccess(`Workflow "${wf.name}" saved.`);
+            toast.success(`Workflow "${wf.name}" saved.`);
             void load();
           }}
         />

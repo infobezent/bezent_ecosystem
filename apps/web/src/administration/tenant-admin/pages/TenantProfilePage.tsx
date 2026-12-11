@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import {
   Page,
   PageHeader,
@@ -11,9 +12,10 @@ import {
   Button,
   Alert,
   LoadingState,
-  ProgressBar,
+  StatStrip,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useTenantAdmin } from '../context/TenantAdminContext';
 import { tenantAdminApi } from '../api/tenantAdminApi';
 import {
@@ -88,13 +90,49 @@ export interface TenantProfilePageProps {
   initialEditMode?: boolean;
 }
 
+function RouterSafeButton({
+  to,
+  variant = 'secondary',
+  size = 'sm',
+  children,
+}: {
+  to: string;
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+  size?: 'sm' | 'md' | 'lg';
+  children: ReactNode;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Button variant={variant} size={size} onClick={() => navigate(to)}>
+      {children}
+    </Button>
+  );
+}
+
 export function TenantProfilePage({ initialEditMode = false }: TenantProfilePageProps = {}) {
+  const inRouter = useInRouterContext();
   const handleNavigateToApps = () => {
     if (typeof window !== 'undefined') {
       window.location.href = '/tenant-admin/applications/access';
     }
   };
-  const { tenant, capacity, entitlements = [], isLoading, error, refresh } = useTenantAdmin();
+  const {
+    tenant,
+    user,
+    companies = [],
+    capacity,
+    entitlements = [],
+    isLoading,
+    error,
+    refresh,
+  } = useTenantAdmin();
+  const toast = useToast();
+
+  const derivedAdminName =
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
+    tenant?.contactEmail?.split('@')[0] ||
+    'Tenant Administrator';
+  const derivedCountry = companies[0]?.country || '';
 
   // Canonical member count loaded from backend directory
   const [memberCount, setMemberCount] = useState<number | null>(null);
@@ -102,44 +140,43 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
   // Edit Drawer state
   const [isDrawerOpen, setIsDrawerOpen] = useState(initialEditMode);
 
-  // Success banner after saving
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
   // Profile state synced with tenant and branding state
   const [profileData, setProfileData] = useState<ProfileGeneralData>({
-    name: tenant?.name || 'Acme Technologies Pvt Ltd',
-    industry: 'Manufacturing',
-    country: 'India',
-    state: 'Karnataka',
-    city: 'Bengaluru',
-    contactName: 'Arjun Kumar',
-    contactEmail: tenant?.contactEmail || 'arjun@acme.com',
-    contactPhone: tenant?.contactPhone || '+91 98xxxxxx21',
+    name: tenant?.name || '',
+    industry: '',
+    country: derivedCountry,
+    state: '',
+    city: '',
+    contactName: derivedAdminName,
+    contactEmail: tenant?.contactEmail || user?.email || '',
+    contactPhone: tenant?.contactPhone || '',
     logoUrl: tenant?.logoUrl ?? null,
     bannerUrl: tenant?.bannerUrl ?? null,
   });
 
-  // Sync profile data when tenant changes
+  // Sync profile data when tenant or user changes
   useEffect(() => {
-    if (tenant) {
+    if (tenant || user) {
       setProfileData((prev) => ({
         ...prev,
-        name: tenant.name || prev.name,
-        contactEmail: tenant.contactEmail || prev.contactEmail,
-        contactPhone: tenant.contactPhone || prev.contactPhone,
-        logoUrl: tenant.logoUrl !== undefined ? tenant.logoUrl : prev.logoUrl,
-        bannerUrl: tenant.bannerUrl !== undefined ? tenant.bannerUrl : prev.bannerUrl,
+        name: tenant?.name || prev.name,
+        country: prev.country || derivedCountry,
+        contactName: prev.contactName || derivedAdminName,
+        contactEmail: tenant?.contactEmail || user?.email || prev.contactEmail,
+        contactPhone: tenant?.contactPhone || prev.contactPhone,
+        logoUrl: tenant?.logoUrl !== undefined ? tenant.logoUrl : prev.logoUrl,
+        bannerUrl: tenant?.bannerUrl !== undefined ? tenant.bannerUrl : prev.bannerUrl,
       }));
     }
-  }, [tenant]);
+  }, [tenant, user, derivedAdminName, derivedCountry]);
 
   useEffect(() => {
     let active = true;
     tenantAdminApi
-      .listMembers()
-      .then((members) => {
-        if (active && Array.isArray(members)) {
-          setMemberCount(members.length);
+      .listMembersPaged({ limit: 1 })
+      .then((res) => {
+        if (active) {
+          setMemberCount(res.total);
         }
       })
       .catch(() => {
@@ -157,21 +194,23 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
     return <LoadingState label="Loading tenant profile..." fill />;
   }
 
-  // Graceful field fallbacks
-  const tenantName = profileData.name || tenant?.name || 'Acme Technologies Pvt Ltd';
-  const tenantCode = tenant?.code || 'ACME-IN-01';
+  // Graceful field fallbacks (never fabricate fake demo values)
+  const tenantName = profileData.name || tenant?.name || 'Tenant Account';
+  const tenantCode = tenant?.code || '—';
   const tenantStatus = tenant?.status || 'active';
-  const tenantId = tenant?.id || 'TEN-ACME-001';
-  const tenantEmail = profileData.contactEmail || tenant?.contactEmail || 'arjun@acme.com';
-  const tenantPhone = profileData.contactPhone || tenant?.contactPhone || '+91 98xxxxxx21';
-  const tenantCreated = tenant?.createdAt ? formatDate(tenant.createdAt) : '18 Sep 2026';
-  const locationString =
-    profileData.city && profileData.country
-      ? `${profileData.city}, ${profileData.country}`
-      : 'Bengaluru, India';
+  const tenantId = tenant?.id || '—';
+  const tenantEmail = profileData.contactEmail || tenant?.contactEmail || user?.email || '—';
+  const tenantPhone = profileData.contactPhone || tenant?.contactPhone || '—';
+  const tenantCreated = tenant?.createdAt ? formatDate(tenant.createdAt) : '—';
+  const locationParts = [profileData.city, profileData.country || derivedCountry]
+    .map((v) => v?.trim())
+    .filter(Boolean);
+  const locationString = locationParts.length > 0 ? locationParts.join(', ') : 'Not set';
+  const industryLabel = profileData.industry?.trim() || 'Industry not set';
+  const contactDisplayName = profileData.contactName?.trim() || derivedAdminName;
 
   // Capacity calculations
-  const capacityUsed = capacity?.used ?? 3;
+  const capacityUsed = capacity?.used ?? companies.length;
   const capacityMax = capacity?.max ?? 5;
   const capacityRemaining = capacity?.remaining ?? Math.max(0, capacityMax - capacityUsed);
 
@@ -180,7 +219,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
 
   const handleSaveSuccess = (updated: ProfileGeneralData) => {
     setProfileData(updated);
-    setSuccessMessage('Tenant profile updated successfully.');
+    toast.success('Tenant profile updated successfully.');
     void refresh();
   };
 
@@ -188,31 +227,19 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
     <Page>
       {/* 1. PAGE HEADER */}
       <PageHeader
-        breadcrumbs={
-          <Inline gap="xs" align="center">
-            <BezentIcon name="organization" size={14} />
-            <span>Tenant</span>
-            <span>&gt;</span>
-            <strong>Tenant Profile</strong>
-          </Inline>
-        }
         title="Tenant Profile"
-        subtitle="Manage your BEZENT tenant account, subscription and organization setup. (Tenant Details)"
         actions={
           <Inline gap="sm" align="center">
             <Badge variant="info">Platform Governed</Badge>
             <Button
               variant="primary"
               size="md"
-              onClick={() => {
-                setSuccessMessage(null);
-                setIsDrawerOpen(true);
-              }}
+              onClick={() => setIsDrawerOpen(true)}
               aria-label="Edit Profile"
             >
               <Inline gap="xs" align="center">
                 <BezentIcon name="edit" size={16} />
-                <span>Edit Profile</span>
+                <span>Edit</span>
               </Inline>
             </Button>
           </Inline>
@@ -220,12 +247,6 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
       />
 
       <Stack gap="xl">
-        {successMessage && (
-          <Alert variant="success" onDismiss={() => setSuccessMessage(null)}>
-            {successMessage}
-          </Alert>
-        )}
-
         {error && (
           <Stack gap="sm">
             <Alert variant="error">{error}</Alert>
@@ -243,28 +264,8 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
           subtitle="Official tenant identity, organization profile, and workspace setup."
         >
           <Card variant="hero" padding="none">
-            <div className="bezent-profile-hero">
-              {/* Banner / Cover */}
-              <div className="bezent-profile-banner">
-                {profileData.bannerUrl && (
-                  <img
-                    src={profileData.bannerUrl}
-                    alt="Tenant cover"
-                    className="bezent-profile-banner__img"
-                  />
-                )}
-                <button
-                  type="button"
-                  className="bezent-profile-banner__action"
-                  onClick={() => setIsDrawerOpen(true)}
-                  aria-label="Change Cover"
-                >
-                  <BezentIcon name="camera" size={16} />
-                  <span>Change Cover</span>
-                </button>
-              </div>
-
-              {/* Hero Content Overlay */}
+            <div className="bezent-profile-hero bezent-profile-hero--compact">
+              {/* Hero Content */}
               <div className="bezent-profile-hero__content">
                 {/* Left Identity Group */}
                 <div className="bezent-profile-hero__identity">
@@ -299,7 +300,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                       </Badge>
                     </div>
                     <p className="bezent-profile-hero__subtitle">
-                      Enterprise Workspace | {profileData.industry || 'Manufacturing'}
+                      Enterprise Workspace &bull; {industryLabel}
                     </p>
                     <div className="bezent-profile-hero__tags">
                       <span className="bezent-profile-hero__tag-item">
@@ -355,9 +356,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                         <span>Applications</span>
                       </span>
                       <span className="bezent-workspace-setup-item__val">
-                        {entitlements.length > 0
-                          ? `${entitlements.length} available`
-                          : '3 available'}
+                        {`${entitlements.length} available`}
                       </span>
                     </div>
 
@@ -369,7 +368,7 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                         <span>Access</span>
                       </span>
                       <span className="bezent-workspace-setup-item__val">
-                        {memberCount !== null ? `${memberCount} users` : '12 users'}
+                        {`${memberCount ?? 0} users`}
                       </span>
                     </div>
                   </div>
@@ -379,132 +378,160 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
           </Card>
         </Section>
 
-        {/* 3. FOUR SUMMARY CARDS */}
-        <Grid columns={4} gap="md">
-          {/* Card 1: Companies */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="organization" size={16} />
-                  <span>Companies</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">
-                {capacityUsed} / {capacityMax}
-              </h3>
-              <ProgressBar value={capacityUsed} max={capacityMax} size="sm" variant="primary" />
-              <span className="bezent-stat-card__subtext">
-                {capacityUsed} companies used • {capacityRemaining} remaining capacity
-              </span>
-            </div>
-          </Card>
+        {/* 3. FOUR SUMMARY METRICS STRIP */}
+        <StatStrip
+          aria-label="Tenant summary metrics"
+          items={[
+            {
+              key: 'companies',
+              label: 'Companies',
+              tone: 'blue',
+              value: `${capacityUsed} / ${capacityMax}`,
+              subtext: `${capacityUsed} companies used • ${capacityRemaining} remaining capacity`,
+            },
+            {
+              key: 'users',
+              label: 'Users',
+              tone: 'teal',
+              value: memberCount ?? 0,
+              subtext: 'Active members',
+            },
+            {
+              key: 'applications',
+              label: 'Applications',
+              tone: 'success',
+              value: entitlements.length,
+              subtext: (
+                <>
+                  <span>Enabled</span>
+                  {entitlements.length > 0 ? (
+                    CANONICAL_APPLICATIONS.filter((app) => entitlements.includes(app.code)).map(
+                      (app) => (
+                        <Badge
+                          key={app.code}
+                          variant={
+                            app.code === 'hrms'
+                              ? 'info'
+                              : app.code === 'crm'
+                                ? 'success'
+                                : 'warning'
+                          }
+                          size="sm"
+                        >
+                          {app.shortName}
+                        </Badge>
+                      ),
+                    )
+                  ) : (
+                    <Badge variant="neutral" size="sm">
+                      None
+                    </Badge>
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'since',
+              label: 'Since',
+              tone: 'neutral',
+              value: tenantCreated,
+              subtext: 'Customer since',
+            },
+          ]}
+        />
 
-          {/* Card 2: Users */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="user" size={16} />
-                  <span>Users</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">{memberCount !== null ? memberCount : 128}</h3>
-              <span className="bezent-stat-card__subtext">
-                <BezentIcon name="clock" size={14} />
-                <span>Active members</span>
-              </span>
-            </div>
-          </Card>
-
-          {/* Card 3: Applications */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="apps" size={16} />
-                  <span>Applications</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">
-                {entitlements.length > 0 ? entitlements.length : 3}
-              </h3>
-              <Inline gap="xs" align="center" wrap>
-                <span className="bezent-stat-card__subtext">Enabled</span>
-                <Badge variant="info" size="sm">
-                  HRMS
-                </Badge>
-                <Badge variant="success" size="sm">
-                  CRM
-                </Badge>
-                <Badge variant="warning" size="sm">
-                  PM
-                </Badge>
-              </Inline>
-            </div>
-          </Card>
-
-          {/* Card 4: Since */}
-          <Card padding="md">
-            <div className="bezent-stat-card">
-              <div className="bezent-stat-card__header">
-                <span className="bezent-stat-card__title">
-                  <BezentIcon name="clock" size={16} />
-                  <span>Since</span>
-                </span>
-              </div>
-              <h3 className="bezent-stat-card__num">{tenantCreated}</h3>
-              <span className="bezent-stat-card__subtext">Customer since</span>
-            </div>
-          </Card>
-        </Grid>
-
-        {/* 4. MIDDLE SECTION: PRIMARY CONTACT & ACCOUNT INFORMATION */}
+        {/* 4. MIDDLE SECTION: PRIMARY CONTACT + QUICK ACTIONS & ACCOUNT INFORMATION */}
         <Grid columns={2} gap="lg">
-          {/* Left: Primary Contact */}
-          <Card padding="lg">
-            <Stack gap="md">
-              <Inline gap="sm" align="center">
-                <BezentIcon name="user" size={18} />
-                <h3>Primary Contact</h3>
-              </Inline>
+          {/* Left Column: Primary Contact + Quick Actions */}
+          <Stack gap="lg">
+            <Card padding="lg">
+              <Stack gap="md">
+                <Inline gap="sm" align="center">
+                  <BezentIcon name="user" size={18} />
+                  <h3>Primary Contact</h3>
+                </Inline>
 
-              <Inline gap="md" align="center">
-                <div className="bezent-contact-avatar">
-                  {getInitials(profileData.contactName || 'Arjun Kumar')}
-                </div>
-                <Stack gap="xs">
-                  <strong className="bezent-contact-name">
-                    {profileData.contactName || 'Arjun Kumar'}
-                  </strong>
-                  <span className="bezent-contact-role">Operations Manager</span>
-                </Stack>
-              </Inline>
+                <Inline gap="md" align="center">
+                  <div className="bezent-contact-avatar">{getInitials(contactDisplayName)}</div>
+                  <Stack gap="xs">
+                    <strong className="bezent-contact-name">{contactDisplayName}</strong>
+                    <span className="bezent-contact-role">Primary Tenant Administrator</span>
+                  </Stack>
+                </Inline>
 
-              <div className="bezent-info-list">
-                <div className="bezent-info-item">
-                  <span className="bezent-info-item__icon">
-                    <BezentIcon name="mail" size={16} />
-                  </span>
-                  <span>{tenantEmail}</span>
-                </div>
+                <div className="bezent-info-list">
+                  <div className="bezent-info-item">
+                    <span className="bezent-info-item__icon">
+                      <BezentIcon name="mail" size={16} />
+                    </span>
+                    <span>{tenantEmail}</span>
+                  </div>
 
-                <div className="bezent-info-item">
-                  <span className="bezent-info-item__icon">
-                    <BezentIcon name="phone" size={16} />
-                  </span>
-                  <span>{tenantPhone}</span>
-                </div>
+                  <div className="bezent-info-item">
+                    <span className="bezent-info-item__icon">
+                      <BezentIcon name="phone" size={16} />
+                    </span>
+                    <span>{tenantPhone}</span>
+                  </div>
 
-                <div className="bezent-info-item">
-                  <span className="bezent-info-item__icon">
-                    <BezentIcon name="pin" size={16} />
-                  </span>
-                  <span>{locationString}</span>
+                  <div className="bezent-info-item">
+                    <span className="bezent-info-item__icon">
+                      <BezentIcon name="pin" size={16} />
+                    </span>
+                    <span>{locationString}</span>
+                  </div>
                 </div>
-              </div>
-            </Stack>
-          </Card>
+              </Stack>
+            </Card>
+
+            <Card padding="lg">
+              <Stack gap="md">
+                <Inline gap="sm" align="center">
+                  <BezentIcon name="settings" size={18} />
+                  <h3>Administration Shortcuts</h3>
+                </Inline>
+                <Inline gap="sm" wrap>
+                  {inRouter ? (
+                    <>
+                      <RouterSafeButton
+                        to="/tenant-admin/access/users/members"
+                        variant="secondary"
+                        size="sm"
+                      >
+                        Manage Members
+                      </RouterSafeButton>
+                      <RouterSafeButton
+                        to="/tenant-admin/settings/branding"
+                        variant="secondary"
+                        size="sm"
+                      >
+                        Tenant Branding
+                      </RouterSafeButton>
+                      <RouterSafeButton
+                        to="/tenant-admin/governance/audit-logs"
+                        variant="secondary"
+                        size="sm"
+                      >
+                        Audit Logs
+                      </RouterSafeButton>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="secondary" size="sm" onClick={handleNavigateToApps}>
+                        Manage Members
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={handleNavigateToApps}>
+                        Tenant Branding
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={handleNavigateToApps}>
+                        Audit Logs
+                      </Button>
+                    </>
+                  )}
+                </Inline>
+              </Stack>
+            </Card>
+          </Stack>
 
           {/* Right: Account Information */}
           <Card padding="lg">
@@ -523,22 +550,26 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
                 <div className="bezent-keyvalue-row">
                   <span className="bezent-keyvalue-key">Tenant Code (Read-Only)</span>
                   <span className="bezent-keyvalue-val">
-                    <strong>{tenantCode}</strong>
-                    <span className="bezent-profile-hero__tag-label">
-                      Controlled by Super Admin
-                    </span>
+                    <Inline gap="sm" align="center">
+                      <strong>{tenantCode}</strong>
+                      <span className="bezent-profile-hero__tag-label">
+                        Controlled by Super Admin
+                      </span>
+                    </Inline>
                   </span>
                 </div>
 
                 <div className="bezent-keyvalue-row">
                   <span className="bezent-keyvalue-key">Tenant Status (Read-Only)</span>
                   <span className="bezent-keyvalue-val">
-                    <Badge variant={tenantStatus === 'active' ? 'success' : 'neutral'} showDot>
-                      {statusLabel}
-                    </Badge>
-                    <span className="bezent-profile-hero__tag-label">
-                      Platform provisioning state
-                    </span>
+                    <Inline gap="sm" align="center">
+                      <Badge variant={tenantStatus === 'active' ? 'success' : 'neutral'} showDot>
+                        {statusLabel}
+                      </Badge>
+                      <span className="bezent-profile-hero__tag-label">
+                        Platform provisioning state
+                      </span>
+                    </Inline>
                   </span>
                 </div>
 
@@ -558,23 +589,12 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
 
                 <div className="bezent-keyvalue-row">
                   <span className="bezent-keyvalue-key">Industry</span>
-                  <span className="bezent-keyvalue-val">
-                    {profileData.industry || 'Manufacturing'}
-                  </span>
+                  <span className="bezent-keyvalue-val">{industryLabel}</span>
                 </div>
 
                 <div className="bezent-keyvalue-row">
                   <span className="bezent-keyvalue-key">Account Created</span>
                   <span className="bezent-keyvalue-val">{tenantCreated}</span>
-                </div>
-
-                <div className="bezent-keyvalue-row">
-                  <span className="bezent-keyvalue-key">Status</span>
-                  <span className="bezent-keyvalue-val">
-                    <Badge variant={tenantStatus === 'active' ? 'success' : 'neutral'} showDot>
-                      {statusLabel}
-                    </Badge>
-                  </span>
                 </div>
               </div>
 
@@ -595,23 +615,33 @@ export function TenantProfilePage({ initialEditMode = false }: TenantProfilePage
           }
           subtitle="Applications enabled for this tenant. Access and assignment can be managed from Application Access."
           actions={
-            <Button variant="secondary" size="sm" onClick={handleNavigateToApps}>
-              <Inline gap="xs" align="center">
-                <BezentIcon name="openInNew" size={15} />
-                <span>Manage Applications</span>
-              </Inline>
-            </Button>
+            inRouter ? (
+              <RouterSafeButton
+                to="/tenant-admin/applications/access"
+                variant="secondary"
+                size="sm"
+              >
+                <Inline gap="xs" align="center">
+                  <BezentIcon name="openInNew" size={15} />
+                  <span>Manage Applications</span>
+                </Inline>
+              </RouterSafeButton>
+            ) : (
+              <Button variant="secondary" size="sm" onClick={handleNavigateToApps}>
+                <Inline gap="xs" align="center">
+                  <BezentIcon name="openInNew" size={15} />
+                  <span>Manage Applications</span>
+                </Inline>
+              </Button>
+            )
           }
         >
           <Grid columns={3} gap="md">
-            {CANONICAL_APPLICATIONS.map((app, index) => {
-              const isEntitled = entitlements.length === 0 ? true : entitlements.includes(app.code);
-              const companyCountText =
-                index === 0
-                  ? `${capacityUsed} Companies`
-                  : index === 1
-                    ? '2 Companies'
-                    : '1 Company';
+            {CANONICAL_APPLICATIONS.map((app) => {
+              const isEntitled = entitlements.includes(app.code);
+              const companyCountText = isEntitled
+                ? `${capacityUsed} ${capacityUsed === 1 ? 'Company' : 'Companies'}`
+                : '0 Companies';
 
               return (
                 <Card

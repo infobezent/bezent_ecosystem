@@ -19,6 +19,7 @@ import {
   Label,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useCompanyAdmin } from '../context/CompanyAdminContext';
 import { CompanyContextBar } from '../components/CompanyContextBar';
 import {
@@ -125,11 +126,11 @@ export const TIMEZONE_OPTIONS = [
 
 export function CompanyProfilePage() {
   const { activeCompanyId, activeCompany } = useCompanyAdmin();
+  const toast = useToast();
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [logoNotice, setLogoNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -196,7 +197,6 @@ export function CompanyProfilePage() {
 
   const updateField = (field: keyof UpdateCompanyProfileInput, value: string | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-    setSuccess(null);
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -218,7 +218,6 @@ export function CompanyProfilePage() {
             : prev.state,
       };
     });
-    setSuccess(null);
     setFieldErrors((prev) => {
       const next = { ...prev };
       delete next.country;
@@ -282,7 +281,6 @@ export function CompanyProfilePage() {
 
     setSaving(true);
     setError(null);
-    setSuccess(null);
 
     try {
       const payload: UpdateCompanyProfileInput = {
@@ -307,7 +305,7 @@ export function CompanyProfilePage() {
 
       const updated = await companyAdminApi.updateProfile(payload, activeCompanyId);
       setProfile(updated);
-      setSuccess('Company profile updated successfully.');
+      toast.success('Company profile updated successfully.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update company profile');
     } finally {
@@ -360,12 +358,6 @@ export function CompanyProfilePage() {
       {error && (
         <Alert variant="error" title="Error" dismissible onDismiss={() => setError(null)}>
           {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setSuccess(null)}>
-          {success}
         </Alert>
       )}
 

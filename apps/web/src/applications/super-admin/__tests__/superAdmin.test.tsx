@@ -9,7 +9,7 @@ import { destinationPath, resolveActiveNavigation } from '../../../shared/utils/
 const { categories, destinations } = superAdminNavigation;
 
 describe('Super Admin Main Nav → Sub Nav Information Architecture', () => {
-  it('1. Super Admin Main Nav contains exactly 8 entries in exact order: Overview, Tenants, Subscriptions, Applications, Governance, Operations, Support, Settings', () => {
+  it('1. Super Admin Main Nav contains 7 sidebar entries (Settings lives in Right Rail)', () => {
     const mainNavIds = destinations.filter((d) => d.sidebar).map((d) => d.id);
     expect(mainNavIds).toEqual([
       'overview',
@@ -19,19 +19,17 @@ describe('Super Admin Main Nav → Sub Nav Information Architecture', () => {
       'governance',
       'operations',
       'support',
-      'settings',
     ]);
 
-    const labels = destinations.map((d) => d.label);
+    const labels = destinations.filter((d) => d.sidebar).map((d) => d.label);
     expect(labels).toEqual([
       'Overview',
       'Tenants',
-      'Subscriptions',
+      'Billing',
       'Applications',
       'Governance',
       'Operations',
       'Support',
-      'Settings',
     ]);
   });
 
@@ -101,13 +99,9 @@ describe('Super Admin Main Nav → Sub Nav Information Architecture', () => {
     expect(childLabels).toEqual(['Support Cases', 'Controlled Support Access']);
   });
 
-  it('8. Settings exposes: Platform Configuration (single child, direct navigate)', () => {
+  it('8. Settings is not duplicated in Left Rail / More (accessed via Right Rail)', () => {
     const settings = destinations.find((d) => d.id === 'settings');
-    expect(settings).toBeDefined();
-    expect(settings?.children).toHaveLength(1);
-    expect(settings?.children?.[0]?.id).toBe('platform-config');
-    expect(settings?.children?.[0]?.label).toBe('Platform Configuration');
-    expect(settings?.children?.[0]?.path).toBe('settings');
+    expect(settings).toBeUndefined();
   });
 
   it('has unique destination IDs and category references', () => {
@@ -310,16 +304,13 @@ describe('Super Admin Route → Main Nav → Sub Nav Active State Resolution', (
     });
   });
 
-  it('16. /super-admin/settings → Settings + Platform Configuration active', () => {
+  it('16. /super-admin/settings route remains mounted even without sidebar nav entry', () => {
     const resolved = resolveActiveNavigation(
       superAdminNavigation,
       SUPER_ADMIN_BASE_PATH,
       '/super-admin/settings',
     );
-    expect(resolved).toEqual({
-      destinationId: 'settings',
-      childId: 'platform-config',
-    });
+    expect(resolved).toBeUndefined();
   });
 
   it('17. Direct URL refresh preserves correct navigation hierarchy across all routes', () => {

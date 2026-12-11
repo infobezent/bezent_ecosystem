@@ -51,6 +51,28 @@ export class PrimaryAdminService {
     private readonly email: EmailService = emailService,
   ) {}
 
+  private async ensureActiveUserForEmail(rawEmail: string): Promise<void> {
+    const db = getDb();
+    const normalizedEmail = rawEmail.toLowerCase().trim();
+    const [existingUser] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, normalizedEmail));
+
+    if (!existingUser) {
+      const { hash, salt } = createUnusableCredential();
+      await db.insert(users).values({
+        id: generateSurrogateId('usr'),
+        email: normalizedEmail,
+        firstName: normalizedEmail.split('@')[0] || 'Administrator',
+        lastName: 'Admin',
+        passwordHash: hash,
+        salt,
+        status: 'active',
+      });
+    }
+  }
+
   async getPrimaryAdmin(tenantId: string): Promise<{
     primaryAdmin: PrimaryAdminInfo | null;
     pendingInvitation: InvitationInfo | null;
@@ -175,6 +197,9 @@ export class PrimaryAdminService {
       );
     }
 
+    // Ensure a user identity record exists so Email OTP sign-in (/login) can deliver codes
+    await this.ensureActiveUserForEmail(normalizedEmail);
+
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const expiresAt = new Date(Date.now() + 72 * 3600 * 1000); // Strict 72-hour requirement
@@ -194,31 +219,30 @@ export class PrimaryAdminService {
       expiresAt,
     });
 
-    // Enqueue transactional outbox event for asynchronous email delivery (P2-1)
-    await transactionalOutboxService.publishEvent({
-      aggregateType: 'tenant_invitation',
-      aggregateId: invId,
-      eventType: 'tenant.invitation.issued',
-      payload: {
-        invitationId: invId,
-        tenantId,
-        companyId: company.id,
-        email: normalizedEmail,
-        name: normalizedEmail.split('@')[0] || 'Administrator',
-        roleLabel: 'Primary Tenant Administrator',
-        rawToken,
-      },
+    const deliveryStatus = await this.email.sendSignInInvitation({
+      to: normalizedEmail,
+      firstName: normalizedEmail.split('@')[0] || 'Administrator',
+      companyName: tenant.name,
+      roleLabel: 'Primary Tenant Administrator',
     });
 
-    try {
-      await this.email.sendSignInInvitation({
-        to: normalizedEmail,
-        firstName: normalizedEmail.split('@')[0] || 'Administrator',
-        companyName: tenant.name,
-        roleLabel: 'Primary Tenant Administrator',
+    // Fall back to the transactional outbox (backoff + dead-letter) only when
+    // the synchronous attempt failed, instead of always dispatching twice (P2-1)
+    if (deliveryStatus === 'failed') {
+      await transactionalOutboxService.publishEvent({
+        aggregateType: 'tenant_invitation',
+        aggregateId: invId,
+        eventType: 'tenant.invitation.issued',
+        payload: {
+          invitationId: invId,
+          tenantId,
+          companyId: company.id,
+          email: normalizedEmail,
+          name: normalizedEmail.split('@')[0] || 'Administrator',
+          roleLabel: 'Primary Tenant Administrator',
+          rawToken,
+        },
       });
-    } catch {
-      // Best-effort sign-in invitation email dispatch
     }
 
     await this.audit.logEvent({
@@ -233,6 +257,7 @@ export class PrimaryAdminService {
         email: normalizedEmail,
         jobTitle,
         expiresAt,
+        deliveryStatus,
       },
     });
 
@@ -269,19 +294,16 @@ export class PrimaryAdminService {
 
     const expiresAt = new Date(Date.now() + 72 * 3600 * 1000); // 72 hours
     await db.update(invitations).set({ expiresAt }).where(eq(invitations.id, invitationId));
+    await this.ensureActiveUserForEmail(inv.email);
 
     const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
 
-    try {
-      await this.email.sendSignInInvitation({
-        to: inv.email,
-        firstName: inv.email.split('@')[0] || 'Administrator',
-        companyName: tenant?.name || 'BEZENT Platform',
-        roleLabel: inv.isPrimaryAdmin ? 'Primary Tenant Administrator' : 'Tenant Administrator',
-      });
-    } catch {
-      // Best-effort sign-in invitation email dispatch
-    }
+    const deliveryStatus = await this.email.sendSignInInvitation({
+      to: inv.email,
+      firstName: inv.email.split('@')[0] || 'Administrator',
+      companyName: tenant?.name || 'BEZENT Platform',
+      roleLabel: inv.isPrimaryAdmin ? 'Primary Tenant Administrator' : 'Tenant Administrator',
+    });
 
     await this.audit.logEvent({
       actorUserId: actor?.id,
@@ -290,7 +312,7 @@ export class PrimaryAdminService {
       targetType: 'tenant',
       targetId: tenantId,
       tenantId,
-      metadata: { invitationId, email: inv.email },
+      metadata: { invitationId, email: inv.email, deliveryStatus },
     });
 
     return {
@@ -495,6 +517,38 @@ export class PrimaryAdminService {
     });
 
     return { tenantId: inv.tenantId, userId };
+  }
+
+  async acceptPendingInvitationsForEmail(
+    rawEmail: string,
+    caller?: { id?: string; email?: string },
+  ): Promise<Array<{ tenantId: string; userId: string }>> {
+    const db = getDb();
+    const normalizedEmail = rawEmail.toLowerCase().trim();
+    const pending = await db
+      .select()
+      .from(invitations)
+      .where(
+        and(
+          eq(invitations.email, normalizedEmail),
+          eq(invitations.authorityType, 'tenant_admin'),
+          eq(invitations.status, 'pending'),
+        ),
+      );
+
+    const results: Array<{ tenantId: string; userId: string }> = [];
+    for (const inv of pending) {
+      try {
+        const res = await this.acceptInvitation(inv.token, caller);
+        results.push(res);
+      } catch (err) {
+        console.error(
+          `[PrimaryAdminService] Failed to accept pending tenant admin invitation ${inv.id}:`,
+          err,
+        );
+      }
+    }
+    return results;
   }
 
   async reassignPrimaryAdmin(

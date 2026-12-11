@@ -19,7 +19,7 @@ import type {
   TenantMemberCompanyAccess,
   TenantApplicationDistribution,
   CompanyApplicationStatus,
-} from '../tenant-admin/types/tenantAdmin.types.js';
+} from '../../administration/tenant-admin/types/tenantAdmin.types.js';
 import { hashPassword } from '../auth/security.js';
 import { signInForTest } from './support/testSession.js';
 import { accessResolverService } from '../access/service/accessResolver.service.js';
@@ -1034,6 +1034,201 @@ describe('Tenant Admin Phase 2D + 2E: Members, Access, RBAC & Application Distri
       expect(actions).toContain('role_assigned');
       expect(actions).toContain('module_enabled');
       expect(actions).toContain('module_disabled');
+    });
+
+    it('GET /api/v1/tenant-admin/audit-logs returns tenant-scoped paginated audit logs', async () => {
+      if (!isDatabaseConfigured) return;
+
+      const res = await request(app)
+        .get('/api/v1/tenant-admin/audit-logs?limit=10&page=1')
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+
+      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(typeof res.body.total).toBe('number');
+      expect(res.body.total).toBeGreaterThan(0);
+      expect(
+        res.body.data.every((item: { tenantId: string }) => item.tenantId === tenantMainId),
+      ).toBe(true);
+    });
+  });
+
+  // =========================================================================
+  // 9. Company Access V1 & Tenant Invitations Deduplication
+  // =========================================================================
+  describe('Company Access V1 & Tenant Invitations', () => {
+    it('deduplicates newly invited user in access/users, lists in /invitations, and cancels invite on revoke', async () => {
+      if (!isDatabaseConfigured) return;
+
+      const invitedEmail = `p2_dedup_${Date.now()}@p2de.example`;
+
+      const inviteRes = await request(app)
+        .post(`/api/v1/tenant-admin/companies/${companyC1Id}/access/users/invite`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .send({
+          email: invitedEmail,
+          firstName: 'Dedup',
+          lastName: 'User',
+          role: 'member',
+        })
+        .expect(201);
+
+      expect(inviteRes.body.data.invitationId).toBeTruthy();
+
+      const accessRes = await request(app)
+        .get(`/api/v1/tenant-admin/companies/${companyC1Id}/access/users`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+
+      const matches = accessRes.body.data.filter(
+        (u: { email: string }) => u.email.toLowerCase() === invitedEmail.toLowerCase(),
+      );
+      expect(matches).toHaveLength(1);
+      expect(matches[0].status).toBe('pending_invitation');
+      expect(matches[0].isInvitation).toBe(true);
+      expect(matches[0].userId).toBeTruthy();
+
+      const invRes = await request(app)
+        .get(`/api/v1/tenant-admin/invitations?search=${encodeURIComponent(invitedEmail)}`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+
+      expect(invRes.body.total).toBe(1);
+      expect(invRes.body.data[0].status).toBe('pending');
+
+      await request(app)
+        .delete(`/api/v1/tenant-admin/companies/${companyC1Id}/access/users/${matches[0].userId}`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+
+      const invAfterRevoke = await request(app)
+        .get(`/api/v1/tenant-admin/invitations?search=${encodeURIComponent(invitedEmail)}`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+
+      expect(invAfterRevoke.body.data[0].status).toBe('cancelled');
+    });
+
+    it('enforces 403 for non-Tenant-Admin and isolates foreign companyId on /audit-logs and /invitations', async () => {
+      if (!isDatabaseConfigured) return;
+
+      await request(app)
+        .get('/api/v1/tenant-admin/audit-logs')
+        .set('Authorization', `Bearer ${dcaToken}`)
+        .expect(403);
+
+      await request(app)
+        .get('/api/v1/tenant-admin/invitations')
+        .set('Authorization', `Bearer ${dcaToken}`)
+        .expect(403);
+
+      const foreignLogs = await request(app)
+        .get(`/api/v1/tenant-admin/audit-logs?companyId=${encodeURIComponent(companyOtherId)}`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+      expect(foreignLogs.body.total).toBe(0);
+      expect(foreignLogs.body.data).toHaveLength(0);
+
+      const foreignInvs = await request(app)
+        .get(`/api/v1/tenant-admin/invitations?companyId=${encodeURIComponent(companyOtherId)}`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+      expect(foreignInvs.body.total).toBe(0);
+      expect(foreignInvs.body.data).toHaveLength(0);
+    });
+
+    it('revokes membership/roles when cancelling re-invitation after prior accepted+revoked cycle (C4) and blocks resend of cancelled invite (H1)', async () => {
+      if (!isDatabaseConfigured) return;
+
+      const db = getDb();
+      const email = `p3_c4_${Date.now()}@p2de.example`;
+
+      // 1. Invite -> simulate acceptance
+      const inv1 = await request(app)
+        .post(`/api/v1/tenant-admin/companies/${companyC1Id}/access/users/invite`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .send({ email, firstName: 'Cycle', lastName: 'User', role: 'member' })
+        .expect(201);
+
+      const inv1Id = inv1.body.data.invitationId as string;
+      await db.update(invitations).set({ status: 'accepted' }).where(eq(invitations.id, inv1Id));
+
+      const [userRow] = await db.select().from(users).where(eq(users.email, email));
+      expect(userRow).toBeTruthy();
+
+      // 2. Revoke access
+      await request(app)
+        .delete(`/api/v1/tenant-admin/companies/${companyC1Id}/access/users/${userRow!.id}`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+
+      // 3. Re-invite -> creates pending Invitation #2
+      const inv2 = await request(app)
+        .post(`/api/v1/tenant-admin/companies/${companyC1Id}/access/users/invite`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .send({ email, firstName: 'Cycle', lastName: 'User', role: 'member' })
+        .expect(201);
+
+      const inv2Id = inv2.body.data.invitationId as string;
+
+      // 4. Cancel Invitation #2 -> must revoke membership & roleAssignments despite older accepted Invitation #1
+      await request(app)
+        .delete(`/api/v1/tenant-admin/companies/${companyC1Id}/access/invitations/${inv2Id}`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(200);
+
+      const [memAfter] = await db
+        .select()
+        .from(memberships)
+        .where(and(eq(memberships.userId, userRow!.id), eq(memberships.companyId, companyC1Id)));
+      expect(memAfter?.status).toBe('revoked');
+
+      const activeRolesAfter = await db
+        .select()
+        .from(roleAssignments)
+        .where(
+          and(
+            eq(roleAssignments.userId, userRow!.id),
+            eq(roleAssignments.companyId, companyC1Id),
+            eq(roleAssignments.status, 'active'),
+          ),
+        );
+      expect(activeRolesAfter).toHaveLength(0);
+
+      // 5. Resending a cancelled invitation must be rejected
+      const resendCancelled = await request(app)
+        .post(`/api/v1/tenant-admin/companies/${companyC1Id}/access/invitations/${inv2Id}/resend`)
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .expect(400);
+      expect(resendCancelled.body.error.code).toBe('INVITATION_NOT_PENDING');
+    });
+
+    it('rejects POST /members targeting a suspended company (H3)', async () => {
+      if (!isDatabaseConfigured) return;
+
+      const db = getDb();
+      const suspendedCompId = `comp_p3_susp_${Date.now()}`;
+      await db.insert(companies).values({
+        id: suspendedCompId,
+        tenantId: tenantMainId,
+        name: 'Suspended Test Co',
+        code: `SUSP-${Date.now()}`,
+        status: 'suspended',
+      });
+
+      const res = await request(app)
+        .post('/api/v1/tenant-admin/members')
+        .set('Authorization', `Bearer ${ta1Token}`)
+        .send({
+          email: `p3_susp_${Date.now()}@p2de.example`,
+          firstName: 'Susp',
+          lastName: 'User',
+          authority: 'standard',
+          companyAccess: [{ companyId: suspendedCompId, roleCodes: ['user'] }],
+        })
+        .expect(403);
+
+      expect(res.body.error.code).toBe('COMPANY_SUSPENDED');
     });
   });
 });

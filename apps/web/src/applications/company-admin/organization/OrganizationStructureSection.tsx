@@ -25,6 +25,7 @@ import {
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
 import { useAuthorization } from '../../../platform/auth';
+import { useToast } from '../../../platform/toast';
 import {
   fetchOrganizationHierarchy,
   fetchEligibleHeads,
@@ -58,6 +59,7 @@ export function OrganizationStructureSection({
   initialHierarchy,
 }: OrganizationStructureSectionProps) {
   const { canAny } = useAuthorization();
+  const toast = useToast();
 
   const canManage = canAny([
     'organization.structure.manage',
@@ -73,7 +75,6 @@ export function OrganizationStructureSection({
   const [loading, setLoading] = useState<boolean>(!initialHierarchy);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Selected node in the explorer (defaults to Company root)
   const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(() => {
@@ -291,10 +292,10 @@ export function OrganizationStructureSection({
 
       if (editingBu) {
         await updateBusinessUnit(editingBu.id, payload);
-        setSuccessMessage(`Business Unit "${buName}" updated successfully.`);
+        toast.success(`Business Unit "${buName}" updated successfully.`);
       } else {
         await createBusinessUnit(payload);
-        setSuccessMessage(`Business Unit "${buName}" created successfully.`);
+        toast.success(`Business Unit "${buName}" created successfully.`);
       }
 
       setIsBuModalOpen(false);
@@ -337,10 +338,10 @@ export function OrganizationStructureSection({
           headEmployeeId: payload.headEmployeeId,
           description: payload.description,
         });
-        setSuccessMessage(`Division "${divName}" updated successfully.`);
+        toast.success(`Division "${divName}" updated successfully.`);
       } else {
         await createDivision(payload);
-        setSuccessMessage(`Division "${divName}" created successfully.`);
+        toast.success(`Division "${divName}" created successfully.`);
       }
 
       setIsDivisionModalOpen(false);
@@ -359,10 +360,10 @@ export function OrganizationStructureSection({
       setActionLoading(true);
       if (deactivatingItem.type === 'bu') {
         await setBusinessUnitStatus(deactivatingItem.id, 'inactive');
-        setSuccessMessage(`Business Unit "${deactivatingItem.name}" deactivated.`);
+        toast.success(`Business Unit "${deactivatingItem.name}" deactivated.`);
       } else {
         await setDivisionStatus(deactivatingItem.id, 'inactive');
-        setSuccessMessage(`Division "${deactivatingItem.name}" deactivated.`);
+        toast.success(`Division "${deactivatingItem.name}" deactivated.`);
       }
       setDeactivatingItem(null);
       await loadStructureData();
@@ -379,10 +380,10 @@ export function OrganizationStructureSection({
       setActionLoading(true);
       if (type === 'bu') {
         await setBusinessUnitStatus(id, 'active');
-        setSuccessMessage(`Business Unit "${name}" activated.`);
+        toast.success(`Business Unit "${name}" activated.`);
       } else {
         await setDivisionStatus(id, 'active');
-        setSuccessMessage(`Division "${name}" activated.`);
+        toast.success(`Division "${name}" activated.`);
       }
       await loadStructureData();
     } catch (err: unknown) {
@@ -472,11 +473,6 @@ export function OrganizationStructureSection({
         {error && (
           <Alert variant="danger" onDismiss={() => setError(null)}>
             {error}
-          </Alert>
-        )}
-        {successMessage && (
-          <Alert variant="success" onDismiss={() => setSuccessMessage(null)}>
-            {successMessage}
           </Alert>
         )}
 

@@ -154,7 +154,6 @@ describe('Super Admin Governance UI Suite', () => {
       const html = renderToStaticMarkup(<AuditLogsPage />);
 
       expect(html).toContain('Administrative Audit Logs');
-      expect(html).toContain('Review administrative actions, access changes');
       expect(html).not.toContain('cryptographically immutable ledger');
     });
 

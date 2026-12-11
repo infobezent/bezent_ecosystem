@@ -14,17 +14,18 @@ import {
   Switch,
 } from '../../../design-system/components';
 import { BezentIcon } from '../../../design-system/icons';
+import { useToast } from '../../../platform/toast';
 import { useCompanyAdmin } from '../context/CompanyAdminContext';
 import { CompanyContextBar } from '../components/CompanyContextBar';
 import { companyAdminApi, type CompanyModuleStatus, type ModuleCode } from '../api/companyAdminApi';
 
 export function CompanyModulesPage() {
   const { activeCompanyId, activeCompany } = useCompanyAdmin();
+  const toast = useToast();
   const [modules, setModules] = useState<CompanyModuleStatus[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [updatingCode, setUpdatingCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   const fetchModules = useCallback(async () => {
     if (!activeCompanyId) return;
@@ -55,7 +56,6 @@ export function CompanyModulesPage() {
 
     setUpdatingCode(mod.code);
     setError(null);
-    setSuccess(null);
 
     try {
       const nextState = !mod.companyEnabled;
@@ -64,7 +64,7 @@ export function CompanyModulesPage() {
         nextState,
         activeCompanyId,
       );
-      setSuccess(res.message);
+      toast.success(res.message);
       setModules((prev) =>
         prev.map((m) => (m.code === mod.code ? { ...m, companyEnabled: nextState } : m)),
       );
@@ -96,12 +96,6 @@ export function CompanyModulesPage() {
       {error && (
         <Alert variant="error" title="Error">
           {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert variant="success" title="Success">
-          {success}
         </Alert>
       )}
 

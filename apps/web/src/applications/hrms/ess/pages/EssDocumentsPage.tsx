@@ -24,10 +24,12 @@ import {
   EmptyState,
   Select,
   Input,
+  LocaleDatePicker,
   Divider,
   type BadgeVariant,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import { essApi, type EssDocument } from '../api/essApi';
 
 const CATEGORY_OPTIONS: Array<{ value: EssDocument['category']; label: string }> = [
@@ -59,13 +61,13 @@ const STATUS_FILTER_OPTIONS = [
 ];
 
 export function EssDocumentsPage() {
+  const toast = useToast();
   const [documents, setDocuments] = useState<EssDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadLoading, setUploadLoading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Filters
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -110,7 +112,7 @@ export function EssDocumentsPage() {
         documentNumber: documentNumber.trim() || undefined,
         expiryDate: expiryDate || undefined,
       });
-      setSuccessMsg(`"${documentName}" uploaded and queued for HR verification.`);
+      toast.success(`"${documentName}" uploaded and queued for HR verification.`);
       setUploadOpen(false);
       setDocumentName('');
       setDocumentNumber('');
@@ -176,12 +178,6 @@ export function EssDocumentsPage() {
           </Button>
         }
       />
-
-      {successMsg && (
-        <Alert variant="success" title="Success">
-          {successMsg}
-        </Alert>
-      )}
 
       {/* ── Summary Cards ─────────────────────────────────────────── */}
       <Section title="Document Verification Vault">
@@ -353,11 +349,10 @@ export function EssDocumentsPage() {
                   onChange={(e) => setDocumentNumber(e.target.value)}
                 />
 
-                <Input
+                <LocaleDatePicker
                   label="Expiry Date (If applicable)"
-                  type="date"
                   value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
+                  onChange={(val) => setExpiryDate(val)}
                 />
               </Grid>
             </FormGrid>

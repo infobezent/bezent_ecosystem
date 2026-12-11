@@ -4,6 +4,7 @@ import {
   FormGrid,
   FormField,
   Input,
+  LocaleDatePicker,
   Select,
   Button,
   Stack,
@@ -315,8 +316,7 @@ export function PersonalInformation({
     );
   };
 
-  const handleDobChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
+  const handleDobChange = (val: string) => {
     setDob(val);
     if (val) {
       const selected = new Date(val);
@@ -807,12 +807,7 @@ export function PersonalInformation({
         );
       case 'date':
         return (
-          <Input
-            id={`field-${fKey}`}
-            type="date"
-            value={val}
-            onChange={(e) => setVal(e.target.value)}
-          />
+          <LocaleDatePicker id={`field-${fKey}`} value={val} onChange={(val2) => setVal(val2)} />
         );
       case 'number':
       case 'decimal':
@@ -965,11 +960,10 @@ export function PersonalInformation({
             error={dobError || undefined}
             span={span}
           >
-            <Input
+            <LocaleDatePicker
               id="pers-dob"
-              type="date"
               value={dob}
-              max={new Date().toISOString().slice(0, 10)}
+              maxDate={new Date().toISOString().slice(0, 10)}
               onChange={handleDobChange}
               error={dobError || undefined}
             />
@@ -1692,11 +1686,10 @@ export function PersonalInformation({
                         </Stack>
                       </FormField>
                       <FormField label="Date of Birth" htmlFor={`fam-dob-${fam.id}`}>
-                        <Input
+                        <LocaleDatePicker
                           id={`fam-dob-${fam.id}`}
-                          type="date"
                           value={fam.dob}
-                          onChange={(e) => updateFamilyMember(fam.id, 'dob', e.target.value)}
+                          onChange={(val) => updateFamilyMember(fam.id, 'dob', val)}
                         />
                       </FormField>
                       <FormField label="Phone" htmlFor={`fam-phone-${fam.id}`}>

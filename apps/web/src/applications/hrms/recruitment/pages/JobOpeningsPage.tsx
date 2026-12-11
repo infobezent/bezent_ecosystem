@@ -7,16 +7,19 @@ import {
   LoadingState,
   Page,
   PageHeader,
+  SearchInput,
   Select,
   Stack,
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { useToast } from '../../../../platform/toast';
 import type { JobOpening, JobStatus, JobStatusFilter, WorkplaceType } from '../types/jobOpening';
 import { JobOpeningsMetrics } from '../components/JobOpeningsMetrics';
 import { JobOpeningsTable } from '../components/JobOpeningsTable';
 import { JobDetailsModal } from '../components/JobDetailsModal';
 import { CreateJobModal } from '../components/CreateJobModal';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchJobRequisitions,
   fetchApplications,
@@ -34,6 +37,7 @@ export interface JobOpeningsPageProps {
 
 export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   const navigate = useNavigate();
+  const toast = useToast();
 
   // State
   const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
@@ -48,7 +52,6 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   const [selectedJob, setSelectedJob] = useState<JobOpening | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const loadJobOpenings = useCallback(async () => {
     setIsLoading(true);
@@ -167,13 +170,13 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, status: newStatus } : j)));
       const updated = jobs.find((j) => j.id === jobId);
       if (updated) {
-        setBannerNotice(
+        toast.success(
           `Job "${updated.title}" status changed to ${newStatus.replace('_', ' ').toUpperCase()}.`,
         );
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update job status';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
@@ -205,24 +208,18 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
       const created = await createJobRequisition(dto);
       const adapted = adaptRequisitionToJobOpening(created);
       setJobs((prev) => [adapted, ...prev]);
-      setBannerNotice(`Successfully created job opening "${adapted.title}" (${adapted.jobCode}).`);
+      toast.success(`Successfully created job opening "${adapted.title}" (${adapted.jobCode}).`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create job opening';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     }
   };
 
   return (
     <Page>
-      <PageHeader title="Job Openings" />
+      <PageHeader title="Job Openings" actions={<RecruitmentSectionTabs group="openings" />} />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="info" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center">
@@ -240,33 +237,30 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
         {/* 2. Unified Toolbar: Search, View Mode, Status Tabs & Actions */}
         <Toolbar
           left={
-            <Inline align="center" gap="sm" wrap>
+            <Inline align="center" gap="sm" className="bezent-toolbar-stretch">
               {/* Search Bar */}
-              <div className="bezent-search-bar">
-                <BezentIcon name="search" size={16} color="var(--text-secondary, #64748b)" />
-                <input
-                  type="search"
-                  placeholder="Search by title, code, department, skills..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bezent-search-bar__input"
-                  aria-label="Search job openings"
-                />
-              </div>
+              <SearchInput
+                className="bezent-toolbar-search"
+                value={searchQuery}
+                shape="rounded"
+                aria-label="Search job openings"
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onClear={() => setSearchQuery('')}
+                placeholder="Search by title, code..."
+              />
 
               {/* Filter Button right next to Search */}
               <Button
-                variant={showFilters ? 'dark' : 'outline'}
+                variant={showFilters ? 'secondary' : 'outline'}
                 size="md"
+                shape="rounded"
                 onClick={() => setShowFilters((prev) => !prev)}
                 aria-expanded={showFilters}
                 aria-controls="jobs-filter-panel"
                 aria-label="Toggle job filter options"
+                title="Filters"
               >
-                <Inline align="center" gap="xs">
-                  <BezentIcon name="filter" size="action" />
-                  <span>Filter</span>
-                </Inline>
+                <BezentIcon name="filter" size={16} />
               </Button>
 
               {/* View Mode Toggle: List vs Grid */}
@@ -299,7 +293,7 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
 
               {/* Segmented Status Tabs */}
               <div
-                className="bezent-filter-tabs"
+                className="bezent-filter-tabs bezent-filter-tabs--grow"
                 role="tablist"
                 aria-label="Filter job openings by status"
               >
@@ -322,14 +316,12 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
             </Inline>
           }
           right={
-            <Inline align="center" gap="sm">
-              <Button variant="dark" size="md" onClick={() => setIsCreateOpen(true)}>
-                <Inline align="center" gap="xs">
-                  <BezentIcon name="add" size="action" />
-                  <span>Create Job</span>
-                </Inline>
-              </Button>
-            </Inline>
+            <Button variant="dark" size="md" onClick={() => setIsCreateOpen(true)}>
+              <Inline align="center" gap="xs">
+                <BezentIcon name="add" size="action" />
+                <span>Create Job</span>
+              </Inline>
+            </Button>
           }
         />
 

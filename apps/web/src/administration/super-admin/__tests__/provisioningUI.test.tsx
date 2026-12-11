@@ -77,7 +77,7 @@ describe('Super Admin Customer Provisioning — Frontend UI & Regression Suite',
     });
   });
 
-  it('6. validates that Super Admin Main Nav contains 8 canonical entries and Tenants is direct item', () => {
+  it('6. validates that Super Admin Main Nav contains 7 left-rail entries and Tenants is direct item', () => {
     const mainNavIds = superAdminNavigation.destinations.filter((d) => d.sidebar).map((d) => d.id);
     expect(mainNavIds).toEqual([
       'overview',
@@ -87,7 +87,6 @@ describe('Super Admin Customer Provisioning — Frontend UI & Regression Suite',
       'governance',
       'operations',
       'support',
-      'settings',
     ]);
 
     const tenantsDest = superAdminNavigation.destinations.find((d) => d.id === 'tenants');

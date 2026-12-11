@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { eq, inArray } from 'drizzle-orm';
 import { createApp } from '../../app/server/createApp.js';
@@ -20,7 +20,12 @@ import {
 } from '../../db/schema.js';
 import { hashPassword, hashSessionToken } from '../auth/security.js';
 import { emailOutboxRepository } from '../email/repository/emailOutbox.repository.js';
-import { OTP_MAX_ATTEMPTS } from '../auth/service/otpAuth.service.js';
+import { OTP_MAX_ATTEMPTS, OtpAuthService } from '../auth/service/otpAuth.service.js';
+import { otpRepository } from '../auth/repository/otp.repository.js';
+import { authRepository } from '../auth/repository/auth.repository.js';
+import { authService } from '../auth/service/auth.service.js';
+import { auditService } from '../audit/service/audit.service.js';
+import type { EmailService } from '../email/service/email.service.js';
 
 /**
  * ADR-018: one passwordless Email OTP flow for every BEZENT user. Runs with the
@@ -45,7 +50,10 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     cooldown: 'cooldown',
     suspended: 'suspended',
     suspendedLater: 'suspendedlater',
+    emailFailure: 'emailfailure',
     uat: 'uat',
+    cookieVerify: 'cookieverify',
+    cookieLogout: 'cookielogout',
   } as const;
   const UNKNOWN = email('nobody');
   const allEmails = [...Object.values(USERS).map(email), UNKNOWN];
@@ -110,6 +118,8 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
       [USERS.employee, 'role_sys_employee'],
       [USERS.custom, 'role_otp_custom'],
       [USERS.uat, 'role_sys_manager'],
+      [USERS.cookieVerify, 'role_sys_manager'],
+      [USERS.cookieLogout, 'role_sys_manager'],
     ];
     await db
       .insert(roles)
@@ -220,6 +230,61 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     });
   });
 
+  describe('Session cookie (HttpOnly, cookie-hardening fix)', () => {
+    function sessionSetCookie(res: request.Response): string | undefined {
+      const header = res.headers['set-cookie'];
+      const values = Array.isArray(header) ? header : header ? [header] : [];
+      return values.find((c) => c.startsWith('bezent_session='));
+    }
+
+    it('sets an HttpOnly session cookie on verify, which alone authenticates further requests', async () => {
+      const agent = request.agent(app);
+      const requested = await agent
+        .post('/api/v1/platform/auth/otp/request')
+        .send({ email: email(USERS.cookieVerify) });
+      expect(requested.status).toBe(202);
+      const code = await codeSentTo(email(USERS.cookieVerify));
+      const verified = await agent
+        .post('/api/v1/platform/auth/otp/verify')
+        .send({ challengeId: requested.body.data.challengeId, code });
+      expect(verified.status).toBe(200);
+
+      const sessionCookie = sessionSetCookie(verified);
+      expect(sessionCookie).toBeDefined();
+      expect(sessionCookie).toMatch(/HttpOnly/i);
+      // The test environment is treated as local (same-site): Lax, not Secure.
+      // Every deployed environment (including cross-origin UAT) gets
+      // SameSite=None; Secure instead — see auth/cookies.ts.
+      expect(sessionCookie).toMatch(/SameSite=Lax/i);
+      expect(sessionCookie).not.toMatch(/Secure/i);
+
+      // The cookie alone (no Authorization header at all) authenticates.
+      const me = await agent.get('/api/v1/platform/access');
+      expect(me.status).toBe(200);
+      expect(me.body.data.companies[0].workspaces).toEqual(['hrms']);
+    });
+
+    it('clears the session cookie on logout; the cleared cookie no longer authenticates', async () => {
+      const agent = request.agent(app);
+      const requested = await agent
+        .post('/api/v1/platform/auth/otp/request')
+        .send({ email: email(USERS.cookieLogout) });
+      const code = await codeSentTo(email(USERS.cookieLogout));
+      await agent
+        .post('/api/v1/platform/auth/otp/verify')
+        .send({ challengeId: requested.body.data.challengeId, code });
+
+      const loggedOut = await agent.post('/api/v1/platform/auth/logout');
+      expect(loggedOut.status).toBe(200);
+      const clearedCookie = sessionSetCookie(loggedOut);
+      expect(clearedCookie).toBeDefined();
+      expect(clearedCookie).toMatch(/bezent_session=;/);
+
+      const me = await agent.get('/api/v1/platform/access');
+      expect(me.status).toBe(401);
+    });
+  });
+
   describe('Challenge security', () => {
     it('answers unknown emails exactly like real ones and sends nothing', async () => {
       const known = await requestCode(email(USERS.lockout));
@@ -310,6 +375,23 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     it('validates request payloads', async () => {
       expect((await requestCode('not-an-email')).status).toBe(400);
       expect((await verify('otp_x', '12ab56')).status).toBe(400);
+    });
+
+    it('still returns a challenge when the code email fails to send (e.g. a rejected provider call)', async () => {
+      const failingEmail = {
+        send: vi.fn().mockRejectedValue(new Error('Resend email delivery failed (403): sandbox')),
+      } as unknown as EmailService;
+      const service = new OtpAuthService(
+        otpRepository,
+        authRepository,
+        authService,
+        failingEmail,
+        auditService,
+      );
+
+      const result = await service.requestCode(email(USERS.emailFailure), '127.0.0.1');
+      expect(result.challengeId).toBeDefined();
+      expect(failingEmail.send).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -6,6 +6,7 @@ import {
   FormGrid,
   Inline,
   Input,
+  LocaleDatePicker,
   Modal,
   Select,
   Stack,
@@ -142,11 +143,7 @@ export function ScheduleInterviewModal({
             </FormField>
 
             <FormField label="Scheduled Date" required>
-              <Input
-                type="date"
-                value={scheduledDate}
-                onChange={(e) => setScheduledDate(e.target.value)}
-              />
+              <LocaleDatePicker value={scheduledDate} onChange={(val) => setScheduledDate(val)} />
             </FormField>
 
             <FormField label="Start Time" required>

@@ -1,0 +1,180 @@
+/*
+ * BEZENT Toast / Snackbar — Global Corner Notification
+ *
+ * Rendered by <ToastProvider> (platform/toast). Fixed bottom-right corner above
+ * BottomBar so transient action confirmations never shift page layout.
+ */
+
+/* ─── Portal container ───────────────────────────────────────────────────── */
+.bezent-toast-portal {
+  position: fixed;
+  bottom: calc(var(--shell-bottom-bar-height, 28px) + 16px);
+  right: 24px;
+  z-index: 9500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+  pointer-events: none;
+  max-width: calc(100vw - 48px);
+}
+
+/* ─── Individual toast ───────────────────────────────────────────────────── */
+.bezent-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 260px;
+  max-width: 400px;
+  width: fit-content;
+  padding: 11px 12px 11px 14px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid transparent;
+  box-shadow:
+    0 8px 24px rgba(15, 23, 42, 0.12),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  pointer-events: auto;
+  animation: bezent-toast-in 0.22s var(--motion-ease-standard, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes bezent-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bezent-toast {
+    animation: none;
+  }
+}
+
+/* ─── Icon ───────────────────────────────────────────────────────────────── */
+.bezent-toast__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ─── Body ───────────────────────────────────────────────────────────────── */
+.bezent-toast__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bezent-toast__title {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.bezent-toast__message {
+  font-size: 13px;
+  font-weight: 500;
+  color: inherit;
+  word-break: break-word;
+}
+
+/* ─── Close button ───────────────────────────────────────────────────────── */
+.bezent-toast__close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: -2px -2px 0 0;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-xs, 4px);
+  cursor: pointer;
+  opacity: 0.65;
+  padding: 0;
+  color: inherit;
+  transition:
+    opacity 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.bezent-toast__close:hover {
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.bezent-toast__close:focus-visible {
+  outline: 2px solid var(--border-focus, #3978f6);
+  outline-offset: 1px;
+}
+
+/* ─── Variants (Light Mode — opaque semantic surfaces) ────────────────────── */
+.bezent-toast--success {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+
+.bezent-toast--warning {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.bezent-toast--danger {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.bezent-toast--info {
+  background: #eff6ff;
+  color: #1e40af;
+  border-color: #bfdbfe;
+}
+
+/* ─── Variants (Dark Mode — opaque high-contrast surfaces) ────────────────── */
+[data-theme='dark'] .bezent-toast {
+  box-shadow:
+    0 12px 28px rgba(2, 11, 28, 0.65),
+    0 0 1px rgba(56, 189, 248, 0.25);
+}
+
+[data-theme='dark'] .bezent-toast__close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme='dark'] .bezent-toast--success {
+  background: #062e24;
+  color: #86efac;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+[data-theme='dark'] .bezent-toast--warning {
+  background: #2b1d07;
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+[data-theme='dark'] .bezent-toast--danger {
+  background: #2f0e14;
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+[data-theme='dark'] .bezent-toast--info {
+  background: #082040;
+  color: #93c5fd;
+  border-color: rgba(56, 189, 248, 0.45);
+}

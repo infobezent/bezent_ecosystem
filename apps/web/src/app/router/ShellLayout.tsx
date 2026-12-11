@@ -301,6 +301,15 @@ export function ShellLayout() {
       <TopProgressBar active={isNavigating} />
       <AppShell
         workspaceVariant={resolvedWorkspaceVariant}
+        mobileEssMode={pathname.startsWith('/ess')}
+        companyLogo={
+          !pathname.startsWith('/super-admin') ? activeCompany?.logoUrl || undefined : undefined
+        }
+        companyName="Bezent"
+        showLogoPlaceholder={
+          !pathname.startsWith('/super-admin') && Boolean(activeCompany) && !activeCompany?.logoUrl
+        }
+        isSettingsActive={activeId === 'settings' || pathname.includes('/settings')}
         topNavSearch={
           <GlobalSearch
             provider={DEV_SEARCH_PROVIDER}
@@ -326,7 +335,11 @@ export function ShellLayout() {
             navigate(destinationPath(application.basePath, destination, subId));
           }
         }}
-        launcher={application ? toShellLauncher(application, active, navigate, can) : undefined}
+        launcher={
+          application && application.navigation.destinations.some((d) => !d.sidebar)
+            ? toShellLauncher(application, active, navigate, can)
+            : undefined
+        }
         userInitials={userInitials}
         userName={userName}
         userEmail={userEmail}

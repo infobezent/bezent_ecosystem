@@ -19,8 +19,10 @@ import { TenantMembersPage } from '../pages/TenantMembersPage';
 import { TenantInvitationsPage } from '../pages/TenantInvitationsPage';
 import { TenantRolesPage } from '../pages/TenantRolesPage';
 import { TenantApplicationAccessPage } from '../pages/TenantApplicationAccessPage';
-import { TenantApplicationSetupPage } from '../pages/TenantApplicationSetupPage';
 import { TenantAuditLogsPage } from '../pages/TenantAuditLogsPage';
+import { TenantBrandingSettingsPage } from '../pages/TenantBrandingSettingsPage';
+import { TenantConfigurationPage } from '../pages/TenantConfigurationPage';
+import { CompanyContextResolver } from '../components/CompanyContextResolver';
 
 export const TENANT_ADMIN_BASE_PATH = '/tenant-admin';
 export const TENANT_ADMIN_DEFAULT_DESTINATION_ID = 'overview';
@@ -102,7 +104,6 @@ const basePath = TENANT_ADMIN_BASE_PATH.replace(/^\//, '');
 export const tenantAdminRoutes: RouteObject[] = [
   {
     path: basePath,
-    element: <RequireTenantAdminWorkspace />,
     children: [
       {
         index: true,
@@ -214,6 +215,31 @@ export const tenantAdminRoutes: RouteObject[] = [
           </RequireTenantAdmin>
         ),
       },
+      // 02b Global Organization Resolver Routes
+      {
+        path: 'organization/structure',
+        element: (
+          <RequireTenantAdmin>
+            <CompanyContextResolver
+              target="organization/structure"
+              title="Organization Structure"
+              subtitle="Select a company to manage its business units, divisions, and hierarchy."
+            />
+          </RequireTenantAdmin>
+        ),
+      },
+      {
+        path: 'organization/work-locations',
+        element: (
+          <RequireTenantAdmin>
+            <CompanyContextResolver
+              target="organization/work-locations"
+              title="Work Locations"
+              subtitle="Select a company to manage its work locations and registered offices."
+            />
+          </RequireTenantAdmin>
+        ),
+      },
       // 03 Access
       {
         path: 'access',
@@ -261,12 +287,20 @@ export const tenantAdminRoutes: RouteObject[] = [
         ),
       },
       {
-        path: 'applications/setup',
+        path: 'applications/companies',
         element: (
           <RequireTenantAdmin>
-            <TenantApplicationSetupPage />
+            <CompanyContextResolver
+              target="applications"
+              title="Company Applications"
+              subtitle="Select a company to enable or disable entitled applications."
+            />
           </RequireTenantAdmin>
         ),
+      },
+      {
+        path: 'applications/setup',
+        element: <Navigate to={`${TENANT_ADMIN_BASE_PATH}/settings/configuration`} replace />,
       },
       // 05 Governance
       {
@@ -278,6 +312,27 @@ export const tenantAdminRoutes: RouteObject[] = [
         element: (
           <RequireTenantAdmin>
             <TenantAuditLogsPage />
+          </RequireTenantAdmin>
+        ),
+      },
+      // 06 Settings
+      {
+        path: 'settings',
+        element: <Navigate to={`${TENANT_ADMIN_BASE_PATH}/settings/branding`} replace />,
+      },
+      {
+        path: 'settings/branding',
+        element: (
+          <RequireTenantAdmin>
+            <TenantBrandingSettingsPage />
+          </RequireTenantAdmin>
+        ),
+      },
+      {
+        path: 'settings/configuration',
+        element: (
+          <RequireTenantAdmin>
+            <TenantConfigurationPage />
           </RequireTenantAdmin>
         ),
       },

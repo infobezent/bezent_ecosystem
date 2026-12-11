@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
-  AvatarPicker,
   Button,
   EmptyState,
   LoadingState,
@@ -18,7 +17,7 @@ import {
 import { EmployeeActionDetailModal } from '../../employee-administration/components/EmployeeActionDetailModal';
 import { fetchDocuments, type EmployeeDocument } from '../../documents/api/documentsApi';
 import { DocumentDetailModal } from '../../documents/components/DocumentDetail';
-import { EMPLOYEES_PATH, employeeProfilePath, getEmployeeAvatarId } from '../model/employeeModel';
+import { EMPLOYEES_PATH, employeeProfilePath } from '../model/employeeModel';
 import {
   EmployeeProfileView,
   isProfileTab,
@@ -85,10 +84,6 @@ export function EmployeeProfilePage() {
   });
   const [openDocId, setOpenDocId] = useState<string | null>(null);
 
-  // Avatar picker state
-  const [selectedAvatarId, setSelectedAvatarId] = useState<string | null>(null);
-  const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
-
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
@@ -120,9 +115,9 @@ export function EmployeeProfilePage() {
     };
   }, [employeeId, reloadKey]);
 
-  // Fetch Employment history when tab is 'history'
+  // Fetch Employment history
   useEffect(() => {
-    if (!employeeId || activeTab !== 'history') return;
+    if (!employeeId) return;
     let active = true;
     setHistory((prev) => ({ ...prev, status: 'loading', error: null }));
 
@@ -140,11 +135,11 @@ export function EmployeeProfilePage() {
     return () => {
       active = false;
     };
-  }, [employeeId, activeTab, reloadKey]);
+  }, [employeeId, reloadKey]);
 
-  // Fetch Documents when tab is 'documents'
+  // Fetch Documents
   useEffect(() => {
-    if (!employeeId || activeTab !== 'documents') return;
+    if (!employeeId) return;
     let active = true;
     setDocumentsState((prev) => ({ ...prev, status: 'loading', error: null }));
 
@@ -164,7 +159,19 @@ export function EmployeeProfilePage() {
     return () => {
       active = false;
     };
-  }, [employeeId, activeTab, reloadKey]);
+  }, [employeeId, reloadKey]);
+
+  // Deep-link auto scroll if tab query param or hash is specified
+  useEffect(() => {
+    if (state.status !== 'ready') return;
+    const targetId = requestedTab ? `sec-${requestedTab}` : window.location.hash.slice(1);
+    if (targetId) {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+  }, [state.status, requestedTab]);
 
   const backToDirectory = () => {
     navigate(EMPLOYEES_PATH);
@@ -182,7 +189,7 @@ export function EmployeeProfilePage() {
   };
 
   return (
-    <Page maxWidth="full" gap="lg">
+    <Page maxWidth="full" gap="lg" className="bezent-employee-profile-page">
       {state.status === 'loading' && (
         <LoadingState label="Loading employee profile…" minHeight="md" />
       )}
@@ -218,11 +225,7 @@ export function EmployeeProfilePage() {
           onNavigateWorkflow={(path) => navigate(path)}
           onEditProfile={handleStartEdit}
           canEdit={canEdit}
-          avatarId={
-            selectedAvatarId ??
-            getEmployeeAvatarId(state.profile.employee.id || state.profile.employee.employeeNumber)
-          }
-          onOpenAvatarPicker={() => setIsAvatarPickerOpen(true)}
+          onReload={reload}
           documents={documentsState.documents}
           documentsLoading={documentsState.status === 'loading'}
           documentsError={documentsState.error}
@@ -237,24 +240,6 @@ export function EmployeeProfilePage() {
               onOpenAction={setOpenActionId}
             />
           }
-        />
-      )}
-
-      {/* Avatar Selection Dialog */}
-      {state.status === 'ready' && (
-        <AvatarPicker
-          isOpen={isAvatarPickerOpen}
-          onClose={() => setIsAvatarPickerOpen(false)}
-          selectedAvatarId={
-            selectedAvatarId ??
-            getEmployeeAvatarId(state.profile.employee.id || state.profile.employee.employeeNumber)
-          }
-          onSelectAvatar={(avatarId) => {
-            setSelectedAvatarId(avatarId);
-            setIsAvatarPickerOpen(false);
-          }}
-          title={`Choose Avatar for ${state.profile.employee.fullName}`}
-          description="Select an enterprise-verified 3D avatar identity for this employee profile."
         />
       )}
 

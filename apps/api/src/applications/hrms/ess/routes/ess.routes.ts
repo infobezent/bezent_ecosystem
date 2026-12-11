@@ -4,6 +4,18 @@ import {
   requirePlatformAuth,
   requireEssAuth,
 } from '../../../../platform/auth/middleware/auth.middleware.js';
+import {
+  createSlidingWindowRateLimiter,
+  getSafeClientIp,
+} from '../../../../platform/auth/middleware/rateLimiter.middleware.js';
+
+export const essPunchRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 60,
+  message: 'Too many attendance punch requests. Please wait a moment and try again.',
+  code: 'PUNCH_RATE_LIMIT_EXCEEDED',
+  keyGenerator: (req) => `ess_punch:${req.user?.id || getSafeClientIp(req)}`,
+});
 
 export const essRouter = Router();
 
@@ -25,10 +37,10 @@ essRouter.post('/profile/change-requests', essController.createProfileChangeRequ
 
 // 3. Attendance
 essRouter.get('/attendance', essController.getAttendance);
-essRouter.post('/attendance/check-in', essController.checkIn);
-essRouter.post('/attendance/check-out', essController.checkOut);
-essRouter.post('/attendance/break-start', essController.startBreak);
-essRouter.post('/attendance/break-end', essController.endBreak);
+essRouter.post('/attendance/check-in', essPunchRateLimiter, essController.checkIn);
+essRouter.post('/attendance/check-out', essPunchRateLimiter, essController.checkOut);
+essRouter.post('/attendance/break-start', essPunchRateLimiter, essController.startBreak);
+essRouter.post('/attendance/break-end', essPunchRateLimiter, essController.endBreak);
 essRouter.post('/attendance/regularize', essController.regularizeAttendance);
 essRouter.get('/attendance/regularizations', essController.getAttendanceRegularizations);
 

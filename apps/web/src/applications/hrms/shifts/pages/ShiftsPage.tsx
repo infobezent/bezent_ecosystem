@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useToast } from '../../../../platform/toast';
 import {
   Page,
   PageHeader,
@@ -23,6 +24,7 @@ import {
   Tabs,
   Toolbar,
   Divider,
+  LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
@@ -49,6 +51,7 @@ export interface ShiftsPageProps {
 }
 
 export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProps = {}) {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<'shifts' | 'assignments'>('shifts');
 
   // Shifts state
@@ -66,9 +69,6 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
   const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
   const [asgnScopeFilter, setAsgnScopeFilter] = useState<string>('all');
   const [asgnSearch, setAsgnSearch] = useState('');
-
-  // Global notice banner
-  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Modal: Shift Create / Edit
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -265,11 +265,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
       if (editingShiftId) {
         const updated = await updateShift(editingShiftId, payload);
         setShifts((prev) => prev.map((s) => (s.id === editingShiftId ? updated : s)));
-        setNotice({ type: 'success', message: `Shift '${updated.name}' updated successfully` });
+        toast.success(`Shift '${updated.name}' updated successfully`);
       } else {
         const created = await createShift(payload);
         setShifts((prev) => [...prev, created]);
-        setNotice({ type: 'success', message: `Shift '${created.name}' created successfully` });
+        toast.success(`Shift '${created.name}' created successfully`);
       }
       setIsShiftModalOpen(false);
     } catch (err: unknown) {
@@ -283,15 +283,9 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       const updated = await setShiftStatus(shift.id, !shift.isActive);
       setShifts((prev) => prev.map((s) => (s.id === shift.id ? updated : s)));
-      setNotice({
-        type: 'success',
-        message: `Shift '${shift.name}' is now ${updated.isActive ? 'Active' : 'Inactive'}`,
-      });
+      toast.success(`Shift '${shift.name}' is now ${updated.isActive ? 'Active' : 'Inactive'}`);
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to toggle status',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to toggle status');
     }
   };
 
@@ -300,12 +294,9 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       await deleteShift(shift.id);
       setShifts((prev) => prev.filter((s) => s.id !== shift.id));
-      setNotice({ type: 'success', message: `Shift '${shift.name}' deleted successfully` });
+      toast.success(`Shift '${shift.name}' deleted successfully`);
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to delete shift',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete shift');
     }
   };
 
@@ -352,7 +343,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
 
       const created = await createShiftAssignment(payload);
       setAssignments((prev) => [created, ...prev]);
-      setNotice({ type: 'success', message: 'Shift assignment created successfully' });
+      toast.success('Shift assignment created successfully');
       setIsAsgnModalOpen(false);
     } catch (err: unknown) {
       setAsgnModalError(err instanceof Error ? err.message : 'Failed to create assignment');
@@ -364,7 +355,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
   const handleConfirmEndAssignment = async () => {
     if (!endingAsgnId) return;
     if (!endAsgnDate) {
-      setNotice({ type: 'error', message: 'Please specify an end date' });
+      toast.danger('Please specify an end date');
       return;
     }
 
@@ -372,13 +363,10 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       const updated = await endShiftAssignment(endingAsgnId, endAsgnDate, endAsgnNotes);
       setAssignments((prev) => prev.map((a) => (a.id === endingAsgnId ? updated : a)));
-      setNotice({ type: 'success', message: 'Assignment ended successfully' });
+      toast.success('Assignment ended successfully');
       setEndingAsgnId(null);
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to end assignment',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to end assignment');
     } finally {
       setEndAsgnSaving(false);
     }
@@ -389,12 +377,9 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     try {
       await deleteShiftAssignment(asgn.id);
       setAssignments((prev) => prev.filter((a) => a.id !== asgn.id));
-      setNotice({ type: 'success', message: 'Assignment deleted successfully' });
+      toast.success('Assignment deleted successfully');
     } catch (err: unknown) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to delete assignment',
-      });
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete assignment');
     }
   };
 
@@ -422,17 +407,6 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
             </Inline>
           }
         />
-
-        {notice && (
-          <Alert variant={notice.type === 'success' ? 'success' : 'danger'}>
-            <Inline justify="between" align="center">
-              <span>{notice.message}</span>
-              <Button size="sm" variant="secondary" onClick={() => setNotice(null)}>
-                Dismiss
-              </Button>
-            </Inline>
-          </Alert>
-        )}
 
         {/* Top KPI Metrics Bar */}
         <Grid columns={4} gap="md">
@@ -592,7 +566,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                           <Inline gap="xs" wrap>
                             {(shift.workingDays ?? []).map((day) => (
                               <Badge key={day} variant="neutral" size="sm">
-                                {day.slice(0, 3)}
+                                {day === 'Saturday:2nd_4th_off'
+                                  ? 'Sat (1,3,5)'
+                                  : day === 'Saturday:1st_3rd_off'
+                                    ? 'Sat (2,4,5)'
+                                    : day.slice(0, 3)}
                               </Badge>
                             ))}
                           </Inline>
@@ -881,13 +859,32 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
             <label className="text-xs font-semibold text-slate-700">Working Days</label>
             <Inline gap="sm" wrap>
               {DAYS_OF_WEEK.map((day) => {
-                const isSelected = workingDays.includes(day);
+                const satToken = workingDays.find(
+                  (d) => d === 'Saturday' || d.startsWith('Saturday:'),
+                );
+                const isSelected =
+                  day === 'Saturday' ? Boolean(satToken) : workingDays.includes(day);
                 return (
                   <Checkbox
                     key={day}
                     label={day.slice(0, 3)}
                     checked={isSelected}
                     onChange={(checked) => {
+                      if (day === 'Saturday') {
+                        setWorkingDays(
+                          checked
+                            ? [
+                                ...workingDays.filter(
+                                  (d) => d !== 'Saturday' && !d.startsWith('Saturday:'),
+                                ),
+                                'Saturday',
+                              ]
+                            : workingDays.filter(
+                                (d) => d !== 'Saturday' && !d.startsWith('Saturday:'),
+                              ),
+                        );
+                        return;
+                      }
                       if (checked) {
                         setWorkingDays([...workingDays, day]);
                       } else {
@@ -898,6 +895,35 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                 );
               })}
             </Inline>
+            {(() => {
+              const satToken = workingDays.find(
+                (d) => d === 'Saturday' || d.startsWith('Saturday:'),
+              );
+              if (!satToken) return null;
+              return (
+                <Select
+                  value={satToken}
+                  onChange={(e) => {
+                    const nextToken = e.target.value;
+                    setWorkingDays([
+                      ...workingDays.filter((d) => d !== 'Saturday' && !d.startsWith('Saturday:')),
+                      nextToken,
+                    ]);
+                  }}
+                  options={[
+                    { value: 'Saturday', label: 'All Saturdays Working' },
+                    {
+                      value: 'Saturday:2nd_4th_off',
+                      label: '2nd & 4th Saturday Off (1st, 3rd, 5th Working)',
+                    },
+                    {
+                      value: 'Saturday:1st_3rd_off',
+                      label: '1st & 3rd Saturday Off (2nd, 4th, 5th Working)',
+                    },
+                  ]}
+                />
+              );
+            })()}
           </Stack>
 
           <Stack gap="xs">
@@ -986,21 +1012,17 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
 
           <Grid columns={2} gap="sm">
             <Stack gap="xs">
-              <label className="text-xs font-semibold text-slate-700">Effective Start Date *</label>
-              <Input
-                type="date"
+              <LocaleDatePicker
+                label="Effective Start Date *"
                 value={asgnStartDate}
-                onChange={(e) => setAsgnStartDate(e.target.value)}
+                onChange={(val) => setAsgnStartDate(val)}
               />
             </Stack>
             <Stack gap="xs">
-              <label className="text-xs font-semibold text-slate-700">
-                Effective End Date (Optional)
-              </label>
-              <Input
-                type="date"
+              <LocaleDatePicker
+                label="Effective End Date (Optional)"
                 value={asgnEndDate}
-                onChange={(e) => setAsgnEndDate(e.target.value)}
+                onChange={(val) => setAsgnEndDate(val)}
               />
             </Stack>
           </Grid>
@@ -1044,11 +1066,10 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
           </p>
 
           <Stack gap="xs">
-            <label className="text-xs font-semibold text-slate-700">Effective End Date *</label>
-            <Input
-              type="date"
+            <LocaleDatePicker
+              label="Effective End Date *"
               value={endAsgnDate}
-              onChange={(e) => setEndAsgnDate(e.target.value)}
+              onChange={(val) => setEndAsgnDate(val)}
             />
           </Stack>
 

@@ -9,6 +9,7 @@ import {
   CardDescription,
   FormField,
   Input,
+  LocaleDatePicker,
   Textarea,
   Select,
   Switch,
@@ -791,11 +792,10 @@ export function LeaveTypeDrawer({
 
                 <Grid columns={2} gap="md">
                   <FormField label="Effective From" htmlFor="ltEffectiveFrom">
-                    <Input
+                    <LocaleDatePicker
                       id="ltEffectiveFrom"
-                      type="date"
                       value={form.effectiveFrom}
-                      onChange={(e) => set('effectiveFrom', e.target.value)}
+                      onChange={(val) => set('effectiveFrom', val)}
                     />
                   </FormField>
                   <FormField
@@ -803,11 +803,10 @@ export function LeaveTypeDrawer({
                     htmlFor="ltEffectiveTo"
                     error={fieldErrors.effectiveTo}
                   >
-                    <Input
+                    <LocaleDatePicker
                       id="ltEffectiveTo"
-                      type="date"
                       value={form.effectiveTo}
-                      onChange={(e) => set('effectiveTo', e.target.value)}
+                      onChange={(val) => set('effectiveTo', val)}
                     />
                   </FormField>
                 </Grid>

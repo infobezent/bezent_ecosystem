@@ -9,10 +9,10 @@ import {
   Button,
   Badge,
   Alert,
-  LoadingState,
   Table,
   TableHead,
   TableBody,
+  TableSkeleton,
   TableRow,
   TableHeaderCell,
   TableCell,
@@ -36,12 +36,13 @@ import type {
   AttendancePayrollHandoverBatch,
   PeriodLockReadiness,
 } from '../../../attendance/types/attendance.types';
+import { useToast } from '../../../../../platform/toast';
 
 export function PayrollLockingTab() {
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Settings
   const [cycleType, setCycleType] = useState<'calendar_month' | 'custom_cutoff'>('calendar_month');
@@ -110,8 +111,7 @@ export function PayrollLockingTab() {
         autoLockOnCutoff,
         blockingSeverity,
       });
-      setSuccess('Attendance payroll & locking rules saved.');
-      setTimeout(() => setSuccess(null), 4000);
+      toast.success('Attendance payroll & locking rules saved.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
@@ -139,10 +139,9 @@ export function PayrollLockingTab() {
     setError(null);
     try {
       await lockAttendancePeriod(periodCode);
-      setSuccess(`Period ${periodCode} locked successfully.`);
+      toast.success(`Period ${periodCode} locked successfully.`);
       setReadinessModalOpen(false);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to lock period');
     } finally {
@@ -165,10 +164,9 @@ export function PayrollLockingTab() {
     setError(null);
     try {
       await unlockAttendancePeriod(selectedPeriodCode, unlockReason);
-      setSuccess(`Period ${selectedPeriodCode} reopened for adjustment.`);
+      toast.success(`Period ${selectedPeriodCode} reopened for adjustment.`);
       setUnlockModalOpen(false);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to unlock period');
     } finally {
@@ -195,9 +193,8 @@ export function PayrollLockingTab() {
       a.remove();
       window.URL.revokeObjectURL(url);
 
-      setSuccess(`Payroll handover batch ${res.batch.batchNumber} generated and downloaded.`);
+      toast.success(`Payroll handover batch ${res.batch.batchNumber} generated and downloaded.`);
       await loadData();
-      setTimeout(() => setSuccess(null), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to generate payroll handover');
     } finally {
@@ -205,14 +202,9 @@ export function PayrollLockingTab() {
     }
   };
 
-  if (loading) {
-    return <LoadingState label="Loading Attendance Payroll & Locking..." />;
-  }
-
   return (
     <Stack gap="lg">
       {error && <Alert variant="error">{error}</Alert>}
-      {success && <Alert variant="success">{success}</Alert>}
 
       {/* Cycle Rules */}
       <Card variant="flat" padding="lg">
@@ -322,85 +314,94 @@ export function PayrollLockingTab() {
                 <TableHeaderCell>Actions</TableHeaderCell>
               </TableRow>
             </TableHead>
-            <TableBody>
-              {periods.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>
-                    <strong>{p.periodCode}</strong>
-                  </TableCell>
-                  <TableCell>
-                    {p.startDate} &rarr; {p.endDate}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        p.status === 'locked'
-                          ? 'danger'
-                          : p.status === 'reopened'
-                            ? 'warning'
-                            : 'success'
-                      }
-                    >
-                      {p.status.toUpperCase()}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {p.lockedAt ? (
-                      <div className="bezent-text-hint">
-                        Locked: {new Date(p.lockedAt).toLocaleDateString()}
-                      </div>
-                    ) : p.reopenReason ? (
-                      <div className="bezent-text-hint">
-                        Reopened: &ldquo;{p.reopenReason}&rdquo;
-                      </div>
-                    ) : (
-                      'Cycle Active'
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Inline gap="xs">
-                      {p.status !== 'locked' ? (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleCheckReadiness(p.periodCode)}
-                            disabled={checkingReadiness}
-                          >
-                            Readiness
-                          </Button>
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => handleExecuteLock(p.periodCode)}
-                          >
-                            Lock Period
-                          </Button>
-                        </>
+            {loading ? (
+              <TableSkeleton
+                rows={3}
+                columns={5}
+                hasAvatarFirstCol={false}
+                label="Loading attendance periods..."
+              />
+            ) : (
+              <TableBody>
+                {periods.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell>
+                      <strong>{p.periodCode}</strong>
+                    </TableCell>
+                    <TableCell>
+                      {p.startDate} &rarr; {p.endDate}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          p.status === 'locked'
+                            ? 'danger'
+                            : p.status === 'reopened'
+                              ? 'warning'
+                              : 'success'
+                        }
+                      >
+                        {p.status.toUpperCase()}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {p.lockedAt ? (
+                        <div className="bezent-text-hint">
+                          Locked: {new Date(p.lockedAt).toLocaleDateString()}
+                        </div>
+                      ) : p.reopenReason ? (
+                        <div className="bezent-text-hint">
+                          Reopened: &ldquo;{p.reopenReason}&rdquo;
+                        </div>
                       ) : (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleOpenUnlockModal(p.periodCode)}
-                          >
-                            Reopen
-                          </Button>
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => handleGenerateHandover(p.periodCode)}
-                            disabled={generatingHandover}
-                          >
-                            {generatingHandover ? 'Exporting...' : 'Export Handover'}
-                          </Button>
-                        </>
+                        'Cycle Active'
                       )}
-                    </Inline>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
+                    </TableCell>
+                    <TableCell>
+                      <Inline gap="xs">
+                        {p.status !== 'locked' ? (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleCheckReadiness(p.periodCode)}
+                              disabled={checkingReadiness}
+                            >
+                              Readiness
+                            </Button>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleExecuteLock(p.periodCode)}
+                            >
+                              Lock Period
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenUnlockModal(p.periodCode)}
+                            >
+                              Reopen
+                            </Button>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleGenerateHandover(p.periodCode)}
+                              disabled={generatingHandover}
+                            >
+                              {generatingHandover ? 'Exporting...' : 'Export Handover'}
+                            </Button>
+                          </>
+                        )}
+                      </Inline>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            )}
           </Table>
         </Stack>
       </Card>
@@ -424,36 +425,45 @@ export function PayrollLockingTab() {
                 <TableHeaderCell>Generated</TableHeaderCell>
               </TableRow>
             </TableHead>
-            <TableBody>
-              {handoverBatches.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6}>
-                    <div className="bezent-text-center bezent-text-secondary">
-                      No payroll handover batches generated yet. Lock a period to export.
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                handoverBatches.map((b) => (
-                  <TableRow key={b.id}>
-                    <TableCell>
-                      <code>{b.batchNumber}</code>
+            {loading ? (
+              <TableSkeleton
+                rows={3}
+                columns={6}
+                hasAvatarFirstCol={false}
+                label="Loading payroll handover batches..."
+              />
+            ) : (
+              <TableBody>
+                {handoverBatches.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6}>
+                      <div className="bezent-text-center bezent-text-secondary">
+                        No payroll handover batches generated yet. Lock a period to export.
+                      </div>
                     </TableCell>
-                    <TableCell>{b.totalEmployees}</TableCell>
-                    <TableCell>
-                      <strong>{b.totalPayableDays}</strong>
-                    </TableCell>
-                    <TableCell>{b.totalDeductionUnits}</TableCell>
-                    <TableCell>
-                      <Badge variant="neutral" size="sm">
-                        {b.exportedFormat.toUpperCase()}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
+                ) : (
+                  handoverBatches.map((b) => (
+                    <TableRow key={b.id}>
+                      <TableCell>
+                        <code>{b.batchNumber}</code>
+                      </TableCell>
+                      <TableCell>{b.totalEmployees}</TableCell>
+                      <TableCell>
+                        <strong>{b.totalPayableDays}</strong>
+                      </TableCell>
+                      <TableCell>{b.totalDeductionUnits}</TableCell>
+                      <TableCell>
+                        <Badge variant="neutral" size="sm">
+                          {b.exportedFormat.toUpperCase()}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            )}
           </Table>
         </Stack>
       </Card>

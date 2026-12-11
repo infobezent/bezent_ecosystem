@@ -19,6 +19,7 @@ import {
   Modal,
   EmptyState,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import type {
   LeavePolicyItem,
@@ -60,11 +61,11 @@ export function LeavePoliciesTab({
   initialScopeOptions,
   canManage = true,
 }: LeavePoliciesTabProps = {}) {
+  const toast = useToast();
   const [items, setItems] = useState<LeavePolicyItem[]>(initialData?.items || []);
   const [summary, setSummary] = useState<LeavePoliciesSummary | null>(initialData?.summary || null);
   const [loading, setLoading] = useState<boolean>(!initialData);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Available leave types for association
   const [leaveTypes, setLeaveTypes] = useState<LeaveTypeItem[]>(initialLeaveTypes || []);
@@ -174,11 +175,11 @@ export function LeavePoliciesTab({
   ): Promise<LeavePolicyItem> => {
     if (id) {
       const updated = await updateLeavePolicy(id, dto);
-      setSuccessMsg(`Leave policy "${updated.name}" updated successfully.`);
+      toast.success(`Leave policy "${updated.name}" updated successfully.`);
       return updated;
     } else {
       const created = await createLeavePolicy(dto);
-      setSuccessMsg(`Leave policy "${created.name}" created successfully.`);
+      toast.success(`Leave policy "${created.name}" created successfully.`);
       return created;
     }
   };
@@ -194,7 +195,6 @@ export function LeavePoliciesTab({
       return [saved, ...prev];
     });
     void loadData();
-    setTimeout(() => setSuccessMsg(null), 4000);
   };
 
   const handleStatusToggleConfirm = async () => {
@@ -203,12 +203,11 @@ export function LeavePoliciesTab({
     try {
       const targetStatus: PolicyStatus = confirmItem.status === 'draft' ? 'active' : 'archived';
       const res = await changeLeavePolicyStatus(confirmItem.id, targetStatus);
-      setSuccessMsg(
+      toast.success(
         `Policy "${confirmItem.name}" is now ${res.policy.status}. ${res.warning || ''}`.trim(),
       );
       setConfirmItem(null);
       void loadData();
-      setTimeout(() => setSuccessMsg(null), 5000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update policy status.';
       setErrorMsg(msg);
@@ -294,12 +293,6 @@ export function LeavePoliciesTab({
       )}
 
       {/* Notifications */}
-      {successMsg && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setSuccessMsg(null)}>
-          {successMsg}
-        </Alert>
-      )}
-
       {errorMsg && items.length > 0 && (
         <Alert variant="error" title="Error" dismissible onDismiss={() => setErrorMsg(null)}>
           <Inline justify="between" align="center">

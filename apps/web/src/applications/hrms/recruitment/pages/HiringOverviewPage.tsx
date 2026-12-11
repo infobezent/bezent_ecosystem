@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import {
+  Alert,
   Button,
   Card,
   CardBody,
@@ -116,6 +117,11 @@ export function HiringOverviewPage() {
       />
 
       <Stack gap="lg">
+        <Alert variant="info" title="Preview data">
+          This overview is showing sample hiring activity and is not yet connected to live records.
+          See Job Openings, Candidates and Interviews for real data.
+        </Alert>
+
         {/* 1. Top Metrics */}
         <OverviewMetrics
           openJobsCount={openJobs.length}

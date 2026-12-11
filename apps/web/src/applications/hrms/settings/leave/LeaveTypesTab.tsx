@@ -19,6 +19,7 @@ import {
   Modal,
   EmptyState,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import type {
   LeaveTypeItem,
@@ -52,12 +53,12 @@ export interface LeaveTypesTabProps {
 }
 
 export function LeaveTypesTab({ initialData, canManage = true }: LeaveTypesTabProps = {}) {
+  const toast = useToast();
   // Production UI starts with real state from initialData or empty, backed strictly by API data
   const [items, setItems] = useState<LeaveTypeItem[]>(initialData?.items || []);
   const [summary, setSummary] = useState<LeaveTypeSummary | null>(initialData?.summary || null);
   const [loading, setLoading] = useState<boolean>(!initialData);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [warningMsg, setWarningMsg] = useState<string | null>(null);
 
   // Filters
@@ -124,11 +125,11 @@ export function LeaveTypesTab({ initialData, canManage = true }: LeaveTypesTabPr
   ): Promise<LeaveTypeItem> => {
     if (id) {
       const updated = await updateLeaveType(id, dto);
-      setSuccessMsg(`Leave type "${updated.name}" updated successfully.`);
+      toast.success(`Leave type "${updated.name}" updated successfully.`);
       return updated;
     } else {
       const created = await createLeaveType(dto);
-      setSuccessMsg(`Leave type "${created.name}" created successfully.`);
+      toast.success(`Leave type "${created.name}" created successfully.`);
       return created;
     }
   };
@@ -144,7 +145,6 @@ export function LeaveTypesTab({ initialData, canManage = true }: LeaveTypesTabPr
       return [saved, ...prev];
     });
     void loadData();
-    setTimeout(() => setSuccessMsg(null), 4000);
   };
 
   const handleStatusToggleConfirm = async () => {
@@ -153,13 +153,12 @@ export function LeaveTypesTab({ initialData, canManage = true }: LeaveTypesTabPr
     try {
       const targetActive = !confirmItem.isActive;
       const res = await changeLeaveTypeStatus(confirmItem.id, targetActive);
-      setSuccessMsg(
+      toast.success(
         `Leave type "${confirmItem.name}" has been ${targetActive ? 'activated' : 'deactivated'}.`,
       );
       setWarningMsg(res.warning ?? null);
       setConfirmItem(null);
       void loadData();
-      setTimeout(() => setSuccessMsg(null), 5000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update leave type status.';
       setErrorMsg(msg);
@@ -235,13 +234,7 @@ export function LeaveTypesTab({ initialData, canManage = true }: LeaveTypesTabPr
         />
       )}
 
-      {/* Global Alerts for Success & Error Notifications */}
-      {successMsg && (
-        <Alert variant="success" title="Success" dismissible onDismiss={() => setSuccessMsg(null)}>
-          {successMsg}
-        </Alert>
-      )}
-
+      {/* Global Alerts for Warning & Error Notifications */}
       {warningMsg && (
         <Alert
           variant="warning"

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
 import {
   Alert,
+  Avatar,
   Badge,
   Button,
   Card,
@@ -22,10 +24,10 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { fetchOrganizationMasters } from '../../api/organizationMastersApi';
-import { LeaveStatGrid } from '../../settings/leave/LeaveStatGrid';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { CalendarEntry, TeamCalendar } from '../types/leaveOperations.types';
-import { formatDate, sessionLabel } from '../components/leaveDisplay';
+import { formatDate, initialsOf, sessionLabel } from '../components/leaveDisplay';
 
 type Option = { id: string; name: string };
 
@@ -119,44 +121,44 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
 
   return (
     <Page>
-      <PageHeader
-        eyebrow="HRMS · Leave"
-        title="Team Calendar"
-        subtitle={
-          data?.scope === 'team'
-            ? 'Who is off when across your team, with holidays and concurrency warnings'
-            : 'Who is off when across the company, with holidays and concurrency warnings'
-        }
-        actions={
-          <Inline gap="sm" align="center">
-            <Button
-              variant="secondary"
-              aria-label="Previous month"
-              onClick={() => setMonth((m) => shiftMonth(m, -1))}
-            >
-              <BezentIcon name="chevronLeft" size={16} />
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setMonth(new Date().toISOString().slice(0, 7))}
-            >
-              {MONTH_FMT.format(new Date(`${month}-01T00:00:00`))}
-            </Button>
-            <Button
-              variant="secondary"
-              aria-label="Next month"
-              onClick={() => setMonth((m) => shiftMonth(m, 1))}
-            >
-              <BezentIcon name="chevronRight" size={16} />
-            </Button>
-          </Inline>
-        }
-      />
+      <PageHeader title="Team Calendar" actions={<LeaveSectionTabs group="calendar" />} />
 
       <Stack gap="lg">
+        {stats && data && (
+          <RequestStatStrip
+            ariaLabel="Team calendar summary"
+            stats={[
+              {
+                label: 'Peak Day',
+                value: stats.peak.out,
+                tone: 'info',
+                hint: stats.peak.out > 0 ? formatDate(stats.peak.date) : 'No leave this month',
+              },
+              {
+                label: 'Average Out',
+                value: stats.avg,
+                tone: 'neutral',
+                hint: 'Per working day',
+              },
+              {
+                label: 'Pending Requests',
+                value: stats.pending,
+                tone: stats.pending > 0 ? 'warning' : 'success',
+                hint: 'Awaiting approval',
+              },
+              {
+                label: 'Over-Limit Days',
+                value: stats.overLimit,
+                tone: stats.overLimit > 0 ? 'danger' : 'success',
+                hint: stats.overLimit > 0 ? 'Team limit exceeded' : 'Within limits',
+              },
+            ]}
+          />
+        )}
+
         <Toolbar
           left={
-            <Inline gap="md" align="center">
+            <Inline gap="sm" align="center" wrap={false}>
               <Select
                 aria-label="Department"
                 value={departmentId}
@@ -175,6 +177,32 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
                   ...locations.map((l) => ({ value: l.id, label: l.name })),
                 ]}
               />
+              <Button
+                variant="outline"
+                size="md"
+                shape="rounded"
+                aria-label="Previous month"
+                onClick={() => setMonth((m) => shiftMonth(m, -1))}
+              >
+                <BezentIcon name="chevronLeft" size={16} />
+              </Button>
+              <Button
+                variant="outline"
+                size="md"
+                shape="rounded"
+                onClick={() => setMonth(new Date().toISOString().slice(0, 7))}
+              >
+                {MONTH_FMT.format(new Date(`${month}-01T00:00:00`))}
+              </Button>
+              <Button
+                variant="outline"
+                size="md"
+                shape="rounded"
+                aria-label="Next month"
+                onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              >
+                <BezentIcon name="chevronRight" size={16} />
+              </Button>
             </Inline>
           }
           right={
@@ -193,37 +221,6 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
           </Alert>
         )}
 
-        {stats && data && (
-          <LeaveStatGrid
-            stats={[
-              {
-                label: 'Peak Day',
-                value: stats.peak.out,
-                caption: stats.peak.out > 0 ? formatDate(stats.peak.date) : 'No Leave',
-                tone: 'blue',
-              },
-              {
-                label: 'Average Out',
-                value: stats.avg,
-                caption: 'Per Working Day',
-                tone: 'purple',
-              },
-              {
-                label: 'Pending Requests',
-                value: stats.pending,
-                caption: 'Awaiting Approval',
-                tone: stats.pending > 0 ? 'red' : 'green',
-              },
-              {
-                label: 'Over-Limit Days',
-                value: stats.overLimit,
-                caption: stats.overLimit > 0 ? 'Team Limit Exceeded' : 'Within Limits',
-                tone: stats.overLimit > 0 ? 'red' : 'green',
-              },
-            ]}
-          />
-        )}
-
         <Card padding="none">
           {loading && !data ? (
             <LoadingState label="Loading team calendar..." />
@@ -238,13 +235,18 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
                 <TableRow>
                   <TableHeaderCell>Employee</TableHeaderCell>
                   {data.days.map((d) => (
-                    <TableHeaderCell key={d.date} title={d.holiday?.name}>
-                      <Stack gap="none" align="center">
-                        <span>{Number(d.date.slice(8))}</span>
-                        <CardDescription>
-                          {WEEKDAY_FMT.format(new Date(`${d.date}T00:00:00`))}
-                        </CardDescription>
-                      </Stack>
+                    <TableHeaderCell
+                      key={d.date}
+                      align="center"
+                      className={`bezent-attendance-grid-th-day ${d.isWeekend ? 'is-weekend' : ''}`}
+                      title={d.holiday?.name}
+                    >
+                      <span className="bezent-attendance-grid-th-day__num">
+                        {Number(d.date.slice(8))}
+                      </span>
+                      <span className="bezent-attendance-grid-th-day__weekday">
+                        {WEEKDAY_FMT.format(new Date(`${d.date}T00:00:00`))}
+                      </span>
                     </TableHeaderCell>
                   ))}
                 </TableRow>
@@ -253,12 +255,15 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
                 {data.employees.map((emp) => (
                   <TableRow key={emp.id}>
                     <TableCell>
-                      <Stack gap="none">
-                        <strong>{emp.name}</strong>
-                        <CardDescription>
-                          {emp.departmentName ?? emp.employeeNumber}
-                        </CardDescription>
-                      </Stack>
+                      <div className="bezent-table-cell--avatar-meta">
+                        <Avatar initials={initialsOf(emp.name)} size="sm" />
+                        <div className="bezent-table-meta-group">
+                          <span className="bezent-table-meta-title">{emp.name}</span>
+                          <span className="bezent-table-meta-subtitle">
+                            {emp.departmentName ?? emp.employeeNumber}
+                          </span>
+                        </div>
+                      </div>
                     </TableCell>
                     {data.days.map((d) => {
                       const cell = cellIndex.get(`${emp.id}|${d.date}`);
@@ -267,6 +272,7 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
                         return (
                           <TableCell
                             key={d.date}
+                            align="center"
                             title={`${cell.entry.leaveTypeName} · ${
                               cell.entry.status === 'pending' ? 'Pending' : 'Approved'
                             } · ${half ? sessionLabel(cell.entry.session) : 'Full day'}`}
@@ -281,12 +287,14 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
                         );
                       }
                       return (
-                        <TableCell key={d.date} title={d.holiday?.name}>
+                        <TableCell key={d.date} align="center" title={d.holiday?.name}>
                           {d.holiday ? (
                             <Badge variant="info">H</Badge>
                           ) : d.isWeekend ? (
-                            <CardDescription>·</CardDescription>
-                          ) : null}
+                            <CardDescription>WO</CardDescription>
+                          ) : (
+                            <CardDescription>–</CardDescription>
+                          )}
                         </TableCell>
                       );
                     })}
@@ -294,11 +302,12 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
                 ))}
                 <TableRow>
                   <TableCell>
-                    <strong>Out</strong>
+                    <strong>Total Out</strong>
                   </TableCell>
                   {data.days.map((d) => (
                     <TableCell
                       key={d.date}
+                      align="center"
                       title={`${d.out} on leave${d.pending ? `, ${d.pending} pending` : ''}`}
                     >
                       {d.out > 0 ? (

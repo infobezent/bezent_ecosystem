@@ -13,12 +13,14 @@ import {
   Tabs,
   Toolbar,
 } from '../../../../design-system/components';
+import { useToast } from '../../../../platform/toast';
 import { INITIAL_HANDOFFS } from '../data/mockHandoffs';
 import type { ConvertHandoffInput, OnboardingHandoffItem } from '../types/handoff';
 import { HandoffMetrics } from '../components/HandoffMetrics';
 import { HandoffTable } from '../components/HandoffTable';
 import { ConvertHandoffModal } from '../components/ConvertHandoffModal';
 import { HandoffDetailDrawer } from '../components/HandoffDetailDrawer';
+import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchOnboardings,
   confirmOnboarding,
@@ -33,6 +35,7 @@ export interface OnboardingHandoffPageProps {
 export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPageProps = {}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const toast = useToast();
 
   const [handoffs, setHandoffs] = useState<OnboardingHandoffItem[]>(initialHandoffs ?? []);
   const [isLoading, setIsLoading] = useState<boolean>(!initialHandoffs);
@@ -48,7 +51,6 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
   const [selectedHandoff, setSelectedHandoff] = useState<OnboardingHandoffItem | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isConvertOpen, setIsConvertOpen] = useState(false);
-  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const loadHandoffData = useCallback(async () => {
     setIsLoading(true);
@@ -181,7 +183,7 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
           }),
         );
 
-        setBannerNotice(
+        toast.success(
           `Successfully initialized Onboarding Case ${caseNum} for ${selectedHandoff?.candidateName || 'Candidate'}. Designated Employee Code: ${empCode}.`,
         );
       } else {
@@ -209,13 +211,13 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
           }),
         );
 
-        setBannerNotice(
+        toast.success(
           `Successfully initialized Onboarding Case ${caseNum} for ${selectedHandoff?.candidateName}. Designated Employee Code: ${empCode}.`,
         );
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to confirm handoff';
-      setBannerNotice(`Error: ${msg}`);
+      toast.danger(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -230,15 +232,10 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
       <PageHeader
         title="Onboarding Handoff"
         subtitle="Bridge hired candidates into workforce onboarding cases, prevent duplicate employee records, and track pre-boarding readiness."
+        actions={<RecruitmentSectionTabs group="offers" />}
       />
 
       <Stack gap="lg">
-        {bannerNotice && (
-          <Alert variant="success" onDismiss={() => setBannerNotice(null)}>
-            {bannerNotice}
-          </Alert>
-        )}
-
         {error && (
           <Alert variant="danger">
             <Inline justify="between" align="center" className="w-full">

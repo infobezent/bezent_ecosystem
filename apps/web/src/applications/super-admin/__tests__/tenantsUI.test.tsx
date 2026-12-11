@@ -170,7 +170,7 @@ describe('Super Admin - Phase 03A TenantsPage UI', () => {
 
   /* ── 2. Page Header & Actions ───────────────────────────────────────────── */
   describe('Page Header (Prompt Section 5)', () => {
-    it('renders All Tenants title and standard enterprise subtitle', () => {
+    it('renders All Tenants title without subtitle', () => {
       const html = renderToStaticMarkup(
         <MemoryRouter>
           <TenantsPage initialTenants={mockTenants} />
@@ -178,7 +178,7 @@ describe('Super Admin - Phase 03A TenantsPage UI', () => {
       );
 
       expect(html).toContain('All Tenants');
-      expect(html).toContain(
+      expect(html).not.toContain(
         'Manage customer organizations, application access, subscriptions, and tenant lifecycle.',
       );
     });

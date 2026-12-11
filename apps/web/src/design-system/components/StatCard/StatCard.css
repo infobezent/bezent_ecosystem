@@ -1,0 +1,262 @@
+.bezent-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding: var(--space-4, 16px) var(--space-5, 20px);
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--card-border, #e5eaf2);
+  border-radius: var(--radius-card, 8px);
+  text-align: left;
+  width: 100%;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+button.bezent-stat-card {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+button.bezent-stat-card:hover {
+  border-color: var(--blue-600, #2563eb);
+  box-shadow: var(--card-hover-shadow, 0 2px 8px rgba(15, 23, 42, 0.06));
+}
+
+button.bezent-stat-card:focus-visible {
+  outline: 2px solid var(--focus-ring, #3978f6);
+  outline-offset: 2px;
+}
+
+.bezent-stat-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+}
+
+.bezent-stat-card__label {
+  font-size: var(--font-size-sm, 12px);
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-secondary, #65728a);
+  line-height: 1.3;
+}
+
+.bezent-stat-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm, 6px);
+  flex-shrink: 0;
+}
+
+.bezent-stat-card--neutral .bezent-stat-card__icon {
+  background: var(--bg-surface-secondary, #f0f4f9);
+  color: var(--text-secondary, #65728a);
+}
+
+.bezent-stat-card--blue .bezent-stat-card__icon {
+  background: var(--accent-subtle, #e8f0fe);
+  color: var(--blue-600, #2563eb);
+}
+
+.bezent-stat-card--teal .bezent-stat-card__icon {
+  background: var(--teal-50, #f0fdfa);
+  color: var(--teal-700, #0f766e);
+}
+
+.bezent-stat-card--success .bezent-stat-card__icon {
+  background: var(--status-success-bg, #ecfdf5);
+  color: var(--status-success-fg, #047857);
+}
+
+.bezent-stat-card--warning .bezent-stat-card__icon {
+  background: var(--status-warning-bg, #fffbeb);
+  color: var(--status-warning-fg, #b45309);
+}
+
+.bezent-stat-card__value {
+  font-size: var(--font-size-2xl, 22px);
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary, #20283a);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.bezent-stat-card__hint {
+  font-size: var(--font-size-xs, 11px);
+  color: var(--text-muted, #8b96a8);
+  line-height: 1.35;
+}
+
+[data-theme='dark'] .bezent-stat-card--teal .bezent-stat-card__icon {
+  background: rgba(20, 184, 166, 0.16);
+  color: var(--teal-300, #5eead4);
+}
+
+[data-theme='dark'] .bezent-stat-card--blue .bezent-stat-card__icon {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--status-info, #38bdf8);
+}
+
+/* ============================================================================
+   StatStrip — Unified horizontal segmented metric bar
+   ============================================================================ */
+
+.bezent-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--card-border, #e5eaf2);
+  border-radius: var(--radius-card, 8px);
+  overflow: hidden;
+  width: 100%;
+}
+
+.bezent-stat-strip--cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bezent-stat-strip--cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bezent-stat-strip--cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.bezent-stat-strip__item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1, 4px);
+  padding: var(--space-3, 12px) var(--space-5, 20px);
+  min-width: 0;
+  text-align: left;
+  border-right: 1px solid var(--border-divider, #edf1f7);
+}
+
+.bezent-stat-strip__item:last-child {
+  border-right: none;
+}
+
+button.bezent-stat-strip__item--interactive {
+  background: transparent;
+  border-top: none;
+  border-bottom: none;
+  border-left: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: background-color 150ms ease;
+}
+
+button.bezent-stat-strip__item--interactive:hover {
+  background: var(--bg-surface-secondary, #f8fafc);
+}
+
+button.bezent-stat-strip__item--interactive:focus-visible {
+  outline: 2px solid var(--focus-ring, #3978f6);
+  outline-offset: -2px;
+}
+
+.bezent-stat-strip__label-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.bezent-stat-strip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.bezent-stat-strip__dot--neutral {
+  background: var(--text-muted, #94a3b8);
+}
+
+.bezent-stat-strip__dot--blue {
+  background: var(--blue-500, #3b82f6);
+}
+
+.bezent-stat-strip__dot--teal {
+  background: var(--teal-500, #14b8a6);
+}
+
+.bezent-stat-strip__dot--success {
+  background: var(--status-success-fg, #10b981);
+}
+
+.bezent-stat-strip__dot--warning {
+  background: var(--status-warning-fg, #f59e0b);
+}
+
+.bezent-stat-strip__dot--danger {
+  background: var(--status-danger-fg, #ef4444);
+}
+
+.bezent-stat-strip__label {
+  font-size: var(--font-size-sm, 12px);
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-secondary, #65728a);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bezent-stat-strip__value {
+  font-size: var(--font-size-2xl, 22px);
+  font-weight: var(--font-weight-bold, 700);
+  color: var(--text-primary, #20283a);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.bezent-stat-strip__subtext {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  flex-wrap: wrap;
+  font-size: var(--font-size-xs, 11px);
+  color: var(--text-muted, #8b96a8);
+  line-height: 1.35;
+}
+
+@media (max-width: 900px) {
+  .bezent-stat-strip--cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bezent-stat-strip--cols-4 .bezent-stat-strip__item:nth-child(2n) {
+    border-right: none;
+  }
+
+  .bezent-stat-strip--cols-4 .bezent-stat-strip__item:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--border-divider, #edf1f7);
+  }
+}
+
+@media (max-width: 640px) {
+  .bezent-stat-strip,
+  .bezent-stat-strip--cols-2,
+  .bezent-stat-strip--cols-3,
+  .bezent-stat-strip--cols-4 {
+    grid-template-columns: 1fr;
+  }
+
+  .bezent-stat-strip__item {
+    border-right: none;
+    border-bottom: 1px solid var(--border-divider, #edf1f7);
+  }
+
+  .bezent-stat-strip__item:last-child {
+    border-bottom: none;
+  }
+}

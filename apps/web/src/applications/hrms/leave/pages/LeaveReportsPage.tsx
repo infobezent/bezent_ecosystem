@@ -109,9 +109,7 @@ export function LeaveReportsPage({ initialReport }: LeaveReportsPageProps = {}) 
   return (
     <Page>
       <PageHeader
-        eyebrow="HRMS · Leave"
         title="Leave Reports"
-        subtitle="Utilisation, payroll LOP, liability, absenteeism, approval SLA and the audit trail"
         actions={
           <Button
             variant="primary"
