@@ -286,19 +286,12 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
   });
 
   describe('Challenge security', () => {
-    it('answers unknown emails exactly like real ones and sends nothing', async () => {
-      const known = await requestCode(email(USERS.lockout));
+    it('rejects unknown emails with Invalid email and sends nothing', async () => {
       const unknown = await requestCode(UNKNOWN);
-      expect(unknown.status).toBe(known.status);
-      expect(Object.keys(unknown.body.data).sort()).toEqual(Object.keys(known.body.data).sort());
+      expect(unknown.status).toBe(400);
+      expect(unknown.body.error.code).toBe('INVALID_EMAIL');
+      expect(unknown.body.error.message).toBe('Invalid email');
       expect(await emailOutboxRepository.latestFor(UNKNOWN)).toBeNull();
-
-      // …and fails, then locks, exactly like a real challenge.
-      for (let i = 1; i <= OTP_MAX_ATTEMPTS; i++) {
-        const res = await verify(unknown.body.data.challengeId, '000000');
-        expect(res.status).toBe(401);
-        expect(res.body.error.code).toBe(i < OTP_MAX_ATTEMPTS ? 'OTP_INVALID' : 'OTP_LOCKED');
-      }
     });
 
     it('locks a challenge after too many wrong codes, even for the right code afterwards', async () => {
@@ -525,32 +518,26 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
       expect(res.body.error.code).toBe('OTP_EXPIRED');
     });
 
-    it('unknown user -> failure even with fixed OTP', async () => {
+    it('unknown user -> rejected with Invalid email even with fixed OTP', async () => {
       process.env.NODE_ENV = 'staging';
       process.env.ENABLE_UAT_FIXED_OTP = 'true';
       process.env.UAT_FIXED_OTP = '123456';
 
       const requested = await requestCode(UNKNOWN);
-      expect(requested.status).toBe(202);
-      const { challengeId } = requested.body.data;
-
-      const res = await verify(challengeId, '123456');
-      expect(res.status).toBe(401);
-      expect(res.body.error.code).toBe('OTP_INVALID');
+      expect(requested.status).toBe(400);
+      expect(requested.body.error.code).toBe('INVALID_EMAIL');
+      expect(requested.body.error.message).toBe('Invalid email');
     });
 
-    it('inactive/suspended user -> failure even with fixed OTP', async () => {
+    it('inactive/suspended user -> rejected with Invalid email even with fixed OTP', async () => {
       process.env.NODE_ENV = 'staging';
       process.env.ENABLE_UAT_FIXED_OTP = 'true';
       process.env.UAT_FIXED_OTP = '123456';
 
       const requested = await requestCode(email(USERS.suspended));
-      expect(requested.status).toBe(202);
-      const { challengeId } = requested.body.data;
-
-      const res = await verify(challengeId, '123456');
-      expect(res.status).toBe(401);
-      expect(res.body.error.code).toBe('OTP_INVALID');
+      expect(requested.status).toBe(400);
+      expect(requested.body.error.code).toBe('INVALID_EMAIL');
+      expect(requested.body.error.message).toBe('Invalid email');
     });
 
     it('consumed challenge cannot be reused', async () => {
