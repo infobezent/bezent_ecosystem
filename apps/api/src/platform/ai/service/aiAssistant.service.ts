@@ -18,7 +18,31 @@ import { aiSettingsService, AiSettingsService } from './aiSettings.service.js';
 
 const MAX_SUGGESTED_ACTIONS = 4;
 const MAX_REPLY_LENGTH = 2000;
-const GEMINI_TIMEOUT_MS = 10_000;
+/** Gemini 2.5 Pro always thinks before answering; 10s was too short for it. */
+const GEMINI_TIMEOUT_MS = 20_000;
+/**
+ * Thinking tokens count toward maxOutputTokens on Gemini 2.5. With a small cap
+ * the model can spend it all thinking and return no text, so leave room for
+ * the (short) reply on top of the thinking budget below.
+ */
+const GEMINI_MAX_OUTPUT_TOKENS = 2048;
+
+/**
+ * Navigation help needs no reasoning: 2.5 Flash can turn thinking off, 2.5 Pro
+ * cannot and takes its minimum budget (128). Other models keep their defaults.
+ */
+export function geminiThinkingConfig(model: string): { thinkingBudget: number } | undefined {
+  if (/^gemini-2\.5-pro/.test(model)) return { thinkingBudget: 128 };
+  if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+  return undefined;
+}
+
+/** Why a Gemini answer was dropped; never includes the API key or the question. */
+function logGeminiFallback(model: string, reason: string): void {
+  console.warn(
+    `[ai-assistant] Gemini (${model}) gave no usable answer: ${reason}. Answered locally.`,
+  );
+}
 
 const GEMINI_SYSTEM_PROMPT = [
   'You are BEZENT AI, the in-product assistant of the BEZENT business platform.',
@@ -200,6 +224,7 @@ export class AiAssistantService {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+      const thinkingConfig = geminiThinkingConfig(cfg.model);
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -210,22 +235,43 @@ export class AiAssistantService {
           contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
           generationConfig: {
             temperature: 0.2,
-            maxOutputTokens: 512,
+            maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
             responseMimeType: 'application/json',
+            ...(thinkingConfig ? { thinkingConfig } : {}),
           },
         }),
       }).finally(() => clearTimeout(timer));
 
-      if (!response.ok) return null;
+      if (!response.ok) {
+        const err = (await response.json().catch(() => null)) as {
+          error?: { status?: unknown };
+        } | null;
+        const status = typeof err?.error?.status === 'string' ? ` ${err.error.status}` : '';
+        logGeminiFallback(cfg.model, `HTTP ${response.status}${status}`);
+        return null;
+      }
 
       const data = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        candidates?: Array<{
+          finishReason?: string;
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+        }>;
       };
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) return null;
+      const candidate = data.candidates?.[0];
+      const rawText = candidate?.content?.parts?.find((p) => p.text && !p.thought)?.text;
+      if (!rawText) {
+        logGeminiFallback(
+          cfg.model,
+          `no reply text (finishReason ${candidate?.finishReason ?? 'none'})`,
+        );
+        return null;
+      }
 
       const parsed = JSON.parse(rawText) as { reply?: unknown; actionIds?: unknown };
-      if (typeof parsed.reply !== 'string' || !parsed.reply.trim()) return null;
+      if (typeof parsed.reply !== 'string' || !parsed.reply.trim()) {
+        logGeminiFallback(cfg.model, 'reply missing from JSON');
+        return null;
+      }
 
       const picked = Array.isArray(parsed.actionIds)
         ? parsed.actionIds
@@ -243,7 +289,13 @@ export class AiAssistantService {
             ? unique.slice(0, MAX_SUGGESTED_ACTIONS).map(toSuggested)
             : defaultActions,
       };
-    } catch {
+    } catch (err) {
+      // Error names only: fetch errors can carry the request URL, which holds the key.
+      const name = err instanceof Error ? err.name : 'unknown error';
+      logGeminiFallback(
+        cfg.model,
+        name === 'AbortError' ? `timed out after ${GEMINI_TIMEOUT_MS / 1000}s` : name,
+      );
       return null;
     }
   }
