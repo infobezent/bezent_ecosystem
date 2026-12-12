@@ -28,11 +28,11 @@
   margin-right: 0;
 }
 
-/* Overlay utility drawer */
+/* Overlay utility drawer: top and bottom edges line up with the workspace card. */
 .app-shell__drawer {
   position: absolute;
-  top: var(--shell-topbar-height);
-  bottom: var(--shell-bottom-bar-height);
+  top: calc(var(--shell-topbar-height) + var(--shell-workspace-gap));
+  bottom: calc(var(--shell-bottom-bar-height) + var(--shell-workspace-gap));
   right: var(--app-shell-rail-width);
   width: var(--shell-utility-drawer-width);
   max-width: calc(100vw - var(--shell-sidebar-width) - var(--app-shell-rail-width));
@@ -41,11 +41,17 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   overflow: hidden;
   box-shadow: var(--shadow-utility-drawer);
   animation: appShellDrawerSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   transition: right 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A flush workspace has no gap, so the drawer meets the bars too. */
+.app-shell__workspace--flush ~ .app-shell__drawer {
+  top: var(--shell-topbar-height);
+  bottom: var(--shell-bottom-bar-height);
 }
 
 @keyframes appShellDrawerSlideIn {
@@ -66,7 +72,7 @@
   min-height: 0;
   overflow: auto;
   background: var(--bg-workspace-canvas, #edf1f2);
-  margin: 4px 6px 4px 4px;
+  margin: var(--shell-workspace-gap) 6px var(--shell-workspace-gap) var(--shell-workspace-gap);
   border-radius: 8px;
   border: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow:
