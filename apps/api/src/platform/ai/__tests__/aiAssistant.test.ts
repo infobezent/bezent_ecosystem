@@ -7,9 +7,11 @@ import express, {
 import request from 'supertest';
 import {
   AiAssistantService,
+  isConfidentLocalMatch,
   maskForExternalModel,
   matchTopic,
 } from '../service/aiAssistant.service.js';
+import { AiAnswerCache } from '../service/aiAnswerCache.js';
 import type { AiSettingsService } from '../service/aiSettings.service.js';
 import { AiAssistantController } from '../controller/aiAssistant.controller.js';
 import { errorHandler } from '../../../app/errors/errorHandler.js';
@@ -78,6 +80,9 @@ const LINE_MANAGER: AiCallerScope = {
 };
 
 const paths = (actions: Array<{ path: string }>) => actions.map((a) => a.path);
+
+/** Mentions leave, but too loosely for a sure local answer, so it goes to Gemini. */
+const LEAVE_FOR_GEMINI = 'Can I take leave for my sister wedding next month?';
 
 function geminiResponse(body: unknown, ok = true): Response {
   return {
@@ -331,7 +336,7 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
       } as unknown as Response);
       const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, model: 'gemini-3.8-flash' }));
 
-      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'leave' });
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: LEAVE_FOR_GEMINI });
 
       expect(res.source).toBe('gemini');
       expect(res.reply).toBe('Use Apply for leave.');
@@ -382,7 +387,7 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(geminiResponse({}, false));
       const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
 
-      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'leave' });
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: LEAVE_FOR_GEMINI });
 
       expect(res.source).toBe('local');
       expect(paths(res.suggestedActions)).toContain('/hrms/leave/overview');
@@ -392,7 +397,9 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
       vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'));
       const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
 
-      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'attendance' });
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, {
+        message: 'My attendance looks wrong after the night shift',
+      });
 
       expect(res.source).toBe('local');
       expect(paths(res.suggestedActions)).toEqual(['/ess/attendance']);
@@ -404,10 +411,173 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
       );
       const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
 
-      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'leave' });
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: LEAVE_FOR_GEMINI });
 
       expect(res.source).toBe('gemini');
       expect(paths(res.suggestedActions)).toEqual(['/ess/leave', '/ess/leave/calendar']);
+    });
+  });
+
+  describe('local first in Gemini mode', () => {
+    it.each([
+      ['What can I do here?'],
+      ['How do I import employees?'],
+      ['How do I apply for leave?'],
+      ['Fix a missing attendance punch'],
+      ['Is AI enabled for my company?'],
+      ['leave balance'],
+      ['how to apply comp-off'],
+      ['help'],
+    ])('answers "%s" from the catalog', (message) => {
+      expect(isConfidentLocalMatch(message)).toBe(true);
+    });
+
+    it.each([
+      ['hi', 'greeting, no topic'],
+      ['open settingss', 'typo, no topic'],
+      ['tell me a joke', 'no topic'],
+      ['where is payroll', 'only the generic navigation word matched'],
+      ['Can I import leave balances?', 'two topics compete'],
+      ['how many leaves do I have left this year', 'topic explains too little'],
+      [LEAVE_FOR_GEMINI, 'topic explains too little'],
+    ])('leaves "%s" to Gemini (%s)', (message) => {
+      expect(isConfidentLocalMatch(message)).toBe(false);
+    });
+
+    it('answers the quick-prompt chips without calling Gemini', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
+
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, {
+        message: 'How do I apply for leave?',
+      });
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(res.source).toBe('local');
+      expect(paths(res.suggestedActions)).toEqual(['/ess/leave', '/ess/leave/calendar']);
+    });
+
+    it('still reports Gemini status, not strict local-only, for a local AI-settings answer', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
+
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, {
+        message: 'Is AI enabled for my company?',
+      });
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(res.reply).toContain('may use Google Gemini');
+    });
+  });
+
+  describe('Gemini answer cache', () => {
+    const geminiSvc = () =>
+      serviceWith(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' }));
+    const stubGemini = () =>
+      vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(async () => geminiResponse({ reply: 'Hello!', actionIds: [] }));
+
+    it('reuses an answer for the same question, ignoring case and punctuation', async () => {
+      const fetchSpy = stubGemini();
+      const svc = geminiSvc();
+
+      const first = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'Hi there' });
+      const second = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi there!!' });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(second).toEqual(first);
+      expect(second.source).toBe('gemini');
+    });
+
+    it('does not share answers across companies, tenants, models or permission sets', async () => {
+      const fetchSpy = stubGemini();
+      const settings = {
+        resolveRuntimeConfig: vi
+          .fn()
+          .mockResolvedValue(runtimeConfig({ strictLocalOnly: false, apiKey: 'AIza-key' })),
+      } as unknown as AiSettingsService;
+      const svc = new AiAssistantService(settings);
+
+      await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi' });
+      await svc.chat('t_1', 'c_2', HR_MANAGER, { message: 'hi' });
+      await svc.chat('t_2', 'c_1', HR_MANAGER, { message: 'hi' });
+      await svc.chat('t_1', 'c_1', LINE_MANAGER, { message: 'hi' });
+      vi.mocked(settings.resolveRuntimeConfig).mockResolvedValue(
+        runtimeConfig({
+          strictLocalOnly: false,
+          apiKey: 'AIza-key',
+          model: 'gemini-3.5-flash-lite',
+        }),
+      );
+      await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi' });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(5);
+    });
+
+    it('treats the same permissions in another order as the same caller', async () => {
+      const fetchSpy = stubGemini();
+      const svc = geminiSvc();
+      const reordered: AiCallerScope = {
+        workspaces: [...HR_MANAGER.workspaces],
+        permissions: [...HR_MANAGER.permissions].reverse(),
+      };
+
+      await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi' });
+      await svc.chat('t_1', 'c_1', reordered, { message: 'hi' });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('never caches a failed call', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockImplementation(async () => geminiResponse({ reply: 'Hello!', actionIds: [] }));
+      const svc = geminiSvc();
+
+      const failed = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi' });
+      const retried = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi' });
+
+      expect(failed.source).toBe('local');
+      expect(retried.source).toBe('gemini');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('expires entries after the TTL and evicts the least recently used', () => {
+      let now = 0;
+      const cache = new AiAnswerCache(1000, 2, () => now);
+      const answer = (reply: string) => ({
+        reply,
+        source: 'gemini' as const,
+        suggestedActions: [],
+      });
+
+      cache.set('a', answer('A'));
+      cache.set('b', answer('B'));
+      expect(cache.get('a')?.reply).toBe('A'); // 'a' is now the most recent
+      cache.set('c', answer('C')); // evicts 'b'
+      expect(cache.get('b')).toBeUndefined();
+      expect(cache.size).toBe(2);
+
+      now = 1000;
+      expect(cache.get('a')).toBeUndefined();
+      expect(cache.get('c')).toBeUndefined();
+      expect(cache.size).toBe(0);
+    });
+
+    it('hands out copies, so a caller cannot change a cached answer', () => {
+      const cache = new AiAnswerCache();
+      cache.set('k', {
+        reply: 'Open leave',
+        source: 'gemini',
+        suggestedActions: [{ label: 'Apply for leave', path: '/ess/leave' }],
+      });
+
+      cache.get('k')!.suggestedActions[0]!.path = '/somewhere-else';
+
+      expect(cache.get('k')!.suggestedActions[0]!.path).toBe('/ess/leave');
     });
   });
 
