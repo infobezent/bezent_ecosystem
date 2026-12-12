@@ -67,3 +67,23 @@ export interface AiCallerScope {
   permissions: readonly string[];
   workspaces: readonly string[];
 }
+
+/**
+ * One product page from the web navigation catalogs (ADR-023), as listed in
+ * the generated `catalog/aiNavigation.generated.ts`. Product metadata only.
+ */
+export interface AiNavigationEntry {
+  /** `<application>.<destination>[.<child>]`; the id an AI model may pick. */
+  id: string;
+  workspace: 'hrms' | 'ess' | 'company_admin' | 'super_admin';
+  /** The destination's label, e.g. "Leave". */
+  area: string;
+  /** The page's own label: a sub-page's label, or the area for a page without sub-pages. */
+  label: string;
+  description?: string;
+  /** Lower-case words and phrases that point to this page. */
+  keywords: readonly string[];
+  path: string;
+  /** Every group must be met by holding at least one of its permissions. */
+  permissionGroups: readonly (readonly string[])[];
+}
