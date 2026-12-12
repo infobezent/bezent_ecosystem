@@ -14,6 +14,7 @@ import type {
   AiChatResponse,
   AiSuggestedAction,
 } from '../types/ai.types.js';
+import { AiAnswerCache } from './aiAnswerCache.js';
 import {
   describeGeminiFetchError,
   describeGeminiHttpError,
@@ -70,6 +71,86 @@ function normalize(text: string): string {
     .trim()} `;
 }
 
+/**
+ * Words that say nothing about the topic on their own: question words,
+ * pronouns, prepositions, greetings and generic verbs ("open", "fix").
+ */
+// prettier-ignore
+const FILLER_WORDS = new Set([
+  'a', 'an', 'the', 'i', 'me', 'my', 'mine', 'we', 'us', 'our', 'you', 'your', 'it', 'its',
+  'this', 'that', 'these', 'those', 'here', 'there', 's', 't',
+  'is', 'am', 'are', 'was', 'were', 'be', 'been', 'being', 'do', 'does', 'did', 'done',
+  'can', 'could', 'would', 'should', 'will', 'shall', 'may', 'might', 'must', 'have', 'has',
+  'how', 'what', 'where', 'when', 'why', 'which', 'who',
+  'to', 'for', 'of', 'in', 'on', 'at', 'by', 'from', 'with', 'about', 'into', 'up',
+  'and', 'or', 'but', 'so', 'if', 'then', 'not', 'any', 'some', 'all',
+  'please', 'pls', 'hi', 'hello', 'hey', 'thanks', 'thank',
+  'help', 'show', 'open', 'find', 'get', 'see', 'view', 'go', 'need', 'want', 'know', 'tell',
+  'explain', 'use', 'fix', 'make', 'let', 'like',
+]);
+
+/** Share of the question's meaningful words the winning topic must explain to answer locally. */
+const LOCAL_FIRST_MIN_COVERAGE = 0.5;
+
+interface TopicMatch {
+  topic: AiAssistantTopicDefinition;
+  /** Sum of the matched keywords' word counts; 0 means nothing matched (fallback topic). */
+  score: number;
+  /** Normalized keywords of the winning topic found in the question. */
+  matchedKeywords: string[];
+  /** Another topic (other than the generic fallback) also matched the question. */
+  contested: boolean;
+}
+
+function scoreTopics(message: string): TopicMatch {
+  const text = normalize(message);
+  const scored = AI_ASSISTANT_TOPICS.map((topic) => {
+    const matchedKeywords = topic.keywords
+      .map((keyword) => normalize(keyword).trim())
+      .filter((needle) => needle && text.includes(` ${needle} `));
+    const score = matchedKeywords.reduce((sum, k) => sum + k.split(' ').length, 0);
+    return { topic, score, matchedKeywords };
+  });
+
+  let best: (typeof scored)[number] | undefined;
+  for (const candidate of scored) {
+    if (candidate.score > (best?.score ?? 0)) best = candidate;
+  }
+  if (!best) {
+    return {
+      topic: AI_ASSISTANT_TOPICS.find((t) => t.id === AI_ASSISTANT_FALLBACK_TOPIC_ID)!,
+      score: 0,
+      matchedKeywords: [],
+      contested: false,
+    };
+  }
+  const winner = best;
+  const contested = scored.some(
+    (s) => s !== winner && s.score > 0 && s.topic.id !== AI_ASSISTANT_FALLBACK_TOPIC_ID,
+  );
+  return { ...winner, contested };
+}
+
+/**
+ * True when the deterministic catalog answer is a sure fit, so the question
+ * need not go to Gemini: exactly one topic matched (the generic navigation
+ * topic does not compete), and its keywords explain at least half of the
+ * question's meaningful words. Greetings, typos, unknown areas and long or
+ * mixed questions are left to the model.
+ */
+export function isConfidentLocalMatch(message: string): boolean {
+  const match = scoreTopics(message);
+  if (match.score === 0 || match.contested) return false;
+  const meaningful = normalize(message)
+    .trim()
+    .split(' ')
+    .filter((w) => w && !FILLER_WORDS.has(w) && !/^\d+$/.test(w));
+  if (meaningful.length === 0) return true;
+  const explained = new Set(match.matchedKeywords.flatMap((k) => k.split(' ')));
+  const covered = meaningful.filter((w) => explained.has(w)).length;
+  return covered / meaningful.length >= LOCAL_FIRST_MIN_COVERAGE;
+}
+
 function holdsPermission(held: ReadonlySet<string>, required: string): boolean {
   if (held.has(required)) return true;
   const def = findPermission(required);
@@ -92,23 +173,7 @@ function toSuggested(action: AiAssistantActionDefinition): AiSuggestedAction {
 
 /** Highest keyword score wins; ties keep catalog order; no match → fallback topic. */
 export function matchTopic(message: string): AiAssistantTopicDefinition {
-  const text = normalize(message);
-  let best: AiAssistantTopicDefinition | undefined;
-  let bestScore = 0;
-  for (const topic of AI_ASSISTANT_TOPICS) {
-    let score = 0;
-    for (const keyword of topic.keywords) {
-      const needle = normalize(keyword);
-      if (needle.trim() && text.includes(needle)) {
-        score += needle.trim().split(' ').length;
-      }
-    }
-    if (score > bestScore) {
-      best = topic;
-      bestScore = score;
-    }
-  }
-  return best ?? AI_ASSISTANT_TOPICS.find((t) => t.id === AI_ASSISTANT_FALLBACK_TOPIC_ID)!;
+  return scoreTopics(message).topic;
 }
 
 function callerWorkspaces(scope: AiCallerScope): WorkspaceId[] {
@@ -129,16 +194,24 @@ interface GeminiConfig {
  * - Disabled company AI → a fixed message pointing admins to the settings.
  * - Strict local-only (or no API key) → deterministic keyword matching over
  *   the declarative catalog; never any network call.
- * - Gemini → the masked question plus the caller's allowed capabilities and
- *   action ids only. The model can only pick from those ids, so it can never
- *   suggest a destination the caller may not open. Any provider failure falls
- *   back to the deterministic answer and is reported as `source: 'local'`.
+ * - Gemini mode, local first → a question the catalog answers confidently
+ *   (`isConfidentLocalMatch`) gets the deterministic answer at once, with no
+ *   network call.
+ * - Gemini → everything else: the masked question plus the caller's allowed
+ *   capabilities and action ids only. The model can only pick from those ids,
+ *   so it can never suggest a destination the caller may not open. Successful
+ *   answers are cached (`AiAnswerCache`) per tenant, company, model and
+ *   permission set. Any provider failure falls back to the deterministic
+ *   answer and is reported as `source: 'local'`; failures are never cached.
  *
  * Never reads or sends employee records, salaries, bank details, emails,
  * the caller's identity or company master data.
  */
 export class AiAssistantService {
-  constructor(private readonly settings: AiSettingsService = aiSettingsService) {}
+  constructor(
+    private readonly settings: AiSettingsService = aiSettingsService,
+    private readonly answerCache: AiAnswerCache = new AiAnswerCache(),
+  ) {}
 
   async chat(
     tenantId: string,
@@ -166,13 +239,27 @@ export class AiAssistantService {
     }
 
     const local = this.answerLocally(scope, request.message, 'gemini');
+    if (isConfidentLocalMatch(request.message)) return local;
+
+    const cacheKey = AiAnswerCache.key({
+      tenantId,
+      companyId,
+      model: cfg.model,
+      scope,
+      question: normalize(maskForExternalModel(request.message)).trim(),
+    });
+    const cached = this.answerCache.get(cacheKey);
+    if (cached) return cached;
+
     const remote = await this.answerWithGemini(
       { model: cfg.model, apiKey: cfg.apiKey },
       scope,
       request.message,
       local.suggestedActions,
     );
-    return remote ?? local;
+    if (!remote) return local;
+    this.answerCache.set(cacheKey, remote);
+    return remote;
   }
 
   /** Deterministic answer: no I/O, uses only the caller's permissions and workspaces. */

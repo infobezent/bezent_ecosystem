@@ -142,8 +142,13 @@ viewport, drawer list scrolls internally, footer stays visible.
   the navigation shortcuts the server returns. Answers come from
   `POST /api/v1/platform/ai/chat` (ADR-022): disabled company AI → a pointer to
   Settings → Workforce → AI & Import; strict local-only → deterministic answers
-  with no external call; otherwise Gemini with a zero-PII prompt. Every
-  shortcut is filtered server-side to the caller's permissions and workspaces.
+  with no external call; otherwise local first: questions the catalog answers
+  confidently (one topic matched, covering at least half of the question's
+  meaningful words) are answered at once without a call, and only the rest go
+  to Gemini with a zero-PII prompt. Gemini answers are cached in process for
+  an hour per tenant, company, model and permission set; failures are never
+  cached. Every shortcut is filtered server-side to the caller's permissions
+  and workspaces.
   Also available from the companion rail of `StandaloneUtilityLayout`.
 
 Filter panels are **presentational**, exactly as in the old UI (chips
