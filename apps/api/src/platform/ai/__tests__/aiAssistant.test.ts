@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach, type MockInstance } from 'vitest';
 import express, {
   type NextFunction,
   type Request as ExpressRequest,
@@ -258,6 +258,85 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
   });
 
   describe('Gemini mode (zero-PII)', () => {
+    let warnSpy: MockInstance<typeof console.warn>;
+    beforeEach(() => {
+      warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    const sentGenerationConfig = (fetchSpy: MockInstance<typeof fetch>) => {
+      const init = fetchSpy.mock.calls[0]![1] as RequestInit;
+      return (JSON.parse(String(init.body)) as { generationConfig: Record<string, unknown> })
+        .generationConfig;
+    };
+
+    it('limits thinking so 2.5 models leave output tokens for the reply', async () => {
+      const cases: Array<[string, unknown]> = [
+        ['gemini-2.5-flash', { thinkingBudget: 0 }],
+        ['gemini-2.5-pro', { thinkingBudget: 128 }],
+        ['gemini-3-pro-preview', undefined],
+      ];
+      for (const [model, expected] of cases) {
+        const fetchSpy = vi
+          .spyOn(globalThis, 'fetch')
+          .mockResolvedValue(geminiResponse({ reply: 'Hello!', actionIds: [] }));
+        const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, model }));
+
+        const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi' });
+
+        const generationConfig = sentGenerationConfig(fetchSpy);
+        expect(generationConfig.thinkingConfig, model).toEqual(expected);
+        expect(generationConfig.maxOutputTokens, model).toBeGreaterThanOrEqual(1024);
+        expect(res.source, model).toBe('gemini');
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('falls back and logs why when thinking uses up the output budget, without leaking the key', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] }),
+      } as unknown as Response);
+      const svc = serviceWith(
+        runtimeConfig({ strictLocalOnly: false, model: 'gemini-2.5-pro', apiKey: 'AIza-secret' }),
+      );
+
+      const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi there' });
+
+      expect(res.source).toBe('local');
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const logged = String(warnSpy.mock.calls[0]![0]);
+      expect(logged).toContain('gemini-2.5-pro');
+      expect(logged).toContain('MAX_TOKENS');
+      expect(logged).not.toContain('AIza-secret');
+      expect(logged).not.toContain('hi there');
+    });
+
+    it('reads the answer part, not a thought part', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: 'thinking about leave…', thought: true },
+                  { text: JSON.stringify({ reply: 'Use Apply for leave.', actionIds: [] }) },
+                ],
+              },
+            },
+          ],
+        }),
+      } as unknown as Response);
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, model: 'gemini-2.5-pro' }));
+
+      const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'leave' });
+
+      expect(res.source).toBe('gemini');
+      expect(res.reply).toBe('Use Apply for leave.');
+    });
+
     it('sends only the masked question and allowed capabilities, and filters model-picked actions', async () => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         geminiResponse({
