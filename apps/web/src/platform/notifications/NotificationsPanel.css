@@ -23,7 +23,7 @@
   overflow: hidden;
   background: var(--drawer-bg, var(--bg-surface, #ffffff));
   border: 1px solid var(--drawer-border, var(--border-default, #dde3ea));
-  border-radius: 16px;
+  border-radius: var(--radius-none);
   box-shadow: var(--shadow-utility-drawer, -4px 0 20px rgba(15, 23, 42, 0.12));
   animation: notifPanelEnter var(--motion-duration-panel-enter) var(--motion-ease-standard) forwards;
   transition: right 0.2s cubic-bezier(0.16, 1, 0.3, 1);
