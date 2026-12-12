@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach, type MockInstance } from 'vitest';
 import ExcelJS from 'exceljs';
 import { encryptAiApiKey, decryptAiApiKey } from '../service/aiCrypto.js';
 import { AiSettingsService } from '../service/aiSettings.service.js';
@@ -62,6 +62,206 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
     expect(res).toEqual({ mappings: {}, source: 'local' });
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  describe('AiGatewayService Gemini header mapping', () => {
+    const API_KEY = 'AIza-secret-gateway-key';
+    const mappingRequest = {
+      headers: [{ index: 2, header: 'Staff Code', shape: 'text' as const }],
+      targetFields: ['employeeNumber', 'workEmail'],
+    };
+
+    let warnSpy: MockInstance<typeof console.warn>;
+    beforeEach(() => {
+      warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    const gatewayFor = (model: string) =>
+      new AiGatewayService({
+        resolveRuntimeConfig: vi.fn().mockResolvedValue({
+          enabled: true,
+          strictLocalOnly: false,
+          provider: 'gemini',
+          model,
+          apiKey: API_KEY,
+          features: { smartEmployeeImport: true },
+        }),
+      } as unknown as AiSettingsService);
+
+    const jsonResponse = (body: unknown, status = 200) =>
+      ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+
+    const answer = (mapping: Record<string, string>) =>
+      jsonResponse({
+        candidates: [
+          { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(mapping) }] } },
+        ],
+      });
+
+    const sentGenerationConfig = (fetchSpy: MockInstance<typeof fetch>) => {
+      const init = fetchSpy.mock.calls[0]![1] as RequestInit;
+      return (JSON.parse(String(init.body)) as { generationConfig: Record<string, unknown> })
+        .generationConfig;
+    };
+
+    /** The single fallback line, checked to hold no key or request URL. */
+    const loggedFallback = (): string => {
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const line = warnSpy.mock.calls[0]!.map(String).join(' ');
+      expect(line).not.toContain(API_KEY);
+      expect(line).not.toContain('generativelanguage.googleapis.com');
+      return line;
+    };
+
+    it('limits thinking per model so 2.5 Pro answers within the timeout', async () => {
+      const cases: Array<[string, unknown]> = [
+        ['gemini-2.5-flash', { thinkingBudget: 0 }],
+        ['gemini-2.5-pro', { thinkingBudget: 128 }],
+        ['gemini-3-pro-preview', undefined],
+      ];
+      for (const [model, expected] of cases) {
+        const fetchSpy = vi
+          .spyOn(globalThis, 'fetch')
+          .mockResolvedValue(answer({ '2': 'employeeNumber' }));
+
+        const res = await gatewayFor(model).inferHeaderMapping('t_1', 'c_1', mappingRequest);
+
+        expect(sentGenerationConfig(fetchSpy).thinkingConfig, model).toEqual(expected);
+        expect(res, model).toEqual({ mappings: { 2: 'employeeNumber' }, source: 'gemini' });
+        fetchSpy.mockRestore();
+      }
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('falls back and logs why when a MAX_TOKENS reply has no parts, without the key', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        jsonResponse({ candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] }),
+      );
+
+      const res = await gatewayFor('gemini-2.5-pro').inferHeaderMapping(
+        't_1',
+        'c_1',
+        mappingRequest,
+      );
+
+      expect(res).toEqual({ mappings: {}, source: 'local' });
+      const line = loggedFallback();
+      expect(line).toContain('gemini-2.5-pro');
+      expect(line).toContain('MAX_TOKENS');
+      expect(line).not.toContain('Staff Code');
+    });
+
+    it('reads the answer part, not a thought part', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        jsonResponse({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: JSON.stringify({ '2': 'workEmail' }), thought: true },
+                  { text: JSON.stringify({ '2': 'employeeNumber' }) },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+
+      const res = await gatewayFor('gemini-2.5-pro').inferHeaderMapping(
+        't_1',
+        'c_1',
+        mappingRequest,
+      );
+
+      expect(res).toEqual({ mappings: { 2: 'employeeNumber' }, source: 'gemini' });
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('logs the HTTP status and Google error status, not the error message', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              status: 'RESOURCE_EXHAUSTED',
+              message: `Quota exceeded for key ${API_KEY}`,
+            },
+          },
+          429,
+        ),
+      );
+
+      const res = await gatewayFor('gemini-2.5-flash').inferHeaderMapping(
+        't_1',
+        'c_1',
+        mappingRequest,
+      );
+
+      expect(res.source).toBe('local');
+      expect(loggedFallback()).toContain('HTTP 429 RESOURCE_EXHAUSTED');
+    });
+
+    it('logs a reply that is not a JSON object', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        jsonResponse({ candidates: [{ content: { parts: [{ text: 'Staff Code is the ID' }] } }] }),
+      );
+
+      const res = await gatewayFor('gemini-2.5-flash').inferHeaderMapping(
+        't_1',
+        'c_1',
+        mappingRequest,
+      );
+
+      expect(res.source).toBe('local');
+      expect(loggedFallback()).toContain('not a JSON object');
+    });
+
+    it('waits 20s for Gemini before falling back, and logs the timeout', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('This operation was aborted', 'AbortError')),
+            );
+          }),
+      );
+
+      let settled = false;
+      const pending = gatewayFor('gemini-2.5-pro')
+        .inferHeaderMapping('t_1', 'c_1', mappingRequest)
+        .finally(() => {
+          settled = true;
+        });
+
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(await pending).toEqual({ mappings: {}, source: 'local' });
+      expect(loggedFallback()).toContain('timed out after 20s');
+    });
+
+    it('logs a network error by name and code, never its message', async () => {
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+        new TypeError(
+          `fetch failed for https://generativelanguage.googleapis.com/?key=${API_KEY}`,
+          { cause: Object.assign(new Error('getaddrinfo failed'), { code: 'ENOTFOUND' }) },
+        ),
+      );
+
+      const res = await gatewayFor('gemini-2.5-pro').inferHeaderMapping(
+        't_1',
+        'c_1',
+        mappingRequest,
+      );
+
+      expect(res.source).toBe('local');
+      expect(loggedFallback()).toContain('TypeError (ENOTFOUND)');
+    });
   });
 
   describe('Smart Employee Import (Row 5 headers, DD-MM-YYYY, Employee Name, "-")', () => {

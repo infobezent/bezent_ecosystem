@@ -3,6 +3,40 @@ import type {
   HeaderMappingInferenceResult,
 } from '../types/ai.types.js';
 import { aiSettingsService, AiSettingsService } from './aiSettings.service.js';
+import {
+  describeGeminiFetchError,
+  describeGeminiHttpError,
+  geminiThinkingConfig,
+  readGeminiAnswer,
+  type GeminiGenerateContentResponse,
+} from './aiGemini.js';
+
+/** Gemini 2.5 Pro always thinks before answering; 8s was too short for it. */
+const GEMINI_TIMEOUT_MS = 20_000;
+
+/**
+ * Logs why Gemini's mapping was dropped and returns the local-only result.
+ * The line names the model and the reason only: never the API key, request URL
+ * or headers, nor the column labels.
+ */
+function fallBackToLocal(model: string, reason: string): HeaderMappingInferenceResult {
+  console.warn(
+    `[ai-gateway] Gemini (${model}) gave no usable header mapping: ${reason}. Using local header aliases only.`,
+  );
+  return { mappings: {}, source: 'local' };
+}
+
+/** The model's reply as a plain JSON object, or null if it is anything else. */
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Zero-PII AI Gateway (ADR-022).
@@ -42,7 +76,8 @@ export class AiGatewayService {
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
+      const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+      const thinkingConfig = geminiThinkingConfig(cfg.model);
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -53,23 +88,25 @@ export class AiGatewayService {
           generationConfig: {
             temperature: 0,
             responseMimeType: 'application/json',
+            ...(thinkingConfig ? { thinkingConfig } : {}),
           },
         }),
       }).finally(() => clearTimeout(timer));
 
       if (!response.ok) {
-        return { mappings: {}, source: 'local' };
+        return fallBackToLocal(cfg.model, await describeGeminiHttpError(response));
       }
 
-      const data = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) {
-        return { mappings: {}, source: 'local' };
+      const answer = readGeminiAnswer((await response.json()) as GeminiGenerateContentResponse);
+      if (!answer.text) {
+        return fallBackToLocal(cfg.model, `no reply text (finishReason ${answer.finishReason})`);
       }
 
-      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const parsed = parseJsonObject(answer.text);
+      if (!parsed) {
+        return fallBackToLocal(cfg.model, 'reply was not a JSON object');
+      }
+
       const mappings: Record<number, string> = {};
       for (const [k, v] of Object.entries(parsed)) {
         const idx = Number(k);
@@ -79,8 +116,8 @@ export class AiGatewayService {
       }
 
       return { mappings, source: 'gemini' };
-    } catch {
-      return { mappings: {}, source: 'local' };
+    } catch (err) {
+      return fallBackToLocal(cfg.model, describeGeminiFetchError(err, GEMINI_TIMEOUT_MS));
     }
   }
 }
