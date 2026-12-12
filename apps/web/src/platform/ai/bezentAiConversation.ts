@@ -1,0 +1,88 @@
+import type { AiAnswerSource, AiChatReply, AiSuggestedAction } from './aiAssistantApi';
+
+export type AiConversationMessage =
+  | { id: number; role: 'user'; text: string }
+  | {
+      id: number;
+      role: 'assistant';
+      text: string;
+      source: AiAnswerSource;
+      actions: AiSuggestedAction[];
+    };
+
+export interface AiConversationFailure {
+  message: string;
+  /** The question to resend on "Try again". */
+  question: string;
+}
+
+export interface AiConversationState {
+  messages: AiConversationMessage[];
+  pending: boolean;
+  failure: AiConversationFailure | null;
+  /** Bumped by `reset`, so an answer to a discarded conversation is dropped. */
+  epoch: number;
+  nextId: number;
+}
+
+export type AiConversationEvent =
+  | { type: 'asked'; question: string }
+  | { type: 'retried' }
+  | { type: 'answered'; epoch: number; reply: AiChatReply }
+  | { type: 'failed'; epoch: number; message: string; question: string }
+  | { type: 'reset' };
+
+export const initialAiConversation: AiConversationState = {
+  messages: [],
+  pending: false,
+  failure: null,
+  epoch: 0,
+  nextId: 1,
+};
+
+/** Pure state machine for the BEZENT AI drawer conversation (in memory only). */
+export function aiConversationReducer(
+  state: AiConversationState,
+  event: AiConversationEvent,
+): AiConversationState {
+  switch (event.type) {
+    case 'asked':
+      return {
+        ...state,
+        messages: [...state.messages, { id: state.nextId, role: 'user', text: event.question }],
+        nextId: state.nextId + 1,
+        pending: true,
+        failure: null,
+      };
+    case 'retried':
+      return { ...state, pending: true, failure: null };
+    case 'answered':
+      if (event.epoch !== state.epoch) return state;
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          {
+            id: state.nextId,
+            role: 'assistant',
+            text: event.reply.reply,
+            source: event.reply.source,
+            actions: event.reply.suggestedActions,
+          },
+        ],
+        nextId: state.nextId + 1,
+        pending: false,
+      };
+    case 'failed':
+      if (event.epoch !== state.epoch) return state;
+      return {
+        ...state,
+        pending: false,
+        failure: { message: event.message, question: event.question },
+      };
+    case 'reset':
+      return { ...initialAiConversation, epoch: state.epoch + 1, nextId: state.nextId };
+    default:
+      return state;
+  }
+}

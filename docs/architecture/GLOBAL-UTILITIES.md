@@ -17,7 +17,7 @@ app/router/ShellLayout  (composition: the ONLY place layouts meets platform)
         │  useActiveUtility()  ← one state: which utility is open
         ▼
 platform/utility-drawer (registry, shell, shared parts)
-platform/{tasks,approvals,calendar,notes,notifications}  (capability UIs)
+platform/{tasks,approvals,calendar,notes,notifications,ai}  (capability UIs)
 ```
 
 `layouts` never imports `platform`, and `platform` never imports `layouts`.
@@ -31,9 +31,15 @@ capability. Each capability owns its UI under `platform/<name>/`.
 ## 3. Capability registry (`platform/utility-drawer/registry.ts`)
 
 One typed list — `UtilityCapabilityId` = notifications | approvals | tasks |
-calendar | notes — with label, drawer title, icon and `placement`
-(`rail` | `topnav`). Metadata only: no records, no renderers. The rail items
+calendar | notes | ai — with label, drawer title, icon and `placement`
+(`rail` | `rail-hero` | `topnav`). Metadata only: no records, no renderers. The rail items
 are derived from it; nothing lists rail buttons by hand.
+
+**Update (BEZENT AI Assistant):** `ai` has placement `rail-hero`: it is opened
+by the right rail's dedicated sparkle button (`RightRail` `onAI` / `aiActive`,
+passed through `AppShell`), not by a derived rail item. It shares
+`useActiveUtility()` with every other utility, so opening it closes any other
+drawer and vice versa.
 
 **Update (Phase 0B.8):** the rail item is now labelled **Notes** with the
 `notes` icon; "Documents" is a separate HRMS destination
@@ -131,6 +137,14 @@ viewport, drawer list scrolls internally, footer stays visible.
   (pin/delete), New Note, in-drawer editor (title, content, related-to,
   "Auto-saved", back saves, delete), empty state. "Convert to Task" is not
   migrated.
+- **BEZENT AI** (`platform/ai`, `BezentAiDrawerPanel`): the AI Assistant —
+  quick-prompt chips, in-memory message history, loading/error/retry states and
+  the navigation shortcuts the server returns. Answers come from
+  `POST /api/v1/platform/ai/chat` (ADR-022): disabled company AI → a pointer to
+  Settings → Workforce → AI & Import; strict local-only → deterministic answers
+  with no external call; otherwise Gemini with a zero-PII prompt. Every
+  shortcut is filtered server-side to the caller's permissions and workspaces.
+  Also available from the companion rail of `StandaloneUtilityLayout`.
 
 Filter panels are **presentational**, exactly as in the old UI (chips
 highlight but do not filter); no filtering was invented.

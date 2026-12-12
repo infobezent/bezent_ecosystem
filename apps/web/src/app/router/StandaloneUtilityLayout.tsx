@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BezentIcon, CompanionIcon } from '../../design-system/icons';
 import { Avatar } from '../../design-system/components';
+import { BezentAiDrawerPanel } from '../../platform/ai';
 import { ApprovalsDrawer } from '../../platform/approvals';
 import { CalendarDrawer } from '../../platform/calendar';
 import { NotesDrawer } from '../../platform/notes';
@@ -9,6 +10,7 @@ import { TasksDrawer } from '../../platform/tasks';
 import {
   UTILITY_CAPABILITIES,
   UtilityDrawerShell,
+  getUtilityCapability,
   type UtilityCapabilityId,
 } from '../../platform/utility-drawer';
 import { useTheme } from '../providers/ThemeProvider';
@@ -18,6 +20,7 @@ import { useOptionalAuth, resolveProfileIdentity } from '../../platform/auth';
 import './StandaloneUtilityLayout.css';
 
 const RAIL_CAPABILITIES = UTILITY_CAPABILITIES.filter((c) => c.placement === 'rail');
+const AI_CAPABILITY = getUtilityCapability('ai');
 
 export function StandaloneUtilityLayout() {
   const { resolvedTheme, toggleTheme } = useTheme();
@@ -110,6 +113,7 @@ export function StandaloneUtilityLayout() {
 
   const activeDrawerCapability = useMemo(() => {
     if (!activeDrawerId) return null;
+    if (activeDrawerId === AI_CAPABILITY.id) return AI_CAPABILITY;
     return RAIL_CAPABILITIES.find((c) => c.id === activeDrawerId) ?? null;
   }, [activeDrawerId]);
 
@@ -199,6 +203,13 @@ export function StandaloneUtilityLayout() {
               setActiveDrawerId(null);
               navigate('/notes');
             }}
+          />
+        );
+      case 'ai':
+        return (
+          <BezentAiDrawerPanel
+            onClose={() => setActiveDrawerId(null)}
+            onNavigate={(path) => navigate(path)}
           />
         );
       default:
@@ -333,6 +344,24 @@ export function StandaloneUtilityLayout() {
               className={`standalone-companion-rail ${panelOpen ? 'is-open' : 'is-collapsed'}`.trim()}
             >
               <div className="standalone-companion-rail__items">
+                <button
+                  type="button"
+                  className={`standalone-companion-rail__btn ${
+                    activeDrawerId === AI_CAPABILITY.id ? 'is-active' : ''
+                  }`.trim()}
+                  aria-label={AI_CAPABILITY.label}
+                  aria-pressed={activeDrawerId === AI_CAPABILITY.id}
+                  onClick={() =>
+                    setActiveDrawerId(activeDrawerId === AI_CAPABILITY.id ? null : AI_CAPABILITY.id)
+                  }
+                  title={AI_CAPABILITY.title}
+                >
+                  <CompanionIcon
+                    name={AI_CAPABILITY.icon}
+                    size={22}
+                    active={activeDrawerId === AI_CAPABILITY.id}
+                  />
+                </button>
                 {remainingCapabilities.map((cap) => {
                   const isActive = activeDrawerId === cap.id;
                   return (

@@ -36,12 +36,19 @@ describe.skipIf(!isDatabaseConfigured)(
     const emp4 = generateSurrogateId('emp'); // Approved Leave
     const emp5 = generateSurrogateId('emp'); // Unrecorded on today / pending check-in
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    // "Today" must be the company-local date the service compares against (the
+    // company timezone defaults to Asia/Kolkata), not the UTC date: between
+    // 18:30 and 24:00 UTC the two differ and the seeded day reads as a past workday.
+    let todayStr = '';
     const pastDateStr = '2026-10-01';
 
     beforeAll(async () => {
       await hrmsTestHeaders(companyId, tenantId);
       await hrmsTestHeaders(otherCompanyId, tenantId);
+      ({ companyLocalToday: todayStr } = await attendanceOverviewService.resolveTimezoneAndDate(
+        tenantId,
+        companyId,
+      ));
       const db = getDb();
 
       // Clean up

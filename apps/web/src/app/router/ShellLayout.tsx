@@ -7,6 +7,7 @@ import {
   type WorkspaceVariant,
   type BezentRouteHandle,
 } from '../../layouts/app-shell';
+import { BezentAiDrawerPanel } from '../../platform/ai';
 import { ApprovalsDrawer } from '../../platform/approvals';
 import { CalendarDrawer } from '../../platform/calendar';
 import { NotesDrawer } from '../../platform/notes';
@@ -236,6 +237,11 @@ export function ShellLayout() {
             }}
           />
         );
+      case 'ai':
+        // Stays open while navigating so the conversation can continue.
+        return (
+          <BezentAiDrawerPanel onClose={utility.close} onNavigate={(path) => navigate(path)} />
+        );
       default:
         return null;
     }
@@ -374,6 +380,8 @@ export function ShellLayout() {
           const capability = RAIL_CAPABILITIES.find((c) => c.id === id);
           if (capability) utility.toggle(capability.id);
         }}
+        onAI={() => utility.toggle('ai')}
+        aiActive={utility.activeId === 'ai'}
         utilityDrawer={
           drawerCapability ? (
             <UtilityDrawerShell

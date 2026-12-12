@@ -45,6 +45,9 @@ export interface AppShellProps {
   railItems: ShellRailItem[];
   activeRailItemId?: string;
   onRailItemSelect?: (id: string) => void;
+  /** Right-rail BEZENT AI hero button: click callback and whether its drawer is open. */
+  onAI?: () => void;
+  aiActive?: boolean;
   /** Docked utility drawer (rendered next to the rail; the workspace narrows while present). */
   utilityDrawer?: ReactNode;
   /** Notification panel anchored to the top-nav bell. */
@@ -102,6 +105,8 @@ export function AppShell({
   railItems,
   activeRailItemId,
   onRailItemSelect,
+  onAI,
+  aiActive,
   utilityDrawer,
   notificationsPanel,
   notificationsOpen,
@@ -231,6 +236,8 @@ export function AppShell({
         items={railItems}
         activeItemId={activeRailItemId}
         onItemSelect={onRailItemSelect}
+        onAI={onAI}
+        aiActive={aiActive}
         notificationCount={notificationCount}
         notificationsOpen={notificationsOpen}
         onNotificationsToggle={onNotificationsToggle}
