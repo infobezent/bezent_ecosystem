@@ -18,6 +18,8 @@
   --shell-bottom-bar-height: 28px;
   --shell-utility-drawer-width: 370px;
   --shell-ai-panel-width: 340px;
+  /* Gap between the workspace card and the top/bottom bars; drawers align to it. */
+  --shell-workspace-gap: 4px;
 
   /* Left-nav item geometry — old `SIDEBAR_NAV_TOKENS` (Phase 0B.5). */
   --shell-nav-item-width: 86px;
