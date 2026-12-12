@@ -9,14 +9,36 @@
 const ERROR_CODE = /^[A-Z][A-Z0-9_]*$/;
 
 /**
- * Thinking tokens count toward maxOutputTokens on Gemini 2.5, and 2.5 Pro can
- * think past a short timeout. The platform's calls are lookups that need no
- * reasoning: 2.5 Flash can turn thinking off, 2.5 Pro cannot and takes its
- * minimum budget (128). Other models keep their defaults.
+ * The Gemini models a company can choose, default first. Google shut down the
+ * 2.5 models on 2026-12-01 (`models/gemini-2.5-pro` now answers 404), so keep
+ * this list to models Google lists as stable.
  */
-export function geminiThinkingConfig(model: string): { thinkingBudget: number } | undefined {
-  if (/^gemini-2\.5-pro/.test(model)) return { thinkingBudget: 128 };
-  if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+export const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
+export type GeminiModel = (typeof GEMINI_MODELS)[number];
+export const DEFAULT_GEMINI_MODEL: GeminiModel = 'gemini-3.8-flash';
+
+export function isSupportedGeminiModel(model: unknown): model is GeminiModel {
+  return typeof model === 'string' && (GEMINI_MODELS as readonly string[]).includes(model);
+}
+
+/**
+ * The model to call for a saved setting: a retired or unknown model (e.g. a
+ * company saved `gemini-2.5-pro` before it was shut down) runs on the default.
+ */
+export function resolveGeminiModel(saved: string | null | undefined): GeminiModel {
+  return isSupportedGeminiModel(saved) ? saved : DEFAULT_GEMINI_MODEL;
+}
+
+/**
+ * Thinking tokens count toward maxOutputTokens, so a model that thinks too much
+ * returns no text. The platform's calls are lookups that need no reasoning: use
+ * the lowest level each model takes (3.8 Flash does not support MINIMAL).
+ */
+export function geminiThinkingConfig(
+  model: string,
+): { thinkingLevel: 'MINIMAL' | 'LOW' } | undefined {
+  if (model === 'gemini-3.5-flash-lite') return { thinkingLevel: 'MINIMAL' };
+  if (model === 'gemini-3.8-flash') return { thinkingLevel: 'LOW' };
   return undefined;
 }
 

@@ -11,7 +11,7 @@ import {
   type GeminiGenerateContentResponse,
 } from './aiGemini.js';
 
-/** Gemini 2.5 Pro always thinks before answering; 8s was too short for it. */
+/** Thinking models can need well over 8s; matches the AI assistant drawer. */
 const GEMINI_TIMEOUT_MS = 20_000;
 
 /**

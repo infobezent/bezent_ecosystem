@@ -23,7 +23,7 @@ function runtimeConfig(overrides: Partial<RuntimeConfig> = {}): RuntimeConfig {
     enabled: true,
     strictLocalOnly: true,
     provider: 'gemini',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash',
     apiKey: 'AIza-test-key',
     features: { smartEmployeeImport: true },
     ...overrides,
@@ -269,11 +269,11 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
         .generationConfig;
     };
 
-    it('limits thinking so 2.5 models leave output tokens for the reply', async () => {
+    it('uses the lowest thinking level so the reply fits in the output budget', async () => {
       const cases: Array<[string, unknown]> = [
-        ['gemini-2.5-flash', { thinkingBudget: 0 }],
-        ['gemini-2.5-pro', { thinkingBudget: 128 }],
-        ['gemini-3-pro-preview', undefined],
+        ['gemini-3.8-flash', { thinkingLevel: 'LOW' }],
+        ['gemini-3.5-flash-lite', { thinkingLevel: 'MINIMAL' }],
+        ['gemini-3.1-pro-preview', undefined],
       ];
       for (const [model, expected] of cases) {
         const fetchSpy = vi
@@ -298,7 +298,7 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
         json: async () => ({ candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] }),
       } as unknown as Response);
       const svc = serviceWith(
-        runtimeConfig({ strictLocalOnly: false, model: 'gemini-2.5-pro', apiKey: 'AIza-secret' }),
+        runtimeConfig({ strictLocalOnly: false, model: 'gemini-3.8-flash', apiKey: 'AIza-secret' }),
       );
 
       const res = await svc.chat('t_1', 'c_1', HR_MANAGER, { message: 'hi there' });
@@ -306,7 +306,7 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
       expect(res.source).toBe('local');
       expect(warnSpy).toHaveBeenCalledTimes(1);
       const logged = String(warnSpy.mock.calls[0]![0]);
-      expect(logged).toContain('gemini-2.5-pro');
+      expect(logged).toContain('gemini-3.8-flash');
       expect(logged).toContain('MAX_TOKENS');
       expect(logged).not.toContain('AIza-secret');
       expect(logged).not.toContain('hi there');
@@ -329,7 +329,7 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
           ],
         }),
       } as unknown as Response);
-      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, model: 'gemini-2.5-pro' }));
+      const svc = serviceWith(runtimeConfig({ strictLocalOnly: false, model: 'gemini-3.8-flash' }));
 
       const res = await svc.chat('t_1', 'c_1', ESS_EMPLOYEE, { message: 'leave' });
 
@@ -353,7 +353,7 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [url, init] = fetchSpy.mock.calls[0]!;
       expect(String(url)).toContain('generativelanguage.googleapis.com');
-      expect(String(url)).toContain('gemini-2.5-flash');
+      expect(String(url)).toContain('gemini-3.8-flash');
       const sent = String((init as RequestInit).body);
       expect(sent).not.toContain('ravi.kumar@acme.example');
       expect(sent).not.toContain('98765');
