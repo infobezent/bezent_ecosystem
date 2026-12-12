@@ -8,8 +8,8 @@ import type {
   UpdateCompanyAiSettingsInput,
 } from '../types/ai.types.js';
 import { decryptAiApiKey, encryptAiApiKey } from './aiCrypto.js';
+import { DEFAULT_GEMINI_MODEL, isSupportedGeminiModel, resolveGeminiModel } from './aiGemini.js';
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
 const DEFAULT_FEATURES: AiFeatureToggles = {
   smartEmployeeImport: true,
 };
@@ -40,10 +40,11 @@ function parseUpdateInput(rawInput: unknown): UpdateCompanyAiSettingsInput {
     out.provider = obj.provider;
   }
   if (obj.model !== undefined) {
-    if (typeof obj.model !== 'string' || !obj.model.trim() || obj.model.trim().length > 64) {
-      throw new BadRequestError('Invalid model name', 'INVALID_AI_SETTINGS');
+    const model = typeof obj.model === 'string' ? obj.model.trim() : obj.model;
+    if (!isSupportedGeminiModel(model)) {
+      throw new BadRequestError('Unsupported model', 'INVALID_AI_SETTINGS');
     }
-    out.model = obj.model.trim();
+    out.model = model;
   }
   if (obj.apiKey !== undefined) {
     if (obj.apiKey !== null && (typeof obj.apiKey !== 'string' || obj.apiKey.length > 256)) {
@@ -85,7 +86,7 @@ export class AiSettingsService {
         enabled: false,
         strictLocalOnly: true,
         provider: 'gemini',
-        model: DEFAULT_MODEL,
+        model: DEFAULT_GEMINI_MODEL,
         hasApiKey: false,
         hasServerFallbackKey: this.hasServerFallbackKey(),
         features: { ...DEFAULT_FEATURES },
@@ -97,7 +98,7 @@ export class AiSettingsService {
       enabled: row.enabled,
       strictLocalOnly: row.strictLocalOnly,
       provider: (row.provider as AiProvider) || 'gemini',
-      model: row.model || DEFAULT_MODEL,
+      model: resolveGeminiModel(row.model),
       hasApiKey: Boolean(row.encryptedApiKey),
       hasServerFallbackKey: this.hasServerFallbackKey(),
       features: {
@@ -120,7 +121,8 @@ export class AiSettingsService {
     const enabled = input.enabled ?? existing?.enabled ?? false;
     const strictLocalOnly = input.strictLocalOnly ?? existing?.strictLocalOnly ?? true;
     const provider: AiProvider = input.provider ?? (existing?.provider as AiProvider) ?? 'gemini';
-    const model = input.model ?? existing?.model ?? DEFAULT_MODEL;
+    // A saved model Google has retired is replaced on the next save.
+    const model = input.model ?? resolveGeminiModel(existing?.model);
     const features: AiFeatureToggles = {
       smartEmployeeImport:
         input.features?.smartEmployeeImport ?? existing?.features?.smartEmployeeImport ?? true,
@@ -188,7 +190,7 @@ export class AiSettingsService {
       enabled: row?.enabled ?? false,
       strictLocalOnly: row?.strictLocalOnly ?? true,
       provider: (row?.provider as AiProvider) || 'gemini',
-      model: row?.model || DEFAULT_MODEL,
+      model: resolveGeminiModel(row?.model),
       apiKey: decrypted ?? serverFallback,
       features: {
         smartEmployeeImport: row?.features?.smartEmployeeImport ?? true,

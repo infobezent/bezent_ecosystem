@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach, type MockInstance } from 'vitest';
 import ExcelJS from 'exceljs';
 import { encryptAiApiKey, decryptAiApiKey } from '../service/aiCrypto.js';
+import { auditService } from '../../audit/service/audit.service.js';
 import { AiSettingsService } from '../service/aiSettings.service.js';
 import { AiGatewayService } from '../service/aiGateway.service.js';
 import type { AiSettingsRepository } from '../repository/aiSettings.repository.js';
@@ -25,7 +26,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
         enabled: true,
         strictLocalOnly: true,
         provider: 'gemini',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
         encryptedApiKey: encrypted,
         features: { smartEmployeeImport: true },
         updatedByUserId: 'usr_1',
@@ -40,6 +41,78 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
     expect(JSON.stringify(dto)).not.toContain('AIza-super-secret');
   });
 
+  describe('Gemini model selection', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const savedRow = (model: string) => ({
+      id: 'ais_1',
+      tenantId: 't_1',
+      companyId: 'c_1',
+      enabled: true,
+      strictLocalOnly: false,
+      provider: 'gemini',
+      model,
+      encryptedApiKey: null,
+      features: { smartEmployeeImport: true },
+      updatedByUserId: 'usr_1',
+      createdAt: new Date('2026-12-11T00:00:00Z'),
+      updatedAt: new Date('2026-12-11T00:00:00Z'),
+    });
+
+    const settingsWith = (model: string, upsert = vi.fn()) =>
+      new AiSettingsService({
+        findByCompany: vi.fn().mockResolvedValue(savedRow(model)),
+        upsert,
+      } as unknown as AiSettingsRepository);
+
+    it('runs a company that saved a retired Gemini 2.5 model on the current default', async () => {
+      for (const retired of ['gemini-2.5-pro', 'gemini-2.5-flash']) {
+        const svc = settingsWith(retired);
+        expect((await svc.getSettings('t_1', 'c_1')).model, retired).toBe('gemini-3.8-flash');
+        expect((await svc.resolveRuntimeConfig('t_1', 'c_1')).model, retired).toBe(
+          'gemini-3.8-flash',
+        );
+      }
+    });
+
+    it('keeps a supported saved model', async () => {
+      const svc = settingsWith('gemini-3.5-flash-lite');
+      expect((await svc.resolveRuntimeConfig('t_1', 'c_1')).model).toBe('gemini-3.5-flash-lite');
+    });
+
+    it('saves only supported models and replaces a retired one on the next save', async () => {
+      vi.spyOn(auditService, 'logEvent').mockResolvedValue(
+        undefined as unknown as Awaited<ReturnType<typeof auditService.logEvent>>,
+      );
+      const upsert = vi.fn().mockImplementation(async (row: { model: string }) => ({
+        ...savedRow(row.model),
+        ...row,
+      }));
+      const svc = settingsWith('gemini-2.5-pro', upsert);
+
+      await expect(
+        svc.updateSettings('t_1', 'c_1', 'usr_1', 'admin@example.test', {
+          model: 'gemini-2.5-pro',
+        }),
+      ).rejects.toThrow('Unsupported model');
+      expect(upsert).not.toHaveBeenCalled();
+
+      await svc.updateSettings('t_1', 'c_1', 'usr_1', 'admin@example.test', { enabled: true });
+      expect(upsert).toHaveBeenLastCalledWith(
+        expect.objectContaining({ model: 'gemini-3.8-flash' }),
+      );
+
+      await svc.updateSettings('t_1', 'c_1', 'usr_1', 'admin@example.test', {
+        model: 'gemini-3.5-flash-lite',
+      });
+      expect(upsert).toHaveBeenLastCalledWith(
+        expect.objectContaining({ model: 'gemini-3.5-flash-lite' }),
+      );
+    });
+  });
+
   it('AiGatewayService never makes external calls when strictLocalOnly is true', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const mockSettings = {
@@ -47,7 +120,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
         enabled: true,
         strictLocalOnly: true,
         provider: 'gemini',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.8-flash',
         apiKey: 'AIza-key',
         features: { smartEmployeeImport: true },
       }),
@@ -117,11 +190,11 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
       return line;
     };
 
-    it('limits thinking per model so 2.5 Pro answers within the timeout', async () => {
+    it('uses the lowest thinking level each model takes', async () => {
       const cases: Array<[string, unknown]> = [
-        ['gemini-2.5-flash', { thinkingBudget: 0 }],
-        ['gemini-2.5-pro', { thinkingBudget: 128 }],
-        ['gemini-3-pro-preview', undefined],
+        ['gemini-3.8-flash', { thinkingLevel: 'LOW' }],
+        ['gemini-3.5-flash-lite', { thinkingLevel: 'MINIMAL' }],
+        ['gemini-3.1-pro-preview', undefined],
       ];
       for (const [model, expected] of cases) {
         const fetchSpy = vi
@@ -142,7 +215,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
         jsonResponse({ candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] }),
       );
 
-      const res = await gatewayFor('gemini-2.5-pro').inferHeaderMapping(
+      const res = await gatewayFor('gemini-3.8-flash').inferHeaderMapping(
         't_1',
         'c_1',
         mappingRequest,
@@ -150,7 +223,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
 
       expect(res).toEqual({ mappings: {}, source: 'local' });
       const line = loggedFallback();
-      expect(line).toContain('gemini-2.5-pro');
+      expect(line).toContain('gemini-3.8-flash');
       expect(line).toContain('MAX_TOKENS');
       expect(line).not.toContain('Staff Code');
     });
@@ -171,7 +244,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
         }),
       );
 
-      const res = await gatewayFor('gemini-2.5-pro').inferHeaderMapping(
+      const res = await gatewayFor('gemini-3.8-flash').inferHeaderMapping(
         't_1',
         'c_1',
         mappingRequest,
@@ -194,7 +267,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
         ),
       );
 
-      const res = await gatewayFor('gemini-2.5-flash').inferHeaderMapping(
+      const res = await gatewayFor('gemini-3.8-flash').inferHeaderMapping(
         't_1',
         'c_1',
         mappingRequest,
@@ -209,7 +282,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
         jsonResponse({ candidates: [{ content: { parts: [{ text: 'Staff Code is the ID' }] } }] }),
       );
 
-      const res = await gatewayFor('gemini-2.5-flash').inferHeaderMapping(
+      const res = await gatewayFor('gemini-3.8-flash').inferHeaderMapping(
         't_1',
         'c_1',
         mappingRequest,
@@ -231,7 +304,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
       );
 
       let settled = false;
-      const pending = gatewayFor('gemini-2.5-pro')
+      const pending = gatewayFor('gemini-3.8-flash')
         .inferHeaderMapping('t_1', 'c_1', mappingRequest)
         .finally(() => {
           settled = true;
@@ -253,7 +326,7 @@ describe('Platform AI Settings & Zero-PII Smart Import (ADR-022)', () => {
         ),
       );
 
-      const res = await gatewayFor('gemini-2.5-pro').inferHeaderMapping(
+      const res = await gatewayFor('gemini-3.8-flash').inferHeaderMapping(
         't_1',
         'c_1',
         mappingRequest,

@@ -18,6 +18,13 @@ import {
   type CompanyAiSettings,
 } from './aiSettingsApi';
 
+/** Must match `GEMINI_MODELS` in the API's `platform/ai/service/aiGemini.ts`. */
+const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const GEMINI_MODEL_OPTIONS = [
+  { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Recommended)' },
+  { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest)' },
+];
+
 export const AiSettingsPanel: React.FC = () => {
   const [settings, setSettings] = useState<CompanyAiSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,7 +34,7 @@ export const AiSettingsPanel: React.FC = () => {
 
   const [enabled, setEnabled] = useState(false);
   const [strictLocalOnly, setStrictLocalOnly] = useState(true);
-  const [model, setModel] = useState('gemini-2.5-flash');
+  const [model, setModel] = useState(DEFAULT_GEMINI_MODEL);
   const [smartEmployeeImport, setSmartEmployeeImport] = useState(true);
   const [apiKeyInput, setApiKeyInput] = useState('');
 
@@ -178,10 +185,7 @@ export const AiSettingsPanel: React.FC = () => {
             value={model}
             disabled={strictLocalOnly}
             onChange={(e) => setModel(e.target.value)}
-            options={[
-              { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recommended)' },
-              { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-            ]}
+            options={GEMINI_MODEL_OPTIONS}
           />
 
           <Stack gap="xs">
