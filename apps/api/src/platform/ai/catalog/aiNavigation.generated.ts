@@ -15,8 +15,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/dashboard/overview",
     "permissionGroups": [
       [
-        "hrms.dashboard.view",
-        "hrms.administration.view"
+        "hrms.dashboard.view"
       ]
     ]
   },
@@ -32,8 +31,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/dashboard/analytics",
     "permissionGroups": [
       [
-        "hrms.dashboard.view",
-        "hrms.administration.view"
+        "hrms.dashboard.view"
       ]
     ]
   },
@@ -49,8 +47,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/dashboard/activity",
     "permissionGroups": [
       [
-        "hrms.dashboard.view",
-        "hrms.administration.view"
+        "hrms.dashboard.view"
       ]
     ]
   },
@@ -79,8 +76,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/attendance/overview",
     "permissionGroups": [
       [
-        "hrms.attendance.view",
-        "hrms.administration.view"
+        "hrms.attendance.view"
       ]
     ]
   },
@@ -109,8 +105,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/attendance/daily-log",
     "permissionGroups": [
       [
-        "hrms.attendance.view",
-        "hrms.administration.view"
+        "hrms.attendance.view"
       ]
     ]
   },
@@ -138,8 +133,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/attendance/regularization",
     "permissionGroups": [
       [
-        "hrms.attendance.view",
-        "hrms.administration.view"
+        "hrms.attendance.view"
       ]
     ]
   },
@@ -168,8 +162,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/attendance/exceptions",
     "permissionGroups": [
       [
-        "hrms.attendance.view",
-        "hrms.administration.view"
+        "hrms.attendance.view"
       ]
     ]
   },
@@ -198,8 +191,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/attendance/reports",
     "permissionGroups": [
       [
-        "hrms.attendance.view",
-        "hrms.administration.view"
+        "hrms.attendance.view"
       ]
     ]
   },
@@ -219,8 +211,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/leave/overview",
     "permissionGroups": [
       [
-        "hrms.leave.view",
-        "hrms.administration.view"
+        "hrms.leave.view"
       ]
     ]
   },
@@ -240,8 +231,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/leave/requests",
     "permissionGroups": [
       [
-        "hrms.leave.view",
-        "hrms.administration.view"
+        "hrms.leave.view"
       ]
     ]
   },
@@ -261,8 +251,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/leave/balances",
     "permissionGroups": [
       [
-        "hrms.leave.view",
-        "hrms.administration.view"
+        "hrms.leave.view"
       ]
     ]
   },
@@ -282,8 +271,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/leave/calendar",
     "permissionGroups": [
       [
-        "hrms.leave.view",
-        "hrms.administration.view"
+        "hrms.leave.view"
       ]
     ]
   },
@@ -303,8 +291,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/leave/reports",
     "permissionGroups": [
       [
-        "hrms.leave.view",
-        "hrms.administration.view"
+        "hrms.leave.view"
       ]
     ]
   },
@@ -327,8 +314,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/recruitment/overview",
     "permissionGroups": [
       [
-        "hrms.recruitment.view",
-        "hrms.administration.view"
+        "hrms.recruitment.view"
       ]
     ]
   },
@@ -351,8 +337,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/recruitment/job-openings",
     "permissionGroups": [
       [
-        "hrms.recruitment.view",
-        "hrms.administration.view"
+        "hrms.recruitment.view"
       ]
     ]
   },
@@ -375,8 +360,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/recruitment/candidates",
     "permissionGroups": [
       [
-        "hrms.recruitment.view",
-        "hrms.administration.view"
+        "hrms.recruitment.view"
       ]
     ]
   },
@@ -399,8 +383,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/recruitment/interviews",
     "permissionGroups": [
       [
-        "hrms.recruitment.view",
-        "hrms.administration.view"
+        "hrms.recruitment.view"
       ]
     ]
   },
@@ -423,8 +406,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/recruitment/offers",
     "permissionGroups": [
       [
-        "hrms.recruitment.view",
-        "hrms.administration.view"
+        "hrms.recruitment.view"
       ]
     ]
   },
@@ -448,8 +430,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/recruitment/reports",
     "permissionGroups": [
       [
-        "hrms.recruitment.view",
-        "hrms.administration.view"
+        "hrms.recruitment.view"
       ]
     ]
   },
@@ -475,7 +456,6 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/workforce/overview",
     "permissionGroups": [
       [
-        "hrms.administration.view",
         "hrms.administration.view"
       ]
     ]
@@ -501,7 +481,6 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/workforce/employees",
     "permissionGroups": [
       [
-        "hrms.administration.view",
         "hrms.administration.view"
       ]
     ]
@@ -527,7 +506,6 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/workforce/onboarding",
     "permissionGroups": [
       [
-        "hrms.administration.view",
         "hrms.administration.view"
       ]
     ]
@@ -553,7 +531,6 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/workforce/transfers",
     "permissionGroups": [
       [
-        "hrms.administration.view",
         "hrms.administration.view"
       ]
     ]
@@ -579,7 +556,6 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/workforce/promotions",
     "permissionGroups": [
       [
-        "hrms.administration.view",
         "hrms.administration.view"
       ]
     ]
@@ -605,7 +581,6 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/workforce/offboarding",
     "permissionGroups": [
       [
-        "hrms.administration.view",
         "hrms.administration.view"
       ]
     ]
@@ -631,7 +606,6 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/workforce/records",
     "permissionGroups": [
       [
-        "hrms.administration.view",
         "hrms.administration.view"
       ]
     ]
@@ -651,8 +625,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/payroll",
     "permissionGroups": [
       [
-        "hrms.payroll.view",
-        "hrms.administration.view"
+        "hrms.payroll.view"
       ]
     ]
   },
@@ -674,8 +647,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/performance/goals",
     "permissionGroups": [
       [
-        "hrms.performance.view",
-        "hrms.administration.view"
+        "hrms.performance.view"
       ]
     ]
   },
@@ -696,8 +668,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/performance/appraisals",
     "permissionGroups": [
       [
-        "hrms.performance.view",
-        "hrms.administration.view"
+        "hrms.performance.view"
       ]
     ]
   },
@@ -719,8 +690,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/performance/feedback",
     "permissionGroups": [
       [
-        "hrms.performance.view",
-        "hrms.administration.view"
+        "hrms.performance.view"
       ]
     ]
   },
@@ -739,8 +709,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/learning",
     "permissionGroups": [
       [
-        "hrms.learning.view",
-        "hrms.administration.view"
+        "hrms.learning.view"
       ]
     ]
   },
@@ -763,8 +732,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/timesheets/time-log",
     "permissionGroups": [
       [
-        "hrms.timesheets.view",
-        "hrms.administration.view"
+        "hrms.timesheets.view"
       ]
     ]
   },
@@ -786,8 +754,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/timesheets/weekly",
     "permissionGroups": [
       [
-        "hrms.timesheets.view",
-        "hrms.administration.view"
+        "hrms.timesheets.view"
       ]
     ]
   },
@@ -808,8 +775,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/timesheets/project-hours",
     "permissionGroups": [
       [
-        "hrms.timesheets.view",
-        "hrms.administration.view"
+        "hrms.timesheets.view"
       ]
     ]
   },
@@ -830,8 +796,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/timesheets/approvals",
     "permissionGroups": [
       [
-        "hrms.timesheets.view",
-        "hrms.administration.view"
+        "hrms.timesheets.view"
       ]
     ]
   },
@@ -851,8 +816,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/organization/departments",
     "permissionGroups": [
       [
-        "hrms.organization.view",
-        "hrms.administration.view"
+        "hrms.organization.view"
       ]
     ]
   },
@@ -873,8 +837,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/organization/org-chart",
     "permissionGroups": [
       [
-        "hrms.organization.view",
-        "hrms.administration.view"
+        "hrms.organization.view"
       ]
     ]
   },
@@ -893,8 +856,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/shifts",
     "permissionGroups": [
       [
-        "hrms.shifts.view",
-        "hrms.administration.view"
+        "hrms.shifts.view"
       ]
     ]
   },
@@ -913,8 +875,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/career",
     "permissionGroups": [
       [
-        "hrms.career.view",
-        "hrms.administration.view"
+        "hrms.career.view"
       ]
     ]
   },
@@ -933,8 +894,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/compensation",
     "permissionGroups": [
       [
-        "hrms.compensation.view",
-        "hrms.administration.view"
+        "hrms.compensation.view"
       ]
     ]
   },
@@ -953,8 +913,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/benefits",
     "permissionGroups": [
       [
-        "hrms.benefits.view",
-        "hrms.administration.view"
+        "hrms.benefits.view"
       ]
     ]
   },
@@ -973,8 +932,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/documents",
     "permissionGroups": [
       [
-        "hrms.documents.view",
-        "hrms.administration.view"
+        "hrms.documents.view"
       ]
     ]
   },
@@ -993,8 +951,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/assets",
     "permissionGroups": [
       [
-        "hrms.assets.view",
-        "hrms.administration.view"
+        "hrms.assets.view"
       ]
     ]
   },
@@ -1014,8 +971,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/requests",
     "permissionGroups": [
       [
-        "hrms.requests.view",
-        "hrms.administration.view"
+        "hrms.requests.view"
       ]
     ]
   },
@@ -1034,8 +990,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/sop",
     "permissionGroups": [
       [
-        "hrms.sop.view",
-        "hrms.administration.view"
+        "hrms.sop.view"
       ]
     ]
   },
@@ -1054,8 +1009,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/reports",
     "permissionGroups": [
       [
-        "hrms.reports.view",
-        "hrms.administration.view"
+        "hrms.reports.view"
       ]
     ]
   },
@@ -1071,8 +1025,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "path": "/hrms/settings",
     "permissionGroups": [
       [
-        "hrms.settings.view",
-        "hrms.administration.view"
+        "hrms.settings.view"
       ]
     ]
   },

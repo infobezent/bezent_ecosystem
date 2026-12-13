@@ -25,11 +25,7 @@ export function toShellNavItems(
   dynamicSlotId?: string,
 ): ShellNavItem[] {
   const isAccessible = (d: (typeof app.navigation.destinations)[number]) => {
-    if (d.permissionKey && canFn && !canFn(d.permissionKey)) {
-      if (!(d.permissionKey.startsWith('hrms.') && canFn('hrms.administration.view'))) {
-        return false;
-      }
-    }
+    if (d.permissionKey && canFn && !canFn(d.permissionKey)) return false;
     if (d.children !== undefined) {
       const accessibleChildren = d.children.filter((c) => {
         if (c.permissionKey && canFn && !canFn(c.permissionKey)) return false;
@@ -105,11 +101,7 @@ export function toShellLauncher(
 ): ShellLauncher {
   const items: ShellLauncherItem[] = app.navigation.destinations.flatMap((d) => {
     if (!d.categoryId) return [];
-    if (d.permissionKey && canFn && !canFn(d.permissionKey)) {
-      if (!(d.permissionKey.startsWith('hrms.') && canFn('hrms.administration.view'))) {
-        return [];
-      }
-    }
+    if (d.permissionKey && canFn && !canFn(d.permissionKey)) return [];
     if (d.children !== undefined) {
       const accessibleChildren = d.children.filter((c) => {
         if (c.permissionKey && canFn && !canFn(c.permissionKey)) return false;

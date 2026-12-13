@@ -481,9 +481,12 @@ recorded here.
    destinations are left out (not an assistant workspace).
 3. **The API stays authoritative.** The assistant treats each manifest entry
    as an action: it is shown, offered to Gemini or suggested only when the
-   caller holds its workspace and its `permissionKey` (aliases honoured), or
-   `hrms.administration.view` for an `hrms.*` key, matching the sidebar rule
-   in `shellNavigation.ts`. Entries without a key need the workspace only.
+   caller holds its workspace and its `permissionKey` (aliases honoured),
+   matching the sidebar rule in `shellNavigation.ts`. Entries without a key
+   need the workspace only. (Amended: the first version also accepted
+   `hrms.administration.view` for any `hrms.*` key, copying a sidebar override
+   that has since been removed; that permission is a legacy alias of
+   `hrms.employees.view`, which line managers hold.)
 4. **Answers.** The five curated how-to topics stay. When none matches, the
    assistant matches the question against destination labels and keywords and
    answers locally with the matching pages the caller can open (or says the

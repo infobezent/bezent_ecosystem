@@ -34,10 +34,11 @@ describe('BEZENT AI navigation manifest (ADR-023)', () => {
     expect(byId.get('ess.leave')?.path).toBe('/ess/leave');
   });
 
-  it('keeps the sidebar rule: an hrms.* page also opens with hrms.administration.view', () => {
-    expect(byId.get('hrms.payroll')?.permissionGroups).toEqual([
-      ['hrms.payroll.view', 'hrms.administration.view'],
-    ]);
+  it('gates an hrms.* page on its own permission only, as the sidebar does', () => {
+    expect(byId.get('hrms.payroll')?.permissionGroups).toEqual([['hrms.payroll.view']]);
+    for (const entry of entries) {
+      for (const group of entry.permissionGroups) expect(group, entry.id).toHaveLength(1);
+    }
   });
 
   it('requires the sub-page permission on top of the area permission, once', () => {
