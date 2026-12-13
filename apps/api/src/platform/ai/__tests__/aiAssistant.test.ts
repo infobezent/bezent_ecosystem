@@ -17,6 +17,7 @@ import { AiAssistantController } from '../controller/aiAssistant.controller.js';
 import { errorHandler } from '../../../app/errors/errorHandler.js';
 import type { AiCallerScope } from '../types/ai.types.js';
 import type { CompanyAccess } from '../../access/types/access.types.js';
+import { expandPermissionKeys, findSystemRole } from '../../access/catalog/accessCatalog.js';
 
 type RuntimeConfig = Awaited<ReturnType<AiSettingsService['resolveRuntimeConfig']>>;
 
@@ -471,10 +472,14 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
   });
 
   describe('product pages from the navigation catalog (ADR-023)', () => {
-    /** Sees every HRMS page through hrms.administration.view, like the sidebar. */
-    const HRMS_ADMIN: AiCallerScope = {
+    /** The system `manager` role as the access resolver sends it (aliases expanded). */
+    const LINE_MANAGER: AiCallerScope = {
       workspaces: ['hrms'],
-      permissions: ['hrms.administration.view'],
+      permissions: expandPermissionKeys(findSystemRole('role_sys_manager')!.permissions),
+    };
+    const PAYROLL_VIEWER: AiCallerScope = {
+      workspaces: ['hrms'],
+      permissions: ['hrms.payroll.view'],
     };
     const RECRUITER: AiCallerScope = {
       workspaces: ['hrms'],
@@ -503,16 +508,23 @@ describe('BEZENT AI Assistant — POST /platform/ai/chat (ADR-022)', () => {
     });
 
     it('says a page is outside the caller’s access instead of linking it', async () => {
-      // No hrms.employees.view: its legacy alias hrms.administration.view opens every HRMS page.
       const leaveOnly: AiCallerScope = { workspaces: ['hrms'], permissions: ['hrms.leave.view'] };
       const res = await svc.chat('t_1', 'c_1', leaveOnly, { message: 'where is payroll' });
       expect(res.reply).toContain('Payroll is not part of your access');
       expect(res.suggestedActions).toEqual([]);
     });
 
-    it('follows the sidebar rule: hrms.administration.view opens every HRMS page', async () => {
-      const res = await svc.chat('t_1', 'c_1', HRMS_ADMIN, { message: 'where is payroll' });
+    it('opens an HRMS page with its own permission', async () => {
+      const res = await svc.chat('t_1', 'c_1', PAYROLL_VIEWER, { message: 'where is payroll' });
       expect(paths(res.suggestedActions)).toEqual(['/hrms/payroll']);
+    });
+
+    it('does not open Payroll for a line manager through hrms.administration.view', async () => {
+      // hrms.administration.view is a legacy alias of hrms.employees.view, not an admin grant.
+      expect(LINE_MANAGER.permissions).toContain('hrms.administration.view');
+      const res = await svc.chat('t_1', 'c_1', LINE_MANAGER, { message: 'where is payroll' });
+      expect(res.reply).toContain('Payroll is not part of your access');
+      expect(res.suggestedActions).toEqual([]);
     });
 
     it('picks the closest page, not every page in the area', async () => {

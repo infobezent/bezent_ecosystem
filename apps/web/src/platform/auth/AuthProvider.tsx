@@ -114,6 +114,26 @@ export function isTransientAuthError(err: unknown): boolean {
 }
 
 /**
+ * Whether a set of held permissions (as the API sends them, aliases expanded)
+ * grants `permission`, also accepting the read/view and update/edit spellings.
+ * No permission implies another: `hrms.administration.view` is a legacy alias
+ * of `hrms.employees.view` that line managers hold, not an HRMS admin grant.
+ */
+export function holdsPermission(held: ReadonlySet<string>, permission: string): boolean {
+  if (held.has(permission)) return true;
+  const alt = permission.endsWith('.view')
+    ? permission.replace(/\.view$/, '.read')
+    : permission.endsWith('.read')
+      ? permission.replace(/\.read$/, '.view')
+      : permission.endsWith('.edit')
+        ? permission.replace(/\.edit$/, '.update')
+        : permission.endsWith('.update')
+          ? permission.replace(/\.update$/, '.edit')
+          : null;
+  return alt ? held.has(alt) : false;
+}
+
+/**
  * The ONE authenticated session for every BEZENT user and workspace (ADR-018).
  * Access is always re-resolved by the server; the client only remembers the
  * token and which authorized company is selected.
@@ -244,21 +264,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = useCallback(
     (permission: string): boolean => {
       if (isSuperAdmin || isCompanyAdmin) return true;
-      if (heldPermissions.has(permission)) return true;
-      if (heldPermissions.has('hrms.administration.view') && permission.startsWith('hrms.')) {
-        return true;
-      }
-      // Also check standard aliases: read/view, update/edit
-      const alt = permission.endsWith('.view')
-        ? permission.replace(/\.view$/, '.read')
-        : permission.endsWith('.read')
-          ? permission.replace(/\.read$/, '.view')
-          : permission.endsWith('.edit')
-            ? permission.replace(/\.edit$/, '.update')
-            : permission.endsWith('.update')
-              ? permission.replace(/\.update$/, '.edit')
-              : null;
-      return alt ? heldPermissions.has(alt) : false;
+      return holdsPermission(heldPermissions, permission);
     },
     [heldPermissions, isSuperAdmin, isCompanyAdmin],
   );

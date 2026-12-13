@@ -21,9 +21,6 @@ const WORKSPACE_BY_APPLICATION: Readonly<Record<string, AiNavigationWorkspace>> 
   'super-admin': 'super_admin',
 };
 
-/** The sidebar also shows any `hrms.*` destination to holders of this permission. */
-const HRMS_ADMINISTRATION_PERMISSION = 'hrms.administration.view';
-
 export type AiNavigationWorkspace = 'hrms' | 'ess' | 'company_admin' | 'super_admin';
 
 export interface AiNavigationEntry {
@@ -42,10 +39,10 @@ export interface AiNavigationEntry {
   permissionGroups: string[][];
 }
 
+/** A destination opens with its own `permissionKey`, as in the sidebar; no key grants another. */
 function destinationGroups(destination: NavDestination): string[][] {
   const key = destination.permissionKey;
-  if (!key) return [];
-  return [key.startsWith('hrms.') ? [key, HRMS_ADMINISTRATION_PERMISSION] : [key]];
+  return key ? [[key]] : [];
 }
 
 /** A label, its parts ("Roles & Permissions" → roles, permissions) and its id as words. */
