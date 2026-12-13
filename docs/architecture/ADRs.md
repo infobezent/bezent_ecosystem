@@ -449,6 +449,67 @@ No existing import, auth, or settings path is broken when AI is disabled.
 
 **Approval:** explicit, approved by the user on 2026-12-11 per Article 4.
 
+### ADR-023 — BEZENT AI learns the app from the web navigation catalogs (amends ADR-022)
+
+**Context:** The BEZENT AI Assistant (`POST /api/v1/platform/ai/chat`) knows
+five hand-written topics in `apps/api/src/platform/ai/catalog`. Questions about
+any other area (Payroll, Recruitment, Performance, Documents, company
+administration pages, settings tabs) get a generic answer and no shortcut, and
+every new page needs a second, hand-written entry in the API that drifts from
+the real navigation. The web navigation catalogs (`hrmsNavigation.ts`,
+`essNavigation.ts`, `companyAdminNavigation.ts`, `superAdminNavigation.ts`) are
+already the documented single source of destinations, with a label,
+description, search keywords, `permissionKey` and sub-navigation for each
+page. They are pure data (type-only imports). The API may not import web code,
+so using them is a new web → API data flow, which Article 4 requires to be
+recorded here.
+
+**Decision:**
+
+1. **Generated manifest, no runtime cross-app import.** A web Vitest test
+   (`apps/web/src/app/config/aiNavigationManifest.test.ts`) builds a manifest from
+   the registered navigation catalogs, with full paths resolved by the same
+   rule as `destinationPath`, and compares it with
+   `apps/api/src/platform/ai/catalog/aiNavigation.generated.ts` using
+   Vitest's built-in `toMatchFileSnapshot`. A stale file fails CI's `test`
+   step; `vitest -u` on that test regenerates it. No new dependency, script
+   runner or CI step. The generated file is listed in `.prettierignore` and is
+   never edited by hand.
+2. **Manifest content is product metadata only:** destination id, label,
+   description, keywords, path, owning workspace and `permissionKey`. No
+   icons, routes, components, tenant or company data. Tenant administration
+   destinations are left out (not an assistant workspace).
+3. **The API stays authoritative.** The assistant treats each manifest entry
+   as an action: it is shown, offered to Gemini or suggested only when the
+   caller holds its workspace and its `permissionKey` (aliases honoured), or
+   `hrms.administration.view` for an `hrms.*` key, matching the sidebar rule
+   in `shellNavigation.ts`. Entries without a key need the workspace only.
+4. **Answers.** The five curated how-to topics stay. When none matches, the
+   assistant matches the question against destination labels and keywords and
+   answers locally with the matching pages the caller can open (or says the
+   area is outside their access). In Gemini mode the model is offered only the
+   caller's accessible destinations as action ids, under ADR-022's zero-PII
+   prompt.
+
+**Alternatives considered:**
+
+- _Client sends its visible destinations with each question:_ always in sync
+  with the deployed web, but the chat contract grows, every message carries
+  the list, and the server would build answers from client-supplied text.
+- _A `packages/shared-contracts` package holding navigation:_ a larger
+  architecture change; the catalogs carry web-only fields (icons), and that
+  package is reserved for API contracts.
+- _Keep hand-written topics:_ no structural change, but coverage stays at five
+  areas and drifts with every new page.
+
+**Consequences:** Adding or renaming a page in a navigation catalog fails the
+web test until the manifest is regenerated and committed with it, so the
+assistant always ships knowing the current pages. The API gains one generated
+file; dependency direction at runtime is unchanged (web and API still never
+import each other).
+
+**Approval:** explicit, approved by the user on 2026-12-12 per Article 4.
+
 ## Recording a new ADR
 
 Adding ADR-017 and beyond follows the process defined in

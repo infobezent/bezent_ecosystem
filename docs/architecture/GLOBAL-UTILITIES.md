@@ -147,8 +147,12 @@ viewport, drawer list scrolls internally, footer stays visible.
   meaningful words) are answered at once without a call, and only the rest go
   to Gemini with a zero-PII prompt. Gemini answers are cached in process for
   an hour per tenant, company, model and permission set; failures are never
-  cached. Every shortcut is filtered server-side to the caller's permissions
-  and workspaces.
+  cached. Besides the curated how-to topics, the assistant knows every page of
+  the HRMS, ESS, Company Admin and Super Admin navigation catalogs through a
+  manifest generated into the API (ADR-023); after changing a catalog, rerun
+  `apps/web/src/app/config/aiNavigationManifest.test.ts` with `-u` and commit
+  the regenerated `aiNavigation.generated.ts`. Every shortcut is filtered
+  server-side to the caller's permissions and workspaces.
   Also available from the companion rail of `StandaloneUtilityLayout`.
 
 Filter panels are **presentational**, exactly as in the old UI (chips

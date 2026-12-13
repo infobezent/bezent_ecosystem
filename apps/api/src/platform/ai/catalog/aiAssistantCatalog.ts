@@ -30,6 +30,11 @@ export interface AiAssistantActionDefinition {
    * the workspace alone grants it (e.g. a workspace's own dashboard).
    */
   anyPermission: readonly string[];
+  /**
+   * Further requirements, all of which must be met, each by holding at least
+   * one of its permissions (navigation pages, ADR-023).
+   */
+  permissionGroups?: readonly (readonly string[])[];
 }
 
 export interface AiAssistantAnswerContext {
@@ -350,7 +355,7 @@ const NAVIGATION_TOPIC: AiAssistantTopicDefinition = {
     if (names.length === 0) {
       return 'Your account does not have a workspace in this company yet. Ask your administrator to assign you a role.';
     }
-    return `With your current access you can open: ${names.join(', ')}. I can also guide you through employee import, leave, attendance and AI settings — try one of the suggestions.`;
+    return `With your current access you can open: ${names.join(', ')}. Ask me where to find any page, or how employee import, leave, attendance and AI settings work.`;
   },
 };
 
