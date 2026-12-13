@@ -510,6 +510,127 @@ import each other).
 
 **Approval:** explicit, approved by the user on 2026-12-12 per Article 4.
 
+<a id="adr-024"></a>
+
+### ADR-024 — BEZENT AI proposes HRMS Settings from an uploaded policy document (amends ADR-022)
+
+**Context:** HR admins set up Leave and Attendance settings by hand, reading
+their own company's policy documents (leave policy, attendance policy,
+employee handbook). BEZENT AI cannot read documents today. The assistant
+(ADR-023) answers text questions only. Smart import (ADR-022, item 5) sends
+Gemini only column header labels and shape tags. To read a policy document,
+the whole document has to go to the provider, and ADR-022 does not allow
+that. The AI readiness audit (`BEZENT-AI-READINESS-AUDIT.md`, §6.2) also
+found that every settings API writes and commits at once, so AI output needs
+a proposal step before it reaches any setting. Article 4 requires this new
+data flow, and the new table, to be recorded here before anything is built.
+The full settings map, schema sketch and PR plan are in
+[HRMS-AI-POLICY-DOCUMENT-ASSIST-DESIGN.md](HRMS-AI-POLICY-DOCUMENT-ASSIST-DESIGN.md).
+
+**Decision:**
+
+1. **New data flow, opt-in per company.** An HR admin may send one company
+   policy document (PDF or DOCX, at most 5 MB) to the company's configured
+   Gemini model. All of these must hold: AI is enabled, `strictLocalOnly` is
+   `false`, a new feature toggle `features.policyDocumentAssist` is `true`
+   (default `false`, separate from `smartEmployeeImport`), an API key
+   resolves, and the admin ticks a statement that the file is a company
+   policy with no employee personal data in it. In strict local-only mode the
+   feature is off and the screen says why. There is no local fallback. This is
+   the only exception to ADR-022 item 5, and it covers the document alone: the
+   request carries no employee data, no company master data and no current
+   settings values.
+2. **No new dependency, no stored document.** The file goes to Gemini as
+   inline data (base64 `inline_data`) in one `generateContent` call over
+   built-in `fetch`, as in ADR-022. The Files API is not used (it keeps
+   uploads on Google's side for 48 hours). BEZENT parses nothing locally and
+   never stores the file: it keeps only the SHA-256, the sanitized file name,
+   the size and the MIME type. Uploads are checked by a new
+   `POLICY_DOCUMENT_POLICY` in `filePolicies.ts` and by magic bytes (`%PDF`,
+   or a ZIP that contains `word/document.xml` for DOCX).
+3. **Split by ownership.** `platform/ai` gains one domain-neutral service,
+   `extractStructuredFromDocument`, that handles gating, the request, the
+   timeout and log-safe failures, and knows no HRMS field. HRMS owns the
+   proposal schema, the instruction, matching, the diff and the apply step,
+   in `apps/api/src/applications/hrms/settings/policy-assist`. Platform never
+   imports HRMS.
+4. **Draft-only output.** The model returns JSON shaped by a response
+   schema: proposal items, each with a target, field values, a verbatim
+   source quote (at most 300 characters), a page number (PDF) and a
+   confidence. It also lists policy clauses BEZENT cannot represent and
+   clauses that contradict each other. The server keeps only whitelisted
+   targets, fields and enum values, redacts quotes that match email, phone or
+   ID-number patterns, matches leave types to existing ones by code or name,
+   and flags values the existing validators would reject. The AI never writes
+   a setting.
+5. **Review, then apply through the existing services.** The admin sees each
+   item's current value (read live when the review opens) next to the
+   proposed value, the quote and the confidence. They can edit or untick any
+   item, then apply. Applying calls the existing domain services in-process
+   as that admin (`leaveTypesService`, `leavePoliciesService`,
+   `leaveAccrualService`, `leaveRestrictionsService`,
+   `leaveGeneralSettingsService`), so their validation, optimistic
+   concurrency (`expectedCurrentVersionNumber`) and audit run unchanged. Each
+   proposal covers one settings area, and its routes use the same permission
+   as that area's settings writes (Leave: `hrms.leave.settings.manage`). New
+   leave policies are created as `draft`, and attendance policies as draft
+   versions. Activating or publishing stays a separate step in the existing
+   screens. Locked or company-specific fields are never proposed: go-live
+   date, leave year cycle after activation, departments, locations,
+   approvers, payroll, devices and security.
+6. **One additive table, `hrms_settings_ai_proposals`:** `(id, tenant_id,
+company_id, area, status, source_file_name, source_file_sha256,
+source_file_size, source_mime_type, model, items_json, unmapped_json,
+failure_reason, created_by_user_id, created_at, updated_at, expires_at,
+applied_at)`, tenant and company scoped. Rows expire after 30 days and are
+   then deleted. Platform audit events `ai_policy_document_analyzed`,
+   `ai_policy_proposal_applied` and `ai_policy_proposal_discarded` carry
+   counts and the file hash only, never document text or quotes.
+   `company_ai_settings.features` is a JSON column, so the new toggle needs no
+   migration.
+7. **Phased, Leave first.** Attendance policy and regularization settings
+   follow once a hardening PR gives regularization settings server-side
+   validation. Overtime and comp-off policies follow only after their write
+   path gets validation, a field whitelist and audit: today it passes the
+   request body straight to the database update. Shifts wait until there is
+   one shift write path.
+
+**Alternatives considered:**
+
+- _Parse locally (`pdf-parse`, `mammoth`) and send text only:_ new
+  dependencies, scanned PDFs would also need OCR, and tables lose their
+  structure. The text still goes to Gemini, so the privacy gain is small. It
+  would allow a local PII scan before sending, which this ADR cannot do for
+  PDFs.
+- _Local model through Ollama (AI readiness audit):_ documents stay on the
+  company's own hardware, but it needs a new runtime and hardware per
+  customer, and its accuracy is unknown. It can be added later as another
+  provider behind the same platform service.
+- _Gemini Files API:_ Google stores the file for 48 hours, with no benefit for
+  one call on a file of at most 5 MB.
+- _AI writes settings directly, or auto-applies high-confidence items:_
+  rejected. A wrong leave quota changes balances and payroll, and confidence
+  is reported by the model itself.
+- _Stateless proposal (returned once, kept in the browser):_ no migration,
+  but an analysis can take a minute, a refresh loses it, and nothing records
+  which proposal led to which change.
+- _Browser applies each item through the existing HTTP endpoints:_ the same
+  route guards, but ordering (create a leave type before its entitlement),
+  partial failures and proposal bookkeeping move into the browser.
+- _Document chunks and embeddings (RAG):_ built for questions across many
+  documents. One document per run does not need them.
+
+**Consequences:** Companies that opt in send their policy documents to
+Google, and the admin's review is the control on what the model proposes.
+The change adds one migration, one platform service and one HRMS settings
+folder. No settings API or contract changes. When a Leave or Attendance DTO
+changes, the apply step must change with it; its tests cover each target.
+Failures show as a failed analysis, never as an invented proposal
+(Article 18).
+
+**Approval:** _pending — awaiting explicit user approval per Article 4
+before any implementation begins._
+
 ## Recording a new ADR
 
 Adding ADR-017 and beyond follows the process defined in
