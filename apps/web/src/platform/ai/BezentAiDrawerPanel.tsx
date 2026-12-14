@@ -144,28 +144,37 @@ export function BezentAiDrawerPanel({
     setPolicyProposal(null);
     setPolicyStatus(null);
     try {
-      const rawText = await file.text();
-      let extracted = rawText;
-      if (rawText.startsWith('%PDF-') || file.name.toLowerCase().endsWith('.pdf')) {
-        const pdfTextMatches = Array.from(rawText.matchAll(/\(([^()\\]{3,200})\)/g), (m) => m[1]);
-        if (pdfTextMatches.length > 0) {
-          extracted = pdfTextMatches.join(' ');
+      const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+      let parsed: PolicyParseResult;
+      if (isPdf) {
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
         }
+        const fileBase64 = btoa(binary);
+        parsed = await parseAiPolicy({
+          fileBase64,
+          fileName: file.name,
+        });
+      } else {
+        const rawText = await file.text();
+        const cleaned = rawText
+          .replace(/[^\x20-\x7E\r\n\t]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 180000);
+        if (!cleaned) {
+          throw new Error(
+            'Could not read readable text from this file. Try a .txt, .md, or .pdf policy file.',
+          );
+        }
+        parsed = await parseAiPolicy({
+          policyText: cleaned,
+          fileName: file.name,
+        });
       }
-      const cleaned = extracted
-        .replace(/[^\x20-\x7E\r\n\t]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 180000);
-      if (!cleaned) {
-        throw new Error(
-          'Could not read readable text from this file. Try a .txt or .md policy file.',
-        );
-      }
-      const parsed = await parseAiPolicy({
-        policyText: cleaned,
-        fileName: file.name,
-      });
       if (mounted.current) {
         setPolicyProposal(parsed);
       }

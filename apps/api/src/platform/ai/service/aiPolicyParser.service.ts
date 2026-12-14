@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 import { aiSettingsService, type AiSettingsService } from './aiSettings.service.js';
 import {
   geminiThinkingConfig,
@@ -356,7 +357,8 @@ function localFallbackParse(module: PolicyTargetModule, text: string): PolicySet
     }
   } else if (module === 'attendance') {
     const grace = matchNumber([
-      /grace(?:\s*period)?[^.\n]{0,30}?(\d{1,3})\s*(?:min|mins|minutes?)/i,
+      /grace(?:\s*period)?[^.\n]{0,60}?(\d{1,3})\s*(?:min|mins|minutes?)/i,
+      /(?:late\s*arrival|no\s*more\s*than)[^.\n]{0,40}?(\d{1,3})\s*(?:min|mins|minutes?)/i,
     ]);
     if (grace !== null) {
       changes.push({
@@ -366,13 +368,32 @@ function localFallbackParse(module: PolicyTargetModule, text: string): PolicySet
         reason: `Detected ${grace} minutes late grace period`,
       });
     }
-    const regDays = matchNumber([/regulariz(?:e|ation)[^.\n]{0,40}?(\d{1,2})\s*days?/i]);
+    const fullDay = matchNumber([
+      /(?:log\s*at\s*least|working\s*hours?[^.\n]{0,40}?at\s*least|full[- ]day[^.\n]{0,30}?)(\d{1,2})\s*hours?/i,
+    ]);
+    if (fullDay !== null) {
+      changes.push({
+        key: 'fullDayThresholdHours',
+        label: 'Full-Day Threshold (Hours)',
+        value: Math.min(24, Math.max(1, fullDay)),
+        reason: `Detected ${fullDay} hours daily working threshold`,
+      });
+    }
+    const regDays = matchNumber([/regulariz(?:e|ation|ed)[^.\n]{0,40}?(\d{1,2})\s*days?/i]);
     if (regDays !== null) {
       changes.push({
         key: 'regularizationWindowDays',
         label: 'Regularization Window (Days)',
         value: Math.min(90, Math.max(1, regDays)),
         reason: `Detected ${regDays} days regularization window`,
+      });
+    }
+    if (/regularis(?:e|ed|ation)|regulariz(?:e|ed|ation)/i.test(lower)) {
+      changes.push({
+        key: 'autoRegularizeEnabled',
+        label: 'Allow Attendance Regularization',
+        value: true,
+        reason: 'Policy mentions attendance regularisation',
       });
     }
   } else if (module === 'workforce') {
@@ -390,15 +411,63 @@ function localFallbackParse(module: PolicyTargetModule, text: string): PolicySet
   return changes;
 }
 
+function extractTextFromPdfBase64(base64: string): string {
+  const buf = Buffer.from(base64, 'base64');
+  const raw = buf.toString('latin1');
+  const chunks: string[] = [];
+
+  const collectLiterals = (src: string) => {
+    for (const m of src.matchAll(/\(([^()\\]{2,200})\)/g)) {
+      if (m[1]) chunks.push(m[1]);
+    }
+  };
+
+  let idx = 0;
+  while (idx < raw.length) {
+    const start = raw.indexOf('stream', idx);
+    if (start === -1) break;
+    const afterStart = start + 6;
+    const nl =
+      raw[afterStart] === '\r' && raw[afterStart + 1] === '\n'
+        ? afterStart + 2
+        : raw[afterStart] === '\n' || raw[afterStart] === '\r'
+          ? afterStart + 1
+          : afterStart;
+    const end = raw.indexOf('endstream', nl);
+    if (end === -1) break;
+    const streamSlice = buf.subarray(nl, end);
+    try {
+      const inflated = inflateSync(streamSlice).toString('latin1');
+      collectLiterals(inflated);
+    } catch {
+      // Not a zlib-compressed stream or partial stream; try raw literals
+      collectLiterals(streamSlice.toString('latin1'));
+    }
+    idx = end + 9;
+  }
+
+  if (chunks.length === 0) {
+    collectLiterals(raw);
+  }
+  return chunks.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 export class AiPolicyParserService {
   constructor(private readonly settings: AiSettingsService = aiSettingsService) {}
 
   async parsePolicy(
     tenantId: string,
     companyId: string,
-    input: { policyText: string; fileName?: string; targetModule?: string },
+    input: { policyText: string; fileBase64?: string; fileName?: string; targetModule?: string },
   ): Promise<PolicyParseResult> {
-    const module = detectModule(input.policyText, input.targetModule);
+    let resolvedText = input.policyText;
+    if (input.fileBase64) {
+      const pdfText = extractTextFromPdfBase64(input.fileBase64);
+      if (pdfText) {
+        resolvedText = pdfText;
+      }
+    }
+    let module = detectModule(resolvedText, input.targetModule);
     const fields = MODULE_FIELDS[module];
     const cfg = await this.settings.resolveRuntimeConfig(tenantId, companyId);
 
@@ -416,7 +485,7 @@ export class AiPolicyParserService {
           'Only include fields explicitly supported by the policy text. Do not invent values.',
           '',
           `Policy (${input.fileName ?? 'uploaded text'}):`,
-          input.policyText.slice(0, 12000),
+          resolvedText.slice(0, 20000),
         ].join('\n');
 
         const res = await fetch(endpoint, {
@@ -478,7 +547,16 @@ export class AiPolicyParserService {
       }
     }
 
-    const fallbackChanges = localFallbackParse(module, input.policyText);
+    let fallbackChanges = localFallbackParse(module, resolvedText);
+    if (fallbackChanges.length === 0 && !input.targetModule) {
+      for (const candidateMod of ['attendance', 'hiring', 'leave', 'workforce'] as const) {
+        const candidateChanges = localFallbackParse(candidateMod, resolvedText);
+        if (candidateChanges.length > fallbackChanges.length) {
+          module = candidateMod;
+          fallbackChanges = candidateChanges;
+        }
+      }
+    }
     return {
       module,
       moduleLabel: MODULE_LABELS[module],
