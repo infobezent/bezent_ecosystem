@@ -235,7 +235,8 @@ export class EmployeeActionService {
     input: unknown,
     actor: string | null,
   ) {
-    await this.requireAction(tenantId, companyId, actionId);
+    const action = await this.requireAction(tenantId, companyId, actionId);
+    this.assertPending(action, 'update clearance for');
     const body = (input ?? {}) as Record<string, unknown>;
     const status = body.status;
     if (status !== 'pending' && status !== 'cleared' && status !== 'waived') {

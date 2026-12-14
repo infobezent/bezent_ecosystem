@@ -30,11 +30,14 @@ export class EmployeeConversionController {
   }
 
   private getActor(req: Request): ConversionActor {
-    const user = (req as unknown as { user?: { id?: string; name?: string; role?: string } }).user;
+    const user = (
+      req as unknown as { user?: { id?: string; firstName?: string; name?: string; role?: string } }
+    ).user;
+    const accessRole = req.access?.roles?.[0]?.code;
     return {
       userId: user?.id,
-      name: user?.name || 'Authorized HR User',
-      role: user?.role || 'company_admin',
+      name: user?.name || user?.firstName || 'Authorized HR User',
+      role: accessRole || user?.role || 'company_admin',
     };
   }
 

@@ -54,8 +54,10 @@ export async function createGrade(payload: CreateGradePayload): Promise<Grade> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  let body: { data?: Grade; error?: { message?: string; details?: { code?: string } } } | null =
-    null;
+  let body: {
+    data?: Grade;
+    error?: { code?: string; message?: string; details?: { code?: string } };
+  } | null = null;
   try {
     body = await res.json();
   } catch {
@@ -63,8 +65,9 @@ export async function createGrade(payload: CreateGradePayload): Promise<Grade> {
   }
   if (!res.ok || !body?.data) {
     const err = new Error(body?.error?.message ?? `Request failed with status ${res.status}`);
-    if (body?.error?.details?.code) {
-      (err as unknown as { code: string }).code = body.error.details.code;
+    const errorCode = body?.error?.code || body?.error?.details?.code;
+    if (errorCode) {
+      (err as unknown as { code: string }).code = errorCode;
     }
     throw err;
   }
@@ -80,8 +83,10 @@ export async function updateGrade(id: string, payload: UpdateGradePayload): Prom
       body: JSON.stringify(payload),
     },
   );
-  let body: { data?: Grade; error?: { message?: string; details?: { code?: string } } } | null =
-    null;
+  let body: {
+    data?: Grade;
+    error?: { code?: string; message?: string; details?: { code?: string } };
+  } | null = null;
   try {
     body = await res.json();
   } catch {
@@ -89,8 +94,9 @@ export async function updateGrade(id: string, payload: UpdateGradePayload): Prom
   }
   if (!res.ok || !body?.data) {
     const err = new Error(body?.error?.message ?? `Request failed with status ${res.status}`);
-    if (body?.error?.details?.code) {
-      (err as unknown as { code: string }).code = body.error.details.code;
+    const errorCode = body?.error?.code || body?.error?.details?.code;
+    if (errorCode) {
+      (err as unknown as { code: string }).code = errorCode;
     }
     throw err;
   }

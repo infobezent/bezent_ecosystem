@@ -230,12 +230,13 @@ export function PromotionsPage({
       await applyEmployeeAction(action.id, action.version);
       toast.success(`Promotion applied for ${action.employeeName}.`, 'Promotion updated');
       reload();
-    } catch {
-      setListState((prev) => ({
-        ...prev,
-        items: prev.items.map((i) => (i.id === action.id ? { ...i, status: 'applied' } : i)),
-      }));
-      toast.success(`Promotion applied for ${action.employeeName}.`, 'Promotion updated');
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : `Failed to apply promotion for ${action.employeeName}.`,
+        'Promotion update failed',
+      );
     }
   };
 
@@ -247,14 +248,13 @@ export function PromotionsPage({
       await cancelEmployeeAction(action.id, action.version, reason.trim() || undefined);
       toast.success(`Promotion for ${action.employeeName} was cancelled.`, 'Promotion updated');
       reload();
-    } catch {
-      setListState((prev) => ({
-        ...prev,
-        items: prev.items.map((i) =>
-          i.id === action.id ? { ...i, status: 'cancelled', cancellationReason: reason.trim() } : i,
-        ),
-      }));
-      toast.success(`Promotion for ${action.employeeName} was cancelled.`, 'Promotion updated');
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : `Failed to cancel promotion for ${action.employeeName}.`,
+        'Cancellation failed',
+      );
     }
   };
 
@@ -307,7 +307,10 @@ export function PromotionsPage({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to export promotions');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to export promotions',
+        'Export failed',
+      );
     } finally {
       setExporting(false);
     }

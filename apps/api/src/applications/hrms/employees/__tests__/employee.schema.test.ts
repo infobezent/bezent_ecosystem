@@ -179,6 +179,38 @@ describe('Employee Validation Schema', () => {
         }),
       ).toThrow(ValidationError);
     });
+
+    it('rejects invalid phone formats on create and update', () => {
+      expect(() =>
+        validateCreateEmployee({
+          employeeNumber: 'EMP-999',
+          firstName: 'Test',
+          email: 'test@example.com',
+          joiningDate: '2026-10-01',
+          phone: 'INVALID_TEXT_NOT_A_PHONE_!!!',
+        }),
+      ).toThrow(ValidationError);
+
+      expect(() =>
+        validateUpdateEmployee({
+          phone: 'not-a-phone',
+        }),
+      ).toThrow(ValidationError);
+    });
+
+    it('validates noticePeriodDays and contractEndDate on update', () => {
+      const updated = validateUpdateEmployee({
+        noticePeriodDays: 60,
+        contractEndDate: '2027-03-31',
+      });
+      expect(updated.noticePeriodDays).toBe(60);
+      expect(updated.contractEndDate).toBe('2027-03-31');
+
+      expect(() => validateUpdateEmployee({ noticePeriodDays: -1 })).toThrow(ValidationError);
+      expect(() => validateUpdateEmployee({ contractEndDate: '31-03-2027' })).toThrow(
+        ValidationError,
+      );
+    });
   });
 
   describe('validateListEmployeesParams', () => {
@@ -206,6 +238,15 @@ describe('Employee Validation Schema', () => {
 
       expect(params.page).toBe(1);
       expect(params.pageSize).toBe(25);
+    });
+
+    it('expands inactive status filter to separated employment statuses', () => {
+      const params = validateListEmployeesParams({
+        employmentStatus: 'inactive',
+      });
+
+      expect(params.employmentStatuses).toEqual(['terminated', 'suspended', 'resigned', 'notice']);
+      expect(params.employmentStatus).toBeUndefined();
     });
   });
 

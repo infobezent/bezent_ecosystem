@@ -326,10 +326,10 @@ export async function saveEmployeeEdits(
   }
 
   // 6. Bank Account
-  // Protect sensitive data: If account number was not entered or is masked string (e.g. contains *), do NOT overwrite full account number!
+  // Protect sensitive data: If account number was not entered or is masked string (e.g. contains * or •), do NOT overwrite full account number!
   if (formData.accounts.bankAccount && formData.accounts.bankAccount.accountHolderName) {
     const rawAccNum = formData.accounts.bankAccount.accountNumber;
-    const isMaskedOrEmpty = !rawAccNum || rawAccNum.includes('*');
+    const isMaskedOrEmpty = !rawAccNum || rawAccNum.includes('*') || rawAccNum.includes('•');
     if (!isMaskedOrEmpty) {
       await updateEmployeeSection(employeeId, 'bank-account', {
         accountHolderName: formData.accounts.bankAccount.accountHolderName,

@@ -20,6 +20,7 @@ export const VALID_SOURCES_OF_HIRE: SourceOfHire[] = [
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+export const PHONE_REGEX = /^(?=.*\d)[+\d\s\-().]{5,30}$/;
 export const VALID_EMPLOYMENT_TYPES: EmploymentType[] = [
   'full_time',
   'part_time',
@@ -108,6 +109,8 @@ export function validateCreateEmployee(input: unknown): CreateEmployeeDto {
       errors.phone = 'Phone must be a string';
     } else if (data.phone.trim().length > 50) {
       errors.phone = 'Phone must not exceed 50 characters';
+    } else if (!PHONE_REGEX.test(data.phone.trim())) {
+      errors.phone = 'Invalid phone number format';
     }
   }
 
@@ -323,6 +326,8 @@ export function validateUpdateEmployee(input: unknown): UpdateEmployeeDto {
       errors.phone = 'Phone must be a string';
     } else if (data.phone.trim().length > 50) {
       errors.phone = 'Phone must not exceed 50 characters';
+    } else if (!PHONE_REGEX.test(data.phone.trim())) {
+      errors.phone = 'Invalid phone number format';
     } else {
       result.phone = data.phone.trim();
     }
@@ -407,6 +412,27 @@ export function validateUpdateEmployee(input: unknown): UpdateEmployeeDto {
     }
   }
 
+  if (data.noticePeriodDays !== undefined) {
+    if (data.noticePeriodDays === null || data.noticePeriodDays === '') {
+      result.noticePeriodDays = null;
+    } else if (
+      typeof data.noticePeriodDays !== 'number' ||
+      !Number.isInteger(data.noticePeriodDays) ||
+      data.noticePeriodDays < 0 ||
+      data.noticePeriodDays > 365
+    ) {
+      errors.noticePeriodDays = 'Notice period must be a whole number of days between 0 and 365';
+    } else {
+      result.noticePeriodDays = data.noticePeriodDays;
+    }
+  }
+
+  if (data.contractEndDate !== undefined) {
+    const err = checkOptionalDate(data.contractEndDate, 'Contract end date');
+    if (err) errors.contractEndDate = err;
+    else result.contractEndDate = normalizeOptional(data.contractEndDate);
+  }
+
   if (data.userId !== undefined) {
     if (data.userId === null || data.userId === '') {
       result.userId = null;
@@ -482,11 +508,21 @@ export function validateListEmployeesParams(input: Record<string, unknown>): Lis
     params.employmentType = input.employmentType as EmploymentType;
   }
 
-  if (
-    typeof input.employmentStatus === 'string' &&
-    VALID_EMPLOYMENT_STATUSES.includes(input.employmentStatus as EmploymentStatus)
-  ) {
-    params.employmentStatus = input.employmentStatus as EmploymentStatus;
+  if (typeof input.employmentStatus === 'string') {
+    const rawStatus = input.employmentStatus.trim().toLowerCase();
+    if (rawStatus === 'inactive') {
+      params.employmentStatuses = ['terminated', 'suspended', 'resigned', 'notice'];
+    } else if (rawStatus.includes(',')) {
+      const parsed = rawStatus
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s): s is EmploymentStatus =>
+          VALID_EMPLOYMENT_STATUSES.includes(s as EmploymentStatus),
+        );
+      if (parsed.length > 0) params.employmentStatuses = parsed;
+    } else if (VALID_EMPLOYMENT_STATUSES.includes(rawStatus as EmploymentStatus)) {
+      params.employmentStatus = rawStatus as EmploymentStatus;
+    }
   }
 
   if (typeof input.joiningDateFrom === 'string' && DATE_REGEX.test(input.joiningDateFrom.trim())) {

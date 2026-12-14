@@ -9,7 +9,6 @@ import {
   Grid,
   IconButton,
   Inline,
-  LoadingState,
   Stack,
   StatusBadge,
   Table,
@@ -67,7 +66,7 @@ export function EmployeeDirectoryTable({
   totalCount,
   error,
   activeMenuId = null,
-  onToggleMenu,
+  onToggleMenu: _onToggleMenu,
   filtered,
   onRetry,
   onOpenEmployee,
@@ -78,10 +77,6 @@ export function EmployeeDirectoryTable({
   onSort,
   viewMode = 'list',
 }: EmployeeDirectoryTableProps) {
-  const toggleMenu = (id: string) => {
-    onToggleMenu?.(id);
-  };
-
   const renderSortHeader = (column: SortColumn, label: string) => {
     const isActive = sortColumn === column;
     const arrow = isActive ? (sortDirection === 'asc' ? '↑' : '↓') : '↑';
@@ -172,8 +167,7 @@ export function EmployeeDirectoryTable({
   if (viewMode === 'grid') {
     return (
       <Grid columns={3} gap="md" aria-label="Employees Grid View">
-        {employees.map((employee, _index) => {
-          const isMenuOpen = activeMenuId === employee.id;
+        {employees.map((employee) => {
           const avatarColor = getAvatarColor(employee.id || employee.employeeNumber);
           const initials = getInitials(employee.fullName);
 
@@ -226,6 +220,20 @@ export function EmployeeDirectoryTable({
                       >
                         <BezentIcon name="eye" size={16} />
                       </IconButton>
+                      {onEditEmployee && (
+                        <IconButton
+                          label="Edit Employee"
+                          variant="ghost"
+                          tooltipDirection="left"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditEmployee(employee.id);
+                          }}
+                          aria-label={`Edit profile of ${employee.fullName}`}
+                        >
+                          <BezentIcon name="edit" size={16} />
+                        </IconButton>
+                      )}
                     </div>
                   </Inline>
 
@@ -285,10 +293,9 @@ export function EmployeeDirectoryTable({
         </TableRow>
       </TableHead>
       <TableBody>
-        {employees.map((employee, _index) => {
+        {employees.map((employee) => {
           const isMenuOpen = activeMenuId === employee.id;
           const avatarColor = getAvatarColor(employee.id || employee.employeeNumber);
-          const isNearBottom = _index >= employees.length - 2 && employees.length > 2;
 
           return (
             <TableRow key={employee.id} className={isMenuOpen ? 'is-menu-open' : ''}>
@@ -357,6 +364,20 @@ export function EmployeeDirectoryTable({
                   >
                     <BezentIcon name="eye" size={16} />
                   </IconButton>
+                  {onEditEmployee && (
+                    <IconButton
+                      label="Edit Employee"
+                      variant="ghost"
+                      tooltipDirection="left"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditEmployee(employee.id);
+                      }}
+                      aria-label={`Edit profile of ${employee.fullName}`}
+                    >
+                      <BezentIcon name="edit" size={16} />
+                    </IconButton>
+                  )}
                 </div>
               </TableCell>
             </TableRow>

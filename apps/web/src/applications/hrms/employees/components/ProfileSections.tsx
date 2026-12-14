@@ -15,6 +15,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  TableSkeleton,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { EditableSectionType } from './ProfileSectionInlineForms';
@@ -1062,10 +1063,18 @@ export function DocumentsSection({
 }) {
   if (loading) {
     return (
-      <NothingRecorded
-        title="Loading documents..."
-        description="Fetching employee document records."
-      />
+      <Table aria-label="Employee documents">
+        <TableHead>
+          <TableRow>
+            <TableHeaderCell>Document Name</TableHeaderCell>
+            <TableHeaderCell>Category</TableHeaderCell>
+            <TableHeaderCell>Status</TableHeaderCell>
+            <TableHeaderCell>Expiry Date</TableHeaderCell>
+            <TableHeaderCell align="right">Actions</TableHeaderCell>
+          </TableRow>
+        </TableHead>
+        <TableSkeleton rows={4} columns={5} label="Loading documents…" />
+      </Table>
     );
   }
 

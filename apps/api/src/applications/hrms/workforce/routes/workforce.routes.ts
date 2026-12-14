@@ -71,6 +71,11 @@ const viewJobLevelPermissions = requireAnyPermission(
   'hrms.organization.view',
   'hrms.settings.read',
   'hrms.settings.view',
+  'hrms.workforce.read',
+  'hrms.workforce.view',
+  'hrms.employees.read',
+  'hrms.employees.create',
+  'hrms.onboarding.read',
 );
 
 const manageJobLevelPermissions = requireAnyPermission(
@@ -129,6 +134,11 @@ const viewGradePermissions = requireAnyPermission(
   'hrms.organization.view',
   'hrms.settings.read',
   'hrms.settings.view',
+  'hrms.workforce.read',
+  'hrms.workforce.view',
+  'hrms.employees.read',
+  'hrms.employees.create',
+  'hrms.onboarding.read',
 );
 
 const manageGradePermissions = requireAnyPermission(

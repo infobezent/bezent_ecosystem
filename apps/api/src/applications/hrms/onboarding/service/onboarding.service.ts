@@ -45,10 +45,9 @@ export class OnboardingService {
     const page = params?.page ?? 1;
     const pageSize = params?.pageSize ?? 25;
     return this.repo.listNewHiresPaginated(tenantId, companyId, {
+      ...params,
       page,
       pageSize,
-      stage: params?.stage,
-      search: params?.search,
     });
   }
 

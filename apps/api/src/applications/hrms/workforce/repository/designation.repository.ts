@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq, and, or, sql, asc, isNull, like, type SQL } from 'drizzle-orm';
+import { eq, and, or, sql, asc, count, isNull, like, type SQL } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import { designations, departments, employees, type Designation } from '../../../../db/schema.js';
 import type {
@@ -75,29 +75,32 @@ export class DesignationRepository {
         AND ${employees.companyId} = ${companyId}
     )`;
 
-    const rows = await db
-      .select({
-        id: designations.id,
-        tenantId: designations.tenantId,
-        companyId: designations.companyId,
-        name: designations.name,
-        code: designations.code,
-        description: designations.description,
-        departmentId: designations.departmentId,
-        status: designations.status,
-        createdAt: designations.createdAt,
-        updatedAt: designations.updatedAt,
-        departmentName: departments.name,
-        departmentCode: departments.code,
-        activeEmployeeCount: activeEmpCountSql,
-        totalEmployeeCount: totalEmpCountSql,
-      })
-      .from(designations)
-      .leftJoin(departments, eq(designations.departmentId, departments.id))
-      .where(whereClause)
-      .orderBy(asc(designations.name))
-      .limit(query.limit ?? 100)
-      .offset(query.offset ?? 0);
+    const [countRows, rows] = await Promise.all([
+      db.select({ total: count() }).from(designations).where(whereClause),
+      db
+        .select({
+          id: designations.id,
+          tenantId: designations.tenantId,
+          companyId: designations.companyId,
+          name: designations.name,
+          code: designations.code,
+          description: designations.description,
+          departmentId: designations.departmentId,
+          status: designations.status,
+          createdAt: designations.createdAt,
+          updatedAt: designations.updatedAt,
+          departmentName: departments.name,
+          departmentCode: departments.code,
+          activeEmployeeCount: activeEmpCountSql,
+          totalEmployeeCount: totalEmpCountSql,
+        })
+        .from(designations)
+        .leftJoin(departments, eq(designations.departmentId, departments.id))
+        .where(whereClause)
+        .orderBy(asc(designations.name))
+        .limit(query.limit ?? 100)
+        .offset(query.offset ?? 0),
+    ]);
 
     const items: DesignationRecord[] = rows.map((r) => ({
       id: r.id,
@@ -118,7 +121,7 @@ export class DesignationRepository {
 
     return {
       items,
-      total: items.length,
+      total: Number(countRows[0]?.total ?? items.length),
     };
   }
 

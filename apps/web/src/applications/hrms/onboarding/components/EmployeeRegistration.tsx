@@ -465,137 +465,65 @@ export function EmployeeRegistration({
         },
   );
 
-  // Repeatable lists state for Personal, Onboarding, Skills, Emergency
-  const [, setFamilyMembers] = useState([
-    {
-      id: 'fam-1',
-      name: 'Sunita Kumar',
-      relationship: 'Spouse',
-      dob: '1996-08-14',
-      dependent: true,
-    },
-    { id: 'fam-2', name: 'Aarav Kumar', relationship: 'Child', dob: '2023-01-10', dependent: true },
-  ]);
-
-  const [, setNominationDetails] = useState([
-    {
-      id: 'nom-1',
-      nomineeName: 'Sunita Kumar',
-      relationship: 'Spouse',
-      percentage: 100,
-      isMinor: false,
-    },
-  ]);
-
-  const [, setOnboardingTasks] = useState([
-    {
-      id: 'tsk-1',
-      taskDescription: 'Submit signed NDA & Confidentiality Agreement',
-      assignedTo: 'Arun Kumar',
-      dueDate: '2026-04-02',
-      status: 'Completed',
-    },
-    {
-      id: 'tsk-2',
-      taskDescription: 'Complete IT & Security Orientation Module',
-      assignedTo: 'Arun Kumar',
-      dueDate: '2026-04-05',
-      status: 'Pending',
-    },
-    {
-      id: 'tsk-3',
-      taskDescription: 'Collect Work Laptop & Security Keycard',
-      assignedTo: 'IT Admin (Ramesh P)',
-      dueDate: '2026-04-01',
-      status: 'In Progress',
-    },
-  ]);
-
-  const [, setAssignedAssets] = useState([
-    {
-      id: 'ast-1',
-      assetName: 'MacBook Pro 16" M3 Max',
-      category: 'Laptop',
-      serialNumber: 'MBP-2026-9901',
-      issueDate: '2026-04-01',
-      quantity: 1,
-    },
-    {
-      id: 'ast-2',
-      assetName: 'YubiKey 5C NFC Security Key',
-      category: 'Security Token',
-      serialNumber: 'YK-88912',
-      issueDate: '2026-04-01',
-      quantity: 1,
-    },
-  ]);
-
-  const [, setSkillsList] = useState([
-    {
-      id: 'skl-1',
-      skill: 'TypeScript / React Framework',
-      skillType: 'Technical',
-      levelType: 'Advanced',
-      level: 'Level 4',
-      levelDate: '2025-11-20',
-      yearsExperience: 4,
-      examiner: 'Karthik V (Tech Lead)',
-      verifiedBy: 'Priya S (HR)',
-      mentor: 'Rakesh Kumar',
-    },
-    {
-      id: 'skl-2',
-      skill: 'Node.js & Microservices Architecture',
-      skillType: 'Backend',
-      levelType: 'Intermediate',
-      level: 'Level 3',
-      levelDate: '2025-09-15',
-      yearsExperience: 3,
-      examiner: 'Karthik V (Tech Lead)',
-      verifiedBy: 'Priya S (HR)',
-      mentor: 'Rakesh Kumar',
-    },
-  ]);
-
-  const [, setSecondaryContact] = useState<{
-    name: string;
-    relationship: string;
-    phone: string;
-    altPhone: string;
-    email: string;
-    address: string;
-  } | null>({
-    name: 'Rajesh Kumar',
-    relationship: 'Brother',
-    phone: '+91 98765 43211',
-    altPhone: '',
-    email: 'rajesh.k@gmail.com',
-    address: 'Block B, Green Acres, Chennai',
-  });
-
-  // Deletion Handlers for Repeatable Items
+  // Deletion Handlers for Repeatable Items (mutate actual formData so Review reflects deletions on submit)
   const handleDeleteFamilyMember = (id: string) => {
-    setFamilyMembers((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      personal: {
+        ...prev.personal,
+        familyMembers: prev.personal.familyMembers.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteNominee = (id: string) => {
-    setNominationDetails((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      personal: {
+        ...prev.personal,
+        nominationDetails: prev.personal.nominationDetails.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteTask = (id: string) => {
-    setOnboardingTasks((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      onboarding: {
+        ...prev.onboarding,
+        tasks: prev.onboarding.tasks.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteAsset = (id: string) => {
-    setAssignedAssets((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      onboarding: {
+        ...prev.onboarding,
+        assets: prev.onboarding.assets.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteSkill = (id: string) => {
-    setSkillsList((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      skills: {
+        ...prev.skills,
+        skills: prev.skills.skills.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteSecondaryContact = () => {
-    setSecondaryContact(null);
+    setFormData((prev) => ({
+      ...prev,
+      emergency: {
+        ...prev.emergency,
+        secondaryContact: null,
+      },
+    }));
   };
 
   const handleDeleteDocument = (id: string) => {

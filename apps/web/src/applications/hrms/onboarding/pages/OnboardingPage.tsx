@@ -310,7 +310,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     try {
       const records = sortedCases;
       if (records.length === 0) {
-        alert('No new hire records to export.');
+        toast.info('No new hire records available to export.', 'Export');
         return;
       }
       const headers = [
@@ -355,7 +355,10 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Failed to export new hires');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to export new hires',
+        'Export failed',
+      );
     }
   };
 
@@ -616,9 +619,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                   label="Import"
                   variant="ghost"
                   tooltipDirection="down"
-                  onClick={() => {
-                    alert('Import new hires via CSV is available in Settings > Import.');
-                  }}
+                  onClick={() => navigate('/hrms/workforce/employees?action=import')}
                 >
                   <BezentIcon name="upload" size={18} />
                 </IconButton>

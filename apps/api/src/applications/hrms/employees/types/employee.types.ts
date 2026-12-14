@@ -47,6 +47,8 @@ export interface UpdateEmployeeDto {
   probationEndDate?: string | null;
   employmentType?: EmploymentType;
   employmentStatus?: EmploymentStatus;
+  noticePeriodDays?: number | null;
+  contractEndDate?: string | null;
   userId?: string | null;
   referralCode?: string | null;
   referredByEmployeeId?: string | null;
@@ -125,6 +127,7 @@ export interface ListEmployeesParams {
   locationIds?: string[];
   employmentType?: EmploymentType;
   employmentStatus?: EmploymentStatus;
+  employmentStatuses?: EmploymentStatus[];
   joiningDateFrom?: string;
   joiningDateTo?: string;
 }

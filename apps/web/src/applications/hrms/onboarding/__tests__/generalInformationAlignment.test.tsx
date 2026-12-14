@@ -16,6 +16,7 @@ import {
 import { BuilderFormCanvas } from '../../settings/forms/builder/BuilderFormCanvas';
 import {
   INITIAL_REGISTRATION_DATA,
+  normalizeEmploymentTypeCode,
   toReviewSectionData,
   buildCreateEmployeePayload,
 } from '../types/registration.types';
@@ -321,5 +322,33 @@ describe('Chapter 02 (General) Form Editor ↔ Runtime Alignment', () => {
     expect(html).toContain('Employee ID');
     expect(html).toContain('System Assigned');
     expect(html).not.toContain('Auto-number');
+  });
+
+  it('normalizes Workforce Settings employment type codes and prevents referrer code collision', () => {
+    expect(normalizeEmploymentTypeCode('FT')).toBe('full_time');
+    expect(normalizeEmploymentTypeCode('PT')).toBe('part_time');
+    expect(normalizeEmploymentTypeCode('CT')).toBe('contract');
+    expect(normalizeEmploymentTypeCode('IN')).toBe('intern');
+    expect(normalizeEmploymentTypeCode('PB')).toBe('full_time');
+
+    const payload = buildCreateEmployeePayload({
+      ...INITIAL_REGISTRATION_DATA,
+      personal: {
+        ...INITIAL_REGISTRATION_DATA.personal,
+        firstName: 'Neha',
+        lastName: 'Sharma',
+      },
+      general: {
+        ...INITIAL_REGISTRATION_DATA.general,
+        employmentType: 'FT',
+        sourceOfHire: 'referral',
+        referralId: 'REF-0001',
+        referredByEmployeeId: 'emp_referrer_01',
+      },
+    });
+
+    expect(payload.employmentType).toBe('full_time');
+    expect(payload.referredByEmployeeId).toBe('emp_referrer_01');
+    expect(payload.referralCode).toBeNull();
   });
 });

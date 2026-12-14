@@ -41,11 +41,12 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
 type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
 const DEFAULT_PAGE_SIZE: PageSizeOption = 25;
 
-function getTodayIsoDate(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
+function getTomorrowIsoDate(): string {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const month = String(tomorrow.getMonth() + 1).padStart(2, '0');
+  const day = String(tomorrow.getDate()).padStart(2, '0');
+  return `${tomorrow.getFullYear()}-${month}-${day}`;
 }
 
 function getPaginationItems(currentPage: number, totalPages: number): (number | 'ellipsis')[] {
@@ -83,7 +84,13 @@ export function TransfersPage({
   subtitle = 'Manage employee department, location, and reporting changes.',
 }: TransfersPageProps = {}) {
   const navigate = useNavigate();
-  const today = useMemo(() => getTodayIsoDate(), []);
+  const today = useMemo(() => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }, []);
+  const tomorrow = useMemo(() => getTomorrowIsoDate(), []);
 
   // Data & Masters State
   const [masters, setMasters] = useState<OrganizationMasters | null>(null);
@@ -155,8 +162,10 @@ export function TransfersPage({
     setError(null);
 
     const timer = setTimeout(() => {
-      const statusParam: EmployeeActionStatus | undefined =
-        activeStatusTab !== 'all' && activeStatusTab !== 'upcoming'
+      const isUpcomingTab = activeStatusTab === 'upcoming';
+      const statusParam: EmployeeActionStatus | undefined = isUpcomingTab
+        ? 'pending'
+        : activeStatusTab !== 'all'
           ? (activeStatusTab as EmployeeActionStatus)
           : appliedFilters.status || undefined;
 
@@ -166,7 +175,8 @@ export function TransfersPage({
         actionType: appliedFilters.actionType || undefined,
         actionTypes: appliedFilters.actionType ? undefined : TRANSFER_ACTION_TYPES,
         departmentId: appliedFilters.departmentId || undefined,
-        effectiveDateFrom: appliedFilters.effectiveDateFrom || undefined,
+        effectiveDateFrom:
+          appliedFilters.effectiveDateFrom || (isUpcomingTab ? tomorrow : undefined),
         effectiveDateTo: appliedFilters.effectiveDateTo || undefined,
         page,
         pageSize,
@@ -202,7 +212,7 @@ export function TransfersPage({
       active = false;
       clearTimeout(timer);
     };
-  }, [search, appliedFilters, activeStatusTab, page, pageSize, reloadKey, today]);
+  }, [search, appliedFilters, activeStatusTab, page, pageSize, reloadKey, tomorrow]);
 
   // Reset page on filter changes
   const handleSearchChange = (val: string) => {
@@ -231,14 +241,10 @@ export function TransfersPage({
         'Transfer updated',
       );
       reload();
-    } catch {
-      // Local optimistic update
-      setItems((prev) =>
-        prev.map((item) => (item.id === action.id ? { ...item, status: 'applied' } : item)),
-      );
-      toast.success(
-        `${actionTypeLabel(action.actionType)} applied to ${action.employeeName}.`,
-        'Transfer updated',
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : `Failed to apply transfer for ${action.employeeName}.`,
+        'Transfer update failed',
       );
     }
   };
@@ -251,16 +257,13 @@ export function TransfersPage({
       await cancelEmployeeAction(action.id, action.version, reason.trim() || undefined);
       toast.success(`Transfer for ${action.employeeName} was cancelled.`, 'Transfer updated');
       reload();
-    } catch {
-      // Local optimistic update
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === action.id
-            ? { ...item, status: 'cancelled', cancellationReason: reason.trim() }
-            : item,
-        ),
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : `Failed to cancel transfer for ${action.employeeName}.`,
+        'Cancellation failed',
       );
-      toast.success(`Transfer for ${action.employeeName} was cancelled.`, 'Transfer updated');
     }
   };
 
@@ -318,7 +321,10 @@ export function TransfersPage({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to export transfer records');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to export transfer records',
+        'Export failed',
+      );
     } finally {
       setExporting(false);
     }

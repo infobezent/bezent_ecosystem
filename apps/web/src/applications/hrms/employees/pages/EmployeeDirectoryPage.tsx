@@ -28,6 +28,7 @@ import {
   type OrganizationMasters,
 } from '../../api/organizationMastersApi';
 import { useOptionalAuth } from '../../../../platform/auth';
+import { useToast } from '../../../../platform/toast';
 import {
   EMPLOYMENT_STATUS_LABELS,
   employeeEditPath,
@@ -171,7 +172,10 @@ export function EmployeeDirectoryPage() {
   const navigate = useNavigate();
   const [, startTransition] = useTransition();
   const auth = useOptionalAuth();
+  const toast = useToast();
 
+  const canCreate = auth ? auth.can('hrms.employees.create') : true;
+  const canEdit = auth ? auth.can('hrms.employees.update') : true;
   const canImport = auth ? auth.can('hrms.employees.create') : true;
   const canExport = auth ? auth.can('hrms.employees.view') : true;
 
@@ -218,7 +222,7 @@ export function EmployeeDirectoryPage() {
     if (tabId === 'active') return 'active';
     if (tabId === 'probation') return 'probation';
     if (tabId === 'pending_activation') return 'pending_activation';
-    if (tabId === 'inactive') return 'terminated';
+    if (tabId === 'inactive') return 'inactive' as EmploymentStatus;
     return undefined;
   };
 
@@ -258,6 +262,13 @@ export function EmployeeDirectoryPage() {
   useEffect(() => {
     if (searchParams.get('action') === 'import') {
       setIsImportModalOpen(true);
+    }
+    const statusQuery = searchParams.get('status');
+    if (
+      statusQuery &&
+      ['all', 'active', 'probation', 'pending_activation', 'inactive'].includes(statusQuery)
+    ) {
+      setActiveStatusTab(statusQuery);
     }
   }, [searchParams]);
 
@@ -450,7 +461,7 @@ export function EmployeeDirectoryPage() {
 
       const records = res.data;
       if (records.length === 0) {
-        alert('No employee records available to export.');
+        toast.info('No employee records available to export.', 'Export');
         return;
       }
 
@@ -498,7 +509,10 @@ export function EmployeeDirectoryPage() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Failed to export employees directory');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to export employees directory',
+        'Export failed',
+      );
     }
   };
 
@@ -658,14 +672,16 @@ export function EmployeeDirectoryPage() {
                 <BezentIcon name="download" size={18} />
               </IconButton>
             )}
-            <IconButton
-              label="Add Employee"
-              variant="solid"
-              tooltipDirection="down"
-              onClick={() => navigate('/hrms/workforce/onboarding/registration')}
-            >
-              <BezentIcon name="add" size={18} />
-            </IconButton>
+            {canCreate && (
+              <IconButton
+                label="Add Employee"
+                variant="solid"
+                tooltipDirection="down"
+                onClick={() => navigate('/hrms/workforce/onboarding/registration')}
+              >
+                <BezentIcon name="add" size={18} />
+              </IconButton>
+            )}
           </Inline>
         }
       />
@@ -801,7 +817,9 @@ export function EmployeeDirectoryPage() {
           filtered={hasActiveFilters}
           onRetry={reload}
           onOpenEmployee={(employeeId) => navigate(employeeProfilePath(employeeId))}
-          onEditEmployee={(employeeId) => navigate(employeeEditPath(employeeId))}
+          onEditEmployee={
+            canEdit ? (employeeId) => navigate(employeeEditPath(employeeId)) : undefined
+          }
           onClearFilters={handleResetFilters}
           sortColumn={sortColumn}
           sortDirection={sortDirection}
@@ -903,7 +921,6 @@ export function EmployeeDirectoryPage() {
         isOpen={isImportModalOpen}
         onClose={handleCloseImport}
         onImportSuccess={() => {
-          handleCloseImport();
           setPage(1);
           reload();
         }}

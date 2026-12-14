@@ -90,7 +90,16 @@ export async function provisionUserForEmployee(
 
   // 3. Link employee.userId if not linked or mismatched
   if (!emp.userId || emp.userId !== userId) {
-    await db.update(employees).set({ userId }).where(eq(employees.id, emp.id));
+    await db
+      .update(employees)
+      .set({ userId })
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          eq(employees.id, emp.id),
+        ),
+      );
   }
 
   return userId;

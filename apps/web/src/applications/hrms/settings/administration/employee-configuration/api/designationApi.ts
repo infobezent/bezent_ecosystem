@@ -87,7 +87,7 @@ export async function updateDesignation(
   );
   let body: {
     data?: DesignationRecord;
-    error?: { message?: string; details?: { code?: string } };
+    error?: { code?: string; message?: string; details?: { code?: string } };
   } | null = null;
   try {
     body = await res.json();
@@ -96,8 +96,9 @@ export async function updateDesignation(
   }
   if (!res.ok || !body?.data) {
     const err = new Error(body?.error?.message ?? `Request failed with status ${res.status}`);
-    if (body?.error?.details?.code) {
-      (err as unknown as { code: string }).code = body.error.details.code;
+    const errorCode = body?.error?.code || body?.error?.details?.code;
+    if (errorCode) {
+      (err as unknown as { code: string }).code = errorCode;
     }
     throw err;
   }

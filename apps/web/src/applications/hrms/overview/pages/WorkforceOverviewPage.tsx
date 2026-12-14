@@ -1211,7 +1211,7 @@ export function WorkforceOverviewPage({
             totalLifecycle > 0 ? Math.round((separatedEmployees / totalLifecycle) * 100) : 0,
           color: '#bae6fd',
           iconClass: 'blue',
-          iconName: 'exit',
+          iconName: 'logOut',
           path: '/hrms/workforce/offboarding',
         },
       ];
@@ -1250,7 +1250,7 @@ export function WorkforceOverviewPage({
           count: pendingApprovals,
           priority: 'Urgent',
           priorityClass: 'urgent',
-          path: '/hrms/workforce/approvals',
+          path: '/hrms/administration/employee-administration',
           iconName: 'approvals',
           iconClass: 'rose',
         },
@@ -1283,7 +1283,7 @@ export function WorkforceOverviewPage({
           count: pendingDocs,
           priority: 'Medium',
           priorityClass: 'medium',
-          path: '/hrms/documents',
+          path: '/hrms/workforce/records',
           iconName: 'documents',
           iconClass: 'teal',
         },
@@ -1294,7 +1294,7 @@ export function WorkforceOverviewPage({
           count: probationEmployees,
           priority: 'High',
           priorityClass: 'high',
-          path: '/hrms/workforce/employees',
+          path: '/hrms/workforce/employees?status=probation',
           iconName: 'employees',
           iconClass: 'purple',
         },
@@ -1554,7 +1554,7 @@ export function WorkforceOverviewPage({
             pendingApproval={transfersBreakdown.pendingApproval}
             transferTypes={transfersBreakdown.transferTypes}
             loading={loading}
-            onClick={() => navigate('/hrms/workforce/employee-administration')}
+            onClick={() => navigate('/hrms/workforce/transfers')}
           />
           {/* Card 4: Interactive Promotions KPI Card (Ascending Career Steps) */}
           <PromotionsKpiCard
@@ -1563,7 +1563,7 @@ export function WorkforceOverviewPage({
             progression={promotionsBreakdown.progression}
             promotionTypes={promotionsBreakdown.promotionTypes}
             loading={loading}
-            onClick={() => navigate('/hrms/workforce/career')}
+            onClick={() => navigate('/hrms/workforce/promotions')}
           />
           {/* Card 5: Interactive Offboarding KPI Card (Exit Pipeline Track) */}
           <OffboardingKpiCard
@@ -1571,7 +1571,7 @@ export function WorkforceOverviewPage({
             pendingClearance={offboardingBreakdown.pendingClearance}
             stages={offboardingBreakdown.stages}
             loading={loading}
-            onClick={() => navigate('/hrms/workforce/employee-administration')}
+            onClick={() => navigate('/hrms/workforce/offboarding')}
           />
           {/* Card 6: Interactive Records KPI Card (File Folders Stack) */}
           <RecordsKpiCard
@@ -1737,7 +1737,15 @@ export function WorkforceOverviewPage({
                           <span className="bezent-wf-plan-gauge-val">
                             {capacityUtilizationPct}%
                           </span>
-                          <span className="bezent-wf-plan-gauge-tag">Optimal</span>
+                          <span className="bezent-wf-plan-gauge-tag">
+                            {capacityUtilizationPct >= 95
+                              ? 'At Capacity'
+                              : capacityUtilizationPct >= 70
+                                ? 'Optimal'
+                                : capacityUtilizationPct > 0
+                                  ? 'Hiring'
+                                  : 'Open'}
+                          </span>
                         </>
                       )}
                     </div>
@@ -1979,7 +1987,9 @@ export function WorkforceOverviewPage({
                 {loading ? (
                   <span className="bezent-wf-skeleton-shimmer bezent-wf-skeleton-severity-val" />
                 ) : (
-                  <span className="bezent-wf-alert-severity-val">0</span>
+                  <span className="bezent-wf-alert-severity-val">
+                    {recordsBreakdown.expiredCount}
+                  </span>
                 )}
               </div>
               <div className="bezent-wf-alert-severity-col bezent-wf-alert-severity-col--middle">
@@ -2391,7 +2401,7 @@ export function WorkforceOverviewPage({
               <button
                 type="button"
                 className="bezent-wf-mega-link"
-                onClick={() => navigate('/hrms/workforce/approvals')}
+                onClick={() => navigate('/hrms/administration/employee-administration')}
               >
                 {loading ? (
                   <span className="bezent-wf-skeleton-shimmer bezent-wf-skeleton-control-btn" />
@@ -2595,10 +2605,10 @@ export function WorkforceOverviewPage({
                 <>
                   <span className="bezent-wf-mascot-stat-pill">
                     <span className="bezent-wf-mascot-stat-dot" />
-                    Workforce Health: 98%
+                    Retention Rate: {kpiData.retentionRate}%
                   </span>
                   <span className="bezent-wf-mascot-stat-pill bezent-wf-mascot-stat-pill--milestone">
-                    🎉 2 Milestones This Week
+                    {kpiData.newJoiners} New Joiners &bull; {hrActionItems.length} Open Actions
                   </span>
                 </>
               )}
@@ -2629,7 +2639,7 @@ export function WorkforceOverviewPage({
                   size="sm"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
-                    navigate('/hrms/documents');
+                    navigate('/hrms/workforce/records');
                   }}
                 >
                   Manage Documents
@@ -2641,7 +2651,7 @@ export function WorkforceOverviewPage({
                   size="sm"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
-                    navigate('/hrms/employees?status=probation');
+                    navigate('/hrms/workforce/employees?status=probation');
                   }}
                 >
                   Review All Probationers
@@ -2665,7 +2675,7 @@ export function WorkforceOverviewPage({
                   size="sm"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
-                    navigate('/hrms/recruitment/jobs');
+                    navigate('/hrms/recruitment/job-openings');
                   }}
                 >
                   Manage Openings
@@ -2677,7 +2687,7 @@ export function WorkforceOverviewPage({
                   size="sm"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
-                    navigate('/hrms/offboarding');
+                    navigate('/hrms/workforce/offboarding');
                   }}
                 >
                   View Offboarding
@@ -2800,7 +2810,7 @@ export function WorkforceOverviewPage({
                     </div>
                     <span
                       className={`bezent-wf-drawer-meta-pill ${
-                        dept.gap > 0
+                        dept.gap < 0
                           ? 'bezent-wf-drawer-meta-pill--amber'
                           : 'bezent-wf-drawer-meta-pill--blue'
                       }`}

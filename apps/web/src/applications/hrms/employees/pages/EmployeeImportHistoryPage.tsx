@@ -17,7 +17,7 @@ import {
   TableHeaderCell,
   TableCell,
   EmptyState,
-  LoadingState,
+  Skeleton,
   TableSkeleton,
 } from '../../../../design-system';
 import {
@@ -104,7 +104,9 @@ export const EmployeeImportHistoryPage: React.FC = () => {
           <Card variant="flat" padding="lg">
             <Stack gap="xs">
               <span className="bezent-text-secondary bezent-font-semibold">Total Imports</span>
-              <span className="bezent-heading-lg">{history.length}</span>
+              <span className="bezent-heading-lg">
+                {loading ? <Skeleton width="2xs" height="lg" /> : history.length}
+              </span>
               <span className="bezent-text-muted bezent-text-sm">Recorded bulk batches</span>
             </Stack>
           </Card>
@@ -115,7 +117,9 @@ export const EmployeeImportHistoryPage: React.FC = () => {
                 <span className="bezent-font-semibold">Completed</span>
                 <Badge variant="success">Clean</Badge>
               </Inline>
-              <span className="bezent-heading-lg bezent-text-success">{completedCount}</span>
+              <span className="bezent-heading-lg bezent-text-success">
+                {loading ? <Skeleton width="2xs" height="lg" /> : completedCount}
+              </span>
               <span className="bezent-text-muted bezent-text-sm">Zero errors during creation</span>
             </Stack>
           </Card>
@@ -126,7 +130,9 @@ export const EmployeeImportHistoryPage: React.FC = () => {
                 <span className="bezent-font-semibold">With Errors</span>
                 <Badge variant="warning">Partial</Badge>
               </Inline>
-              <span className="bezent-heading-lg bezent-text-warning">{withErrorsCount}</span>
+              <span className="bezent-heading-lg bezent-text-warning">
+                {loading ? <Skeleton width="2xs" height="lg" /> : withErrorsCount}
+              </span>
               <span className="bezent-text-muted bezent-text-sm">
                 Valid rows imported, errors skipped
               </span>
@@ -139,7 +145,9 @@ export const EmployeeImportHistoryPage: React.FC = () => {
                 <span className="bezent-font-semibold">Failed</span>
                 <Badge variant="danger">Failed</Badge>
               </Inline>
-              <span className="bezent-heading-lg bezent-text-danger">{failedCount}</span>
+              <span className="bezent-heading-lg bezent-text-danger">
+                {loading ? <Skeleton width="2xs" height="lg" /> : failedCount}
+              </span>
               <span className="bezent-text-muted bezent-text-sm">Batches not processed</span>
             </Stack>
           </Card>

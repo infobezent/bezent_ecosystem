@@ -54,8 +54,10 @@ export async function createJobLevel(payload: CreateJobLevelPayload): Promise<Jo
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  let body: { data?: JobLevel; error?: { message?: string; details?: { code?: string } } } | null =
-    null;
+  let body: {
+    data?: JobLevel;
+    error?: { code?: string; message?: string; details?: { code?: string } };
+  } | null = null;
   try {
     body = await res.json();
   } catch {
@@ -63,8 +65,9 @@ export async function createJobLevel(payload: CreateJobLevelPayload): Promise<Jo
   }
   if (!res.ok || !body?.data) {
     const err = new Error(body?.error?.message ?? `Request failed with status ${res.status}`);
-    if (body?.error?.details?.code) {
-      (err as unknown as { code: string }).code = body.error.details.code;
+    const errorCode = body?.error?.code || body?.error?.details?.code;
+    if (errorCode) {
+      (err as unknown as { code: string }).code = errorCode;
     }
     throw err;
   }
@@ -83,8 +86,10 @@ export async function updateJobLevel(
       body: JSON.stringify(payload),
     },
   );
-  let body: { data?: JobLevel; error?: { message?: string; details?: { code?: string } } } | null =
-    null;
+  let body: {
+    data?: JobLevel;
+    error?: { code?: string; message?: string; details?: { code?: string } };
+  } | null = null;
   try {
     body = await res.json();
   } catch {
@@ -92,8 +97,9 @@ export async function updateJobLevel(
   }
   if (!res.ok || !body?.data) {
     const err = new Error(body?.error?.message ?? `Request failed with status ${res.status}`);
-    if (body?.error?.details?.code) {
-      (err as unknown as { code: string }).code = body.error.details.code;
+    const errorCode = body?.error?.code || body?.error?.details?.code;
+    if (errorCode) {
+      (err as unknown as { code: string }).code = errorCode;
     }
     throw err;
   }

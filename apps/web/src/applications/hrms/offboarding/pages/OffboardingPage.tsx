@@ -41,11 +41,12 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
 type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
 const DEFAULT_PAGE_SIZE: PageSizeOption = 25;
 
-function getTodayIsoDate(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
+function getTomorrowIsoDate(): string {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const month = String(tomorrow.getMonth() + 1).padStart(2, '0');
+  const day = String(tomorrow.getDate()).padStart(2, '0');
+  return `${tomorrow.getFullYear()}-${month}-${day}`;
 }
 
 function getPaginationItems(currentPage: number, totalPages: number): (number | 'ellipsis')[] {
@@ -64,7 +65,11 @@ function getPaginationItems(currentPage: number, totalPages: number): (number | 
   } else {
     items.push(1);
     items.push('ellipsis');
-    for (let i = totalPages - 4; i <= totalPages; i++) items.push(i);
+    items.push(currentPage - 1);
+    items.push(currentPage);
+    items.push(currentPage + 1);
+    items.push('ellipsis');
+    items.push(totalPages);
   }
   return items;
 }
@@ -79,7 +84,13 @@ export function OffboardingPage({
   subtitle = 'Manage employee exits, notice periods, clearance, and exit formalities.',
 }: OffboardingPageProps) {
   const navigate = useNavigate();
-  const today = useMemo(() => getTodayIsoDate(), []);
+  const today = useMemo(() => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }, []);
+  const tomorrow = useMemo(() => getTomorrowIsoDate(), []);
 
   // Masters State
   const [masters, setMasters] = useState<OrganizationMasters | null>(null);
@@ -158,8 +169,10 @@ export function OffboardingPage({
     setListState((prev) => ({ ...prev, status: 'loading', error: null }));
 
     const timer = setTimeout(() => {
-      const statusParam: EmployeeActionStatus | undefined =
-        activeStatusTab !== 'all' && activeStatusTab !== 'notice'
+      const isNoticeTab = activeStatusTab === 'notice';
+      const statusParam: EmployeeActionStatus | undefined = isNoticeTab
+        ? 'pending'
+        : activeStatusTab !== 'all'
           ? (activeStatusTab as EmployeeActionStatus)
           : appliedFilters.status || undefined;
 
@@ -168,7 +181,7 @@ export function OffboardingPage({
         status: statusParam,
         actionType: appliedFilters.actionType || undefined,
         actionTypes: appliedFilters.actionType ? undefined : SEPARATION_ACTION_TYPES,
-        effectiveDateFrom: appliedFilters.effectiveDateFrom || undefined,
+        effectiveDateFrom: appliedFilters.effectiveDateFrom || (isNoticeTab ? tomorrow : undefined),
         effectiveDateTo: appliedFilters.effectiveDateTo || undefined,
         page,
         pageSize,
@@ -199,7 +212,7 @@ export function OffboardingPage({
       active = false;
       clearTimeout(timer);
     };
-  }, [search, appliedFilters, activeStatusTab, page, pageSize, reloadKey, today]);
+  }, [search, appliedFilters, activeStatusTab, page, pageSize, reloadKey, tomorrow]);
 
   // Reset page on filter changes
   const handleSearchChange = (val: string) => {
@@ -225,12 +238,13 @@ export function OffboardingPage({
       await applyEmployeeAction(action.id, action.version);
       toast.success(`Separation completed for ${action.employeeName}.`, 'Offboarding updated');
       reload();
-    } catch {
-      setListState((prev) => ({
-        ...prev,
-        items: prev.items.map((i) => (i.id === action.id ? { ...i, status: 'applied' } : i)),
-      }));
-      toast.success(`Separation completed for ${action.employeeName}.`, 'Offboarding updated');
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : `Failed to complete separation for ${action.employeeName}.`,
+        'Offboarding update failed',
+      );
     }
   };
 
@@ -245,16 +259,12 @@ export function OffboardingPage({
         'Offboarding updated',
       );
       reload();
-    } catch {
-      setListState((prev) => ({
-        ...prev,
-        items: prev.items.map((i) =>
-          i.id === action.id ? { ...i, status: 'cancelled', cancellationReason: reason.trim() } : i,
-        ),
-      }));
-      toast.success(
-        `Exit request for ${action.employeeName} was cancelled.`,
-        'Offboarding updated',
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : `Failed to cancel exit request for ${action.employeeName}.`,
+        'Cancellation failed',
       );
     }
   };
@@ -301,7 +311,10 @@ export function OffboardingPage({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to export offboarding records');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to export offboarding records',
+        'Export failed',
+      );
     } finally {
       setExporting(false);
     }

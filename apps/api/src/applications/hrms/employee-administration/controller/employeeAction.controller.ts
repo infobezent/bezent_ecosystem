@@ -19,11 +19,9 @@ function requireActionId(req: Request): string {
   return actionId;
 }
 
-/**
- * The acting user is recorded as null until platform authentication supplies
- * an authenticated identity; the development context carries no actor.
- */
-const UNAUTHENTICATED_ACTOR = null;
+function resolveActorId(req: Request): string | null {
+  return req.user?.id ?? null;
+}
 
 export class EmployeeActionController {
   constructor(private readonly service = new EmployeeActionService()) {}
@@ -51,7 +49,7 @@ export class EmployeeActionController {
           requireActionId(req),
           itemId,
           req.body,
-          UNAUTHENTICATED_ACTOR,
+          resolveActorId(req),
         ),
       });
     } catch (err) {
@@ -99,7 +97,7 @@ export class EmployeeActionController {
         tenantId,
         companyId,
         req.body,
-        UNAUTHENTICATED_ACTOR,
+        resolveActorId(req),
       );
 
       res.status(201).json({
@@ -118,7 +116,7 @@ export class EmployeeActionController {
         companyId,
         requireActionId(req),
         req.body,
-        UNAUTHENTICATED_ACTOR,
+        resolveActorId(req),
       );
 
       res.json({
@@ -137,7 +135,7 @@ export class EmployeeActionController {
         companyId,
         requireActionId(req),
         req.body,
-        UNAUTHENTICATED_ACTOR,
+        resolveActorId(req),
       );
 
       res.json({
@@ -156,7 +154,7 @@ export class EmployeeActionController {
         companyId,
         requireActionId(req),
         req.body,
-        UNAUTHENTICATED_ACTOR,
+        resolveActorId(req),
       );
 
       res.json({

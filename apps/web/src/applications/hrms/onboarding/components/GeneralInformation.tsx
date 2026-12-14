@@ -14,7 +14,10 @@ import { RegistrationField, useRegistrationConfig } from '../registration/regist
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
 import type { ResolvedFormField } from '../../settings/api/formsApi';
 import { getGroupsForSection } from '../../settings/administration/forms/types';
-import type { Chapter01GeneralState } from '../types/registration.types';
+import {
+  normalizeEmploymentTypeCode,
+  type Chapter01GeneralState,
+} from '../types/registration.types';
 import { authorizedFetch } from '../../../../platform/auth';
 import { appConfig } from '../../../../app/config/env';
 import {
@@ -117,12 +120,18 @@ export function GeneralInformation({
     listEmploymentTypes(true)
       .then((types) => {
         if (isMounted && types && types.length > 0) {
-          setEmploymentTypesList(
-            types.map((t) => ({
-              value: t.code,
-              label: t.name,
-            })),
-          );
+          const seen = new Set<string>();
+          const normalized: { value: string; label: string }[] = [];
+          for (const t of types) {
+            const canonical = normalizeEmploymentTypeCode(t.code || t.name);
+            if (!seen.has(canonical)) {
+              seen.add(canonical);
+              normalized.push({ value: canonical, label: t.name });
+            }
+          }
+          if (normalized.length > 0) {
+            setEmploymentTypesList(normalized);
+          }
         }
       })
       .catch(() => {});

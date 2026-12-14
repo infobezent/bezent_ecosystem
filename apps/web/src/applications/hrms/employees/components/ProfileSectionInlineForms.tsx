@@ -84,6 +84,10 @@ export function PersonalDetailsInlineForm({ profile, onCancel, onSaved }: Inline
 
   const handleSave = async () => {
     if (!employee.id) return;
+    if (!firstName.trim()) {
+      setSaveError('First name is required.');
+      return;
+    }
     setIsSaving(true);
     setSaveError(null);
 
@@ -121,91 +125,99 @@ export function PersonalDetailsInlineForm({ profile, onCancel, onSaved }: Inline
   };
 
   return (
-    <Stack gap="md">
-      {saveError && <Alert variant="error">{saveError}</Alert>}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSave();
+      }}
+      noValidate
+    >
+      <Stack gap="md">
+        {saveError && <Alert variant="error">{saveError}</Alert>}
 
-      <FormGrid columns={3} gap="md">
-        <Input
-          label="First Name"
-          value={firstName}
-          onChange={(e) => setFirstName(e.target.value)}
-          placeholder="First Name"
-          required
-        />
-        <Input
-          label="Middle Name"
-          value={middleName}
-          onChange={(e) => setMiddleName(e.target.value)}
-          placeholder="Middle Name"
-        />
-        <Input
-          label="Last Name"
-          value={lastName}
-          onChange={(e) => setLastName(e.target.value)}
-          placeholder="Last Name"
-        />
-        <Input
-          label="Preferred Name"
-          value={preferredName}
-          onChange={(e) => setPreferredName(e.target.value)}
-          placeholder="Preferred Name"
-        />
-        <Select
-          label="Gender"
-          value={gender}
-          onChange={(e) => setGender(e.target.value)}
-          options={GENDER_OPTIONS}
-        />
-        <LocaleDatePicker
-          label="Date of Birth"
-          value={dateOfBirth}
-          onChange={(val) => setDateOfBirth(val)}
-        />
-        <Select
-          label="Marital Status"
-          value={maritalStatus}
-          onChange={(e) => setMaritalStatus(e.target.value)}
-          options={MARITAL_STATUS_OPTIONS}
-        />
-        <Select
-          label="Blood Group"
-          value={bloodGroup}
-          onChange={(e) => setBloodGroup(e.target.value)}
-          options={BLOOD_GROUP_OPTIONS}
-        />
-        <Input
-          label="Nationality"
-          value={nationality}
-          onChange={(e) => setNationality(e.target.value)}
-        />
-        <Input
-          label="Native Language"
-          value={nativeLanguage}
-          onChange={(e) => setNativeLanguage(e.target.value)}
-        />
-        <Input
-          label="Father's Name"
-          value={fatherName}
-          onChange={(e) => setFatherName(e.target.value)}
-          placeholder="Father's full name"
-        />
-        <Input
-          label="Guardian Name"
-          value={guardianName}
-          onChange={(e) => setGuardianName(e.target.value)}
-          placeholder="Guardian's name (if applicable)"
-        />
-      </FormGrid>
+        <FormGrid columns={3} gap="md">
+          <Input
+            label="First Name"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            placeholder="First Name"
+            required
+          />
+          <Input
+            label="Middle Name"
+            value={middleName}
+            onChange={(e) => setMiddleName(e.target.value)}
+            placeholder="Middle Name"
+          />
+          <Input
+            label="Last Name"
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            placeholder="Last Name"
+          />
+          <Input
+            label="Preferred Name"
+            value={preferredName}
+            onChange={(e) => setPreferredName(e.target.value)}
+            placeholder="Preferred Name"
+          />
+          <Select
+            label="Gender"
+            value={gender}
+            onChange={(e) => setGender(e.target.value)}
+            options={GENDER_OPTIONS}
+          />
+          <LocaleDatePicker
+            label="Date of Birth"
+            value={dateOfBirth}
+            onChange={(val) => setDateOfBirth(val)}
+          />
+          <Select
+            label="Marital Status"
+            value={maritalStatus}
+            onChange={(e) => setMaritalStatus(e.target.value)}
+            options={MARITAL_STATUS_OPTIONS}
+          />
+          <Select
+            label="Blood Group"
+            value={bloodGroup}
+            onChange={(e) => setBloodGroup(e.target.value)}
+            options={BLOOD_GROUP_OPTIONS}
+          />
+          <Input
+            label="Nationality"
+            value={nationality}
+            onChange={(e) => setNationality(e.target.value)}
+          />
+          <Input
+            label="Native Language"
+            value={nativeLanguage}
+            onChange={(e) => setNativeLanguage(e.target.value)}
+          />
+          <Input
+            label="Father's Name"
+            value={fatherName}
+            onChange={(e) => setFatherName(e.target.value)}
+            placeholder="Father's full name"
+          />
+          <Input
+            label="Guardian Name"
+            value={guardianName}
+            onChange={(e) => setGuardianName(e.target.value)}
+            placeholder="Guardian's name (if applicable)"
+          />
+        </FormGrid>
 
-      <Inline justify="end" gap="sm">
-        <Button variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
-          Cancel
-        </Button>
-        <Button variant="primary" size="sm" loading={isSaving} onClick={handleSave}>
-          Save Changes
-        </Button>
-      </Inline>
-    </Stack>
+        <Inline justify="end" gap="sm">
+          <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" size="sm" loading={isSaving}>
+            Save Changes
+          </Button>
+        </Inline>
+      </Stack>
+    </form>
   );
 }
 
@@ -244,6 +256,10 @@ export function ContactDetailsInlineForm({ profile, onCancel, onSaved }: InlineF
 
   const handleSave = async () => {
     if (!employee.id) return;
+    if (personalEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personalEmail.trim())) {
+      setSaveError('Please enter a valid personal email address.');
+      return;
+    }
     setIsSaving(true);
     setSaveError(null);
 
@@ -300,150 +316,158 @@ export function ContactDetailsInlineForm({ profile, onCancel, onSaved }: InlineF
   };
 
   return (
-    <Stack gap="md">
-      {saveError && <Alert variant="error">{saveError}</Alert>}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSave();
+      }}
+      noValidate
+    >
+      <Stack gap="md">
+        {saveError && <Alert variant="error">{saveError}</Alert>}
 
-      <FormGrid columns={3} gap="md">
-        <Input
-          label="Work Phone / Mobile"
-          value={workPhone}
-          onChange={(e) => setWorkPhone(e.target.value)}
-          placeholder="+91 98765 43210"
-        />
-        <Input
-          label="Personal Email"
-          type="email"
-          value={personalEmail}
-          onChange={(e) => setPersonalEmail(e.target.value)}
-          placeholder="name@personal.example"
-        />
-        <Input
-          label="Home Phone"
-          value={homePhone}
-          onChange={(e) => setHomePhone(e.target.value)}
-          placeholder="Optional home landline/phone"
-        />
-        <Input
-          label="Business Phone"
-          value={businessPhone}
-          onChange={(e) => setBusinessPhone(e.target.value)}
-          placeholder="Optional direct extension"
-        />
-      </FormGrid>
+        <FormGrid columns={3} gap="md">
+          <Input
+            label="Work Phone / Mobile"
+            value={workPhone}
+            onChange={(e) => setWorkPhone(e.target.value)}
+            placeholder="+91 98765 43210"
+          />
+          <Input
+            label="Personal Email"
+            type="email"
+            value={personalEmail}
+            onChange={(e) => setPersonalEmail(e.target.value)}
+            placeholder="name@personal.example"
+          />
+          <Input
+            label="Home Phone"
+            value={homePhone}
+            onChange={(e) => setHomePhone(e.target.value)}
+            placeholder="Optional home landline/phone"
+          />
+          <Input
+            label="Business Phone"
+            value={businessPhone}
+            onChange={(e) => setBusinessPhone(e.target.value)}
+            placeholder="Optional direct extension"
+          />
+        </FormGrid>
 
-      <div className="font-semibold text-sm pt-2">Current Address</div>
-      <FormGrid columns={3} gap="md">
-        <Input
-          label="Street Address"
-          value={addressStreet}
-          onChange={(e) => setAddressStreet(e.target.value)}
-          placeholder="House/flat no, street name"
-        />
-        <Input
-          label="Address Line 2"
-          value={addressLine2}
-          onChange={(e) => setAddressLine2(e.target.value)}
-          placeholder="Apartment, suite, landmark"
-        />
-        <Input
-          label="City"
-          value={addressCity}
-          onChange={(e) => setAddressCity(e.target.value)}
-          placeholder="City"
-        />
-        <Input
-          label="District"
-          value={addressDistrict}
-          onChange={(e) => setAddressDistrict(e.target.value)}
-          placeholder="District"
-        />
-        <Input
-          label="State"
-          value={addressState}
-          onChange={(e) => setAddressState(e.target.value)}
-          placeholder="State"
-        />
-        <Input
-          label="Postal Code"
-          value={addressPostalCode}
-          onChange={(e) => setAddressPostalCode(e.target.value)}
-          placeholder="PIN / ZIP code"
-        />
-        <Input
-          label="Country"
-          value={addressCountry}
-          onChange={(e) => setAddressCountry(e.target.value)}
-          placeholder="Country"
-        />
-      </FormGrid>
+        <div className="font-semibold text-sm pt-2">Current Address</div>
+        <FormGrid columns={3} gap="md">
+          <Input
+            label="Street Address"
+            value={addressStreet}
+            onChange={(e) => setAddressStreet(e.target.value)}
+            placeholder="House/flat no, street name"
+          />
+          <Input
+            label="Address Line 2"
+            value={addressLine2}
+            onChange={(e) => setAddressLine2(e.target.value)}
+            placeholder="Apartment, suite, landmark"
+          />
+          <Input
+            label="City"
+            value={addressCity}
+            onChange={(e) => setAddressCity(e.target.value)}
+            placeholder="City"
+          />
+          <Input
+            label="District"
+            value={addressDistrict}
+            onChange={(e) => setAddressDistrict(e.target.value)}
+            placeholder="District"
+          />
+          <Input
+            label="State"
+            value={addressState}
+            onChange={(e) => setAddressState(e.target.value)}
+            placeholder="State"
+          />
+          <Input
+            label="Postal Code"
+            value={addressPostalCode}
+            onChange={(e) => setAddressPostalCode(e.target.value)}
+            placeholder="PIN / ZIP code"
+          />
+          <Input
+            label="Country"
+            value={addressCountry}
+            onChange={(e) => setAddressCountry(e.target.value)}
+            placeholder="Country"
+          />
+        </FormGrid>
 
-      <Inline align="center" gap="sm">
-        <Switch
-          checked={isPermanentSame}
-          onChange={(e) => setIsPermanentSame(e.target.checked)}
-          label="Permanent address is identical to current address"
-        />
-      </Inline>
+        <Inline align="center" gap="sm">
+          <Switch
+            checked={isPermanentSame}
+            onChange={(e) => setIsPermanentSame(e.target.checked)}
+            label="Permanent address is identical to current address"
+          />
+        </Inline>
 
-      {!isPermanentSame && (
-        <Stack gap="sm">
-          <div className="font-semibold text-sm">Permanent Address</div>
-          <FormGrid columns={2}>
-            <Input
-              label="Street Address"
-              value={permStreet}
-              onChange={(e) => setPermStreet(e.target.value)}
-              placeholder="House/flat no, street name"
-            />
-            <Input
-              label="Address Line 2"
-              value={permLine2}
-              onChange={(e) => setPermLine2(e.target.value)}
-              placeholder="Apartment, landmark"
-            />
-            <Input
-              label="City"
-              value={permCity}
-              onChange={(e) => setPermCity(e.target.value)}
-              placeholder="City"
-            />
-            <Input
-              label="District"
-              value={permDistrict}
-              onChange={(e) => setPermDistrict(e.target.value)}
-              placeholder="District"
-            />
-            <Input
-              label="State"
-              value={permState}
-              onChange={(e) => setPermState(e.target.value)}
-              placeholder="State"
-            />
-            <Input
-              label="Postal Code"
-              value={permPostalCode}
-              onChange={(e) => setPermPostalCode(e.target.value)}
-              placeholder="PIN / ZIP code"
-            />
-            <Input
-              label="Country"
-              value={permCountry}
-              onChange={(e) => setPermCountry(e.target.value)}
-              placeholder="Country"
-            />
-          </FormGrid>
-        </Stack>
-      )}
+        {!isPermanentSame && (
+          <Stack gap="sm">
+            <div className="font-semibold text-sm">Permanent Address</div>
+            <FormGrid columns={2}>
+              <Input
+                label="Street Address"
+                value={permStreet}
+                onChange={(e) => setPermStreet(e.target.value)}
+                placeholder="House/flat no, street name"
+              />
+              <Input
+                label="Address Line 2"
+                value={permLine2}
+                onChange={(e) => setPermLine2(e.target.value)}
+                placeholder="Apartment, landmark"
+              />
+              <Input
+                label="City"
+                value={permCity}
+                onChange={(e) => setPermCity(e.target.value)}
+                placeholder="City"
+              />
+              <Input
+                label="District"
+                value={permDistrict}
+                onChange={(e) => setPermDistrict(e.target.value)}
+                placeholder="District"
+              />
+              <Input
+                label="State"
+                value={permState}
+                onChange={(e) => setPermState(e.target.value)}
+                placeholder="State"
+              />
+              <Input
+                label="Postal Code"
+                value={permPostalCode}
+                onChange={(e) => setPermPostalCode(e.target.value)}
+                placeholder="PIN / ZIP code"
+              />
+              <Input
+                label="Country"
+                value={permCountry}
+                onChange={(e) => setPermCountry(e.target.value)}
+                placeholder="Country"
+              />
+            </FormGrid>
+          </Stack>
+        )}
 
-      <Inline justify="end" gap="sm">
-        <Button variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
-          Cancel
-        </Button>
-        <Button variant="primary" size="sm" loading={isSaving} onClick={handleSave}>
-          Save Changes
-        </Button>
-      </Inline>
-    </Stack>
+        <Inline justify="end" gap="sm">
+          <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" size="sm" loading={isSaving}>
+            Save Changes
+          </Button>
+        </Inline>
+      </Stack>
+    </form>
   );
 }
 
@@ -476,6 +500,22 @@ export function EmergencyContactsInlineForm({ profile, onCancel, onSaved }: Inli
     if (!employee.id) return;
     if (!primaryName.trim() || !primaryPhone.trim()) {
       setSaveError('Primary contact name and phone number are required.');
+      return;
+    }
+    if (primaryEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(primaryEmail.trim())) {
+      setSaveError('Please enter a valid primary contact email address.');
+      return;
+    }
+    if (
+      hasSecondary &&
+      (secName.trim() || secPhone.trim()) &&
+      (!secName.trim() || !secPhone.trim())
+    ) {
+      setSaveError('Both name and phone number are required when adding a secondary contact.');
+      return;
+    }
+    if (hasSecondary && secEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(secEmail.trim())) {
+      setSaveError('Please enter a valid secondary contact email address.');
       return;
     }
 
@@ -525,102 +565,110 @@ export function EmergencyContactsInlineForm({ profile, onCancel, onSaved }: Inli
   };
 
   return (
-    <Stack gap="md">
-      {saveError && <Alert variant="error">{saveError}</Alert>}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSave();
+      }}
+      noValidate
+    >
+      <Stack gap="md">
+        {saveError && <Alert variant="error">{saveError}</Alert>}
 
-      <div className="font-semibold text-sm">Primary Contact (Required)</div>
-      <FormGrid columns={2}>
-        <Input
-          label="Full Name"
-          value={primaryName}
-          onChange={(e) => setPrimaryName(e.target.value)}
-          placeholder="Contact name"
-          required
-        />
-        <Select
-          label="Relationship"
-          value={primaryRel}
-          onChange={(e) => setPrimaryRel(e.target.value)}
-          options={RELATIONSHIP_OPTIONS}
-        />
-        <Input
-          label="Phone Number"
-          value={primaryPhone}
-          onChange={(e) => setPrimaryPhone(e.target.value)}
-          placeholder="+91 98765 43210"
-          required
-        />
-        <Input
-          label="Email Address"
-          type="email"
-          value={primaryEmail}
-          onChange={(e) => setPrimaryEmail(e.target.value)}
-          placeholder="name@example.com"
-        />
-        <Input
-          label="Residential Address"
-          value={primaryAddr}
-          onChange={(e) => setPrimaryAddr(e.target.value)}
-          placeholder="Address (optional)"
-        />
-      </FormGrid>
+        <div className="font-semibold text-sm">Primary Contact (Required)</div>
+        <FormGrid columns={2}>
+          <Input
+            label="Full Name"
+            value={primaryName}
+            onChange={(e) => setPrimaryName(e.target.value)}
+            placeholder="Contact name"
+            required
+          />
+          <Select
+            label="Relationship"
+            value={primaryRel}
+            onChange={(e) => setPrimaryRel(e.target.value)}
+            options={RELATIONSHIP_OPTIONS}
+          />
+          <Input
+            label="Phone Number"
+            value={primaryPhone}
+            onChange={(e) => setPrimaryPhone(e.target.value)}
+            placeholder="+91 98765 43210"
+            required
+          />
+          <Input
+            label="Email Address"
+            type="email"
+            value={primaryEmail}
+            onChange={(e) => setPrimaryEmail(e.target.value)}
+            placeholder="name@example.com"
+          />
+          <Input
+            label="Residential Address"
+            value={primaryAddr}
+            onChange={(e) => setPrimaryAddr(e.target.value)}
+            placeholder="Address (optional)"
+          />
+        </FormGrid>
 
-      <Inline align="center" gap="sm">
-        <Switch
-          checked={hasSecondary}
-          onChange={(e) => setHasSecondary(e.target.checked)}
-          label="Add a secondary emergency contact"
-        />
-      </Inline>
+        <Inline align="center" gap="sm">
+          <Switch
+            checked={hasSecondary}
+            onChange={(e) => setHasSecondary(e.target.checked)}
+            label="Add a secondary emergency contact"
+          />
+        </Inline>
 
-      {hasSecondary && (
-        <Stack gap="sm">
-          <div className="font-semibold text-sm">Secondary Contact</div>
-          <FormGrid columns={2}>
-            <Input
-              label="Full Name"
-              value={secName}
-              onChange={(e) => setSecName(e.target.value)}
-              placeholder="Secondary contact name"
-            />
-            <Select
-              label="Relationship"
-              value={secRel}
-              onChange={(e) => setSecRel(e.target.value)}
-              options={RELATIONSHIP_OPTIONS}
-            />
-            <Input
-              label="Phone Number"
-              value={secPhone}
-              onChange={(e) => setSecPhone(e.target.value)}
-              placeholder="+91 98765 43210"
-            />
-            <Input
-              label="Email Address"
-              type="email"
-              value={secEmail}
-              onChange={(e) => setSecEmail(e.target.value)}
-              placeholder="name@example.com"
-            />
-            <Input
-              label="Residential Address"
-              value={secAddr}
-              onChange={(e) => setSecAddr(e.target.value)}
-              placeholder="Address (optional)"
-            />
-          </FormGrid>
-        </Stack>
-      )}
+        {hasSecondary && (
+          <Stack gap="sm">
+            <div className="font-semibold text-sm">Secondary Contact</div>
+            <FormGrid columns={2}>
+              <Input
+                label="Full Name"
+                value={secName}
+                onChange={(e) => setSecName(e.target.value)}
+                placeholder="Secondary contact name"
+              />
+              <Select
+                label="Relationship"
+                value={secRel}
+                onChange={(e) => setSecRel(e.target.value)}
+                options={RELATIONSHIP_OPTIONS}
+              />
+              <Input
+                label="Phone Number"
+                value={secPhone}
+                onChange={(e) => setSecPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+              />
+              <Input
+                label="Email Address"
+                type="email"
+                value={secEmail}
+                onChange={(e) => setSecEmail(e.target.value)}
+                placeholder="name@example.com"
+              />
+              <Input
+                label="Residential Address"
+                value={secAddr}
+                onChange={(e) => setSecAddr(e.target.value)}
+                placeholder="Address (optional)"
+              />
+            </FormGrid>
+          </Stack>
+        )}
 
-      <Inline justify="end" gap="sm">
-        <Button variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
-          Cancel
-        </Button>
-        <Button variant="primary" size="sm" loading={isSaving} onClick={handleSave}>
-          Save Changes
-        </Button>
-      </Inline>
-    </Stack>
+        <Inline justify="end" gap="sm">
+          <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" size="sm" loading={isSaving}>
+            Save Changes
+          </Button>
+        </Inline>
+      </Stack>
+    </form>
   );
 }
 
@@ -648,6 +696,18 @@ export function BankAccountInlineForm({ profile, onCancel, onSaved }: InlineForm
       setSaveError('Account holder name, bank name, and IFSC code are required.');
       return;
     }
+    if (!bankAccount && !accountNumber.trim()) {
+      setSaveError('Bank account number is required.');
+      return;
+    }
+    if (accountNumber.trim() && !/^[A-Za-z0-9]{6,34}$/.test(accountNumber.trim())) {
+      setSaveError('Account number must be 6–34 alphanumeric characters.');
+      return;
+    }
+    if (!/^[A-Za-z0-9]{4,20}$/.test(ifscCode.trim())) {
+      setSaveError('IFSC / Branch code must be 4–20 alphanumeric characters.');
+      return;
+    }
 
     setIsSaving(true);
     setSaveError(null);
@@ -671,65 +731,73 @@ export function BankAccountInlineForm({ profile, onCancel, onSaved }: InlineForm
   };
 
   return (
-    <Stack gap="md">
-      {saveError && <Alert variant="error">{saveError}</Alert>}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSave();
+      }}
+      noValidate
+    >
+      <Stack gap="md">
+        {saveError && <Alert variant="error">{saveError}</Alert>}
 
-      <FormGrid columns={3} gap="md">
-        <Input
-          label="Account Holder Name"
-          value={accountHolderName}
-          onChange={(e) => setAccountHolderName(e.target.value)}
-          placeholder="Name as in bank records"
-          required
-        />
-        <Input
-          label="Bank Name"
-          value={bankName}
-          onChange={(e) => setBankName(e.target.value)}
-          placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
-          required
-        />
-        <Input
-          label="Account Number"
-          type="password"
-          value={accountNumber}
-          onChange={(e) => setAccountNumber(e.target.value)}
-          placeholder={bankAccount?.accountNumberMasked || 'Enter full bank account number'}
-          helperText={
-            bankAccount
-              ? 'Leave blank to retain current bank account number'
-              : 'Full account number'
-          }
-        />
-        <Input
-          label="IFSC / Branch Code"
-          value={ifscCode}
-          onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
-          placeholder="e.g. HDFC0001234"
-          required
-        />
-        <Input
-          label="Branch Name"
-          value={branchName}
-          onChange={(e) => setBranchName(e.target.value)}
-          placeholder="Branch name (optional)"
-        />
-        <Input
-          label="Bank Location"
-          value={bankLocation}
-          onChange={(e) => setBankLocation(e.target.value)}
-          placeholder="City / location (optional)"
-        />
-      </FormGrid>
+        <FormGrid columns={3} gap="md">
+          <Input
+            label="Account Holder Name"
+            value={accountHolderName}
+            onChange={(e) => setAccountHolderName(e.target.value)}
+            placeholder="Name as in bank records"
+            required
+          />
+          <Input
+            label="Bank Name"
+            value={bankName}
+            onChange={(e) => setBankName(e.target.value)}
+            placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
+            required
+          />
+          <Input
+            label="Account Number"
+            type="password"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+            placeholder={bankAccount?.accountNumberMasked || 'Enter full bank account number'}
+            helperText={
+              bankAccount
+                ? 'Leave blank to retain current bank account number'
+                : 'Full account number'
+            }
+          />
+          <Input
+            label="IFSC / Branch Code"
+            value={ifscCode}
+            onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
+            placeholder="e.g. HDFC0001234"
+            required
+          />
+          <Input
+            label="Branch Name"
+            value={branchName}
+            onChange={(e) => setBranchName(e.target.value)}
+            placeholder="Branch name (optional)"
+          />
+          <Input
+            label="Bank Location"
+            value={bankLocation}
+            onChange={(e) => setBankLocation(e.target.value)}
+            placeholder="City / location (optional)"
+          />
+        </FormGrid>
 
-      <Inline justify="end" gap="sm">
-        <Button variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
-          Cancel
-        </Button>
-        <Button variant="primary" size="sm" loading={isSaving} onClick={handleSave}>
-          Save Changes
-        </Button>
-      </Inline>
-    </Stack>
+        <Inline justify="end" gap="sm">
+          <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" size="sm" loading={isSaving}>
+            Save Changes
+          </Button>
+        </Inline>
+      </Stack>
+    </form>
   );
 }

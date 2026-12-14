@@ -2,6 +2,17 @@ import type { CreateEmployeeRequest } from '../../employees/api/employeesApi';
 import type { ReviewSectionData } from '../components/ReviewSection';
 import type { OrganizationMasters } from '../api/onboardingApi';
 
+export type CanonicalEmploymentType = NonNullable<CreateEmployeeRequest['employmentType']>;
+
+/** Maps Workforce Settings employment-type codes/labels (e.g. FT, PT, CT, IN, PB) to the canonical employee enum. */
+export function normalizeEmploymentTypeCode(raw?: string | null): CanonicalEmploymentType {
+  const val = (raw || '').trim().toLowerCase();
+  if (val === 'part_time' || val === 'pt' || val.includes('part')) return 'part_time';
+  if (val === 'contract' || val === 'ct' || val.includes('contract')) return 'contract';
+  if (val === 'intern' || val === 'in' || val.includes('intern')) return 'intern';
+  return 'full_time';
+}
+
 export interface Chapter01GeneralState {
   employeeId: string;
   employmentType: string;
@@ -653,9 +664,7 @@ export function buildCreateEmployeePayload(
     departmentId: deptMatch?.id || null,
     designationId: desigMatch?.id || null,
     locationId: locMatch?.id || null,
-    employmentType:
-      (g.employmentType as unknown as NonNullable<CreateEmployeeRequest['employmentType']>) ||
-      'full_time',
+    employmentType: normalizeEmploymentTypeCode(g.employmentType),
     employmentStatus:
       (g.employmentStatus as unknown as NonNullable<CreateEmployeeRequest['employmentStatus']>) ||
       'pending_activation',
@@ -663,7 +672,7 @@ export function buildCreateEmployeePayload(
     sourceOfHire:
       (g.sourceOfHire as unknown as NonNullable<CreateEmployeeRequest['sourceOfHire']>) ||
       'direct_applicant',
-    referralCode: g.referralId.trim() || null,
+    referralCode: null,
     referredByEmployeeId: g.referredByEmployeeId || null,
     noticePeriodDays: noticePeriodDays ?? null,
     contractEndDate: g.endDate || null,

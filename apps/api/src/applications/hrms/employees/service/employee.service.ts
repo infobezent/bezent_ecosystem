@@ -174,6 +174,7 @@ export class EmployeeService {
       companyId,
     );
     if (
+      wfGeneralSettings.generationMode === 'automatic' &&
       typeof inputObj.employeeNumber === 'string' &&
       inputObj.employeeNumber.trim().length > 0 &&
       inputObj.employeeNumber.trim() === wfGeneralSettings.nextSuggestedId
@@ -310,19 +311,36 @@ export class EmployeeService {
     const hasDetails = Object.keys(details).length > 0;
 
     // 5. Create the employee and its detail records in one transaction
-    const created = hasDetails
-      ? await this.profileService.runInTransaction(async (innerTx) => {
-          const employee = await this.repo.create(tenantId, companyId, validatedDto, innerTx);
-          await this.profileService.writeDetails(
-            innerTx,
-            { tenantId, companyId, employeeId: employee.id },
-            details,
-          );
-          return employee;
-        })
-      : tx
-        ? await this.repo.create(tenantId, companyId, validatedDto, tx as any)
-        : await this.repo.create(tenantId, companyId, validatedDto);
+    const isDuplicateEntry = (err: unknown): boolean => {
+      if (!err || typeof err !== 'object') return false;
+      const e = err as { code?: unknown; cause?: { code?: unknown } };
+      return e.code === 'ER_DUP_ENTRY' || e.cause?.code === 'ER_DUP_ENTRY';
+    };
+
+    let created;
+    try {
+      created = hasDetails
+        ? await this.profileService.runInTransaction(async (innerTx) => {
+            const employee = await this.repo.create(tenantId, companyId, validatedDto, innerTx);
+            await this.profileService.writeDetails(
+              innerTx,
+              { tenantId, companyId, employeeId: employee.id },
+              details,
+            );
+            return employee;
+          })
+        : tx
+          ? await this.repo.create(tenantId, companyId, validatedDto, tx as any)
+          : await this.repo.create(tenantId, companyId, validatedDto);
+    } catch (err) {
+      if (isDuplicateEntry(err)) {
+        throw new ConflictError(
+          'Employee number, email, or referral code already exists for this company',
+          'EMPLOYEE_DUPLICATE_CONFLICT',
+        );
+      }
+      throw err;
+    }
 
     // Auto-provision User login and company membership if requested or configured by workforce settings
     let shouldAutoProvision = Boolean(inputObj.autoProvisionUser || inputObj.enablePortalAccess);

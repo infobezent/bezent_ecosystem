@@ -14,8 +14,7 @@ export const ImportStepProcessing: React.FC<ImportStepProcessingProps> = ({ vali
         <Stack align="center" gap="xs">
           <h3 className="bezent-heading-md">Importing Employee Records...</h3>
           <p className="bezent-text-secondary">
-            Creating {validCount} employee records in BEZENT MySQL database with strict company
-            isolation.
+            Creating {validCount} employee records in your organization directory.
           </p>
         </Stack>
 

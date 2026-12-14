@@ -212,7 +212,9 @@ export const ImportStepUpload: React.FC<ImportStepUploadProps> = ({
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      console.error('Download error:', err);
+      setLocalError(
+        err instanceof Error ? err.message : 'Failed to download sample template file.',
+      );
     } finally {
       setIsDownloading(false);
     }
@@ -345,7 +347,7 @@ export const ImportStepUpload: React.FC<ImportStepUploadProps> = ({
               <Stack align="center" gap="xs">
                 <h4 className="bezent-heading-sm">Drag and drop attachment here</h4>
                 <p className="bezent-text-secondary bezent-text-sm">
-                  [only xls, xlsx and csv formats are supported]
+                  [only xlsx and csv formats are supported]
                 </p>
               </Stack>
 

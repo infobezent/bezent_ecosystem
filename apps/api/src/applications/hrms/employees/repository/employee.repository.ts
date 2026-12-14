@@ -359,7 +359,9 @@ export class EmployeeRepository {
       conditions.push(eq(employees.employmentType, params.employmentType));
     }
 
-    if (params.employmentStatus) {
+    if (params.employmentStatuses && params.employmentStatuses.length > 0) {
+      conditions.push(inArray(employees.employmentStatus, params.employmentStatuses));
+    } else if (params.employmentStatus) {
       conditions.push(eq(employees.employmentStatus, params.employmentStatus));
     }
 
@@ -477,6 +479,8 @@ export class EmployeeRepository {
     if (dto.probationEndDate !== undefined) updateValues.probationEndDate = dto.probationEndDate;
     if (dto.employmentType !== undefined) updateValues.employmentType = dto.employmentType;
     if (dto.employmentStatus !== undefined) updateValues.employmentStatus = dto.employmentStatus;
+    if (dto.noticePeriodDays !== undefined) updateValues.noticePeriodDays = dto.noticePeriodDays;
+    if (dto.contractEndDate !== undefined) updateValues.contractEndDate = dto.contractEndDate;
     if (dto.userId !== undefined) updateValues.userId = dto.userId;
 
     if (Object.keys(updateValues).length > 0) {
