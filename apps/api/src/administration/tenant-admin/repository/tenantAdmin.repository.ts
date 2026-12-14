@@ -366,7 +366,8 @@ export class TenantAdminRepository {
       .select()
       .from(users)
       .where(whereClause)
-      .orderBy(desc(users.createdAt))
+      // created_at has one-second precision: the id tiebreaker keeps pages from overlapping.
+      .orderBy(desc(users.createdAt), desc(users.id))
       .limit(limit)
       .offset(offset);
 

@@ -1,0 +1,89 @@
+export type AiProvider = 'gemini';
+
+export interface AiFeatureToggles {
+  smartEmployeeImport: boolean;
+}
+
+export interface CompanyAiSettingsDto {
+  enabled: boolean;
+  strictLocalOnly: boolean;
+  provider: AiProvider;
+  model: string;
+  hasApiKey: boolean;
+  hasServerFallbackKey: boolean;
+  features: AiFeatureToggles;
+  updatedAt: string | null;
+}
+
+export interface UpdateCompanyAiSettingsInput {
+  enabled?: boolean;
+  strictLocalOnly?: boolean;
+  provider?: AiProvider;
+  model?: string;
+  apiKey?: string | null;
+  features?: Partial<AiFeatureToggles>;
+}
+
+export type ColumnShapeTag =
+  'empty' | 'email' | 'phone' | 'date_iso' | 'date_dmy' | 'date_mdy' | 'number' | 'text';
+
+export interface HeaderMappingInferenceRequest {
+  headers: Array<{ index: number; header: string; shape: ColumnShapeTag }>;
+  targetFields: string[];
+}
+
+export interface HeaderMappingInferenceResult {
+  mappings: Record<number, string>;
+  source: 'local' | 'gemini';
+}
+
+/* ── BEZENT AI Assistant (POST /api/v1/platform/ai/chat) ───────────── */
+
+export type AiAnswerSource = 'local' | 'gemini';
+
+export interface AiChatRequest {
+  /** The caller's question, trimmed (1–1000 characters). */
+  message: string;
+}
+
+/** A navigation shortcut the caller's own permissions allow them to open. */
+export interface AiSuggestedAction {
+  label: string;
+  path: string;
+}
+
+export interface AiChatResponse {
+  reply: string;
+  source: AiAnswerSource;
+  suggestedActions: AiSuggestedAction[];
+}
+
+/**
+ * The only facts about the caller the assistant may use: effective
+ * permission ids and workspace ids from `req.access`. Never names, emails,
+ * employee records or company master data.
+ */
+export interface AiCallerScope {
+  permissions: readonly string[];
+  workspaces: readonly string[];
+}
+
+/**
+ * One product page from the web navigation catalogs (ADR-023), as listed in
+ * the generated `catalog/aiNavigation.generated.ts`. Product metadata only.
+ */
+export interface AiNavigationEntry {
+  /** `<application>.<destination>[.<child>]`; the id an AI model may pick. */
+  id: string;
+  workspace: 'hrms' | 'ess' | 'company_admin' | 'super_admin';
+  /** The destination's label, e.g. "Leave". */
+  area: string;
+  /** The page's own label: a sub-page's label, or the area for a page without sub-pages. */
+  label: string;
+  description?: string;
+  /** Lower-case words and phrases that point to this page. */
+  keywords: readonly string[];
+  path: string;
+  /** Every group must be met by holding at least one of its permissions. */
+  permissionGroups: readonly (readonly string[])[];
+}

@@ -195,6 +195,7 @@ export const ImportStepUpload: React.FC<ImportStepUploadProps> = ({
   const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [autoGenerateId, setAutoGenerateId] = useState(true);
   const [sendInvitations, setSendInvitations] = useState(false);
+  const [smartImport, setSmartImport] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -264,6 +265,7 @@ export const ImportStepUpload: React.FC<ImportStepUploadProps> = ({
       skipDuplicates,
       sendInvitations,
       autoGenerateId,
+      smartImport,
     });
   };
 
@@ -307,6 +309,11 @@ export const ImportStepUpload: React.FC<ImportStepUploadProps> = ({
               label="Send employee portal invitations upon import"
               checked={sendInvitations}
               onChange={(e) => setSendInvitations(e.target.checked)}
+            />
+            <Checkbox
+              label="Smart Import (auto-detect headers & dates — Zero PII sent)"
+              checked={smartImport}
+              onChange={(e) => setSmartImport(e.target.checked)}
             />
           </Inline>
         </Stack>

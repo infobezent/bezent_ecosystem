@@ -9,13 +9,22 @@ import {
   departments,
   designations,
   locations,
+  companies,
 } from '../../../../../db/schema.js';
 import { EmployeeImportRepository } from '../repository/employeeImport.repository.js';
 import { workforceSettingsService } from '../../../workforce/service/workforceSettings.service.js';
+import { provisionUserForEmployee } from '../../service/employeeUserBridge.service.js';
+import { emailService, EmailService } from '../../../../../platform/email/service/email.service.js';
 import { BadRequestError, NotFoundError } from '../../../../../app/errors/AppError.js';
+import {
+  cleanSmartPlaceholder,
+  normalizeSmartDate,
+  resolveSmartHeaders,
+} from './smartImportHelper.js';
 import type {
   ImportOptions,
   ImportIssue,
+  ImportInvitationFailure,
   ParsedEmployeeRow,
   ValidationSummary,
   ProcessImportResult,
@@ -25,10 +34,36 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const PHONE_REGEX = /^[+]?[\d\s\-().]{7,25}$/;
 
+/**
+ * Employment statuses that may sign in to Employee Self-Service. The ESS
+ * gate (`auth.middleware`) rejects `pending_activation`, so inviting those
+ * employees would send a sign-in link they cannot use yet.
+ */
+const INVITATION_ELIGIBLE_STATUSES = new Set(['active', 'probation']);
+
+/** An employee row this run inserted, kept for the invitation pass. */
+interface ImportedEmployee {
+  id: string;
+  employeeNumber: string;
+  email: string;
+  firstName: string;
+  lastName: string | null;
+  employmentStatus: string;
+}
+
+interface InvitationOutcome {
+  sent: number;
+  failed: number;
+  skipped: number;
+  failures: ImportInvitationFailure[];
+}
+
 export class EmployeeImportService {
   constructor(
     private readonly repo = new EmployeeImportRepository(),
     private readonly customDb?: any,
+    private readonly email: EmailService = emailService,
+    private readonly provisionUser: typeof provisionUserForEmployee = provisionUserForEmployee,
   ) {}
 
   private get db() {
@@ -91,18 +126,27 @@ export class EmployeeImportService {
     }
 
     // 1. Map and validate headers
-    const headerRow = worksheet.getRow(1);
-    const headerMap = new Map<number, string>();
-    headerRow.eachCell((cell, colNumber) => {
-      const headerText = cell.value ? String(cell.value).trim().toLowerCase() : '';
-      if (headerText) {
-        headerMap.set(colNumber, this.normalizeHeader(headerText));
-      }
-    });
+    let headerRowIndex = 1;
+    let headerMap = new Map<number, string>();
+    if (options.smartImport) {
+      const resolved = await resolveSmartHeaders(tenantId, companyId, worksheet, (h) =>
+        this.normalizeHeader(h),
+      );
+      headerRowIndex = resolved.headerRowIndex;
+      headerMap = resolved.headerMap;
+    } else {
+      const headerRow = worksheet.getRow(1);
+      headerRow.eachCell((cell, colNumber) => {
+        const headerText = cell.value ? String(cell.value).trim().toLowerCase() : '';
+        if (headerText) {
+          headerMap.set(colNumber, this.normalizeHeader(headerText));
+        }
+      });
+    }
 
     const mappedKeys = Array.from(headerMap.values());
     if (
-      !mappedKeys.includes('firstName') ||
+      (!mappedKeys.includes('firstName') && !mappedKeys.includes('fullName')) ||
       (!mappedKeys.includes('workEmail') && !mappedKeys.includes('dateOfJoining'))
     ) {
       throw new BadRequestError(
@@ -185,7 +229,7 @@ export class EmployeeImportService {
     const parsedRows: ParsedEmployeeRow[] = [];
     let rowNumberCounter = 0;
 
-    for (let r = 2; r <= worksheet.rowCount; r++) {
+    for (let r = headerRowIndex + 1; r <= worksheet.rowCount; r++) {
       const row = worksheet.getRow(r);
       const rowData: Record<string, unknown> = {};
       let hasData = false;
@@ -219,15 +263,23 @@ export class EmployeeImportService {
       const issues: ImportIssue[] = [];
 
       // Extract raw strings
-      const firstName = String(rowData.firstName || '').trim();
+      let firstName = String(rowData.firstName || '').trim();
       const middleName = rowData.middleName ? String(rowData.middleName).trim() : undefined;
-      const lastName = rowData.lastName ? String(rowData.lastName).trim() : undefined;
+      let lastName = rowData.lastName ? String(rowData.lastName).trim() : undefined;
+      if (!firstName && rowData.fullName) {
+        const parts = String(rowData.fullName).trim().split(/\s+/);
+        firstName = parts[0] || '';
+        if (!lastName && parts.length > 1) {
+          lastName = parts.slice(1).join(' ');
+        }
+      }
       const workEmail = String(rowData.workEmail || '').trim();
-      const phone = rowData.phone ? String(rowData.phone).trim() : undefined;
-      const employeeNumber = rowData.employeeNumber
-        ? String(rowData.employeeNumber).trim()
-        : undefined;
-      const dateOfJoining = String(rowData.dateOfJoining || '').trim();
+      const rawPhone = rowData.phone ? String(rowData.phone).trim() : undefined;
+      const phone = options.smartImport ? cleanSmartPlaceholder(rawPhone) : rawPhone;
+      const rawEmpNo = rowData.employeeNumber ? String(rowData.employeeNumber).trim() : undefined;
+      const employeeNumber = options.smartImport ? cleanSmartPlaceholder(rawEmpNo) : rawEmpNo;
+      const rawDoj = String(rowData.dateOfJoining || '').trim();
+      const dateOfJoining = options.smartImport ? normalizeSmartDate(rawDoj) : rawDoj;
       const employmentTypeRaw = String(rowData.employmentType || 'full_time').trim();
       const employeeStatusRaw = String(rowData.employeeStatus || 'active').trim();
       const departmentName = rowData.department ? String(rowData.department).trim() : undefined;
@@ -410,7 +462,11 @@ export class EmployeeImportService {
         personalEmail,
         phone,
         gender: rowData.gender ? String(rowData.gender).trim() : undefined,
-        dateOfBirth: rowData.dateOfBirth ? String(rowData.dateOfBirth).trim() : undefined,
+        dateOfBirth: rowData.dateOfBirth
+          ? options.smartImport
+            ? normalizeSmartDate(String(rowData.dateOfBirth).trim())
+            : String(rowData.dateOfBirth).trim()
+          : undefined,
         dateOfJoining,
         employmentType: normalizedEmploymentType,
         employeeStatus: normalizedStatus,
@@ -444,7 +500,9 @@ export class EmployeeImportService {
           ? String(rowData.emergencyContactName).trim()
           : undefined,
         emergencyContactPhone: rowData.emergencyContactPhone
-          ? String(rowData.emergencyContactPhone).trim()
+          ? options.smartImport
+            ? cleanSmartPlaceholder(String(rowData.emergencyContactPhone).trim())
+            : String(rowData.emergencyContactPhone).trim()
           : undefined,
         emergencyContactRelationship: rowData.emergencyContactRelationship
           ? String(rowData.emergencyContactRelationship).trim()
@@ -725,6 +783,7 @@ export class EmployeeImportService {
     const BATCH_SIZE = 50;
     const insertedEmpIdByNumber = new Map<string, string>();
     const insertedEmpIdByRowId = new Map<string, string>();
+    const importedEmployees: ImportedEmployee[] = [];
 
     // 1. Process non-valid rows
     for (const row of rows) {
@@ -834,6 +893,14 @@ export class EmployeeImportService {
           }
 
           importedCount++;
+          importedEmployees.push({
+            id: empId,
+            employeeNumber,
+            email: rawParsed.workEmail,
+            firstName: rawParsed.firstName,
+            lastName: rawParsed.lastName ?? null,
+            employmentStatus: rawParsed.employeeStatus,
+          });
           await this.repo.updateImportRowStatus(row.id, 'imported');
         } catch {
           errorCount++;
@@ -891,6 +958,19 @@ export class EmployeeImportService {
       completedAt: new Date(),
     });
 
+    // ── 4. Portal invitations, only after every employee record is committed ──
+    const invitationsRequested = options.sendInvitations === true;
+    const invitations: InvitationOutcome = invitationsRequested
+      ? await this.sendPortalInvitations(tenantId, companyId, importedEmployees)
+      : { sent: 0, failed: 0, skipped: 0, failures: [] };
+
+    let message = `Successfully processed import. ${importedCount} employees created.`;
+    if (invitationsRequested) {
+      message += ` ${invitations.sent} portal invitations sent`;
+      if (invitations.failed > 0) message += `, ${invitations.failed} failed`;
+      message += '.';
+    }
+
     return {
       importId,
       totalRecords: importRecord.totalRecords,
@@ -898,8 +978,97 @@ export class EmployeeImportService {
       skippedRecords: skippedCount,
       errorRecords: errorCount,
       status: finalStatus,
-      message: `Successfully processed import. ${importedCount} employees created.`,
+      message,
+      invitationsRequested,
+      invitationsSent: invitations.sent,
+      invitationsFailed: invitations.failed,
+      invitationsSkipped: invitations.skipped,
+      invitationFailures: invitations.failures,
     };
+  }
+
+  /**
+   * Gives each eligible imported employee an ESS login (User + `employee`
+   * membership + `employees.userId` link, ADR-009) and emails them how to
+   * sign in. Failures are isolated per employee: they are logged and counted,
+   * and the employee record that was already imported is left untouched.
+   */
+  private async sendPortalInvitations(
+    tenantId: string,
+    companyId: string,
+    imported: ImportedEmployee[],
+  ): Promise<InvitationOutcome> {
+    const outcome: InvitationOutcome = { sent: 0, failed: 0, skipped: 0, failures: [] };
+    const eligible = imported.filter((emp) =>
+      INVITATION_ELIGIBLE_STATUSES.has(emp.employmentStatus),
+    );
+    outcome.skipped = imported.length - eligible.length;
+    if (eligible.length === 0) return outcome;
+
+    const companyName = await this.getCompanyName(tenantId, companyId);
+
+    for (const emp of eligible) {
+      const fail = (stage: ImportInvitationFailure['stage'], reason: string) => {
+        outcome.failed++;
+        outcome.failures.push({
+          employeeId: emp.id,
+          employeeNumber: emp.employeeNumber,
+          workEmail: emp.email,
+          stage,
+          reason,
+        });
+      };
+
+      // Validation already rejects rows without a valid work email; guard anyway.
+      if (!EMAIL_REGEX.test(emp.email)) {
+        fail('provisioning', 'Work email is missing or invalid.');
+        continue;
+      }
+
+      try {
+        const userId = await this.provisionUser(tenantId, companyId, {
+          id: emp.id,
+          email: emp.email,
+          firstName: emp.firstName,
+          lastName: emp.lastName,
+        });
+        if (!userId) {
+          throw new Error('User provisioning returned no user (database not configured).');
+        }
+      } catch (err) {
+        console.warn(
+          `[employee-import] Portal account provisioning failed for employee ${emp.id}:`,
+          err instanceof Error ? err.message : err,
+        );
+        fail('provisioning', 'Portal account could not be created.');
+        continue;
+      }
+
+      // sendSignInInvitation never throws; it logs and reports 'failed'.
+      const delivery = await this.email.sendSignInInvitation({
+        to: emp.email,
+        firstName: emp.firstName,
+        companyName,
+        roleLabel: 'Employee Self-Service',
+      });
+      if (delivery === 'sent') {
+        outcome.sent++;
+      } else {
+        console.warn(`[employee-import] Portal invitation email failed for employee ${emp.id}.`);
+        fail('email', 'Invitation email could not be delivered.');
+      }
+    }
+
+    return outcome;
+  }
+
+  private async getCompanyName(tenantId: string, companyId: string): Promise<string> {
+    const [company] = await this.db
+      .select({ name: companies.name })
+      .from(companies)
+      .where(and(eq(companies.id, companyId), eq(companies.tenantId, tenantId)))
+      .limit(1);
+    return company?.name ?? 'your company';
   }
 
   async getImportDetails(tenantId: string, companyId: string, importId: string) {

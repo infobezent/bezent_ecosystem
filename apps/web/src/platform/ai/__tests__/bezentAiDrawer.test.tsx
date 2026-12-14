@@ -1,0 +1,324 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  BEZENT_AI_QUICK_PROMPTS,
+  BezentAiConversationView,
+  BezentAiDrawerPanel,
+  type BezentAiConversationViewProps,
+} from '../BezentAiDrawerPanel';
+import {
+  aiConversationReducer,
+  initialAiConversation,
+  type AiConversationMessage,
+} from '../bezentAiConversation';
+import {
+  UTILITY_CAPABILITIES,
+  UtilityDrawerShell,
+  getUtilityCapability,
+} from '../../utility-drawer';
+import { AppShell, type AppShellProps } from '../../../layouts/app-shell';
+import { sendAiChatMessage } from '../aiAssistantApi';
+import { appConfig } from '../../../app/config/env';
+
+// Hoisted above the imports: the chat client uses this stubbed transport.
+const authorizedFetch = vi.hoisted(() => vi.fn());
+vi.mock('../../auth', () => ({ authorizedFetch }));
+
+type AnyElement = ReactElement<Record<string, unknown>>;
+
+/** Every element in a (non-rendered) element tree, depth first. */
+function collect(node: ReactNode, out: AnyElement[] = []): AnyElement[] {
+  if (Array.isArray(node)) {
+    node.forEach((child) => collect(child, out));
+  } else if (isValidElement(node)) {
+    const el = node as AnyElement;
+    out.push(el);
+    collect(el.props.children as ReactNode, out);
+  }
+  return out;
+}
+
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (isValidElement(node)) return textOf((node as AnyElement).props.children as ReactNode);
+  return '';
+}
+
+function clickByText(tree: ReactNode, text: string): void {
+  const match = collect(tree).find(
+    (el) =>
+      typeof el.props.onClick === 'function' && textOf(el.props.children as ReactNode) === text,
+  );
+  if (!match) throw new Error(`No clickable element with text "${text}"`);
+  (match.props.onClick as () => void)();
+}
+
+const CONVERSATION: AiConversationMessage[] = [
+  { id: 1, role: 'user', text: 'How do I apply for leave?' },
+  {
+    id: 2,
+    role: 'assistant',
+    text: 'To request time off, open Apply for leave.',
+    source: 'local',
+    actions: [
+      { label: 'Apply for leave', path: '/ess/leave' },
+      { label: 'My leave calendar', path: '/ess/leave/calendar' },
+    ],
+  },
+  { id: 3, role: 'user', text: 'Is AI enabled for my company?' },
+  {
+    id: 4,
+    role: 'assistant',
+    text: 'BEZENT AI is on and may use Google Gemini.',
+    source: 'gemini',
+    actions: [],
+  },
+];
+
+function viewProps(
+  overrides: Partial<BezentAiConversationViewProps> = {},
+): BezentAiConversationViewProps {
+  return {
+    messages: [],
+    pending: false,
+    failure: null,
+    input: '',
+    onInputChange: vi.fn(),
+    onAsk: vi.fn(),
+    onRetry: vi.fn(),
+    onStartOver: vi.fn(),
+    onClose: vi.fn(),
+    onNavigate: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe('BEZENT AI drawer — rendering', () => {
+  it('renders the empty state with every quick-prompt chip and a disabled Send', () => {
+    const html = renderToStaticMarkup(
+      <BezentAiDrawerPanel onClose={() => {}} onNavigate={() => {}} sendMessage={vi.fn()} />,
+    );
+
+    expect(html).toContain('BEZENT AI');
+    expect(html).toContain('Hi, I’m BEZENT AI');
+    expect(html).toContain('role="log"');
+    expect(html).toContain('aria-label="Ask BEZENT AI"');
+    for (const prompt of BEZENT_AI_QUICK_PROMPTS) {
+      expect(html).toContain(prompt);
+    }
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+    expect(html).not.toContain('New conversation');
+    expect(html).toContain('never sees employee records');
+    expect(html).not.toContain('style=');
+  });
+
+  it('renders the message history, source badges and suggested-page buttons', () => {
+    const html = renderToStaticMarkup(
+      <BezentAiConversationView {...viewProps({ messages: CONVERSATION })} />,
+    );
+
+    expect(html).toContain('How do I apply for leave?');
+    expect(html).toContain('To request time off, open Apply for leave.');
+    expect(html).toContain('Answered by BEZENT');
+    expect(html).toContain('Answered with Gemini');
+    expect(html).toContain('Apply for leave');
+    expect(html).toContain('My leave calendar');
+    expect(html).toContain('aria-label="Suggested pages"');
+    expect(html).toContain('New conversation');
+    // Quick prompts are part of the empty state only.
+    expect(html).not.toContain('Try asking');
+  });
+
+  it('shows a loading state while waiting for an answer and blocks sending', () => {
+    const html = renderToStaticMarkup(
+      <BezentAiConversationView
+        {...viewProps({ messages: CONVERSATION.slice(0, 1), pending: true, input: 'next' })}
+      />,
+    );
+
+    expect(html).toContain('BEZENT AI is thinking…');
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+  });
+
+  it('shows an error with a retry action when the request fails', () => {
+    const html = renderToStaticMarkup(
+      <BezentAiConversationView
+        {...viewProps({
+          messages: CONVERSATION.slice(0, 1),
+          failure: { message: 'Network is unreachable', question: 'How do I apply for leave?' },
+        })}
+      />,
+    );
+
+    expect(html).toContain('BEZENT AI could not answer');
+    expect(html).toContain('Network is unreachable');
+    expect(html).toContain('Try again');
+  });
+});
+
+describe('BEZENT AI drawer — interactions', () => {
+  it('asks the quick prompt that was clicked', () => {
+    const props = viewProps();
+    const tree = BezentAiConversationView(props);
+
+    clickByText(tree, 'How do I import employees?');
+
+    expect(props.onAsk).toHaveBeenCalledWith('How do I import employees?');
+  });
+
+  it('navigates to the path of the suggested action that was clicked', () => {
+    const props = viewProps({ messages: CONVERSATION });
+    const tree = BezentAiConversationView(props);
+
+    clickByText(tree, 'My leave calendar');
+
+    expect(props.onNavigate).toHaveBeenCalledWith('/ess/leave/calendar');
+  });
+
+  it('submits the typed question and retries a failed one', () => {
+    const props = viewProps({
+      input: 'Where is attendance?',
+      failure: { message: 'Timeout', question: 'earlier question' },
+    });
+    const tree = BezentAiConversationView(props);
+    const form = collect(tree).find((el) => el.type === 'form')!;
+    const preventDefault = vi.fn();
+
+    (form.props.onSubmit as (e: { preventDefault: () => void }) => void)({ preventDefault });
+    clickByText(tree, 'Try again');
+
+    expect(preventDefault).toHaveBeenCalled();
+    expect(props.onAsk).toHaveBeenCalledWith('Where is attendance?');
+    expect(props.onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('BEZENT AI conversation state', () => {
+  const reply = {
+    reply: 'Open Apply for leave.',
+    source: 'local' as const,
+    suggestedActions: [{ label: 'Apply for leave', path: '/ess/leave' }],
+  };
+
+  it('records the question, waits, then appends the answer with its actions', () => {
+    let s = aiConversationReducer(initialAiConversation, { type: 'asked', question: 'leave?' });
+    expect(s.pending).toBe(true);
+    expect(s.messages).toEqual([{ id: 1, role: 'user', text: 'leave?' }]);
+
+    s = aiConversationReducer(s, { type: 'answered', epoch: s.epoch, reply });
+    expect(s.pending).toBe(false);
+    expect(s.messages[1]).toEqual({
+      id: 2,
+      role: 'assistant',
+      text: 'Open Apply for leave.',
+      source: 'local',
+      actions: reply.suggestedActions,
+    });
+  });
+
+  it('keeps the failed question for a retry and clears the error when retrying', () => {
+    let s = aiConversationReducer(initialAiConversation, { type: 'asked', question: 'leave?' });
+    s = aiConversationReducer(s, {
+      type: 'failed',
+      epoch: s.epoch,
+      message: 'Timeout',
+      question: 'leave?',
+    });
+    expect(s.pending).toBe(false);
+    expect(s.failure).toEqual({ message: 'Timeout', question: 'leave?' });
+
+    s = aiConversationReducer(s, { type: 'retried' });
+    expect(s.pending).toBe(true);
+    expect(s.failure).toBeNull();
+    expect(s.messages).toHaveLength(1);
+  });
+
+  it('drops a late answer that belongs to a conversation the user started over', () => {
+    let s = aiConversationReducer(initialAiConversation, { type: 'asked', question: 'leave?' });
+    const staleEpoch = s.epoch;
+    s = aiConversationReducer(s, { type: 'reset' });
+    s = aiConversationReducer(s, { type: 'answered', epoch: staleEpoch, reply });
+
+    expect(s.messages).toEqual([]);
+    expect(s.pending).toBe(false);
+  });
+});
+
+describe('BEZENT AI chat client', () => {
+  beforeEach(() => {
+    authorizedFetch.mockReset();
+  });
+
+  it('posts the question to /platform/ai/chat and returns the reply', async () => {
+    authorizedFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { reply: 'Hi', source: 'local', suggestedActions: [] } }),
+    });
+
+    const res = await sendAiChatMessage('hello');
+
+    expect(authorizedFetch).toHaveBeenCalledWith(`${appConfig.apiBaseUrl}/platform/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'hello' }),
+    });
+    expect(res).toEqual({ reply: 'Hi', source: 'local', suggestedActions: [] });
+  });
+
+  it('surfaces the server error message instead of faking an answer', async () => {
+    authorizedFetch.mockResolvedValue({
+      ok: false,
+      json: async () => ({
+        error: { message: 'Validation failed', details: { message: 'Message is required' } },
+      }),
+    });
+
+    await expect(sendAiChatMessage('')).rejects.toThrow('Message is required');
+  });
+});
+
+describe('BEZENT AI utility registration', () => {
+  it('registers `ai` as the rail hero capability, not a regular rail item', () => {
+    const ai = getUtilityCapability('ai');
+    expect(ai).toMatchObject({ label: 'BEZENT AI', icon: 'sparkles', placement: 'rail-hero' });
+    expect(UTILITY_CAPABILITIES.filter((c) => c.placement === 'rail').map((c) => c.id)).toEqual([
+      'calendar',
+      'notes',
+      'tasks',
+      'approvals',
+    ]);
+  });
+
+  it('passes onAI/aiActive through AppShell to the RightRail BEZENT AI button', () => {
+    const onAI = vi.fn();
+    const props: AppShellProps = {
+      navItems: [],
+      userInitials: 'BZ',
+      isDarkTheme: false,
+      railItems: [],
+      onAI,
+      aiActive: true,
+      utilityDrawer: (
+        <UtilityDrawerShell title="BEZENT AI" icon="sparkles" onClose={() => {}}>
+          <BezentAiDrawerPanel onClose={() => {}} onNavigate={() => {}} sendMessage={vi.fn()} />
+        </UtilityDrawerShell>
+      ),
+      children: <div>Workspace</div>,
+    };
+
+    let tree: ReactNode = null;
+    function Harness() {
+      tree = AppShell(props);
+      return tree as ReactElement;
+    }
+    const html = renderToStaticMarkup(<Harness />);
+
+    expect(html).toMatch(/aria-label="BEZENT AI"[^>]*aria-pressed="true"/);
+    expect(html).toContain('Conversation with BEZENT AI');
+    const rail = collect(tree).find((el) => 'onAI' in el.props)!;
+    expect(rail.props.onAI).toBe(onAI);
+    expect(rail.props.aiActive).toBe(true);
+  });
+});

@@ -8,7 +8,7 @@ import { authService, AuthService } from './auth.service.js';
 import { auditService, AuditService } from '../../audit/service/audit.service.js';
 import { emailService, EmailService } from '../../email/service/email.service.js';
 import { env } from '../../../app/config/env.js';
-import { AppError, UnauthorizedError } from '../../../app/errors/AppError.js';
+import { AppError, BadRequestError, UnauthorizedError } from '../../../app/errors/AppError.js';
 import {
   createUnusableCredential,
   digestOtpCode,
@@ -60,9 +60,9 @@ export class OtpAuthService {
   ) {}
 
   /**
-   * Issues a code to the account email. The response is identical whether or
-   * not the email belongs to an active account; for unknown or inactive
-   * accounts no email is sent and the challenge can never succeed.
+   * Issues a code to an active account email (ADR-018, amended by ADR-021).
+   * Unknown or inactive accounts are rejected with `Invalid email` and no
+   * challenge or email is sent.
    */
   async requestCode(rawEmail: string, requestIp: string | null): Promise<OtpChallengeResult> {
     const email = rawEmail.trim().toLowerCase();
@@ -128,10 +128,12 @@ export class OtpAuthService {
       }
     }
     const activeUser = user !== null && user.status === 'active' ? user : null;
-    const eligible = activeUser !== null;
+    if (!activeUser) {
+      throw new BadRequestError('Invalid email', 'INVALID_EMAIL');
+    }
 
     const challengeId = generateSurrogateId('otp');
-    const code = eligible ? generateOtpCode() : null;
+    const code = generateOtpCode();
     const expiresAt = new Date(now + OTP_TTL_MINUTES * 60_000);
 
     await this.otp.create({
@@ -176,7 +178,7 @@ export class OtpAuthService {
       action: 'otp_requested',
       targetType: 'otp_challenge',
       targetId: challengeId,
-      metadata: { accountEligible: eligible, requestIp },
+      metadata: { accountEligible: true, requestIp },
     });
 
     return {

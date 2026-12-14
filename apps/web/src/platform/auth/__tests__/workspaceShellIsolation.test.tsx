@@ -185,6 +185,8 @@ describe('Workspace & Shell Isolation Boundaries', () => {
     const hrAuth = makeMockAuth('hr@bezent.com', {
       workspaces: ['hrms'],
       roles: ['hr_manager'],
+      // A subset of the real hr_manager role, which holds every hrms.* permission.
+      // Each module needs its own key: hrms.administration.view grants no other.
       permissions: [
         'hrms.dashboard.view',
         'hrms.administration.view',
@@ -193,6 +195,9 @@ describe('Workspace & Shell Isolation Boundaries', () => {
         'hrms.documents.view',
         'hrms.leave.view',
         'hrms.attendance.view',
+        'hrms.recruitment.view',
+        'hrms.payroll.view',
+        'hrms.learning.view',
         'hrms.timesheets.view',
         'hrms.performance.view',
         'hrms.organization.view',

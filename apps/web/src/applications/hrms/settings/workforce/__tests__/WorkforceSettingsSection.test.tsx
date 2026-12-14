@@ -140,7 +140,7 @@ describe('Workforce Settings with top tabs', () => {
     expect(html).toContain('Loading Workforce Settings...');
   });
 
-  it('defines the 3 rail groups covering all 13 settings categories', () => {
+  it('defines the 3 rail groups covering all 14 settings categories', () => {
     expect(WORKFORCE_SETTINGS_GROUPS.map((g) => g.label)).toEqual([
       'Setup & Hierarchy',
       'Onboarding',
@@ -152,6 +152,7 @@ describe('Workforce Settings with top tabs', () => {
       'employment-types',
       'designations',
       'joblevels',
+      'ai-config',
       'ob-general',
       'ob-pipeline',
       'ob-checklist',

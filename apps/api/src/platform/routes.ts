@@ -16,6 +16,7 @@ import { mediaRouter } from './data/routes/media.routes.js';
 import { planRouter } from './plans/routes/plan.routes.js';
 import { subscriptionRouter } from './subscriptions/routes/subscription.routes.js';
 import { entitlementRouter } from './entitlements/routes/entitlement.routes.js';
+import { aiSettingsRouter } from './ai/routes/aiSettings.routes.js';
 
 export const platformRouter = Router();
 
@@ -25,6 +26,7 @@ platformRouter.use(authRouter);
 // Mounted before the Super Admin routers: several of them apply
 // requireSuperAdmin to every request that reaches them.
 platformRouter.use(accessRouter);
+platformRouter.use('/ai', aiSettingsRouter);
 platformRouter.use(dashboardRouter);
 platformRouter.use(tenantRouter);
 platformRouter.use(planRouter);

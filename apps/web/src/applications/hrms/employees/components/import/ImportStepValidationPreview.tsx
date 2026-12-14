@@ -158,6 +158,19 @@ export const ImportStepValidationPreview: React.FC<ImportStepValidationPreviewPr
         </Alert>
       )}
 
+      {summary.options?.sendInvitations ? (
+        <Alert variant="info" title="Portal invitations will be sent">
+          Each imported employee with an Active or Probation status gets an Employee Self-Service
+          login and an email with sign-in instructions. Employees imported as Pending Activation are
+          not invited.
+        </Alert>
+      ) : (
+        <Alert variant="info" title="Portal invitations are off">
+          Imported employees will not receive an invitation email. To invite them, go Back, tick
+          “Send employee portal invitations upon import” and upload the file again.
+        </Alert>
+      )}
+
       {/* Table with Filter Tabs */}
       <Card variant="default" padding="lg">
         <Stack gap="md">

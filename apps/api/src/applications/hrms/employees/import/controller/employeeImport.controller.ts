@@ -69,6 +69,7 @@ export class EmployeeImportController {
           skipDuplicates?: boolean;
           sendInvitations?: boolean;
           autoGenerateId?: boolean;
+          smartImport?: boolean;
         };
       };
 

@@ -116,11 +116,17 @@ Employees is **not** a top-level HRMS destination: it is not in the sidebar
 or the More launcher. The legacy URL `/hrms/employees` is kept only as a
 compatibility redirect to `/hrms/administration/employees`.
 
-## 8. Permission-ready metadata
+## 8. Permissions
 
-Each destination has `permissionKey` (`hrms.<id>.view`). Metadata only:
-nothing evaluates it, no roles exist, nothing is hidden. Global roles (Super
-Admin, Company Admin) are not HRMS navigation concepts.
+Each destination has `permissionKey` (`hrms.<id>.view`). The sidebar and the
+More launcher (`shellNavigation.ts`) hide a destination whose `permissionKey`
+the user does not hold, through `can()` from `useAuth`; a destination whose
+children all carry a permission the user lacks is hidden too. Super Admin and
+Company Admin pass every check (`can()` short-circuits). No permission implies
+another: `hrms.administration.view` (Workforce) is a legacy alias of
+`hrms.employees.view`, which line managers hold, so it is not an HRMS admin
+grant. The BEZENT AI navigation manifest (ADR-023) follows the same rule. The
+API's route guards stay authoritative.
 
 ## 9. Selected state
 

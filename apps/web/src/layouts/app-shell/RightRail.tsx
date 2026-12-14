@@ -16,6 +16,8 @@ export interface RightRailProps {
   onCompose?: () => void;
   onAddon?: () => void;
   onAI?: () => void;
+  /** True while the BEZENT AI drawer is open (pressed state of the hero button). */
+  aiActive?: boolean;
   onQuickCreate?: () => void;
   notificationCount?: number;
   notificationsOpen?: boolean;
@@ -39,6 +41,7 @@ export function RightRail({
   onCompose,
   onAddon,
   onAI,
+  aiActive = false,
   onQuickCreate,
   onAccountSettings,
   isSettingsActive,
@@ -77,6 +80,7 @@ export function RightRail({
                   className="right-rail__ai-btn"
                   aria-label="BEZENT AI"
                   title="BEZENT AI"
+                  aria-pressed={aiActive}
                   onClick={onAI}
                   onMouseEnter={() => setAiHovered(true)}
                   onMouseLeave={() => setAiHovered(false)}
