@@ -145,10 +145,18 @@ export function BezentAiDrawerPanel({
     setPolicyStatus(null);
     try {
       const rawText = await file.text();
-      const cleaned = rawText
+      let extracted = rawText;
+      if (rawText.startsWith('%PDF-') || file.name.toLowerCase().endsWith('.pdf')) {
+        const pdfTextMatches = Array.from(rawText.matchAll(/\(([^()\\]{3,200})\)/g), (m) => m[1]);
+        if (pdfTextMatches.length > 0) {
+          extracted = pdfTextMatches.join(' ');
+        }
+      }
+      const cleaned = extracted
         .replace(/[^\x20-\x7E\r\n\t]/g, ' ')
         .replace(/\s+/g, ' ')
-        .trim();
+        .trim()
+        .slice(0, 180000);
       if (!cleaned) {
         throw new Error(
           'Could not read readable text from this file. Try a .txt or .md policy file.',

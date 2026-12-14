@@ -21,7 +21,7 @@ export function parseAiChatRequest(body: unknown): AiChatRequest {
   return { message: trimmed };
 }
 
-export const AI_POLICY_MAX_TEXT_LENGTH = 50000;
+export const AI_POLICY_MAX_TEXT_LENGTH = 200000;
 
 export function parsePolicyParseRequest(body: unknown): {
   policyText: string;
