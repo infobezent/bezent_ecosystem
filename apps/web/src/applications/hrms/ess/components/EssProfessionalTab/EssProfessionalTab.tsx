@@ -11,7 +11,12 @@ import {
   type BadgeVariant,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
-import type { EssFullProfile, EssDocument, EssSkill, EssCareerEvent } from '../../api/essApi';
+import type {
+  EssFullProfile,
+  EssDocument,
+  EssSkill,
+  EssCareerEvent,
+} from '../../api/essProfileApi';
 
 export interface EssProfessionalTabProps {
   profile: EssFullProfile;

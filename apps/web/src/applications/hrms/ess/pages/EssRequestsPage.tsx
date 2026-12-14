@@ -29,7 +29,8 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { essApi, type EssRequest } from '../api/essApi';
+import { essAttendanceApi } from '../api/essAttendanceApi';
+import { essProfileApi, type EssRequest } from '../api/essProfileApi';
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'all', label: 'All Statuses' },
@@ -101,7 +102,7 @@ export function EssRequestsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await essApi.getRequests();
+      const data = await essProfileApi.getRequests();
       setRequests(data.requests);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load requests');
@@ -124,7 +125,7 @@ export function EssRequestsPage() {
           setCreateLoading(false);
           return;
         }
-        await essApi.regularizeAttendance({
+        await essAttendanceApi.regularizeAttendance({
           date: regWorkday,
           workday: regWorkday,
           checkInTime: regCheckIn,
@@ -146,7 +147,7 @@ export function EssRequestsPage() {
         (requestType === 'document_request'
           ? `Request for ${documentPreset.replace(/_/g, ' ')}`
           : 'General HR Request');
-      await essApi.createRequest({
+      await essProfileApi.createRequest({
         requestType,
         subject: finalSubject,
         details: {
@@ -171,7 +172,7 @@ export function EssRequestsPage() {
     if (!confirmCancelRequest) return;
     setCancellingId(confirmCancelRequest.id);
     try {
-      await essApi.cancelRequest(confirmCancelRequest.id);
+      await essProfileApi.cancelRequest(confirmCancelRequest.id);
       toast.success('Request cancelled successfully.');
       setConfirmCancelRequest(null);
       await load();

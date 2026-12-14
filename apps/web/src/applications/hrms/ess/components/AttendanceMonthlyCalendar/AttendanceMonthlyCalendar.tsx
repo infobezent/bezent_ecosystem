@@ -8,7 +8,7 @@ import {
   Stack,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
-import type { EssAttendanceRecord } from '../../api/essApi';
+import type { EssAttendanceRecord } from '../../api/essAttendanceApi';
 
 export interface AttendanceSummaryMetrics {
   presentDays: number;

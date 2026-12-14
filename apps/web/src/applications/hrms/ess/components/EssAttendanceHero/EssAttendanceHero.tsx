@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { BezentIcon } from '../../../../../design-system/icons';
 import { ProgressBar } from '../../../../../design-system/components';
-import type { EssShiftDetails } from '../../api/essApi';
+import type { EssShiftDetails } from '../../api/essAttendanceApi';
 import { getTimezoneOffsetDetails } from '../../../../../shared/globalization';
 import {
   TimeOfDayIcon,

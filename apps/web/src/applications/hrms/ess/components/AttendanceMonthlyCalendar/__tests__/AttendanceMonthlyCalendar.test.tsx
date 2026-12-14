@@ -5,7 +5,7 @@ import {
   AttendanceMonthlyCalendar,
   type AttendanceSummaryMetrics,
 } from '../AttendanceMonthlyCalendar';
-import type { EssAttendanceRecord } from '../../../api/essApi';
+import type { EssAttendanceRecord } from '../../../api/essAttendanceApi';
 
 describe('AttendanceMonthlyCalendar Component', () => {
   const mockSummary: AttendanceSummaryMetrics = {

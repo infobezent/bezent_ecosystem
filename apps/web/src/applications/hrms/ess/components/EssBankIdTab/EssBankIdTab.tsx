@@ -9,7 +9,7 @@ import {
   type BadgeVariant,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
-import type { EssFullProfile, EssDocument } from '../../api/essApi';
+import type { EssFullProfile, EssDocument } from '../../api/essProfileApi';
 
 export interface EssBankIdTabProps {
   profile: EssFullProfile;

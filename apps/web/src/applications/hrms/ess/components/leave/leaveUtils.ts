@@ -1,6 +1,6 @@
-import type { essApi, EssHalfDaySession, EssLeaveRequest } from '../../api/essApi';
+import type { EssHalfDaySession, EssLeaveRequest, essLeaveApi } from '../../api/essLeaveApi';
 
-export type LeaveWorkspace = Awaited<ReturnType<typeof essApi.getLeave>>;
+export type LeaveWorkspace = Awaited<ReturnType<typeof essLeaveApi.getLeave>>;
 export type BadgeTone = 'success' | 'warning' | 'info' | 'danger' | 'neutral';
 
 const BADGE_TONES: BadgeTone[] = ['success', 'warning', 'info', 'danger', 'neutral'];
