@@ -61,8 +61,8 @@ Article 20.
 | --------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Attendance (with Shifts and Timesheets) | Developers 1 and 3 (co-own) | Attendance and shift operations, Attendance Settings, ESS attendance and timesheet screens                                                                                           |
 | Hiring                                  | Developers 1 and 3 (co-own) | Recruitment                                                                                                                                                                          |
-| Leave                                   | Developer 2                 | Leave, Leave Settings, ESS leave screens                                                                                                                                             |
-| Workforce                               | Developer 4                 | Directory and employees, onboarding, transfers, promotions, offboarding, records, documents, milestones, Workforce overview; Workforce Settings; ESS profile, documents and requests |
+| Leave                                   | Developer 4                 | Leave, Leave Settings, ESS leave screens                                                                                                                                             |
+| Workforce                               | Developer 2                 | Directory and employees, onboarding, transfers, promotions, offboarding, records, documents, milestones, Workforce overview; Workforce Settings; ESS profile, documents and requests |
 | Organization                            | Developer 1                 | Departments, designations, job levels and grades, locations                                                                                                                          |
 | HR Settings hub                         | Developer 1                 | Settings shell, form engine, templates                                                                                                                                               |
 
@@ -94,13 +94,14 @@ Primary reviewer for **every** schema and migration change, whoever writes it.
 Also co-owns Attendance and Hiring with Developer 3 (see
 [Attendance & Hiring](#attendance--hiring--developers-1-and-3-co-owned)).
 
-### Developer 2 — Leave
+### Developer 2 — Workforce
 
-| Path                                                          | Description        |
-| ------------------------------------------------------------- | ------------------ |
-| `hrms/leave/` (web and api)                                   | Leave operations   |
-| `hrms/settings/leave/`                                        | Leave Settings     |
-| ESS leave screens (`ess/**/*Leave*`, `ess/components/leave/`) | Leave self-service |
+| Path                                                                                                                                         | Description            |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `hrms/{employees,employee-administration,onboarding,offboarding,transfers,promotions,records,documents,milestones,overview}/` (web)          | Workforce screens      |
+| `hrms/{employees,employee-administration,workforce,onboarding,documents,milestones}/` (api)                                                  | Workforce backend      |
+| `hrms/settings/{workforce,administration,milestones}/`, Workforce Settings files in `settings/{api,types}/`, api `hrms/settings/onboarding/` | Workforce Settings     |
+| ESS profile, documents and requests screens                                                                                                  | Workforce self-service |
 
 ### Developer 3 — Frontend Foundation, Attendance, Hiring
 
@@ -119,14 +120,13 @@ Also co-owns Attendance and Hiring with Developer 1 (see below).
 App Shell evolution · Design System extensions · Global Search integration ·
 Shared frontend services · Frontend build/tooling
 
-### Developer 4 — Workforce
+### Developer 4 — Leave
 
-| Path                                                                                                                                         | Description            |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `hrms/{employees,employee-administration,onboarding,offboarding,transfers,promotions,records,documents,milestones,overview}/` (web)          | Workforce screens      |
-| `hrms/{employees,employee-administration,workforce,onboarding,documents,milestones}/` (api)                                                  | Workforce backend      |
-| `hrms/settings/{workforce,administration,milestones}/`, Workforce Settings files in `settings/{api,types}/`, api `hrms/settings/onboarding/` | Workforce Settings     |
-| ESS profile, documents and requests screens                                                                                                  | Workforce self-service |
+| Path                                                          | Description        |
+| ------------------------------------------------------------- | ------------------ |
+| `hrms/leave/` (web and api)                                   | Leave operations   |
+| `hrms/settings/leave/`                                        | Leave Settings     |
+| ESS leave screens (`ess/**/*Leave*`, `ess/components/leave/`) | Leave self-service |
 
 ### Attendance & Hiring — Developers 1 and 3 (co-owned)
 
@@ -142,17 +142,17 @@ Shared frontend services · Frontend build/tooling
 
 A change at one of these boundaries is reviewed by both sides:
 
-- **Attendance ↔ Leave** (Developers 1 or 3, and Developer 2): half-day
+- **Attendance ↔ Leave** (Developers 1 or 3, and Developer 4): half-day
   leave, recalculation after leave approval, comp-off, the holiday calendar.
-- **Workforce ↔ Organization** (Developers 4 and 1): designations, grades and
+- **Workforce ↔ Organization** (Developers 2 and 1): designations, grades and
   job levels. Two Workforce Settings tabs embed Organization pages and the
-  form engine. The tab is Developer 4's, and the embedded page stays
+  form engine. The tab is Developer 2's, and the embedded page stays
   Developer 1's.
 - **ESS backend and `essApi.ts`** (Developer 1 until they are split by
   module): one service and one web client for every module. A module's
   owner reviews changes to their part. The planned split moves each
   module's ESS endpoints into that module's folder.
-- **Employee data** (Developer 4): every module reads it.
+- **Employee data** (Developer 2): every module reads it.
 
 ### Module owners work full-stack
 
@@ -293,8 +293,8 @@ For changes to **high-ownership areas**, prefer review from the primary owner:
 | `design-system/`, `layouts/`, `platform/` (web), HRMS module CSS                                                | Developer 3        |
 | `apps/api/` platform, `db/` schema/migrations, auth/RBAC, admin consoles, Settings hub, Organization, ESS shell | Developer 1        |
 | Attendance, Shifts, Attendance Settings and Hiring (co-owned)                                                   | Developer 1 or 3   |
-| Leave and Leave Settings                                                                                        | Developer 2        |
-| Workforce and Workforce Settings                                                                                | Developer 4        |
+| Leave and Leave Settings                                                                                        | Developer 4        |
+| Workforce and Workforce Settings                                                                                | Developer 2        |
 | A change where two modules meet (see §2)                                                                        | Both sides         |
 
 For develop → main PRs:
@@ -440,9 +440,9 @@ from the assigned owners whenever a PR touches their area.
 | Developer   | GitHub username    | Primary area                                                                          |
 | ----------- | ------------------ | ------------------------------------------------------------------------------------- |
 | Developer 1 | `@mukeshm2002`     | Platform & Architecture, Settings hub, Organization; Attendance and Hiring (co-owned) |
-| Developer 2 | `@Soundhranayaki1` | Leave                                                                                 |
+| Developer 2 | `@Soundhranayaki1` | Workforce                                                                             |
 | Developer 3 | `@sabinrahul`      | Frontend Foundation; Attendance and Hiring (co-owned)                                 |
-| Developer 4 | `@bhujasadhanand`  | Workforce                                                                             |
+| Developer 4 | `@bhujasadhanand`  | Leave                                                                                 |
 
 **Active ownership mapping (`.github/CODEOWNERS`):**
 
@@ -453,8 +453,8 @@ from the assigned owners whenever a PR touches their area.
 | `/apps/api/`, `/apps/web/src/administration/`, `/apps/web/src/applications/`: everything no module owns (platform, db, admin consoles, Settings hub, form engine, Organization, shared HRMS wiring, ESS shell and backend)                                       | `@mukeshm2002`                                                    |
 | `/apps/web/` build config, entry files, `public/`; `/apps/web/src/app/`                                                                                                                                                                                          | `@mukeshm2002` `@sabinrahul`                                      |
 | `/apps/web/src/{design-system,layouts,platform,shared,assets}/`                                                                                                                                                                                                  | `@sabinrahul`                                                     |
-| **Workforce:** HRMS `employees`, `employee-administration`, `workforce`, `onboarding`, `offboarding`, `transfers`, `promotions`, `records`, `documents`, `milestones`, `overview` (web and api); Workforce Settings; ESS profile, documents and requests screens | `@bhujasadhanand`                                                 |
-| **Leave:** HRMS `leave` (web and api), `settings/leave`, ESS leave screens                                                                                                                                                                                       | `@Soundhranayaki1`                                                |
+| **Workforce:** HRMS `employees`, `employee-administration`, `workforce`, `onboarding`, `offboarding`, `transfers`, `promotions`, `records`, `documents`, `milestones`, `overview` (web and api); Workforce Settings; ESS profile, documents and requests screens | `@Soundhranayaki1`                                                |
+| **Leave:** HRMS `leave` (web and api), `settings/leave`, ESS leave screens                                                                                                                                                                                       | `@bhujasadhanand`                                                 |
 | **Attendance and Hiring (co-owned):** HRMS `attendance`, `shifts`, `recruitment` (web and api), `settings/{attendance,timesheets}`, ESS attendance and timesheet screens                                                                                         | `@mukeshm2002` `@sabinrahul`                                      |
 
 **Precedence note:** CODEOWNERS uses last-match wins. Rules in `.github/CODEOWNERS`

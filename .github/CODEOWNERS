@@ -7,10 +7,10 @@
 #   Dev 1  Platform & Architecture, admin consoles, Settings hub,
 #          Organization, shared HRMS wiring; Attendance + Hiring
 #          (co-owned with Dev 3)                         @mukeshm2002
-#   Dev 2  Leave + Leave Settings                         @Soundhranayaki1
+#   Dev 2  Workforce + Workforce Settings                 @Soundhranayaki1
 #   Dev 3  Frontend Foundation; Attendance + Hiring
 #          (co-owned with Dev 1)                         @sabinrahul
-#   Dev 4  Workforce + Workforce Settings                 @bhujasadhanand
+#   Dev 4  Leave + Leave Settings                         @bhujasadhanand
 #
 # Last match wins: rules go from general to specific.
 
@@ -59,55 +59,55 @@
 
 
 # ============================================================
-# Workforce — Dev 4 (with Workforce Settings)
+# Workforce — Dev 2 (with Workforce Settings)
 # ============================================================
 
-/apps/web/src/applications/hrms/employees/ @bhujasadhanand
-/apps/web/src/applications/hrms/employee-administration/ @bhujasadhanand
-/apps/web/src/applications/hrms/onboarding/ @bhujasadhanand
-/apps/web/src/applications/hrms/offboarding/ @bhujasadhanand
-/apps/web/src/applications/hrms/transfers/ @bhujasadhanand
-/apps/web/src/applications/hrms/promotions/ @bhujasadhanand
-/apps/web/src/applications/hrms/records/ @bhujasadhanand
-/apps/web/src/applications/hrms/documents/ @bhujasadhanand
-/apps/web/src/applications/hrms/milestones/ @bhujasadhanand
-/apps/web/src/applications/hrms/overview/ @bhujasadhanand
+/apps/web/src/applications/hrms/employees/ @Soundhranayaki1
+/apps/web/src/applications/hrms/employee-administration/ @Soundhranayaki1
+/apps/web/src/applications/hrms/onboarding/ @Soundhranayaki1
+/apps/web/src/applications/hrms/offboarding/ @Soundhranayaki1
+/apps/web/src/applications/hrms/transfers/ @Soundhranayaki1
+/apps/web/src/applications/hrms/promotions/ @Soundhranayaki1
+/apps/web/src/applications/hrms/records/ @Soundhranayaki1
+/apps/web/src/applications/hrms/documents/ @Soundhranayaki1
+/apps/web/src/applications/hrms/milestones/ @Soundhranayaki1
+/apps/web/src/applications/hrms/overview/ @Soundhranayaki1
 
-/apps/api/src/applications/hrms/employees/ @bhujasadhanand
-/apps/api/src/applications/hrms/employee-administration/ @bhujasadhanand
-/apps/api/src/applications/hrms/workforce/ @bhujasadhanand
-/apps/api/src/applications/hrms/onboarding/ @bhujasadhanand
-/apps/api/src/applications/hrms/documents/ @bhujasadhanand
-/apps/api/src/applications/hrms/milestones/ @bhujasadhanand
+/apps/api/src/applications/hrms/employees/ @Soundhranayaki1
+/apps/api/src/applications/hrms/employee-administration/ @Soundhranayaki1
+/apps/api/src/applications/hrms/workforce/ @Soundhranayaki1
+/apps/api/src/applications/hrms/onboarding/ @Soundhranayaki1
+/apps/api/src/applications/hrms/documents/ @Soundhranayaki1
+/apps/api/src/applications/hrms/milestones/ @Soundhranayaki1
 
 # Workforce Settings
-/apps/web/src/applications/hrms/settings/workforce/ @bhujasadhanand
-/apps/web/src/applications/hrms/settings/administration/ @bhujasadhanand
-/apps/web/src/applications/hrms/settings/milestones/ @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/checklistSettingsApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/documentRequirementApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/employeeConversionApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/notificationSettingsApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/onboardingGeneralSettingsApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/onboardingSettingsApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/pipelineSettingsApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/api/registrationSettingsApi.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/types/checklist.types.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/types/documentRequirement.types.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/types/employeeConversion.types.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/types/notificationSettings.types.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/types/onboardingGeneralSettings.types.ts @bhujasadhanand
-/apps/web/src/applications/hrms/settings/types/pipeline.types.ts @bhujasadhanand
-/apps/api/src/applications/hrms/settings/onboarding/ @bhujasadhanand
+/apps/web/src/applications/hrms/settings/workforce/ @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/administration/ @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/milestones/ @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/checklistSettingsApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/documentRequirementApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/employeeConversionApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/notificationSettingsApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/onboardingGeneralSettingsApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/onboardingSettingsApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/pipelineSettingsApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/api/registrationSettingsApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/types/checklist.types.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/types/documentRequirement.types.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/types/employeeConversion.types.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/types/notificationSettings.types.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/types/onboardingGeneralSettings.types.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/settings/types/pipeline.types.ts @Soundhranayaki1
+/apps/api/src/applications/hrms/settings/onboarding/ @Soundhranayaki1
 
 
 # ============================================================
-# Leave — Dev 2 (with Leave Settings)
+# Leave — Dev 4 (with Leave Settings)
 # ============================================================
 
-/apps/web/src/applications/hrms/leave/ @Soundhranayaki1
-/apps/web/src/applications/hrms/settings/leave/ @Soundhranayaki1
-/apps/api/src/applications/hrms/leave/ @Soundhranayaki1
+/apps/web/src/applications/hrms/leave/ @bhujasadhanand
+/apps/web/src/applications/hrms/settings/leave/ @bhujasadhanand
+/apps/api/src/applications/hrms/leave/ @bhujasadhanand
 
 
 # ============================================================
@@ -143,13 +143,13 @@
 /apps/web/src/applications/hrms/ess/**/*Timesheets* @mukeshm2002 @sabinrahul
 /apps/web/src/applications/hrms/ess/utils/geolocation* @mukeshm2002 @sabinrahul
 
-/apps/web/src/applications/hrms/ess/**/*Leave* @Soundhranayaki1
-/apps/web/src/applications/hrms/ess/components/leave/ @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/**/*Leave* @bhujasadhanand
+/apps/web/src/applications/hrms/ess/components/leave/ @bhujasadhanand
 
-/apps/web/src/applications/hrms/ess/**/EssProfilePage* @bhujasadhanand
-/apps/web/src/applications/hrms/ess/**/EssDocumentsPage* @bhujasadhanand
-/apps/web/src/applications/hrms/ess/**/EssRequestsPage* @bhujasadhanand
-/apps/web/src/applications/hrms/ess/components/EssChangeRequestsTab/ @bhujasadhanand
-/apps/web/src/applications/hrms/ess/components/EssProfessionalTab/ @bhujasadhanand
-/apps/web/src/applications/hrms/ess/components/EssPrivacyTab/ @bhujasadhanand
-/apps/web/src/applications/hrms/ess/components/EssBankIdTab/ @bhujasadhanand
+/apps/web/src/applications/hrms/ess/**/EssProfilePage* @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/**/EssDocumentsPage* @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/**/EssRequestsPage* @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/components/EssChangeRequestsTab/ @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/components/EssProfessionalTab/ @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/components/EssPrivacyTab/ @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/components/EssBankIdTab/ @Soundhranayaki1

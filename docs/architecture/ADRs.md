@@ -669,14 +669,14 @@ COLLABORATION.md gave it to Dev 2, and `apps/web/src/administration/`,
      grades, locations), and the shared HRMS wiring, including the ESS shell.
      Co-owner, with Dev 3, of Attendance (with Shifts and Timesheets) and
      Hiring.
-   - _Dev 2 — Leave:_ Leave, with Leave Settings and the ESS leave screens.
-   - _Dev 3 — Frontend Foundation, Attendance, Hiring:_ design-system, layouts,
-     web `platform/`, shared and assets. Co-owner, with Dev 1, of Attendance
-     (with Shifts and Timesheets) and Hiring.
-   - _Dev 4 — Workforce:_ directory and employees, onboarding, transfers,
+   - _Dev 2 — Workforce:_ directory and employees, onboarding, transfers,
      promotions, offboarding, records, documents, milestones and the
      Workforce overview, with all of Workforce Settings and the ESS profile,
      documents and requests screens.
+   - _Dev 3 — Frontend Foundation, Attendance, Hiring:_ design-system, layouts,
+     web `platform/`, shared and assets. Co-owner, with Dev 1, of Attendance
+     (with Shifts and Timesheets) and Hiring.
+   - _Dev 4 — Leave:_ Leave, with Leave Settings and the ESS leave screens.
 3. **Co-owned modules.** For Attendance and Hiring, either co-owner can
    review and approve. The two agree who takes each task before it starts,
    so no work is done twice and none is left for the other to pick up.
@@ -687,11 +687,11 @@ COLLABORATION.md gave it to Dev 2, and `apps/web/src/administration/`,
    `settings/administration/` screens that Onboarding still uses. Dev 1 keeps
    the Settings hub, the form engine and Organization. Two Workforce Settings
    tabs embed them (Organization & Hierarchy, Registration & Forms): each tab
-   is Dev 4's, and the pages it embeds stay Dev 1's. Hiring has no settings
+   is Dev 2's, and the pages it embeds stay Dev 1's. Hiring has no settings
    tab yet; when it gets one, the tab belongs to Hiring's owners.
 5. **ESS is split by module.** A module's self-service screens and endpoints
    belong to its owners: attendance and timesheets to Dev 1 and Dev 3, leave
-   to Dev 2, and profile, documents and requests to Dev 4. The ESS shell
+   to Dev 4, and profile, documents and requests to Dev 2. The ESS shell
    (dashboard, navigation, routes, context, tasks, notifications) is Dev 1's.
    Today the ESS backend (`apps/api/src/applications/hrms/ess/`) and the ESS
    web client (`ess/api/essApi.ts`) are single files that serve every module.
