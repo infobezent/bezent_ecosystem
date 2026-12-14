@@ -1,11 +1,10 @@
+import { useMemo, useState } from 'react';
 import {
-  Avatar,
   Badge,
   Button,
   Card,
   EmptyState,
   Inline,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -21,6 +20,18 @@ import type {
   AssessmentStatus,
   AssessmentType,
 } from '../types/assessment';
+
+export type AssessmentSortField =
+  | 'candidateNumber'
+  | 'candidateName'
+  | 'title'
+  | 'type'
+  | 'jobTitle'
+  | 'dueDate'
+  | 'score'
+  | 'status';
+
+export type AssessmentSortDirection = 'asc' | 'desc';
 
 export interface AssessmentsTableProps {
   assessments: AssessmentAssignment[];
@@ -107,33 +118,122 @@ export function formatDecisionBadge(decision?: AssessmentDecision) {
   }
 }
 
+const SORTABLE_COLUMNS: Array<{ field: AssessmentSortField; label: string }> = [
+  { field: 'candidateNumber', label: 'Candidate ID' },
+  { field: 'candidateName', label: 'Candidate' },
+  { field: 'title', label: 'Assessment' },
+  { field: 'type', label: 'Category' },
+  { field: 'jobTitle', label: 'Job Role' },
+  { field: 'dueDate', label: 'Due Date' },
+  { field: 'score', label: 'Score' },
+  { field: 'status', label: 'Status' },
+];
+
 export function AssessmentsTable({
   assessments,
   loading = false,
   onSelectAssessment,
   onGradeAssessment,
 }: AssessmentsTableProps) {
+  const [sortField, setSortField] = useState<AssessmentSortField>('candidateNumber');
+  const [sortDirection, setSortDirection] = useState<AssessmentSortDirection>('asc');
+
+  const handleSort = (field: AssessmentSortField) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const sortedAssessments = useMemo(() => {
+    const list = [...assessments];
+    list.sort((a, b) => {
+      let comparison = 0;
+      switch (sortField) {
+        case 'candidateNumber':
+          comparison = (a.candidateNumber || '').localeCompare(b.candidateNumber || '', undefined, {
+            numeric: true,
+          });
+          break;
+        case 'candidateName':
+          comparison = (a.candidateName || '').localeCompare(b.candidateName || '');
+          break;
+        case 'title':
+          comparison = (a.title || '').localeCompare(b.title || '');
+          break;
+        case 'type':
+          comparison = formatAssessmentTypeLabel(a.type).localeCompare(
+            formatAssessmentTypeLabel(b.type),
+          );
+          break;
+        case 'jobTitle':
+          comparison = (a.jobTitle || '').localeCompare(b.jobTitle || '');
+          break;
+        case 'dueDate':
+          comparison = (a.dueDate || '').localeCompare(b.dueDate || '');
+          break;
+        case 'score':
+          comparison = (a.score ?? -1) - (b.score ?? -1);
+          break;
+        case 'status':
+          comparison = (a.status || '').localeCompare(b.status || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+    return list;
+  }, [assessments, sortField, sortDirection]);
+
   return (
     <Card>
       <Table hoverable>
         <TableHead>
           <TableRow>
-            <TableHeaderCell>Candidate</TableHeaderCell>
-            <TableHeaderCell>Assessment</TableHeaderCell>
-            <TableHeaderCell>Job Role</TableHeaderCell>
-            <TableHeaderCell>Due &amp; Timeline</TableHeaderCell>
-            <TableHeaderCell>Status</TableHeaderCell>
-            <TableHeaderCell>Score &amp; Result</TableHeaderCell>
-            <TableHeaderCell>Evaluator</TableHeaderCell>
+            {SORTABLE_COLUMNS.map(({ field, label }) => {
+              const isActive = sortField === field;
+              return (
+                <TableHeaderCell
+                  key={field}
+                  aria-sort={
+                    isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    className={`bezent-table-th-sortable ${
+                      isActive ? 'bezent-table-th-sortable--active' : ''
+                    }`}
+                    onClick={() => handleSort(field)}
+                    aria-label={`Sort by ${label} ${
+                      isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span
+                      className={`bezent-table-sort-arrow ${
+                        isActive ? 'bezent-table-sort-arrow--active' : ''
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
+                    </span>
+                  </button>
+                </TableHeaderCell>
+              );
+            })}
             <TableHeaderCell align="right">Actions</TableHeaderCell>
           </TableRow>
         </TableHead>
         {loading ? (
-          <TableSkeleton rows={8} columns={8} label="Loading assessments…" />
-        ) : assessments.length === 0 ? (
+          <TableSkeleton rows={8} columns={9} label="Loading assessments…" />
+        ) : sortedAssessments.length === 0 ? (
           <TableBody>
             <TableRow>
-              <TableCell colSpan={8}>
+              <TableCell colSpan={9}>
                 <EmptyState
                   title="No assessments found"
                   description="Try adjusting your status tab, job filter, or search query."
@@ -144,159 +244,94 @@ export function AssessmentsTable({
           </TableBody>
         ) : (
           <TableBody>
-            {assessments.map((item) => {
-              const initials = item.candidateName
-                .split(' ')
-                .map((n) => n[0])
-                .join('')
-                .slice(0, 2);
+            {sortedAssessments.map((item) => (
+              <TableRow
+                key={item.id}
+                onClick={() => onSelectAssessment(item)}
+                className="bezent-hiring-clickable"
+              >
+                {/* 1. Candidate ID */}
+                <TableCell>
+                  <span className="bezent-table-meta-dim font-mono">#{item.candidateNumber}</span>
+                </TableCell>
 
-              return (
-                <TableRow key={item.id}>
-                  {/* Candidate Info */}
-                  <TableCell>
-                    <Inline align="center" gap="sm">
-                      <Avatar
-                        initials={initials}
-                        size="md"
-                        color={item.candidateAvatarColor || 'blue'}
-                      />
-                      <Stack gap="none">
-                        <span className="bezent-font-semibold bezent-text-sm">
-                          {item.candidateName}
-                        </span>
-                        <span className="bezent-text-xs bezent-text-secondary">
-                          {item.candidateNumber}
-                        </span>
-                      </Stack>
-                    </Inline>
-                  </TableCell>
+                {/* 2. Candidate */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">{item.candidateName}</span>
+                </TableCell>
 
-                  {/* Assessment Title & Platform */}
-                  <TableCell>
-                    <Stack gap="xs">
-                      <span className="bezent-font-semibold bezent-text-sm">{item.title}</span>
-                      <Inline align="center" gap="xs">
-                        <Badge variant="neutral" size="sm">
-                          {formatAssessmentTypeLabel(item.type)}
-                        </Badge>
-                        <span className="bezent-text-xs bezent-text-secondary">
-                          via {item.platform}
-                        </span>
-                      </Inline>
-                      {item.submissionUrl && (
-                        <a
-                          href={item.submissionUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="bezent-text-xs bezent-hiring-link"
+                {/* 3. Assessment */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">{item.title}</span>
+                </TableCell>
+
+                {/* 4. Category */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">
+                    {formatAssessmentTypeLabel(item.type)}
+                  </span>
+                </TableCell>
+
+                {/* 5. Job Role */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">{item.jobTitle}</span>
+                </TableCell>
+
+                {/* 6. Due Date */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">{item.dueDate}</span>
+                </TableCell>
+
+                {/* 7. Score */}
+                <TableCell>
+                  {item.score !== undefined ? (
+                    <span className="bezent-table-meta-title">
+                      {item.score} / {item.maxScore}
+                    </span>
+                  ) : item.status === 'submitted' || item.status === 'under_review' ? (
+                    <Badge variant="warning" size="sm">
+                      Awaiting Grading
+                    </Badge>
+                  ) : (
+                    <span className="bezent-table-meta-dim">—</span>
+                  )}
+                </TableCell>
+
+                {/* 8. Status */}
+                <TableCell>{formatAssessmentStatusBadge(item.status)}</TableCell>
+
+                {/* 9. Actions */}
+                <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                  <Inline gap="xs" align="center" justify="end">
+                    {(item.status === 'submitted' || item.status === 'under_review') &&
+                      onGradeAssessment && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onGradeAssessment(item);
+                          }}
                         >
-                          <BezentIcon name="documents" size={12} />
-                          <span>View Submission Link</span>
-                        </a>
+                          Grade
+                        </Button>
                       )}
-                    </Stack>
-                  </TableCell>
-
-                  {/* Job Role */}
-                  <TableCell>
-                    <Stack gap="none">
-                      <span className="bezent-font-medium bezent-text-sm">{item.jobTitle}</span>
-                      <span className="bezent-text-xs bezent-text-secondary">{item.jobCode}</span>
-                    </Stack>
-                  </TableCell>
-
-                  {/* Due & Timeline */}
-                  <TableCell>
-                    <Stack gap="none">
-                      <span className="bezent-text-xs bezent-font-semibold">
-                        Due: {item.dueDate}
-                      </span>
-                      <span className="bezent-text-xs bezent-text-secondary">
-                        Assigned: {item.assignedDate}
-                      </span>
-                      {item.submittedDate && (
-                        <span className="bezent-text-xs bezent-hiring-success-text">
-                          Submitted: {item.submittedDate}
-                        </span>
-                      )}
-                    </Stack>
-                  </TableCell>
-
-                  {/* Status */}
-                  <TableCell>{formatAssessmentStatusBadge(item.status)}</TableCell>
-
-                  {/* Score & Result */}
-                  <TableCell>
-                    {item.score !== undefined ? (
-                      <Stack gap="none">
-                        <Inline align="center" gap="xs">
-                          <span className="bezent-font-bold bezent-text-base">
-                            {item.score}{' '}
-                            <span className="bezent-text-xs bezent-text-secondary">
-                              / {item.maxScore}
-                            </span>
-                          </span>
-                          {formatDecisionBadge(item.decision)}
-                        </Inline>
-                        {item.evaluatedDate && (
-                          <span className="bezent-text-xs bezent-text-secondary">
-                            Evaluated {item.evaluatedDate}
-                          </span>
-                        )}
-                      </Stack>
-                    ) : item.status === 'submitted' || item.status === 'under_review' ? (
-                      <Badge variant="warning" size="sm">
-                        Awaiting Grading
-                      </Badge>
-                    ) : (
-                      <span className="bezent-text-xs bezent-text-secondary">—</span>
-                    )}
-                  </TableCell>
-
-                  {/* Evaluator */}
-                  <TableCell>
-                    {item.evaluatorName ? (
-                      <Stack gap="none">
-                        <span className="bezent-text-xs bezent-font-medium">
-                          {item.evaluatorName}
-                        </span>
-                        {item.evaluatorRole && (
-                          <span className="bezent-text-xs bezent-text-secondary">
-                            {item.evaluatorRole}
-                          </span>
-                        )}
-                      </Stack>
-                    ) : (
-                      <span className="bezent-text-xs bezent-text-secondary">Unassigned</span>
-                    )}
-                  </TableCell>
-
-                  {/* Actions */}
-                  <TableCell align="right">
-                    <Inline gap="xs" align="center" justify="end">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => onSelectAssessment(item)}
-                      >
-                        View Details
-                      </Button>
-                      {(item.status === 'submitted' || item.status === 'under_review') &&
-                        onGradeAssessment && (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => onGradeAssessment(item)}
-                          >
-                            Grade
-                          </Button>
-                        )}
-                    </Inline>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+                    <button
+                      type="button"
+                      className="bezent-table-action-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectAssessment(item);
+                      }}
+                      title="View Details"
+                      aria-label="View Details"
+                    >
+                      <BezentIcon name="view" size={16} />
+                    </button>
+                  </Inline>
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         )}
       </Table>
