@@ -476,26 +476,40 @@ export class AiPolicyParserService {
         const model = resolveGeminiModel(cfg.model);
         const thinking = geminiThinkingConfig(model);
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const allFieldCatalog = input.targetModule ? { [module]: fields } : MODULE_FIELDS;
         const prompt = [
-          'Extract HR policy configuration values into strict JSON.',
-          `Target module: "${module}" (${MODULE_LABELS[module]}).`,
-          'Allowed fields:',
-          JSON.stringify(fields),
-          'Return ONLY valid JSON: { "summary": string, "changes": [{ "key": string, "value": string|number|boolean, "reason": string }] }.',
-          'Only include fields explicitly supported by the policy text. Do not invent values.',
-          '',
-          `Policy (${input.fileName ?? 'uploaded text'}):`,
-          resolvedText.slice(0, 20000),
+          'Extract HR policy configuration values into strict JSON from the provided policy document.',
+          input.targetModule
+            ? `Target module: "${module}" (${MODULE_LABELS[module]}).`
+            : 'Choose the single best-matching module from: "hiring", "leave", "attendance", "workforce" that has the clearest numeric/rule settings in the document.',
+          'Allowed fields per module:',
+          JSON.stringify(allFieldCatalog),
+          'Return ONLY valid JSON: { "module": "hiring"|"leave"|"attendance"|"workforce", "summary": string, "changes": [{ "key": string, "value": string|number|boolean, "reason": string }] }.',
+          'Only include fields explicitly supported by the policy text or tables. Do not invent values.',
+          ...(input.fileBase64
+            ? [`Policy file: ${input.fileName ?? 'policy.pdf'}`]
+            : [`Policy (${input.fileName ?? 'uploaded text'}):`, resolvedText.slice(0, 20000)]),
         ].join('\n');
+
+        const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
+          [{ text: prompt }];
+        if (input.fileBase64) {
+          parts.push({
+            inlineData: {
+              mimeType: 'application/pdf',
+              data: input.fileBase64,
+            },
+          });
+        }
 
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            contents: [{ role: 'user', parts }],
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 1024,
+              maxOutputTokens: 2048,
               responseMimeType: 'application/json',
               ...(thinking ? { thinkingConfig: thinking } : {}),
             },
@@ -507,10 +521,18 @@ export class AiPolicyParserService {
           const { text } = readGeminiAnswer(data);
           if (text) {
             const parsed = JSON.parse(text) as {
+              module?: string;
               summary?: string;
               changes?: Array<{ key?: string; value?: unknown; reason?: string }>;
             };
-            const fieldMap = new Map(fields.map((f) => [f.key, f]));
+            const chosenModule: PolicyTargetModule =
+              parsed.module === 'hiring' ||
+              parsed.module === 'leave' ||
+              parsed.module === 'attendance' ||
+              parsed.module === 'workforce'
+                ? parsed.module
+                : module;
+            const fieldMap = new Map(MODULE_FIELDS[chosenModule].map((f) => [f.key, f]));
             const validChanges: PolicySettingChange[] = [];
             for (const c of parsed.changes ?? []) {
               if (!c.key) continue;
@@ -530,12 +552,12 @@ export class AiPolicyParserService {
             }
             if (validChanges.length > 0) {
               return {
-                module,
-                moduleLabel: MODULE_LABELS[module],
+                module: chosenModule,
+                moduleLabel: MODULE_LABELS[chosenModule],
                 summary:
                   typeof parsed.summary === 'string' && parsed.summary.trim()
                     ? parsed.summary.trim()
-                    : `Extracted ${validChanges.length} setting(s) for ${MODULE_LABELS[module]}.`,
+                    : `Extracted ${validChanges.length} setting(s) for ${MODULE_LABELS[chosenModule]}.`,
                 source: 'gemini',
                 changes: validChanges,
               };
