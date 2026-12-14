@@ -1,3 +1,4 @@
+import { formatBalance } from '../../leave/components/leaveDisplay';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -82,16 +83,21 @@ export function EssLeavePage({
     try {
       const [leaveData, approvalData] = await Promise.all([
         essLeaveApi.getLeave(),
-        essLeaveApi.getLeaveApprovals().catch(() => [] as EssLeaveApprovalItem[]),
+        essLeaveApi.getLeaveApprovals().catch(() => {
+          toast.danger('Team approvals could not be loaded. Reload to try again.');
+          return [] as EssLeaveApprovalItem[];
+        }),
       ]);
       setWorkspace(leaveData);
       setApprovals(approvalData);
+      // The ledger is re-read the next time it is opened.
+      setTransactions(initialTransactions ?? []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load leave workspace');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast, initialTransactions]);
 
   useEffect(() => {
     if (initialWorkspace === undefined) {
@@ -117,7 +123,11 @@ export function EssLeavePage({
     setDecisionLoadingId(item.approvalId);
     try {
       await essLeaveApi.approveLeave(item.approvalId);
-      toast.success(`Approved ${item.employeeName}'s leave request.`);
+      toast.success(
+        item.purpose === 'cancellation'
+          ? `Approved ${item.employeeName}'s cancellation.`
+          : `Approved ${item.employeeName}'s leave request.`,
+      );
       await load();
     } catch (err: unknown) {
       toast.danger(err instanceof Error ? err.message : 'Failed to approve leave');
@@ -131,7 +141,11 @@ export function EssLeavePage({
     setDecisionLoadingId(rejectTarget.approvalId);
     try {
       await essLeaveApi.rejectLeave(rejectTarget.approvalId, rejectComment.trim());
-      toast.success(`Rejected ${rejectTarget.employeeName}'s leave request.`);
+      toast.success(
+        rejectTarget.purpose === 'cancellation'
+          ? `Rejected the cancellation. ${rejectTarget.employeeName}'s leave stays booked.`
+          : `Rejected ${rejectTarget.employeeName}'s leave request.`,
+      );
       setRejectTarget(null);
       setRejectComment('');
       await load();
@@ -146,8 +160,12 @@ export function EssLeavePage({
     if (!confirmCancelRequest) return;
     setCancellingId(confirmCancelRequest.id);
     try {
-      await essLeaveApi.cancelLeave(confirmCancelRequest.id);
-      toast.success('Leave request cancelled successfully.');
+      const result = await essLeaveApi.cancelLeave(confirmCancelRequest.id);
+      toast.success(
+        result?.status === 'cancellation_pending'
+          ? 'Cancellation sent for approval. The leave stays booked until then.'
+          : 'Leave request cancelled successfully.',
+      );
       setConfirmCancelRequest(null);
       await load();
     } catch (err: unknown) {
@@ -174,7 +192,12 @@ export function EssLeavePage({
 
     const approvedLeaves = Number(
       requests
-        .filter((r) => r.status === 'approved')
+        .filter(
+          (r) =>
+            (r.status === 'approved' || r.status === 'cancellation_pending') &&
+            (!workspace?.cycle ||
+              (r.startDate >= workspace.cycle.start && r.startDate <= workspace.cycle.end)),
+        )
         .reduce((sum, r) => sum + (r.totalDays ?? 0), 0)
         .toFixed(1),
     );
@@ -262,7 +285,11 @@ export function EssLeavePage({
 
         {/* ── KPI Overview: 4 Compact Indicators ── */}
         <LeaveKpiStrip
-          availableBalance={kpis.availableBalance}
+          availableBalance={
+            workspace.balancePrecision
+              ? formatBalance(kpis.availableBalance, workspace.balancePrecision)
+              : kpis.availableBalance
+          }
           leaveTaken={kpis.leaveTaken}
           pendingRequests={kpis.pendingRequests}
           approvedLeaves={kpis.approvedLeaves}
@@ -295,7 +322,12 @@ export function EssLeavePage({
                     <TableCell>
                       <strong>{item.employeeName}</strong>
                     </TableCell>
-                    <TableCell>{item.leaveTypeName}</TableCell>
+                    <TableCell>
+                      {item.leaveTypeName}{' '}
+                      {item.purpose === 'cancellation' && (
+                        <Badge variant="warning">Cancellation request</Badge>
+                      )}
+                    </TableCell>
                     <TableCell>{formatRangeLabel(item.startDate, item.endDate)}</TableCell>
                     <TableCell>{item.totalDays} day(s)</TableCell>
                     <TableCell>{item.reason}</TableCell>
@@ -307,7 +339,7 @@ export function EssLeavePage({
                           loading={decisionLoadingId === item.approvalId}
                           onClick={() => handleApprove(item)}
                         >
-                          Approve
+                          {item.purpose === 'cancellation' ? 'Approve cancellation' : 'Approve'}
                         </Button>
                         <Button
                           variant="danger"
@@ -315,7 +347,7 @@ export function EssLeavePage({
                           disabled={decisionLoadingId === item.approvalId}
                           onClick={() => setRejectTarget(item)}
                         >
-                          Reject
+                          {item.purpose === 'cancellation' ? 'Keep leave' : 'Reject'}
                         </Button>
                       </Inline>
                     </TableCell>
@@ -328,7 +360,11 @@ export function EssLeavePage({
 
         {/* ── Two-Column Main Content: Leave Balances & Upcoming Leaves ── */}
         <div className="ess-leave-main-grid">
-          <LeaveBalancesCard balances={workspace.balances} onOpenLedger={handleOpenLedger} />
+          <LeaveBalancesCard
+            balances={workspace.balances}
+            precision={workspace.balancePrecision}
+            onOpenLedger={handleOpenLedger}
+          />
           <UpcomingLeavesCard
             requests={workspace.requests}
             onSelectRequest={(req) => setSelectedRequest(req)}
@@ -350,6 +386,7 @@ export function EssLeavePage({
         onClose={() => setApplyOpen(false)}
         balances={workspace.balances}
         existingRequests={workspace.requests}
+        precision={workspace.balancePrecision}
         holidays={workspace.holidays}
         onSuccess={load}
       />
@@ -362,6 +399,7 @@ export function EssLeavePage({
         isOpen={ledgerOpen}
         onClose={() => setLedgerOpen(false)}
         transactions={transactions}
+        precision={workspace.balancePrecision}
         loading={ledgerLoading}
       />
 

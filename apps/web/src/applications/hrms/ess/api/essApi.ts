@@ -1,3 +1,4 @@
+import type { BalancePrecision } from '../../settings/leave/types/settings.types';
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
 import type { EssAttendanceRecord, EssTodayAttendance } from './essAttendanceApi';
@@ -129,6 +130,7 @@ export interface EssDashboardData {
   monthlyAttendance: EssMonthlyAttendanceSnapshot;
   dailyBriefing: EssDailyBriefing;
   leaveBalances: EssLeaveBalanceItem[];
+  leaveBalancePrecision?: BalancePrecision;
   nextApprovedLeave?: string | null;
   pendingRequestsCount: number;
   assignedTasksCount: number;

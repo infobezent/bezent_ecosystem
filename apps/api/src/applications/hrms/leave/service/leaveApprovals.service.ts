@@ -73,7 +73,7 @@ export class LeaveApprovalsService {
     private readonly repo: LeaveApprovalsRepository = leaveApprovalsRepository,
     private readonly leaveRepo: Pick<
       LeaveRepository,
-      'decide' | 'escalate' | 'markSlaBreached' | 'findRequest'
+      'decide' | 'escalate' | 'markSlaBreached' | 'findRequest' | 'findLockedPeriodOverlapping'
     > = leaveRepository,
     private readonly audit: Pick<AuditService, 'logEvent'> = auditService,
   ) {}
@@ -233,20 +233,22 @@ export class LeaveApprovalsService {
       isApplicantHr,
     });
     const first = plan.steps.find((s) => s.action === 'pending');
+    const approverIds = first?.approverEmployeeId
+      ? [first.approverEmployeeId]
+      : first?.approverRoleId
+        ? ((await this.repo.getEmployeeIdsForRole?.(tenantId, companyId, first.approverRoleId)) ??
+          [])
+        : [];
     return {
       steps: plan.steps.map((s) => ({ ...s, purpose: 'approval' as const })),
       autoApprove: plan.autoApprove,
-      notifications: first?.approverEmployeeId
-        ? [
-            {
-              employeeId: first.approverEmployeeId,
-              title: 'Leave approval required',
-              message: `A leave request of ${totalDays} day(s) is awaiting your approval.`,
-              type: 'action_required',
-              link: '/ess/leave',
-            },
-          ]
-        : [],
+      notifications: approverIds.map((employeeId) => ({
+        employeeId,
+        title: 'Leave approval required',
+        message: `A leave request of ${totalDays} day(s) is awaiting your approval.`,
+        type: 'action_required' as const,
+        link: '/ess/leave',
+      })),
     };
   }
 
@@ -375,6 +377,21 @@ export class LeaveApprovalsService {
       !(workflow.allowSelfApprovalForHr && actor.isHrOverride)
     ) {
       throw new ForbiddenError('You cannot decide your own leave request.');
+    }
+
+    if (decision === 'approved' && !actor.isHrOverride) {
+      const locked = await this.leaveRepo.findLockedPeriodOverlapping?.(
+        tenantId,
+        companyId,
+        request.startDate,
+        request.endDate,
+      );
+      if (locked) {
+        throw new BadRequestError(
+          `The attendance period ${locked.periodCode} is locked for payroll. Ask HR to decide this request.`,
+          'LEAVE_PAYROLL_LOCKED',
+        );
+      }
     }
 
     const outcome = await this.leaveRepo.decide({

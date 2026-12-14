@@ -208,20 +208,28 @@ export class ModuleService {
   }
 
   /** Every module enabled for a company, from effective entitlements and company ceilings. Suspended tenants get none. */
-  async getEnabledModules(tenantId: string, companyId: string): Promise<Set<ModuleCode>> {
+  async getEnabledModules(
+    tenantId: string,
+    companyId: string,
+    resolve: (
+      appCode: ApplicationCode,
+    ) => ReturnType<typeof effectiveEntitlementService.resolveEffectiveEntitlements> = (appCode) =>
+      effectiveEntitlementService.resolveEffectiveEntitlements(tenantId, appCode, companyId),
+  ): Promise<Set<ModuleCode>> {
     const enabled = new Set<ModuleCode>();
-    const tenant = await this.tenantRepo.findById(tenantId);
+    const [tenant, records] = await Promise.all([
+      this.tenantRepo.findById(tenantId),
+      this.repo.listByTenant(tenantId),
+    ]);
     if (!tenant || tenant.status === 'suspended') {
       return enabled;
     }
 
-    const records = await this.repo.listByTenant(tenantId);
-    for (const item of MODULE_CATALOG) {
-      const eff = await effectiveEntitlementService.resolveEffectiveEntitlements(
-        tenantId,
-        item.code as unknown as ApplicationCode,
-        companyId,
-      );
+    const resolved = await Promise.all(
+      MODULE_CATALOG.map((item) => resolve(item.code as unknown as ApplicationCode)),
+    );
+    for (const [index, item] of MODULE_CATALOG.entries()) {
+      const eff = resolved[index]!;
       if (eff.isEntitled) {
         const companyRecord =
           records.find((r) => r.moduleCode === item.code && r.companyId === companyId) ?? null;

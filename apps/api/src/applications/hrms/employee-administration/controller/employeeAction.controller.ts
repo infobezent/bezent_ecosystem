@@ -166,4 +166,20 @@ export class EmployeeActionController {
       next(err);
     }
   };
+
+  approveRelease = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = requireContext(req);
+      const approved = await this.service.approveRelease(
+        tenantId,
+        companyId,
+        requireActionId(req),
+        req.body,
+        UNAUTHENTICATED_ACTOR,
+      );
+      res.json({ data: approved });
+    } catch (err) {
+      next(err);
+    }
+  };
 }

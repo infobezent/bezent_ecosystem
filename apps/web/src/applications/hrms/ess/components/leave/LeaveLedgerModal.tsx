@@ -1,3 +1,5 @@
+import type { BalancePrecision } from '../../../settings/leave/types/settings.types';
+import { formatBalance } from '../../../leave/components/leaveDisplay';
 import {
   Badge,
   Button,
@@ -19,6 +21,7 @@ export interface LeaveLedgerModalProps {
   onClose: () => void;
   transactions: EssLeaveTransactionItem[];
   loading: boolean;
+  precision?: BalancePrecision;
 }
 
 /**
@@ -29,6 +32,7 @@ export function LeaveLedgerModal({
   onClose,
   transactions,
   loading,
+  precision,
 }: LeaveLedgerModalProps) {
   return (
     <Modal
@@ -72,7 +76,7 @@ export function LeaveLedgerModal({
                     {txn.direction === 'credit' ? `+${txn.days}` : `-${txn.days}`}
                   </Badge>
                 </TableCell>
-                <TableCell align="right">{txn.runningBalance}</TableCell>
+                <TableCell align="right">{formatBalance(txn.runningBalance, precision)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

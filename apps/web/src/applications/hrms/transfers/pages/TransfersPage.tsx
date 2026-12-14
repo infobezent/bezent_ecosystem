@@ -11,6 +11,7 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import {
   applyEmployeeAction,
+  approveEmployeeActionRelease,
   cancelEmployeeAction,
   fetchEmployeeActions,
   fetchOrganizationMasters,
@@ -231,14 +232,27 @@ export function TransfersPage({
         'Transfer updated',
       );
       reload();
-    } catch {
-      // Local optimistic update
-      setItems((prev) =>
-        prev.map((item) => (item.id === action.id ? { ...item, status: 'applied' } : item)),
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'The transfer could not be applied.',
+        'Not completed',
       );
+    }
+  };
+
+  // Releasing manager sign-off (Workforce Settings → Transfers & Lifecycle)
+  const handleApproveRelease = async (action: EmployeeActionListItem) => {
+    try {
+      await approveEmployeeActionRelease(action.id, action.version);
       toast.success(
-        `${actionTypeLabel(action.actionType)} applied to ${action.employeeName}.`,
+        `Release approved for ${action.employeeName}. The transfer can now be applied.`,
         'Transfer updated',
+      );
+      reload();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'The release could not be approved.',
+        'Not completed',
       );
     }
   };
@@ -251,16 +265,11 @@ export function TransfersPage({
       await cancelEmployeeAction(action.id, action.version, reason.trim() || undefined);
       toast.success(`Transfer for ${action.employeeName} was cancelled.`, 'Transfer updated');
       reload();
-    } catch {
-      // Local optimistic update
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === action.id
-            ? { ...item, status: 'cancelled', cancellationReason: reason.trim() }
-            : item,
-        ),
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'The transfer could not be cancelled.',
+        'Not completed',
       );
-      toast.success(`Transfer for ${action.employeeName} was cancelled.`, 'Transfer updated');
     }
   };
 
@@ -561,6 +570,7 @@ export function TransfersPage({
           onRetry={reload}
           onOpenAction={(id) => setDetailActionId(id)}
           onApplyAction={handleApplyAction}
+          onApproveRelease={handleApproveRelease}
           onCancelAction={handleCancelAction}
           onOpenEmployee={(id) => navigate(employeeProfilePath(id))}
           onInitiateTransfer={() => setIsNewModalOpen(true)}

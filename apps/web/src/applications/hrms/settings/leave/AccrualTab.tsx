@@ -36,6 +36,7 @@ import type {
   YearEndPreview,
   YearEndRun,
 } from './types/leaveAdmin.types';
+import { leaveOperationsApi } from '../../leave/api/leaveOperationsApi';
 
 export interface AccrualTabProps {
   canManage?: boolean;
@@ -530,10 +531,21 @@ function YearEndPanel({ canManage }: { canManage: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
+
+  // Start on the previous leave year, whatever month the company's year begins in.
+  useEffect(() => {
+    leaveOperationsApi
+      .yearEnd()
+      .then(({ cycle }) =>
+        setCycleStart(`${Number(cycle.start.slice(0, 4)) - 1}${cycle.start.slice(4)}`),
+      )
+      .catch(() => undefined);
+  }, []);
 
   const loadRuns = useCallback(async () => {
     try {
-      setRuns(await accrualApi.runs());
+      setRuns((await accrualApi.runs()).filter((r) => r.status === 'committed'));
     } catch {
       setRuns([]);
     }
@@ -547,7 +559,12 @@ function YearEndPanel({ canManage }: { canManage: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      setPreview(await accrualApi.preview(cycleStart));
+      const [result, view] = await Promise.all([
+        accrualApi.preview(cycleStart),
+        leaveOperationsApi.yearEnd(cycleStart).catch(() => null),
+      ]);
+      setNames(Object.fromEntries((view?.rows ?? []).map((r) => [r.employeeId, r.employeeName])));
+      setPreview(result);
     } catch (err) {
       setError(errorText(err, 'Failed to preview'));
       setPreview(null);
@@ -584,8 +601,8 @@ function YearEndPanel({ canManage }: { canManage: boolean }) {
         <Stack gap="none">
           <CardTitle>Year-End Processing</CardTitle>
           <CardDescription>
-            Each leave year closes automatically after it ends. Preview it any time; closing early
-            by hand needs the year-end permission.
+            Preview a leave year at any time. Once it has ended, someone with the year-end
+            permission closes it to carry balances forward.
           </CardDescription>
         </Stack>
         {message && (
@@ -647,7 +664,7 @@ function YearEndPanel({ canManage }: { canManage: boolean }) {
                 <TableBody>
                   {preview.rows.slice(0, 100).map((r) => (
                     <TableRow key={`${r.employeeId}-${r.leaveTypeId}`}>
-                      <TableCell>{r.employeeId}</TableCell>
+                      <TableCell>{names[r.employeeId] ?? r.employeeId}</TableCell>
                       <TableCell>{r.leaveTypeName}</TableCell>
                       <TableCell>{r.available}</TableCell>
                       <TableCell>{r.encash}</TableCell>
@@ -680,8 +697,7 @@ function YearEndPanel({ canManage }: { canManage: boolean }) {
               <CardDescription key={run.id}>
                 {run.cycleStartDate} to {run.cycleEndDate} · {run.summary.balances ?? 0} balance(s)
                 · {run.summary.carriedForward ?? 0} carried · {run.summary.lapsed ?? 0} lapsed ·{' '}
-                {run.summary.encashed ?? 0} encashed ·{' '}
-                {run.createdByUserId === 'system' ? 'automatic' : 'manual'}
+                {run.summary.encashed ?? 0} encashed
               </CardDescription>
             ))}
           </Stack>

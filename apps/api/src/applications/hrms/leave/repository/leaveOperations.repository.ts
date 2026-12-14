@@ -396,6 +396,7 @@ export class LeaveOperationsRepository {
         level: leaveRequestApprovals.level,
         action: leaveRequestApprovals.action,
         approverEmployeeId: leaveRequestApprovals.approverEmployeeId,
+        approverRoleId: leaveRequestApprovals.approverRoleId,
         approverFirst: approver.firstName,
         approverLast: approver.lastName,
         approverRoleName: roles.name,

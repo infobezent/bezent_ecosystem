@@ -124,3 +124,21 @@ describe('leaveUtils', () => {
     expect(findOverlappingRequest('2026-11-13', '2026-11-15', existing)).toBeNull();
   });
 });
+
+describe('findOverlappingRequest with half days', () => {
+  const half = {
+    startDate: '2026-11-09',
+    endDate: '2026-11-09',
+    status: 'pending' as const,
+    session: 'first_half' as const,
+  } as Parameters<typeof findOverlappingRequest>[2][number];
+
+  it('lets the other half of the same date be requested', () => {
+    expect(findOverlappingRequest('2026-11-09', '2026-11-09', [half], 'second_half')).toBeNull();
+  });
+
+  it('still blocks the same half and a full day', () => {
+    expect(findOverlappingRequest('2026-11-09', '2026-11-09', [half], 'first_half')).toBe(half);
+    expect(findOverlappingRequest('2026-11-09', '2026-11-09', [half])).toBe(half);
+  });
+});

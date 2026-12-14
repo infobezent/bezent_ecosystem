@@ -6,7 +6,12 @@ import {
   type NewEmployeeClearanceItem,
   employeeActionHistory,
   employeeActions,
+  employeeDocuments,
+  employeeLeaveBalances,
+  employeeLeaveRequests,
   employees,
+  hrmsShiftAssignments,
+  leaveRequestApprovals,
   type NewEmployeeAction,
   type NewEmployeeActionHistory,
 } from '../../../../db/schema.js';
@@ -105,6 +110,7 @@ export class EmployeeActionRepository {
       reason: row.reason,
       changes: changeSet.changes,
       requestDate: changeSet.requestDate ?? null,
+      policy: changeSet.policy ?? null,
       requestedBy: row.requestedBy,
       cancellationReason: row.cancellationReason,
       appliedAt: row.appliedAt,
@@ -179,6 +185,111 @@ export class EmployeeActionRepository {
         ),
       );
     return Number(row?.total ?? 0);
+  }
+
+  /** Unused leave days (total - used - pending) across the employee's current-year balances. */
+  async unusedLeaveDays(tenantId: string, companyId: string, employeeId: string, today: string) {
+    const rows = await getDb()
+      .select({
+        total: employeeLeaveBalances.totalDays,
+        used: employeeLeaveBalances.usedDays,
+        pending: employeeLeaveBalances.pendingDays,
+      })
+      .from(employeeLeaveBalances)
+      .where(
+        and(
+          eq(employeeLeaveBalances.tenantId, tenantId),
+          eq(employeeLeaveBalances.companyId, companyId),
+          eq(employeeLeaveBalances.employeeId, employeeId),
+          lte(employeeLeaveBalances.cycleStartDate, today),
+          gte(employeeLeaveBalances.cycleEndDate, today),
+        ),
+      );
+    return rows.reduce(
+      (sum, r) => sum + Math.max(0, Number(r.total) - Number(r.used) - Number(r.pending)),
+      0,
+    );
+  }
+
+  /** Ends the employee's personal shift assignments so department/location shifts apply. */
+  async endEmployeeShiftAssignments(
+    executor: DbExecutor,
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    endDate: string,
+  ): Promise<number> {
+    const result = await executor
+      .update(hrmsShiftAssignments)
+      .set({ effectiveEndDate: endDate, isActive: false })
+      .where(
+        and(
+          eq(hrmsShiftAssignments.tenantId, tenantId),
+          eq(hrmsShiftAssignments.companyId, companyId),
+          eq(hrmsShiftAssignments.assignmentScope, 'employee'),
+          eq(hrmsShiftAssignments.employeeId, employeeId),
+          eq(hrmsShiftAssignments.isActive, true),
+        ),
+      );
+    return affectedRows(result);
+  }
+
+  /** Re-points open leave approvals from the previous manager to the new one. */
+  async reassignLeaveApprover(
+    executor: DbExecutor,
+    tenantId: string,
+    companyId: string,
+    fromManagerId: string,
+    toManagerId: string,
+    employeeId: string,
+  ): Promise<number> {
+    const pendingIds = (
+      await executor
+        .select({ id: leaveRequestApprovals.id, requestId: leaveRequestApprovals.requestId })
+        .from(leaveRequestApprovals)
+        .where(
+          and(
+            eq(leaveRequestApprovals.tenantId, tenantId),
+            eq(leaveRequestApprovals.companyId, companyId),
+            eq(leaveRequestApprovals.approverEmployeeId, fromManagerId),
+            inArray(leaveRequestApprovals.action, ['pending', 'waiting']),
+          ),
+        )
+    ).map((r) => r.id);
+    if (pendingIds.length === 0) return 0;
+    const own = await executor
+      .select({ id: leaveRequestApprovals.id })
+      .from(leaveRequestApprovals)
+      .innerJoin(
+        employeeLeaveRequests,
+        eq(employeeLeaveRequests.id, leaveRequestApprovals.requestId),
+      )
+      .where(
+        and(
+          inArray(leaveRequestApprovals.id, pendingIds),
+          eq(employeeLeaveRequests.employeeId, employeeId),
+        ),
+      );
+    const ids = own.map((r) => r.id);
+    if (ids.length === 0) return 0;
+    await executor
+      .update(leaveRequestApprovals)
+      .set({ approverEmployeeId: toManagerId })
+      .where(inArray(leaveRequestApprovals.id, ids));
+    return ids.length;
+  }
+
+  /** Records a generated HR letter in the employee's document folder. */
+  async insertLetterDocument(
+    executor: DbExecutor,
+    row: { id: string; tenantId: string; companyId: string; employeeId: string; name: string },
+  ): Promise<void> {
+    await executor.insert(employeeDocuments).values({
+      ...row,
+      documentName: row.name,
+      category: 'tax_other',
+      status: 'verified',
+    });
   }
 
   async insertClearanceItems(

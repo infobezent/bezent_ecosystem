@@ -15,7 +15,8 @@ const fullName = (first: string | null, last: string | null) =>
   `${first ?? ''} ${last ?? ''}`.trim();
 
 /** Rows audited per event source; the merged trail is capped by the service. */
-const AUDIT_SOURCE_LIMIT = 500;
+// One past the report's row cap, so a cut-off source is reported as truncated.
+const AUDIT_SOURCE_LIMIT = 1001;
 
 export interface ApprovalDecisionRow {
   approverKey: string;
