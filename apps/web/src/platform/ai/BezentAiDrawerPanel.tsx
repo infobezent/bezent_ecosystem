@@ -493,7 +493,7 @@ export function BezentAiConversationView({
           aria-label="Upload policy file"
         />
         <UtilityIconAction
-          icon="upload"
+          icon="add"
           label="Upload policy to configure settings"
           onClick={() => {
             const el = (fileInputRef as { current: HTMLInputElement | null })?.current;
@@ -511,11 +511,12 @@ export function BezentAiConversationView({
           type="submit"
           variant="primary"
           size="sm"
+          aria-label="Send"
+          title="Send"
+          className="bezent-ai-drawer__send"
           disabled={pending || !input.trim()}
           leftIcon={<BezentIcon name="send" size={15} color="currentColor" />}
-        >
-          Send
-        </Button>
+        />
       </form>
       <p className="bezent-ai-drawer__footnote">
         Role-scoped help · BEZENT AI never sees employee records.
