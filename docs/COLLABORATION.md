@@ -49,80 +49,102 @@ Developers do **not** commit directly to main or develop.
 Ownership = **primary reviewer + maintainer + conflict resolver** for that
 area. It does not mean exclusive commit rights. Cross-domain work
 (e.g. full-stack feature slices) is expected and done through PR review.
-The split below is recorded in
-[ADR-025](architecture/ADRs.md#adr-025) and AGENTS.md Article 20.
+
+**One owner per HRMS module.** A module's owner owns it end to end: admin
+screens, ESS screens, its HR Settings tab, backend and tests. This is
+recorded in [ADR-025](architecture/ADRs.md#adr-025) and AGENTS.md Article 20.
+
+### Module owners
+
+| Module          | Owner       | Includes                                                                                                                                                                             |
+| --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Workforce       | Developer 2 | Directory and employees, onboarding, transfers, promotions, offboarding, records, documents, milestones, Workforce overview; Workforce Settings; ESS profile, documents and requests |
+| Hiring          | Developer 3 | Recruitment                                                                                                                                                                          |
+| Leave           | Developer 3 | Leave, Leave Settings, ESS leave screens                                                                                                                                             |
+| Attendance      | Developer 4 | Attendance, Attendance Settings, ESS attendance and timesheet screens                                                                                                                |
+| Shifts          | Developer 4 | Shift definitions, assignments and rosters                                                                                                                                           |
+| Organization    | Developer 1 | Departments, designations, job levels and grades, locations                                                                                                                          |
+| HR Settings hub | Developer 1 | Settings shell, form engine, templates                                                                                                                                               |
+
+**Next modules:** Developer 2: Documents, Employee Requests ·
+Developer 3: Dashboard, Reports · Developer 4: Timesheets.
+
+**Not assigned yet:** Payroll, Performance, Learning, Career Paths,
+Compensation, Benefits, Assets, Standard Operations. The PR that starts a
+module names its owner here, in AGENTS.md Article 20 and in CODEOWNERS.
 
 ### Developer 1 — Platform & Architecture
 
-**Primary areas:**
-
-| Path                                                                 | Description                                                |
-| -------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `apps/api/src/app/`                                                  | API bootstrap, server, middleware                          |
-| `apps/api/src/db/`                                                   | Drizzle schema, migrations, connection                     |
-| `apps/api/src/platform/`                                             | Auth, tenants, companies, users, RBAC, audit, AI, email    |
-| `apps/api/src/administration/`                                       | Tenant administration backend                              |
-| `apps/api/src/shared/`                                               | Shared backend utilities/types                             |
-| `apps/web/src/administration/`                                       | Super-admin and tenant-admin consoles                      |
-| `apps/{web,api}/src/applications/hrms/settings/`                     | HRMS Settings, frontend and backend                        |
-| `apps/web/src/applications/hrms/{navigation,routes,api,components}/` | Shared HRMS wiring: nav catalog, routes, shared API client |
-| `apps/api/src/applications/hrms/{routes,__tests__}/`                 | Shared HRMS API routes and cross-domain tests              |
-| `.github/`                                                           | CI, CODEOWNERS, PR template                                |
+| Path                                                                                      | Description                                              |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `apps/api/src/app/`                                                                       | API bootstrap, server, middleware                        |
+| `apps/api/src/db/`                                                                        | Drizzle schema, migrations, connection                   |
+| `apps/api/src/platform/`                                                                  | Auth, tenants, companies, users, RBAC, audit, AI, email  |
+| `apps/api/src/administration/`, `apps/web/src/administration/`                            | Tenant and super-admin consoles                          |
+| `apps/web/src/applications/{company-admin,super-admin}/`                                  | Company-admin and super-admin workspaces                 |
+| `apps/web/src/applications/hrms/settings/{pages,forms,templates,context,general}/`        | Settings hub, Organization pages, form engine            |
+| `apps/api/src/applications/hrms/settings/forms/`                                          | Form engine backend                                      |
+| `apps/web/src/applications/hrms/{navigation,routes,api,components}/`                      | Shared HRMS wiring: nav catalog, routes, shared client   |
+| ESS shell: `hrms/ess/{routes,navigation,context,api}`, ESS dashboard, `apps/api/.../ess/` | ESS shell and the ESS backend, which serves every module |
+| `apps/api/src/applications/hrms/{routes,__tests__}/`                                      | Shared HRMS API routes and cross-module tests            |
+| `.github/`                                                                                | CI, CODEOWNERS, PR template                              |
 
 Primary reviewer for **every** schema and migration change, whoever writes it.
 
-### Developer 2 — HRMS People & Talent
+### Developer 2 — Workforce
 
-**Primary areas** — each domain in both `apps/web/src/applications/hrms/`
-and `apps/api/src/applications/hrms/` where it exists:
+| Path                                                                                                                                         | Description            |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `hrms/{employees,employee-administration,onboarding,offboarding,transfers,promotions,records,documents,milestones,overview}/` (web)          | Workforce screens      |
+| `hrms/{employees,employee-administration,workforce,onboarding,documents,milestones}/` (api)                                                  | Workforce backend      |
+| `hrms/settings/{workforce,administration,milestones}/`, Workforce Settings files in `settings/{api,types}/`, api `hrms/settings/onboarding/` | Workforce Settings     |
+| ESS profile, documents and requests screens                                                                                                  | Workforce self-service |
 
-| Domain                                              | Notes                                  |
-| --------------------------------------------------- | -------------------------------------- |
-| `recruitment`, `onboarding`, `offboarding`          | Hiring and joining/leaving workflows   |
-| `employees`, `employee-administration`, `workforce` | Employee records, directory, lifecycle |
-| `records`, `documents`                              | Employee folders and documents         |
-| `promotions`, `transfers`, `milestones`             | Lifecycle events                       |
-| `overview`                                          | HRMS overview dashboard                |
-| `ess`                                               | Shared with Developer 4 (see below)    |
+### Developer 3 — Frontend Foundation, Hiring & Leave
 
-**Future domains:** Performance · Learning · Career · Assets
+| Path                                                                   | Description                                                     |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `apps/web/src/design-system/`                                          | Design system (tokens, components, icons, HRMS module CSS)      |
+| `apps/web/src/layouts/`                                                | AppShell, TopNav, LeftSidebar, RightRail, BottomBar             |
+| `apps/web/src/platform/`                                               | Global search, notifications, approvals, tasks, calendar, notes |
+| `apps/web/src/shared/`                                                 | Shared frontend utilities, types, hooks                         |
+| `apps/web/src/assets/`                                                 | Images, fonts and other static assets                           |
+| `apps/web/src/app/`                                                    | Bootstrap, router, providers (shared with Developer 1)          |
+| `hrms/recruitment/` (web and api)                                      | Hiring                                                          |
+| `hrms/leave/` (web and api), `hrms/settings/leave/`, ESS leave screens | Leave and Leave Settings                                        |
 
-### Developer 3 — Frontend Foundation & Shared Experience
-
-**Primary areas:**
-
-| Path                          | Description                                                     |
-| ----------------------------- | --------------------------------------------------------------- |
-| `apps/web/src/design-system/` | Design system (tokens, components, icons, HRMS module CSS)      |
-| `apps/web/src/layouts/`       | AppShell, TopNav, LeftSidebar, RightRail, BottomBar             |
-| `apps/web/src/platform/`      | Global search, notifications, approvals, tasks, calendar, notes |
-| `apps/web/src/shared/`        | Shared frontend utilities, types, hooks                         |
-| `apps/web/src/assets/`        | Images, fonts and other static assets                           |
-| `apps/web/src/app/`           | Bootstrap, router, providers (shared with Developer 1)          |
-
-**Future responsibility:**
+**Future foundation work:**
 App Shell evolution · Design System extensions · Global Search integration ·
 Shared frontend services · Frontend build/tooling
 
-### Developer 4 — HRMS Time & Pay
+### Developer 4 — Attendance
 
-**Primary areas** — each domain in both `apps/web/src/applications/hrms/`
-and `apps/api/src/applications/hrms/`:
+| Path                                                       | Description                                    |
+| ---------------------------------------------------------- | ---------------------------------------------- |
+| `hrms/attendance/` (web and api)                           | Attendance, regularization, overtime, comp-off |
+| `hrms/shifts/` (web and api)                               | Shift definitions, assignments and rosters     |
+| `hrms/settings/{attendance,timesheets}/`                   | Attendance Settings                            |
+| ESS attendance and timesheet screens, check-in geolocation | Attendance self-service                        |
 
-| Domain       | Notes                                                  |
-| ------------ | ------------------------------------------------------ |
-| `attendance` | Attendance, regularization, overtime, comp-off         |
-| `shifts`     | Shift definitions and rosters                          |
-| `leave`      | Leave types, policies, balances, requests              |
-| `ess`        | Attendance and leave screens (shared with Developer 2) |
+### Where modules meet
 
-**Future domains:** Timesheets · Payroll
+A change at one of these boundaries is reviewed by both owners:
 
-### Developers 2 and 4 work full-stack
+- **Attendance ↔ Leave** (Developers 4 and 3): half-day leave, recalculation
+  after leave approval, comp-off, the holiday calendar.
+- **Workforce ↔ Organization** (Developers 2 and 1): designations, grades and
+  job levels. Two Workforce Settings tabs embed Organization pages and the
+  form engine. The tab is Developer 2's, and the embedded page stays
+  Developer 1's.
+- **ESS backend** (Developer 1): one service for every module. A module's
+  owner reviews changes to their part.
+- **Employee data** (Developer 2): every module reads it.
 
-Developers 2 and 4 build their domains end to end, frontend and backend.
-Backend work follows AGENTS.md Articles 13–15, schema and migration changes
-are reviewed by Developer 1, and CSS/token changes by Developer 3.
+### Module owners work full-stack
+
+Module owners build their modules end to end, frontend and backend. Backend
+work follows AGENTS.md Articles 13–15. Developer 1 reviews schema and
+migration changes, and Developer 3 reviews CSS/token changes.
 
 ---
 
@@ -252,13 +274,14 @@ Unless the changes are technically inseparable, keep them separate.
 
 For changes to **high-ownership areas**, prefer review from the primary owner:
 
-| Area                                                                          | Preferred reviewer |
-| ----------------------------------------------------------------------------- | ------------------ |
-| `design-system/`, `layouts/`, `platform/` (web), HRMS module CSS              | Developer 3        |
-| `apps/api/` platform, `db/` schema/migrations, auth/RBAC, HRMS Settings       | Developer 1        |
-| HRMS People & Talent domains (recruitment, onboarding, employees, workforce…) | Developer 2        |
-| HRMS Time & Pay domains (attendance, shifts, leave)                           | Developer 4        |
-| `ess/`                                                                        | Developer 2 or 4   |
+| Area                                                                                                            | Preferred reviewer |
+| --------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `design-system/`, `layouts/`, `platform/` (web), HRMS module CSS                                                | Developer 3        |
+| `apps/api/` platform, `db/` schema/migrations, auth/RBAC, admin consoles, Settings hub, Organization, ESS shell | Developer 1        |
+| Workforce and Workforce Settings                                                                                | Developer 2        |
+| Hiring, Leave and Leave Settings                                                                                | Developer 3        |
+| Attendance, Shifts and Attendance Settings                                                                      | Developer 4        |
+| A change where two modules meet (see §2)                                                                        | Both owners        |
 
 For develop → main PRs:
 
@@ -291,19 +314,19 @@ Some files are touched by more than one owner. Extra care applies.
 
 **High-conflict shared files:**
 
-| File / Path                                  | Why shared                        |
-| -------------------------------------------- | --------------------------------- |
-| `apps/web/src/app/router/`                   | All features add routes           |
-| `apps/web/src/app/router/ShellLayout.tsx`    | Global layout wiring              |
-| `apps/web/src/applications/hrms/navigation/` | HRMS nav catalog                  |
-| `apps/web/src/applications/hrms/routes/`     | HRMS route table                  |
-| `apps/web/src/applications/hrms/ess/`        | Shared by Developers 2 and 4      |
-| `apps/api/src/app/`                          | API server / middleware bootstrap |
-| `apps/api/src/db/schema*`                    | Database schema                   |
-| `apps/web/src/design-system/tokens/`         | Global CSS tokens                 |
-| `apps/web/src/design-system/icons/`          | Icon system                       |
-| `package.json` / `package-lock.json`         | Dependency management             |
-| `tsconfig.json`                              | TypeScript config                 |
+| File / Path                                  | Why shared                               |
+| -------------------------------------------- | ---------------------------------------- |
+| `apps/web/src/app/router/`                   | All features add routes                  |
+| `apps/web/src/app/router/ShellLayout.tsx`    | Global layout wiring                     |
+| `apps/web/src/applications/hrms/navigation/` | HRMS nav catalog                         |
+| `apps/web/src/applications/hrms/routes/`     | HRMS route table                         |
+| `apps/{web,api}/src/applications/hrms/ess/`  | ESS shell and backend serve every module |
+| `apps/api/src/app/`                          | API server / middleware bootstrap        |
+| `apps/api/src/db/schema*`                    | Database schema                          |
+| `apps/web/src/design-system/tokens/`         | Global CSS tokens                        |
+| `apps/web/src/design-system/icons/`          | Icon system                              |
+| `package.json` / `package-lock.json`         | Dependency management                    |
+| `tsconfig.json`                              | TypeScript config                        |
 
 **Rules before editing shared files:**
 
@@ -400,32 +423,31 @@ from the assigned owners whenever a PR touches their area.
 
 **Confirmed GitHub usernames:**
 
-| Developer   | GitHub username    | Primary area                            |
-| ----------- | ------------------ | --------------------------------------- |
-| Developer 1 | `@mukeshm2002`     | Platform & Architecture                 |
-| Developer 2 | `@Soundhranayaki1` | HRMS People & Talent                    |
-| Developer 3 | `@sabinrahul`      | Frontend Foundation & Shared Experience |
-| Developer 4 | `@bhujasadhanand`  | HRMS Time & Pay                         |
+| Developer   | GitHub username    | Primary area                                        |
+| ----------- | ------------------ | --------------------------------------------------- |
+| Developer 1 | `@mukeshm2002`     | Platform & Architecture, Settings hub, Organization |
+| Developer 2 | `@Soundhranayaki1` | Workforce                                           |
+| Developer 3 | `@sabinrahul`      | Frontend Foundation, Hiring, Leave                  |
+| Developer 4 | `@bhujasadhanand`  | Attendance, Shifts                                  |
 
 **Active ownership mapping (`.github/CODEOWNERS`):**
 
-| Path                                                                                                                                                                                            | Owners                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `/.github/`                                                                                                                                                                                     | `@mukeshm2002`                                                    |
-| `/docs/`, `/AGENTS.md`, `/CLAUDE.md`                                                                                                                                                            | `@mukeshm2002` `@Soundhranayaki1` `@sabinrahul` `@bhujasadhanand` |
-| `/apps/api/` (everything not listed below)                                                                                                                                                      | `@mukeshm2002`                                                    |
-| `/apps/web/src/administration/`                                                                                                                                                                 | `@mukeshm2002`                                                    |
-| `/apps/web/src/applications/hrms/` (shared wiring and anything not listed below)                                                                                                                | `@mukeshm2002`                                                    |
-| `/apps/{web,api}/src/applications/hrms/settings/`                                                                                                                                               | `@mukeshm2002`                                                    |
-| `/apps/web/src/{design-system,layouts,platform,shared,assets}/`                                                                                                                                 | `@sabinrahul`                                                     |
-| `/apps/web/src/app/`                                                                                                                                                                            | `@mukeshm2002` `@sabinrahul`                                      |
-| HRMS `recruitment`, `onboarding`, `offboarding`, `employees`, `employee-administration`, `workforce`, `records`, `documents`, `promotions`, `transfers`, `milestones`, `overview` (web and api) | `@Soundhranayaki1`                                                |
-| HRMS `attendance`, `shifts`, `leave` (web and api)                                                                                                                                              | `@bhujasadhanand`                                                 |
-| HRMS `ess` (web and api)                                                                                                                                                                        | `@Soundhranayaki1` `@bhujasadhanand`                              |
+| Path                                                                                                                                                                                                                                                             | Owners                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `/.github/`                                                                                                                                                                                                                                                      | `@mukeshm2002`                                                    |
+| `/docs/`, `/AGENTS.md`, `/CLAUDE.md`                                                                                                                                                                                                                             | `@mukeshm2002` `@Soundhranayaki1` `@sabinrahul` `@bhujasadhanand` |
+| `/apps/api/`, `/apps/web/src/administration/`, `/apps/web/src/applications/`: everything no module owns (platform, db, admin consoles, Settings hub, form engine, Organization, shared HRMS wiring, ESS shell and backend)                                       | `@mukeshm2002`                                                    |
+| `/apps/web/` build config, entry files, `public/`; `/apps/web/src/app/`                                                                                                                                                                                          | `@mukeshm2002` `@sabinrahul`                                      |
+| `/apps/web/src/{design-system,layouts,platform,shared,assets}/`                                                                                                                                                                                                  | `@sabinrahul`                                                     |
+| **Workforce:** HRMS `employees`, `employee-administration`, `workforce`, `onboarding`, `offboarding`, `transfers`, `promotions`, `records`, `documents`, `milestones`, `overview` (web and api); Workforce Settings; ESS profile, documents and requests screens | `@Soundhranayaki1`                                                |
+| **Hiring and Leave:** HRMS `recruitment`, `leave` (web and api), `settings/leave`, ESS leave screens                                                                                                                                                             | `@sabinrahul`                                                     |
+| **Attendance:** HRMS `attendance`, `shifts` (web and api), `settings/{attendance,timesheets}`, ESS attendance and timesheet screens                                                                                                                              | `@bhujasadhanand`                                                 |
 
 **Precedence note:** CODEOWNERS uses last-match wins. Rules in `.github/CODEOWNERS`
 are ordered from general to specific so that specific paths (e.g. `hrms/leave/`)
-take precedence over broader ones (e.g. `hrms/` or `apps/api/`).
+take precedence over broader ones (e.g. `hrms/` or `apps/api/`). Inside `ess/`,
+screens are matched by file name (`*Attendance*`, `*Leave*`, `EssProfilePage*`, …),
+so a new ESS screen should keep its module's name in its file name.
 
 ---
 

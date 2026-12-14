@@ -636,7 +636,7 @@ before any implementation begins._
 
 <a id="adr-025"></a>
 
-### ADR-025 — Four-owner team: HRMS domains split into two full-stack groups
+### ADR-025 — Four-owner team: one owner per HRMS module
 
 **Context:** Ownership (AGENTS.md Article 20, `.github/CODEOWNERS`,
 `docs/COLLABORATION.md`) was written for three developers and split the work
@@ -644,62 +644,90 @@ by layer: Dev 1 owned all of `apps/api/**` and HRMS Settings, Dev 2 owned the
 HRMS business frontend and could not touch the backend without coordination,
 and Dev 3 owned the global frontend foundation. A fourth developer is joining.
 The HRMS business frontend alone is about 150k tracked lines across fifteen
-domains, and every HRMS feature also needs backend work that only Dev 1 could
-do, so features waited on Dev 1. The three ownership documents had also
-drifted apart: CODEOWNERS gave `apps/web/src/applications/hrms/` to Dev 1
-while Article 20 and COLLABORATION.md gave it to Dev 2, and
-`apps/web/src/administration/` and `apps/web/src/assets/` had no owner.
+domains. Every HRMS feature also needed backend work that only Dev 1 could
+do, and each module's settings screens sat with Dev 1 while the code that
+reads those settings sat with someone else, so features waited on Dev 1. The
+three ownership documents had also drifted apart: CODEOWNERS gave
+`apps/web/src/applications/hrms/` to Dev 1 while Article 20 and
+COLLABORATION.md gave it to Dev 2, and `apps/web/src/administration/`,
+`apps/web/src/applications/{company-admin,super-admin}/` and
+`apps/web/src/assets/` had no owner.
 
 **Decision:**
 
-1. **Four owners.** Dev 1 keeps platform and architecture, Dev 3 keeps the
-   global frontend foundation, and the HRMS business domains are split
-   between Dev 2 (People & Talent) and Dev 4 (Time & Pay).
-2. **HRMS domain groups own their domain in both apps** (frontend and
-   backend layers under `apps/{web,api}/src/applications/hrms/<domain>/`):
-   - _Dev 2 — People & Talent:_ recruitment, onboarding, offboarding,
-     employees, employee-administration, workforce, records, documents,
-     promotions, transfers, milestones, overview. Future domains: Performance,
-     Learning, Career, Assets.
-   - _Dev 4 — Time & Pay:_ attendance, shifts, leave. Future domains:
-     Timesheets, Payroll.
-3. **ESS is shared by Dev 2 and Dev 4.** ESS is one experience over every
-   domain (ADR-003), so its attendance and leave screens belong to Dev 4's
-   domains and the rest to Dev 2's. Both are code owners of `ess/`, and either
-   one reviews.
-4. **Dev 1 keeps everything shared:** `apps/api/**` outside the HRMS domain
-   folders (platform, `db/` schema and migrations, `app/`, `administration/`),
-   HRMS Settings (web and api), `apps/web/src/administration/`, the shared
-   HRMS wiring (`hrms/navigation`, `hrms/routes`, `hrms/api`,
-   `hrms/components`, `apps/api/src/applications/hrms/{routes,__tests__}`)
-   and `/.github/`. Dev 1 stays the primary reviewer for every schema and
-   migration change, wherever it comes from.
-5. **Dev 3 is unchanged** and also owns `apps/web/src/assets/`. HRMS module
-   CSS stays under `design-system/styles/applications/hrms/` and needs Dev 3
+1. **One owner per HRMS module, end to end.** A module's owner owns its admin
+   screens, its ESS screens, its HR Settings tab, its backend and its tests.
+   Any question about a module goes to one person.
+2. **Owners:**
+   - _Dev 1 — Platform & Architecture:_ platform backend, `db/` schema and
+     migrations, the admin consoles (`apps/web/src/administration/`,
+     `apps/web/src/applications/{company-admin,super-admin}/`,
+     `apps/api/src/administration/`), the HR Settings hub (shell, form engine,
+     templates), Organization (departments, designations, job levels and
+     grades, locations), and the shared HRMS wiring, including the ESS shell.
+   - _Dev 2 — Workforce:_ directory and employees, onboarding, transfers,
+     promotions, offboarding, records, documents, milestones and the
+     Workforce overview, with all of Workforce Settings. Next: Documents,
+     Employee Requests.
+   - _Dev 3 — Frontend Foundation, Hiring and Leave:_ design-system, layouts,
+     web `platform/`, shared and assets; Hiring; Leave with Leave Settings.
+     Next: Dashboard, Reports.
+   - _Dev 4 — Attendance:_ Attendance and Shifts, with Attendance Settings.
+     Next: Timesheets.
+3. **Settings follow the module.** Workforce, Attendance and Leave Settings,
+   screens and backend, belong to the module's owner. Workforce Settings
+   includes the onboarding settings API
+   (`apps/api/src/applications/hrms/settings/onboarding/`) and the older
+   `settings/administration/` screens that Onboarding still uses. Dev 1 keeps
+   the Settings hub, the form engine and Organization. Two Workforce Settings
+   tabs embed them (Organization & Hierarchy, Registration & Forms): each tab
+   is Dev 2's, and the pages it embeds stay Dev 1's.
+4. **ESS is split by module.** Attendance and timesheet screens are Dev 4's,
+   leave screens are Dev 3's, and profile, documents and requests screens are
+   Dev 2's. The ESS shell (dashboard, navigation, routes, context, API client)
+   is Dev 1's. The ESS backend is one service that mixes modules, so it stays
+   with Dev 1, and a change to one module's part needs that module owner's
    review.
-6. **The rules do not change.** Dev 2 and Dev 4 follow the same backend
-   (Articles 13–15), database, Design System and Git rules as everyone else.
-   Ownership remains coordination guidance, not exclusive commit rights.
-   CODEOWNERS, Article 20 and COLLABORATION.md are updated together and must
-   agree.
+5. **Modules not built yet** get an owner in the PR that starts them, which
+   updates Article 20 and CODEOWNERS. These are Payroll, Performance,
+   Learning, Career Paths, Compensation, Benefits, Assets and Standard
+   Operations, plus the "next" modules above until they start. Moving a
+   module that already has an owner needs a new ADR.
+6. **Both owners review changes where two modules meet.** Attendance and
+   Leave meet at half-day leave, recalculation after leave approval, comp-off
+   and the holiday calendar. Workforce uses Organization's designations,
+   grades and job levels. Every module reads Workforce's employee data.
+7. **The rules do not change.** Every owner follows the same backend
+   (Articles 13–15), database, Design System and Git rules. Dev 1 reviews
+   every schema and migration change, and Dev 3 reviews every CSS or token
+   change. Ownership remains coordination guidance, not exclusive commit
+   rights. CODEOWNERS, Article 20 and COLLABORATION.md change together and
+   must agree.
 
 **Alternatives considered:**
 
-- _Split only the HRMS frontend between Dev 2 and Dev 4; backend stays with
-  Dev 1:_ the smallest documentation change, but every HRMS feature would
-  still wait on one backend owner.
-- _Split by layer (a second backend owner):_ keeps layer specialists, but a
-  feature still needs two people to ship, and the two backend owners would
-  share the same domain folders.
-- _Dev 4 joins without an area:_ no ownership change, but nobody owns the
-  reviews for the new work.
+- _Two domain groups with ESS shared (first draft of this ADR):_ People &
+  Talent and Time & Pay, ESS shared by both, module settings kept by Dev 1.
+  Rejected, because most module changes would still have needed two owners.
+- _Settings stay with Dev 1:_ settings and the code that reads them change
+  together. Splitting them across owners is how the Settings audit found
+  settings with no consumer (W4, A4, X5).
+- _Split only the HRMS frontend; backend stays with Dev 1:_ the smallest
+  documentation change, but every HRMS feature would still wait on one
+  backend owner.
+- _Split by layer (a second backend owner):_ a feature still needs two people
+  to ship.
 
-**Consequences:** Dev 2 and Dev 4 can ship an HRMS feature end to end. Dev 1
-reviews less HRMS business code and more schema, platform and shared wiring.
-The HRMS navigation catalog, the router and `db/schema.ts` gain one more
-regular editor, so the shared-file rules in COLLABORATION.md §8 matter more.
-A future domain is placed in a group when it is first built; any other
-reassignment is a new ADR.
+**Consequences:** An owner can ship a change to their module without waiting
+for another owner. Schema changes, CSS changes and changes where two modules
+meet still need a second owner. Dev 1 reviews less HRMS business code and
+more schema, platform and shared wiring. Dev 3 now owns business modules as
+well as the foundation. The HRMS navigation catalog, the router,
+`db/schema.ts` and the ESS backend get more regular editors, so the
+shared-file rules in COLLABORATION.md §8 matter more. Inside `ess/`,
+CODEOWNERS assigns owners by file-name patterns. Workforce Settings' API
+clients and types in `settings/api/` and `settings/types/` are listed one by
+one. A new file in those places must follow the naming or get its own line.
 
 **Approval:** explicit, approved by the user (Dev 1, Architecture
 Maintainer) on 2026-12-14 per Article 4. It takes effect when the PR that

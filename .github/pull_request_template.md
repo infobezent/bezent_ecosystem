@@ -5,7 +5,7 @@
 ## Scope & Ownership
 
 <!-- Which area(s) does this touch? Who is the primary code owner? -->
-<!-- e.g. apps/api platform / db (Dev1) · design-system / layouts (Dev3) · hrms recruitment (Dev2) · hrms attendance (Dev4) -->
+<!-- e.g. platform / db (Dev1) · hrms workforce (Dev2) · design-system or hrms leave (Dev3) · hrms attendance (Dev4) -->
 
 ## Key Changes
 
