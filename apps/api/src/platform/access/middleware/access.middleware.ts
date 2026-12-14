@@ -168,6 +168,11 @@ function matchesPermission(held: string[], required: string): boolean {
   return Boolean(def.aliases?.some((a) => held.includes(a)));
 }
 
+/** True when the resolved company access grants the permission (for handlers that serve several sections). */
+export function holdsPermission(req: Request, permission: string): boolean {
+  return Boolean(req.access && matchesPermission(req.access.permissions, permission));
+}
+
 function checkPermissions(permissions: string[], mode: 'all' | 'any') {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!req.access) {

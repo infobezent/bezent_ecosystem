@@ -1,3 +1,4 @@
+import type { BalancePrecision } from '../types/settings.types.js';
 import { getDb } from '../../../../db/connection.js';
 import {
   BadRequestError,
@@ -181,7 +182,11 @@ export class LeaveOperationsService {
     > = leaveRestrictionsService,
     private readonly accrual: Pick<
       LeaveAccrualService,
-      'previewCycleClose' | 'commitCycleClose' | 'listCloseRuns' | 'listEncashments'
+      | 'reconcileEmployee'
+      | 'previewCycleClose'
+      | 'commitCycleClose'
+      | 'listCloseRuns'
+      | 'listEncashments'
     > = leaveAccrualService,
     private readonly holidayRepo: Pick<
       LeaveHolidaysRepository,
@@ -377,8 +382,6 @@ export class LeaveOperationsService {
   ): Promise<LeaveRequestDetail> {
     const detail = await this.repo.getRequestDetail(tenantId, companyId, requestId);
     if (!detail) throw new NotFoundError('Leave request not found');
-    await this.assertInScope(tenantId, companyId, viewer.scope, detail.employee.id);
-
     const actor = await this.approvals.resolveActor(
       tenantId,
       companyId,
@@ -386,10 +389,15 @@ export class LeaveOperationsService {
       viewer.isHrOverride,
     );
     const open = detail.approvals.find((s) => s.action === 'pending');
-    const canAct =
+    const isAssignee =
       !!open &&
-      (viewer.isHrOverride ||
-        (open.approverEmployeeId !== null && open.approverEmployeeId === actor.employeeId));
+      ((open.approverEmployeeId !== null && open.approverEmployeeId === actor.employeeId) ||
+        (!!open.approverRoleId && (actor.roleIds ?? []).includes(open.approverRoleId)));
+    // Whoever has to decide a request can open it, even outside their reporting line.
+    if (!isAssignee) {
+      await this.assertInScope(tenantId, companyId, viewer.scope, detail.employee.id);
+    }
+    const canAct = !!open && (viewer.isHrOverride || isAssignee);
     return { ...detail, myPendingApprovalId: canAct ? open!.id : null };
   }
 
@@ -397,7 +405,7 @@ export class LeaveOperationsService {
 
   /** Employee's applicable types and balances, for the apply-on-behalf form. */
   async getEmployeeWorkspace(tenantId: string, companyId: string, employeeId: string) {
-    return this.leave.getWorkspace(tenantId, companyId, employeeId);
+    return this.leave.getWorkspace(tenantId, companyId, employeeId, { includeHidden: true });
   }
 
   async applyOnBehalf(
@@ -412,6 +420,7 @@ export class LeaveOperationsService {
     const employeeId = optionalString(raw?.employeeId);
     if (!employeeId) throw new BadRequestError('employeeId is required.');
     const options: ApplyLeaveOptions = {
+      onBehalf: true,
       backdatedOverride: raw.backdatedOverride === true,
       payrollLockOverride: raw.payrollLockOverride === true,
     };
@@ -735,6 +744,7 @@ export class LeaveOperationsService {
 
     return {
       cycle: { start: cycle.start, end: cycle.end, label: cycle.label },
+      balancePrecision: cycle.balancePrecision,
       leaveTypes: types,
       rows: people.items.map((employee) => ({
         employee,
@@ -818,6 +828,7 @@ export class LeaveOperationsService {
 
     return {
       employee,
+      balancePrecision: cycle.balancePrecision,
       cycle: { start: cycle.start, end: cycle.end, label: cycle.label },
       balances: types.flatMap((t) => {
         const b = balances.find((x) => x.leaveTypeId === t.id);
@@ -870,6 +881,14 @@ export class LeaveOperationsService {
     const today = await this.today(tenantId, companyId);
     const cycle = await this.cycleFor(tenantId, companyId, effectiveDate ?? today);
     const signed = raw.direction === 'credit' ? days : -days;
+    // Post what has already accrued first, so the adjustment sits on top of it.
+    await this.accrual.reconcileEmployee(
+      tenantId,
+      companyId,
+      employeeId,
+      cycle,
+      today < cycle.start ? cycle.start : today > cycle.end ? cycle.end : today,
+    );
     const balanceId = await this.repo.adjustBalance({
       tenantId,
       companyId,
@@ -887,10 +906,17 @@ export class LeaveOperationsService {
     return { balanceId, employeeId, leaveTypeId, cycleStart: cycle.start, days: signed };
   }
 
-  private async cycleFor(tenantId: string, companyId: string, date: string): Promise<LeaveCycle> {
+  private async cycleFor(
+    tenantId: string,
+    companyId: string,
+    date: string,
+  ): Promise<LeaveCycle & { balancePrecision: BalancePrecision }> {
     if (!isValidIsoDate(date)) throw new BadRequestError('Invalid cycle date.');
     const { settings } = await this.settings.getSettings(tenantId, companyId);
-    return leaveCycleFor(date, settings.leaveYearCycle, settings.customYearStartDate);
+    return {
+      ...leaveCycleFor(date, settings.leaveYearCycle, settings.customYearStartDate),
+      balancePrecision: settings.balancePrecision,
+    };
   }
 
   // ── P3: Holiday calendar (read view) ───────────────────────────────────────
@@ -982,7 +1008,10 @@ export class LeaveOperationsService {
       this.repo.leaveTypeNames(tenantId, companyId),
     ]);
     const inScope = (id: string) => !employeeIds || employeeIds.includes(id);
-    const rows = preview.rows.filter((r) => inScope(r.employeeId));
+    // A closed year's balances have already moved, so recalculating would show wrong figures.
+    const rows = preview.alreadyClosed ? [] : preview.rows.filter((r) => inScope(r.employeeId));
+    const committed = runs.filter((r) => r.status === 'committed');
+    const closedRun = committed.find((r) => r.cycleStartDate === preview.cycle.start);
     const scopedEncashments = encashments.filter((e) => inScope(e.employeeId));
 
     const ids = [...new Set([...rows, ...scopedEncashments].map((r) => r.employeeId))];
@@ -991,13 +1020,14 @@ export class LeaveOperationsService {
       anyStatus: true,
     });
     const person = new Map(people.items.map((p) => [p.id, p]));
-    const userIds = [...new Set(runs.map((r) => r.createdByUserId))];
+    const userIds = [...new Set(committed.map((r) => r.committedByUserId ?? r.createdByUserId))];
     const userNames = await this.repo.userNames(userIds);
     const sum = (key: 'encash' | 'carryForward' | 'lapse') =>
       Math.round(rows.reduce((s, r) => s + r[key], 0) * 100) / 100;
 
     return {
       cycle: { start: preview.cycle.start, end: preview.cycle.end, label: preview.cycle.label },
+      balancePrecision: cycle.balancePrecision,
       nextCycle: {
         start: preview.nextCycle.start,
         end: preview.nextCycle.end,
@@ -1006,12 +1036,22 @@ export class LeaveOperationsService {
       alreadyClosed: preview.alreadyClosed,
       canClose: !preview.alreadyClosed && preview.cycle.end < today,
       autoCloseOn: addDays(preview.cycle.end, 1),
-      totals: {
-        employees: new Set(rows.map((r) => r.employeeId)).size,
-        encash: sum('encash'),
-        carryForward: sum('carryForward'),
-        lapse: sum('lapse'),
-      },
+      totals:
+        closedRun && !employeeIds
+          ? {
+              employees: new Set(scopedEncashments.map((e) => e.employeeId)).size,
+              encash: Number((closedRun.summary as Record<string, number>).encashed ?? 0),
+              carryForward: Number(
+                (closedRun.summary as Record<string, number>).carriedForward ?? 0,
+              ),
+              lapse: Number((closedRun.summary as Record<string, number>).lapsed ?? 0),
+            }
+          : {
+              employees: new Set(rows.map((r) => r.employeeId)).size,
+              encash: sum('encash'),
+              carryForward: sum('carryForward'),
+              lapse: sum('lapse'),
+            },
       rows: rows
         .map((r) => ({
           ...r,
@@ -1019,17 +1059,17 @@ export class LeaveOperationsService {
           employeeNumber: person.get(r.employeeId)?.employeeNumber ?? '',
         }))
         .sort((a, b) => a.employeeName.localeCompare(b.employeeName)),
-      runs: runs.map((r) => ({
-        id: r.id,
-        cycleStartDate: r.cycleStartDate,
-        cycleEndDate: r.cycleEndDate,
-        summary: r.summary,
-        closedBy:
-          r.createdByUserId === 'system'
-            ? 'Automatic'
-            : (userNames.get(r.createdByUserId) ?? r.createdByUserId),
-        createdAt: r.createdAt,
-      })),
+      runs: committed.map((r) => {
+        const userId = r.committedByUserId ?? r.createdByUserId;
+        return {
+          id: r.id,
+          cycleStartDate: r.cycleStartDate,
+          cycleEndDate: r.cycleEndDate,
+          summary: r.summary,
+          closedBy: userNames.get(userId) ?? userId,
+          createdAt: r.committedAt ?? r.createdAt,
+        };
+      }),
       encashments: scopedEncashments.map((e) => ({
         id: e.id,
         employeeId: e.employeeId,

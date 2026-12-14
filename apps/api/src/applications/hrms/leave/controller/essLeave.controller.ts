@@ -24,6 +24,15 @@ export class EssLeaveController {
     }
   };
 
+  previewLeave = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await this.service.previewLeave(req.employeeContext!, req.body, req.user?.id);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   applyLeave = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const request = await this.service.applyLeave(req.employeeContext!, req.body, req.user?.id);

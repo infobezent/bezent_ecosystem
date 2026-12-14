@@ -76,8 +76,28 @@ export interface EmployeeFieldChange {
 }
 
 /** Typed shape of `employee_actions.change_data`. */
+/** Workforce Settings decisions captured when the action was requested. */
+export interface ActionPolicyMeta {
+  /** Effective date originally requested, before Transfers & Lifecycle date alignment. */
+  alignedFrom?: string | null;
+  /** Releasing manager must approve before the transfer can be applied. */
+  requiresReleaseApproval?: boolean;
+  releaseApprovedBy?: string | null;
+  releaseApprovedAt?: string | null;
+  /** Separation notice calculation (Offboarding policy). */
+  notice?: {
+    basis: string;
+    requiredDays: number;
+    servedDays: number;
+    shortfallDays: number;
+    buyoutDays: number;
+    leaveOffsetDays: number;
+  } | null;
+}
+
 export interface EmployeeActionChangeSet {
   changes: EmployeeFieldChange[];
+  policy?: ActionPolicyMeta;
   /** Separation only: resignation/notice date. Informational, not an employee field. */
   requestDate?: string | null;
 }
@@ -152,6 +172,7 @@ export interface EmployeeActionListItem {
   reason: string;
   changes: EmployeeFieldChange[];
   requestDate: string | null;
+  policy: ActionPolicyMeta | null;
   requestedBy: string | null;
   cancellationReason: string | null;
   appliedAt: Date | null;

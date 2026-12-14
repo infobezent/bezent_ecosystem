@@ -1,3 +1,4 @@
+import type { BalancePrecision } from './settings.types.js';
 import type { EmployeeLeaveBalance, EmployeeLeaveRequest } from '../../../../db/schema.js';
 import type { HalfDaySession } from './settings.types.js';
 import type { ScheduleBreakdownItem } from '../rules/leaveCalendar.js';
@@ -56,6 +57,8 @@ export interface LeaveWorkspace {
   policy: { id: string; name: string } | null;
   cycle: { start: string; end: string; label: string };
   balances: LeaveBalanceSummary[];
+  /** How balance figures are shown (General Settings). */
+  balancePrecision: BalancePrecision;
   requests: LeaveRequestView[];
   holidays: EmployeeHoliday[];
   /** No published holiday calendar covers this employee for the current leave year. */

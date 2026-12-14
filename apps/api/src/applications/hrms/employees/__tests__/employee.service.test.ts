@@ -98,6 +98,7 @@ describe('EmployeeService', () => {
       startingNumber: 1001,
       currentCounter: 1000,
       resetFrequency: 'never',
+      counterPeriod: null,
       allowManualOverride: true,
       preventIdReuse: true,
       autoProvisionUser: false,

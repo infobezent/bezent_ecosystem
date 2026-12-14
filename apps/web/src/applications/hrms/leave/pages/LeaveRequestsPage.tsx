@@ -154,11 +154,11 @@ export function LeaveRequestsPage({
             stats={[
               {
                 label: 'Pending',
-                value: counts.pending + counts.cancellation_pending,
+                value: counts.pending,
                 tone: 'warning',
                 active: filters.status === 'pending',
                 onClick: () => setFilter({ status: filters.status === 'pending' ? '' : 'pending' }),
-                hint: 'Awaiting approval (including cancellations)',
+                hint: 'Awaiting approval',
               },
               {
                 label: 'Approved',

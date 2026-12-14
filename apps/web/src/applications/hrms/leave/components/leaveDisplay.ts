@@ -1,3 +1,4 @@
+import type { BalancePrecision } from '../../settings/leave/types/settings.types';
 import type { BadgeVariant } from '../../../../design-system/components';
 import type { LeaveRequestStatus, LeaveSession } from '../types/leaveOperations.types';
 
@@ -45,6 +46,17 @@ export function formatRange(start: string, end: string): string {
 export const formatDateTime = (iso: string) => DATETIME_FMT.format(new Date(iso));
 
 export const formatDays = (days: number) => `${days} day${days === 1 ? '' : 's'}`;
+
+/**
+ * A leave balance as General Settings "UI Balance Precision" asks. Rounds down so a balance is
+ * never overstated. Days used, pending and requested are exact amounts and are not passed here.
+ */
+export function formatBalance(value: number, precision?: BalancePrecision): string {
+  if (precision === 'whole_numbers') return String(Math.floor(value + 1e-9));
+  if (precision === 'half') return (Math.floor(value * 2 + 1e-9) / 2).toFixed(1);
+  if (precision === 'two_decimals') return value.toFixed(2);
+  return String(value);
+}
 
 /** "Due in 5h" / "Overdue 2h" for an approval SLA. */
 export function slaLabel(slaDueAt: string | null, slaBreachedAt: string | null, now = Date.now()) {

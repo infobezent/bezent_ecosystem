@@ -4,7 +4,7 @@ import { BezentIcon } from '../../../../../design-system/icons';
 type IconName = ComponentProps<typeof BezentIcon>['name'];
 
 export interface LeaveKpiStripProps {
-  availableBalance: number;
+  availableBalance: number | string;
   leaveTaken: number;
   pendingRequests: number;
   approvedLeaves: number;
@@ -23,7 +23,7 @@ export function LeaveKpiStrip({
     key: string;
     modifier: string;
     label: string;
-    value: number;
+    value: number | string;
     sub: string;
     icon: IconName;
   }> = [

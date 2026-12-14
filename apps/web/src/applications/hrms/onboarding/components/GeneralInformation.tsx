@@ -51,6 +51,11 @@ export interface MasterOption {
   name: string;
 }
 
+export interface MasterOption {
+  id: string;
+  name: string;
+}
+
 export interface GeneralInformationProps {
   /** Organization masters; when present, Department / Designation / Location come from them. */
   masters?: {

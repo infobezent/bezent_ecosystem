@@ -98,6 +98,11 @@
   animation: bezentDatePickerPopIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.bezent-date-picker-popover--align-end {
+  left: auto;
+  right: 0;
+}
+
 @keyframes bezentDatePickerPopIn {
   from {
     opacity: 0;

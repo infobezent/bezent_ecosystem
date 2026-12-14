@@ -13,6 +13,7 @@ import {
   employeeActionHistory,
   employeeActions,
   employeeClearanceItems,
+  employeeDocuments,
   employees,
 } from '../../../../db/schema.js';
 import { EmployeeRepository } from '../../employees/repository/employee.repository.js';
@@ -137,6 +138,10 @@ describe('HRMS Employee Administration API (MySQL)', () => {
         .update(employees)
         .set({ reportingManagerId: null })
         .where(inArray(employees.id, createdEmployeeIds));
+      // Confirming an employee files a Confirmation Letter document.
+      await db
+        .delete(employeeDocuments)
+        .where(inArray(employeeDocuments.employeeId, createdEmployeeIds));
       await db.delete(employees).where(inArray(employees.id, createdEmployeeIds));
     }
     await db.delete(departments).where(eq(departments.id, otherDepartmentId));
@@ -381,9 +386,25 @@ describe('HRMS Employee Administration API (MySQL)', () => {
       reason: 'Relocation',
       values: { locationId: masters.locations[1]!.id },
     });
+    // Transfers & Lifecycle defaults: dates align to the next payroll month and, because the
+    // employee has a reporting manager, the releasing manager must approve first.
+    expect(loc.body.data.effectiveDate).toBe('2026-04-01');
+    expect(loc.body.data.policy.alignedFrom).toBe('2026-03-15');
+    expect(loc.body.data.policy.requiresReleaseApproval).toBe(true);
+    const blocked = await hrms
+      .post(`/api/v1/hrms/employee-actions/${loc.body.data.id}/apply`)
+      .send({ version: 1 });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error?.code ?? blocked.body.code).toBe(
+      'RELEASING_MANAGER_APPROVAL_REQUIRED',
+    );
+    const approved = await hrms
+      .post(`/api/v1/hrms/employee-actions/${loc.body.data.id}/approve-release`)
+      .send({ version: 1 })
+      .expect(200);
     await hrms
       .post(`/api/v1/hrms/employee-actions/${loc.body.data.id}/apply`)
-      .send({ version: 1 })
+      .send({ version: approved.body.data.version })
       .expect(200);
 
     current = await getEmployee(employee.id);

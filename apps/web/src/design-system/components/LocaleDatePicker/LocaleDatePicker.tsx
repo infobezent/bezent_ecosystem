@@ -1,4 +1,12 @@
-import { useState, useRef, useEffect, useCallback, useMemo, type KeyboardEvent } from 'react';
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  type KeyboardEvent,
+} from 'react';
 import { formatDate, formatDateIso } from '../../../shared/globalization';
 import { BezentIcon } from '../../icons';
 import './LocaleDatePicker.css';
@@ -79,6 +87,15 @@ export function LocaleDatePicker({
   const monthMenuWrapRef = useRef<HTMLDivElement>(null);
   const yearMenuWrapRef = useRef<HTMLDivElement>(null);
   const yearMenuListRef = useRef<HTMLUListElement>(null);
+
+  // Open leftwards when the calendar would run past the right edge of the window.
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [alignEnd, setAlignEnd] = useState(false);
+  useLayoutEffect(() => {
+    if (!isOpen || !containerRef.current || !popoverRef.current) return;
+    const { left } = containerRef.current.getBoundingClientRect();
+    setAlignEnd(left + popoverRef.current.offsetWidth > window.innerWidth);
+  }, [isOpen]);
 
   // Year options
   const yearOptions = useMemo(() => {
@@ -329,7 +346,12 @@ export function LocaleDatePicker({
       </button>
 
       {isOpen && (
-        <div className="bezent-date-picker-popover" role="dialog" aria-label="Choose date">
+        <div
+          ref={popoverRef}
+          className={`bezent-date-picker-popover ${alignEnd ? 'bezent-date-picker-popover--align-end' : ''}`}
+          role="dialog"
+          aria-label="Choose date"
+        >
           {/* Header with month & year selects + prev/next nav */}
           <div className="bezent-date-picker-header">
             <button

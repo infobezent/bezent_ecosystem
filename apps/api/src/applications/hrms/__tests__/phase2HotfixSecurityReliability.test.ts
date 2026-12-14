@@ -254,6 +254,7 @@ describe('BEZENT HRMS — Phase 2.1 Security & Reliability Hotfix Suite', () => 
         startingNumber: 7001,
         currentCounter: 7000,
         resetFrequency: 'never',
+        counterPeriod: null,
         allowManualOverride: true,
         preventIdReuse: true,
         autoProvisionUser: false,

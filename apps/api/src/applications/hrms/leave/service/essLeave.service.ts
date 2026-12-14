@@ -23,7 +23,12 @@ export class EssLeaveService {
     private readonly repo: EssLeaveRepository = new EssLeaveRepository(),
     private readonly leave: Pick<
       LeaveService,
-      'getWorkspace' | 'applyLeave' | 'cancelLeave' | 'getApprovalQueue' | 'decideApproval'
+      | 'getWorkspace'
+      | 'applyLeave'
+      | 'previewLeave'
+      | 'cancelLeave'
+      | 'getApprovalQueue'
+      | 'decideApproval'
     > = leaveService,
     private readonly notifications: EssNotificationWriter = essNotificationRepository,
   ) {}
@@ -359,6 +364,16 @@ export class EssLeaveService {
     );
   }
 
+  async previewLeave(ctx: EmployeeContext, input: ApplyLeaveInput, actorUserId?: string) {
+    return this.leave.previewLeave(
+      ctx.tenantId,
+      ctx.companyId,
+      ctx.id,
+      actorUserId || ctx.id,
+      input,
+    );
+  }
+
   async applyLeave(ctx: EmployeeContext, input: ApplyLeaveInput, actorUserId?: string) {
     const request = await this.leave.applyLeave(
       ctx.tenantId,
@@ -394,8 +409,14 @@ export class EssLeaveService {
       tenantId: ctx.tenantId,
       companyId: ctx.companyId,
       employeeId: ctx.id,
-      title: 'Leave Request Cancelled',
-      message: `Your leave request for ${updated.startDate} has been cancelled.`,
+      title:
+        updated.status === 'cancellation_pending'
+          ? 'Leave Cancellation Requested'
+          : 'Leave Request Cancelled',
+      message:
+        updated.status === 'cancellation_pending'
+          ? `Your cancellation for ${updated.startDate} is waiting for approval. The leave stays booked until then.`
+          : `Your leave request for ${updated.startDate} has been cancelled.`,
       type: 'info',
       link: '/ess/leave',
     });
