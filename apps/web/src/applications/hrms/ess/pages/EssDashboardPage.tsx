@@ -12,12 +12,9 @@ import {
 } from '../components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import {
-  essApi,
-  type EssDashboardData,
-  type EssAttendanceRecord,
-  type EssFeedPost,
-} from '../api/essApi';
+import { essApi, type EssDashboardData, type EssFeedPost } from '../api/essApi';
+import { essAttendanceApi, type EssAttendanceRecord } from '../api/essAttendanceApi';
+import { essLeaveApi } from '../api/essLeaveApi';
 import { useEssAttendance } from '../hooks';
 
 function getFeedInitials(item: EssFeedPost): string {
@@ -89,7 +86,7 @@ export function EssDashboardPage() {
   useEffect(() => {
     let active = true;
     const todayKey = getLocalCalendarDateKey();
-    essApi
+    essLeaveApi
       .getLeave()
       .then((res) => {
         if (!active || !res) return;
@@ -178,7 +175,7 @@ export function EssDashboardPage() {
     setMonthLoading(true);
     try {
       const monthStr = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, '0')}`;
-      const att = await essApi.getAttendance({ month: monthStr });
+      const att = await essAttendanceApi.getAttendance({ month: monthStr });
       if (att.summary) {
         setMonthSummary({
           presentDays: att.summary.presentDays,

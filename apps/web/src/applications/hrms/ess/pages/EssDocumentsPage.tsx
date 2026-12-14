@@ -30,7 +30,7 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { essApi, type EssDocument } from '../api/essApi';
+import { essProfileApi, type EssDocument } from '../api/essProfileApi';
 
 const CATEGORY_OPTIONS: Array<{ value: EssDocument['category']; label: string }> = [
   { value: 'personal_identity', label: 'Personal Identity (Passport, PAN, Aadhaar)' },
@@ -86,7 +86,7 @@ export function EssDocumentsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await essApi.getDocuments();
+      const data = await essProfileApi.getDocuments();
       setDocuments(data.documents);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load documents');
@@ -106,7 +106,7 @@ export function EssDocumentsPage() {
       if (!documentName.trim()) {
         throw new Error('Document name is required');
       }
-      await essApi.uploadDocument({
+      await essProfileApi.uploadDocument({
         category,
         documentName: documentName.trim(),
         documentNumber: documentNumber.trim() || undefined,

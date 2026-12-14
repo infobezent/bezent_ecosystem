@@ -22,11 +22,11 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import {
-  essApi,
+  essLeaveApi,
   type EssLeaveApprovalItem,
   type EssLeaveRequest,
   type EssLeaveTransactionItem,
-} from '../api/essApi';
+} from '../api/essLeaveApi';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
 import { LeaveDetailsModal } from '../components/leave/LeaveDetailsModal';
@@ -81,8 +81,8 @@ export function EssLeavePage({
     setError(null);
     try {
       const [leaveData, approvalData] = await Promise.all([
-        essApi.getLeave(),
-        essApi.getLeaveApprovals().catch(() => [] as EssLeaveApprovalItem[]),
+        essLeaveApi.getLeave(),
+        essLeaveApi.getLeaveApprovals().catch(() => [] as EssLeaveApprovalItem[]),
       ]);
       setWorkspace(leaveData);
       setApprovals(approvalData);
@@ -104,7 +104,7 @@ export function EssLeavePage({
     if (initialTransactions !== undefined || transactions.length > 0) return;
     setLedgerLoading(true);
     try {
-      const res = await essApi.getLeaveTransactions({ limit: 50 });
+      const res = await essLeaveApi.getLeaveTransactions({ limit: 50 });
       setTransactions(res.items);
     } catch (err: unknown) {
       toast.danger(err instanceof Error ? err.message : 'Failed to load leave ledger');
@@ -116,7 +116,7 @@ export function EssLeavePage({
   const handleApprove = async (item: EssLeaveApprovalItem) => {
     setDecisionLoadingId(item.approvalId);
     try {
-      await essApi.approveLeave(item.approvalId);
+      await essLeaveApi.approveLeave(item.approvalId);
       toast.success(`Approved ${item.employeeName}'s leave request.`);
       await load();
     } catch (err: unknown) {
@@ -130,7 +130,7 @@ export function EssLeavePage({
     if (!rejectTarget || !rejectComment.trim()) return;
     setDecisionLoadingId(rejectTarget.approvalId);
     try {
-      await essApi.rejectLeave(rejectTarget.approvalId, rejectComment.trim());
+      await essLeaveApi.rejectLeave(rejectTarget.approvalId, rejectComment.trim());
       toast.success(`Rejected ${rejectTarget.employeeName}'s leave request.`);
       setRejectTarget(null);
       setRejectComment('');
@@ -146,7 +146,7 @@ export function EssLeavePage({
     if (!confirmCancelRequest) return;
     setCancellingId(confirmCancelRequest.id);
     try {
-      await essApi.cancelLeave(confirmCancelRequest.id);
+      await essLeaveApi.cancelLeave(confirmCancelRequest.id);
       toast.success('Leave request cancelled successfully.');
       setConfirmCancelRequest(null);
       await load();

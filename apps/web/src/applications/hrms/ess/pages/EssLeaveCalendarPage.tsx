@@ -10,7 +10,7 @@ import {
   Page,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
-import { essApi, type EssLeaveRequest } from '../api/essApi';
+import { essLeaveApi, type EssLeaveRequest } from '../api/essLeaveApi';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveDetailsModal } from '../components/leave/LeaveDetailsModal';
 import { todayIsoDate, type LeaveWorkspace } from '../components/leave/leaveUtils';
@@ -60,7 +60,7 @@ export function EssLeaveCalendarPage({
     setLoading(true);
     setError(null);
     try {
-      const data = await essApi.getLeave();
+      const data = await essLeaveApi.getLeave();
       setWorkspace(data);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load leave calendar');

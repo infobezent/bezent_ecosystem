@@ -15,12 +15,12 @@ import {
 import { BezentIcon } from '../../../../../design-system/icons';
 import { useToast } from '../../../../../platform/toast';
 import {
-  essApi,
+  essLeaveApi,
   type EssHalfDaySession,
   type EssLeaveAttachmentInput,
   type EssLeaveBalanceItem,
   type EssLeaveRequest,
-} from '../../api/essApi';
+} from '../../api/essLeaveApi';
 import { estimateWorkingDays, findOverlappingRequest, formatRangeLabel } from './leaveUtils';
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
@@ -206,7 +206,7 @@ export function ApplyLeaveDrawer({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await essApi.applyLeave({
+      await essLeaveApi.applyLeave({
         leaveTypeId,
         startDate,
         endDate,

@@ -30,7 +30,8 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { essApi, type EssTimesheet, type EssAttendanceRecord } from '../api/essApi';
+import { essAttendanceApi, type EssAttendanceRecord } from '../api/essAttendanceApi';
+import { essTimesheetsApi, type EssTimesheet } from '../api/essTimesheetsApi';
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'all', label: 'All Timesheets' },
@@ -134,8 +135,8 @@ export function EssTimesheetsPage({
     setError(null);
     try {
       const [tsData, attData] = await Promise.all([
-        essApi.getTimesheets(),
-        essApi.getAttendance().catch(() => ({ history: [] })),
+        essTimesheetsApi.getTimesheets(),
+        essAttendanceApi.getAttendance().catch(() => ({ history: [] })),
       ]);
       setTimesheets(tsData.timesheets || []);
       setAttendanceRecords(attData.history || []);
@@ -315,7 +316,7 @@ export function EssTimesheetsPage({
         throw new Error('Task description is required');
       }
 
-      await essApi.logTimesheet({
+      await essTimesheetsApi.logTimesheet({
         date: formDate,
         projectName: formProject.trim(),
         taskDescription: formTask.trim(),
@@ -360,7 +361,7 @@ export function EssTimesheetsPage({
         throw new Error('Task description is required');
       }
 
-      await essApi.updateTimesheet(editingEntry.id, {
+      await essTimesheetsApi.updateTimesheet(editingEntry.id, {
         date: editDate,
         projectName: editProject.trim(),
         taskDescription: editTask.trim(),
@@ -389,7 +390,7 @@ export function EssTimesheetsPage({
     if (!deletingEntry) return;
     setDeleteLoading(true);
     try {
-      await essApi.deleteTimesheet(deletingEntry.id);
+      await essTimesheetsApi.deleteTimesheet(deletingEntry.id);
       toast.success('Draft timesheet entry deleted.');
       setDeleteOpen(false);
       setDeletingEntry(null);
@@ -408,7 +409,7 @@ export function EssTimesheetsPage({
 
     setSubmitLoading(true);
     try {
-      const res = await essApi.submitTimesheets(draftIds);
+      const res = await essTimesheetsApi.submitTimesheets(draftIds);
       toast.success(`${res.submittedCount} timesheet draft(s) submitted for approval.`);
       await loadData();
     } catch (err: unknown) {

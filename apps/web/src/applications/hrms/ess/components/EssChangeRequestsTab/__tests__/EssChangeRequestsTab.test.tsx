@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EssChangeRequestsTab } from '../EssChangeRequestsTab';
-import type { EssRequest } from '../../../api/essApi';
+import type { EssRequest } from '../../../api/essProfileApi';
 
 const mockChangeRequests: EssRequest[] = [
   {

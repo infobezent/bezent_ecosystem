@@ -27,14 +27,14 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import {
-  essApi,
+  essAttendanceApi,
   type EssAttendanceRecord,
   type EssAttendanceView,
   type EssMonthlyAttendanceSummary,
   type EssTodayAttendance,
   type EssAttendanceSummaryCounters,
   type EssAttendanceRegularizationDto,
-} from '../api/essApi';
+} from '../api/essAttendanceApi';
 import { useEssAttendance, formatDisplayTime, formatMinutes } from '../hooks';
 import { AttendanceMonthlyCalendar } from '../components/AttendanceMonthlyCalendar';
 
@@ -106,8 +106,8 @@ export function EssAttendancePage() {
     try {
       const monthStr = `${calendarDate.getFullYear()}-${String(calendarDate.getMonth() + 1).padStart(2, '0')}`;
       const [data, regData] = await Promise.all([
-        essApi.getAttendance({ month: monthStr }),
-        essApi.getAttendanceRegularizations().catch(() => []),
+        essAttendanceApi.getAttendance({ month: monthStr }),
+        essAttendanceApi.getAttendanceRegularizations().catch(() => []),
       ]);
       setWorkspace(data);
       setRegularizations(regData);
@@ -126,7 +126,7 @@ export function EssAttendancePage() {
     setCalendarDate(newDate);
     const monthStr = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, '0')}`;
     try {
-      const data = await essApi.getAttendance({ month: monthStr });
+      const data = await essAttendanceApi.getAttendance({ month: monthStr });
       setWorkspace((prev) => {
         if (!prev) return data;
         return {
@@ -265,7 +265,7 @@ export function EssAttendancePage() {
     setRegLoading(true);
     setRegError(null);
     try {
-      await essApi.regularizeAttendance({
+      await essAttendanceApi.regularizeAttendance({
         date: regDate,
         workday: regDate,
         checkInTime: regCheckIn,

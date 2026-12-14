@@ -2,16 +2,21 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EssTimesheetsPage } from '../EssTimesheetsPage';
-import type { EssTimesheet } from '../../api/essApi';
+import type { EssTimesheet } from '../../api/essTimesheetsApi';
 
-vi.mock('../../api/essApi', () => ({
-  essApi: {
+vi.mock('../../api/essTimesheetsApi', () => ({
+  essTimesheetsApi: {
     getTimesheets: vi.fn(),
-    getAttendance: vi.fn(),
     logTimesheet: vi.fn(),
     updateTimesheet: vi.fn(),
     deleteTimesheet: vi.fn(),
     submitTimesheets: vi.fn(),
+  },
+}));
+
+vi.mock('../../api/essAttendanceApi', () => ({
+  essAttendanceApi: {
+    getAttendance: vi.fn(),
   },
 }));
 

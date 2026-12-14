@@ -7,7 +7,7 @@ import type {
   EssSkill,
   EssWorkSchedule,
   EssCareerEvent,
-} from '../../../api/essApi';
+} from '../../../api/essProfileApi';
 
 const baseEmployee = {
   id: 'emp_demo_002',

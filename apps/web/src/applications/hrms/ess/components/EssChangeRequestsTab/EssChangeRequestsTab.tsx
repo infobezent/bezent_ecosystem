@@ -11,7 +11,7 @@ import {
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
 import { useToast } from '../../../../../platform/toast';
-import { essApi, type EssRequest } from '../../api/essApi';
+import { essProfileApi, type EssRequest } from '../../api/essProfileApi';
 
 export interface EssChangeRequestsTabProps {
   changeRequests: EssRequest[];
@@ -170,7 +170,7 @@ export function EssChangeRequestsTab({
     if (!cancellingRequest) return;
     setIsCancelling(true);
     try {
-      await essApi.cancelRequest(cancellingRequest.id);
+      await essProfileApi.cancelRequest(cancellingRequest.id);
       toast.success(`Change request #${cancellingRequest.id.slice(0, 8)} has been cancelled.`);
       setCancellingRequest(null);
       if (selectedRequest?.id === cancellingRequest.id) {
