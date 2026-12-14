@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  Card,
+  CardBody,
+  FormField,
+  FormGrid,
   Inline,
+  LocaleDatePicker,
   Page,
   PageHeader,
   Select,
   Stack,
-  Tabs,
-  Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
@@ -31,6 +34,13 @@ export interface HiringReportsPageProps {
   initialWorkload?: RecruiterWorkloadItem[];
 }
 
+const REPORT_TABS: Array<{ id: 'all' | 'sources' | 'funnel' | 'workload'; label: string }> = [
+  { id: 'all', label: 'Executive Dashboard' },
+  { id: 'sources', label: 'Source Channel Effectiveness' },
+  { id: 'funnel', label: 'Stage Conversion Funnel' },
+  { id: 'workload', label: 'Recruiter Workload & Throughput' },
+];
+
 export function HiringReportsPage({
   initialKpis,
   initialSources,
@@ -38,8 +48,10 @@ export function HiringReportsPage({
   initialWorkload,
 }: HiringReportsPageProps = {}) {
   const toast = useToast();
+  const currentYear = new Date().getFullYear();
   const [activeTab, setActiveTab] = useState<'all' | 'sources' | 'funnel' | 'workload'>('all');
-  const [period, setPeriod] = useState('q4_fy26');
+  const [fromDate, setFromDate] = useState(`${currentYear}-01-01`);
+  const [toDate, setToDate] = useState(new Date().toISOString().slice(0, 10));
   const [deptFilter, setDeptFilter] = useState('all');
   const [reportData, setReportData] = useState<HiringReportsData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +128,27 @@ export function HiringReportsPage({
   }, [initialWorkload, reportData]);
 
   const handleExport = () => {
-    toast.success('Hiring Analytics Report exported.');
+    const lines: string[] = [
+      'Section,Name,Metric 1,Metric 2,Metric 3',
+      ...sources.map(
+        (s) => `Source,"${s.channel}",${s.candidatesCount},${s.hiredCount},${s.conversionRate}%`,
+      ),
+      ...funnel.map((f) => `Funnel,"${f.stageName}",${f.count},${f.conversionFromPrevious}%,-`),
+      ...workload.map(
+        (w) =>
+          `Recruiter,"${w.name}",${w.activeRequisitions},${w.activePipelineCandidates},${w.offersReleased}`,
+      ),
+    ];
+    if (typeof window !== 'undefined' && typeof Blob !== 'undefined') {
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hiring-reports-${fromDate}-to-${toDate}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    toast.success('Hiring Analytics Report exported (.CSV).');
   };
 
   return (
@@ -124,14 +156,12 @@ export function HiringReportsPage({
       <PageHeader
         title="Hiring Analytics & Reports"
         actions={
-          <Inline gap="sm">
-            <Button variant="secondary" onClick={handleExport}>
-              <Inline align="center" gap="xs">
-                <BezentIcon name="reports" size="action" />
-                <span>Export Report (.CSV)</span>
-              </Inline>
-            </Button>
-          </Inline>
+          <Button variant="secondary" onClick={handleExport}>
+            <Inline align="center" gap="xs">
+              <BezentIcon name="reports" size="action" />
+              <span>Export Report (.CSV)</span>
+            </Inline>
+          </Button>
         }
       />
 
@@ -147,55 +177,56 @@ export function HiringReportsPage({
           </Alert>
         )}
 
-        {/* 1. Executive KPIs */}
+        {/* 1. Pill Tabs (matching Leave Reports) */}
+        <div className="bezent-filter-tabs" role="tablist" aria-label="Hiring report sections">
+          {REPORT_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className={`bezent-filter-tab ${activeTab === tab.id ? 'is-active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 2. Clean Filter Card */}
+        <Card>
+          <CardBody>
+            <FormGrid columns={3} gap="md">
+              <FormField label="From">
+                <LocaleDatePicker value={fromDate} onChange={(val) => setFromDate(val)} />
+              </FormField>
+
+              <FormField label="To">
+                <LocaleDatePicker value={toDate} onChange={(val) => setToDate(val)} />
+              </FormField>
+
+              <FormField label="Department">
+                <Select
+                  value={deptFilter}
+                  onChange={(e) => setDeptFilter(e.target.value)}
+                  options={[
+                    { value: 'all', label: 'All departments' },
+                    { value: 'Engineering', label: 'Engineering' },
+                    { value: 'Product & Design', label: 'Product & Design' },
+                    { value: 'Core Platform', label: 'Core Platform' },
+                    { value: 'Infrastructure', label: 'Infrastructure' },
+                    { value: 'Human Resources', label: 'Human Resources' },
+                  ]}
+                />
+              </FormField>
+            </FormGrid>
+          </CardBody>
+        </Card>
+
+        {/* 3. KPI Strip */}
         <HiringKpiCards kpis={kpis} />
 
-        {/* 2. Tabs */}
-        <Tabs
-          items={[
-            { id: 'all', label: 'Executive Dashboard' },
-            { id: 'sources', label: 'Source Channel Effectiveness' },
-            { id: 'funnel', label: 'Stage Conversion Funnel' },
-            { id: 'workload', label: 'Recruiter Workload & Throughput' },
-          ]}
-          activeId={activeTab}
-          onChange={(id) => setActiveTab(id as typeof activeTab)}
-        />
-
-        {/* 3. Toolbar Filter */}
-        <Toolbar>
-          <Inline justify="between" align="center" className="w-full">
-            <Inline align="center" gap="md">
-              <Select
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-                options={[
-                  { value: 'q4_fy26', label: 'Current Quarter (Q4 FY26: Oct - Dec)' },
-                  { value: 'q3_fy26', label: 'Previous Quarter (Q3 FY26: Jul - Sep)' },
-                  { value: 'ytd_fy26', label: 'Financial Year to Date (FY26 YTD)' },
-                  { value: 'last_12m', label: 'Trailing 12 Months' },
-                ]}
-              />
-
-              <Select
-                value={deptFilter}
-                onChange={(e) => setDeptFilter(e.target.value)}
-                options={[
-                  { value: 'all', label: 'All Business Departments' },
-                  { value: 'Engineering', label: 'Engineering' },
-                  { value: 'Product & Design', label: 'Product & Design' },
-                  { value: 'Core Platform', label: 'Core Platform' },
-                  { value: 'Infrastructure', label: 'Infrastructure' },
-                  { value: 'Human Resources', label: 'Human Resources' },
-                ]}
-              />
-            </Inline>
-
-            <span className="bezent-text-xs bezent-text-secondary">Live ATS metrics</span>
-          </Inline>
-        </Toolbar>
-
-        {/* 4. Tab Content */}
+        {/* 4. Report Content */}
         {(activeTab === 'all' || activeTab === 'sources') && (
           <SourceEffectivenessCard sources={sources} />
         )}
