@@ -56,7 +56,8 @@ export interface PolicyParseResult {
 }
 
 export async function parseAiPolicy(payload: {
-  policyText: string;
+  policyText?: string;
+  fileBase64?: string;
   fileName?: string;
   targetModule?: PolicyTargetModule | 'auto';
 }): Promise<PolicyParseResult> {
