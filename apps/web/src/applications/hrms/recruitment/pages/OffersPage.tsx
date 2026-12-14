@@ -9,7 +9,6 @@ import {
   SearchInput,
   Select,
   Stack,
-  Tabs,
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
@@ -32,6 +31,7 @@ export function OffersPage() {
     'all',
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [deptFilter, setDeptFilter] = useState('all');
 
   const [selectedOffer, setSelectedOffer] = useState<JobOffer | null>(null);
@@ -160,23 +160,20 @@ export function OffersPage() {
     );
   };
 
+  const tabItems = useMemo(
+    () => [
+      { id: 'all', label: 'All Offers', count: counts.all },
+      { id: 'pending', label: 'Pending Sign-Off', count: counts.pending },
+      { id: 'sent', label: 'Sent to Candidate', count: counts.sent },
+      { id: 'accepted', label: 'Accepted', count: counts.accepted },
+      { id: 'declined', label: 'Declined / Expired', count: counts.declined },
+    ],
+    [counts],
+  );
+
   return (
     <Page>
-      <PageHeader
-        title="Job Offers"
-        subtitle="Manage offer letters, compensation packages, multi-tier approvals, and track acceptance before onboarding handoff."
-        actions={
-          <Inline gap="sm">
-            <RecruitmentSectionTabs group="offers" />
-            <Button variant="primary" onClick={() => setIsCreateOpen(true)}>
-              <Inline align="center" gap="xs">
-                <BezentIcon name="add" size="action" />
-                <span>Draft New Offer</span>
-              </Inline>
-            </Button>
-          </Inline>
-        }
-      />
+      <PageHeader title="Job Offers" actions={<RecruitmentSectionTabs group="offers" />} />
 
       <Stack gap="lg">
         <Alert variant="info" title="Preview data">
@@ -186,30 +183,70 @@ export function OffersPage() {
         {/* 1. Metrics */}
         <OfferMetrics offers={offers} />
 
-        {/* 2. Tabs */}
-        <Tabs
-          items={[
-            { id: 'all', label: `All Offers (${counts.all})` },
-            { id: 'pending', label: `Pending Sign-Off (${counts.pending})` },
-            { id: 'sent', label: `Sent to Candidate (${counts.sent})` },
-            { id: 'accepted', label: `Accepted (${counts.accepted})` },
-            { id: 'declined', label: `Declined / Expired (${counts.declined})` },
-          ]}
-          activeId={tabFilter}
-          onChange={(id) => setTabFilter(id as typeof tabFilter)}
-        />
-
-        {/* 3. Toolbar */}
-        <Toolbar>
-          <Inline justify="between" align="center" className="w-full">
-            <Inline align="center" gap="md">
+        {/* 2. Unified Toolbar: Search, Filter Toggle, Status Tabs & CTA */}
+        <Toolbar
+          left={
+            <Inline align="center" gap="sm" className="bezent-toolbar-stretch">
               <SearchInput
-                placeholder="Search candidate name, offer number..."
+                className="bezent-toolbar-search"
                 value={searchQuery}
+                shape="rounded"
+                aria-label="Search job offers"
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onClear={() => setSearchQuery('')}
+                placeholder="Search candidate, offer #..."
               />
 
+              <Button
+                variant={showFilters ? 'secondary' : 'outline'}
+                size="md"
+                shape="rounded"
+                onClick={() => setShowFilters((prev) => !prev)}
+                aria-expanded={showFilters}
+                aria-controls="offers-filter-panel"
+                aria-label="Toggle offer filters"
+                title="Filters"
+              >
+                <BezentIcon name="filter" size={16} />
+              </Button>
+
+              <div
+                className="bezent-filter-tabs bezent-filter-tabs--grow"
+                role="tablist"
+                aria-label="Filter offers by status"
+              >
+                {tabItems.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tabFilter === tab.id}
+                    className={`bezent-filter-tab ${tabFilter === tab.id ? 'is-active' : ''}`}
+                    onClick={() => setTabFilter(tab.id as typeof tabFilter)}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && (
+                      <span className="bezent-filter-tab-count">{tab.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </Inline>
+          }
+          right={
+            <Button variant="dark" size="md" onClick={() => setIsCreateOpen(true)}>
+              <Inline align="center" gap="xs">
+                <BezentIcon name="add" size="action" />
+                <span>Draft New Offer</span>
+              </Inline>
+            </Button>
+          }
+        />
+
+        {/* Collapsible Filter Row */}
+        {showFilters && (
+          <div id="offers-filter-panel" role="region" aria-label="Offer filters">
+            <Inline align="center" gap="md" wrap>
               <Select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
@@ -223,15 +260,25 @@ export function OffersPage() {
                   { value: 'Operations', label: 'Operations' },
                 ]}
               />
+
+              {(searchQuery.trim() || deptFilter !== 'all' || tabFilter !== 'all') && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setDeptFilter('all');
+                    setTabFilter('all');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
             </Inline>
+          </div>
+        )}
 
-            <span className="bezent-text-xs bezent-text-secondary">
-              Showing {filteredOffers.length} of {offers.length} offers
-            </span>
-          </Inline>
-        </Toolbar>
-
-        {/* 4. Table */}
+        {/* 3. Table */}
         <OffersTable
           offers={filteredOffers}
           onSelectOffer={handleSelectOffer}

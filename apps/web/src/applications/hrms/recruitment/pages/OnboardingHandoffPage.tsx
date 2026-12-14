@@ -4,15 +4,14 @@ import {
   Alert,
   Button,
   Inline,
-  LoadingState,
   Page,
   PageHeader,
   SearchInput,
   Select,
   Stack,
-  Tabs,
   Toolbar,
 } from '../../../../design-system/components';
+import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import { INITIAL_HANDOFFS } from '../data/mockHandoffs';
 import type { ConvertHandoffInput, OnboardingHandoffItem } from '../types/handoff';
@@ -45,6 +44,7 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
   const [tabFilter, setTabFilter] = useState<'all' | 'ready' | 'pending' | 'completed' | 'alerts'>(
     'all',
   );
+  const [showFilters, setShowFilters] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
 
@@ -227,13 +227,17 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
     navigate(`/hrms/workforce/onboarding?caseId=${item.onboardingCaseId || ''}`);
   };
 
+  const tabItems = [
+    { id: 'all', label: 'All Handoffs', count: counts.all },
+    { id: 'ready', label: 'Ready for Handoff', count: counts.ready },
+    { id: 'pending', label: 'Pending Verification', count: counts.pending },
+    { id: 'completed', label: 'Cases Active', count: counts.completed },
+    { id: 'alerts', label: 'Duplicate Alerts', count: counts.alerts },
+  ];
+
   return (
     <Page>
-      <PageHeader
-        title="Onboarding Handoff"
-        subtitle="Bridge hired candidates into workforce onboarding cases, prevent duplicate employee records, and track pre-boarding readiness."
-        actions={<RecruitmentSectionTabs group="offers" />}
-      />
+      <PageHeader title="Onboarding Handoff" actions={<RecruitmentSectionTabs group="offers" />} />
 
       <Stack gap="lg">
         {error && (
@@ -250,30 +254,62 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
         {/* 1. Metrics */}
         <HandoffMetrics handoffs={handoffs} />
 
-        {/* 2. Tabs */}
-        <Tabs
-          items={[
-            { id: 'all', label: `All Handoffs (${counts.all})` },
-            { id: 'ready', label: `Ready for Handoff (${counts.ready})` },
-            { id: 'pending', label: `Pending Verification (${counts.pending})` },
-            { id: 'completed', label: `Cases Active (${counts.completed})` },
-            { id: 'alerts', label: `Duplicate Alerts (${counts.alerts})` },
-          ]}
-          activeId={tabFilter}
-          onChange={(id) => setTabFilter(id as typeof tabFilter)}
-        />
-
-        {/* 3. Toolbar */}
-        <Toolbar>
-          <Inline justify="between" align="center" className="w-full">
-            <Inline align="center" gap="md">
+        {/* 2. Unified Toolbar: Search, Filter Toggle & Segmented Status Tabs */}
+        <Toolbar
+          left={
+            <Inline align="center" gap="sm" className="bezent-toolbar-stretch">
               <SearchInput
-                placeholder="Search candidate, requisition, offer number..."
+                className="bezent-toolbar-search"
                 value={searchQuery}
+                shape="rounded"
+                aria-label="Search onboarding handoffs"
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onClear={() => setSearchQuery('')}
+                placeholder="Search candidate, role, offer #..."
               />
 
+              <Button
+                variant={showFilters ? 'secondary' : 'outline'}
+                size="md"
+                shape="rounded"
+                onClick={() => setShowFilters((prev) => !prev)}
+                aria-expanded={showFilters}
+                aria-controls="handoff-filter-panel"
+                aria-label="Toggle handoff filters"
+                title="Filters"
+              >
+                <BezentIcon name="filter" size={16} />
+              </Button>
+
+              <div
+                className="bezent-filter-tabs bezent-filter-tabs--grow"
+                role="tablist"
+                aria-label="Filter handoffs by status"
+              >
+                {tabItems.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tabFilter === tab.id}
+                    className={`bezent-filter-tab ${tabFilter === tab.id ? 'is-active' : ''}`}
+                    onClick={() => setTabFilter(tab.id as typeof tabFilter)}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && (
+                      <span className="bezent-filter-tab-count">{tab.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </Inline>
+          }
+        />
+
+        {/* Collapsible Filter Row */}
+        {showFilters && (
+          <div id="handoff-filter-panel" role="region" aria-label="Handoff filters">
+            <Inline align="center" gap="md" wrap>
               <Select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
@@ -286,25 +322,32 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
                   { value: 'Infrastructure', label: 'Infrastructure' },
                 ]}
               />
+
+              {(searchQuery.trim() || deptFilter !== 'all' || tabFilter !== 'all') && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setDeptFilter('all');
+                    setTabFilter('all');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
             </Inline>
-
-            <span className="bezent-text-xs bezent-text-secondary">
-              Showing {filteredHandoffs.length} of {handoffs.length} candidates
-            </span>
-          </Inline>
-        </Toolbar>
-
-        {/* 4. Table */}
-        {isLoading ? (
-          <LoadingState label="Loading onboarding handoff queue…" />
-        ) : (
-          <HandoffTable
-            handoffs={filteredHandoffs}
-            onSelectHandoff={handleSelectHandoff}
-            onInitiateConversion={handleInitiateConversion}
-            onOpenWorkforceOnboarding={handleOpenWorkforceOnboarding}
-          />
+          </div>
         )}
+
+        {/* 3. Table */}
+        <HandoffTable
+          handoffs={filteredHandoffs}
+          loading={isLoading}
+          onSelectHandoff={handleSelectHandoff}
+          onInitiateConversion={handleInitiateConversion}
+          onOpenWorkforceOnboarding={handleOpenWorkforceOnboarding}
+        />
       </Stack>
 
       {/* Convert Modal */}
