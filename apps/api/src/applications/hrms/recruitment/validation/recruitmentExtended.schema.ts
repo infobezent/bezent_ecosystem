@@ -106,11 +106,13 @@ export function validateCreateOffer(body: unknown): CreateOfferInput {
 
   const compRaw = asRecord(r.compensation, 'compensation');
   const basePay = requireNonNegativeNumber(compRaw.basePay, 'compensation.basePay');
-  const hra = optionalNonNegativeNumber(compRaw.hra);
+  const hra = optionalNonNegativeNumber(compRaw.hra ?? compRaw.houseRentAllowance);
   const specialAllowance = optionalNonNegativeNumber(compRaw.specialAllowance);
   const performanceBonus = optionalNonNegativeNumber(compRaw.performanceBonus);
   const signingBonus = optionalNonNegativeNumber(compRaw.signingBonus);
-  const equityGrantValue = optionalNonNegativeNumber(compRaw.equityGrantValue);
+  const equityGrantValue = optionalNonNegativeNumber(
+    compRaw.equityGrantValue ?? compRaw.stockOptionsValue,
+  );
   const computedTotal =
     basePay + hra + specialAllowance + performanceBonus + signingBonus + equityGrantValue;
   const totalCtc =
