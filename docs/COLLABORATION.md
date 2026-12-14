@@ -50,30 +50,31 @@ Ownership = **primary reviewer + maintainer + conflict resolver** for that
 area. It does not mean exclusive commit rights. Cross-domain work
 (e.g. full-stack feature slices) is expected and done through PR review.
 
-**One owner per HRMS module.** A module's owner owns it end to end: admin
-screens, ESS screens, its HR Settings tab, backend and tests. This is
-recorded in [ADR-025](architecture/ADRs.md#adr-025) and AGENTS.md Article 20.
+**Each HRMS module is owned end to end.** A module's owners own it end to
+end: operations screens, ESS screens, its HR Settings tab, backend and tests.
+This is recorded in [ADR-025](architecture/ADRs.md#adr-025) and AGENTS.md
+Article 20.
 
 ### Module owners
 
-| Module          | Owner       | Includes                                                                                                                                                                             |
-| --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Workforce       | Developer 2 | Directory and employees, onboarding, transfers, promotions, offboarding, records, documents, milestones, Workforce overview; Workforce Settings; ESS profile, documents and requests |
-| Hiring          | Developer 3 | Recruitment                                                                                                                                                                          |
-| Leave           | Developer 3 | Leave, Leave Settings, ESS leave screens                                                                                                                                             |
-| Attendance      | Developer 4 | Attendance, Attendance Settings, ESS attendance and timesheet screens                                                                                                                |
-| Shifts          | Developer 4 | Shift definitions, assignments and rosters                                                                                                                                           |
-| Organization    | Developer 1 | Departments, designations, job levels and grades, locations                                                                                                                          |
-| HR Settings hub | Developer 1 | Settings shell, form engine, templates                                                                                                                                               |
+| Module                                  | Owners                      | Includes                                                                                                                                                                             |
+| --------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Attendance (with Shifts and Timesheets) | Developers 1 and 3 (co-own) | Attendance and shift operations, Attendance Settings, ESS attendance and timesheet screens                                                                                           |
+| Hiring                                  | Developers 1 and 3 (co-own) | Recruitment                                                                                                                                                                          |
+| Leave                                   | Developer 2                 | Leave, Leave Settings, ESS leave screens                                                                                                                                             |
+| Workforce                               | Developer 4                 | Directory and employees, onboarding, transfers, promotions, offboarding, records, documents, milestones, Workforce overview; Workforce Settings; ESS profile, documents and requests |
+| Organization                            | Developer 1                 | Departments, designations, job levels and grades, locations                                                                                                                          |
+| HR Settings hub                         | Developer 1                 | Settings shell, form engine, templates                                                                                                                                               |
 
-**Next modules:** Developer 2: Documents, Employee Requests ·
-Developer 3: Dashboard, Reports · Developer 4: Timesheets.
+**Co-owned modules:** for Attendance and Hiring, either co-owner can review
+and approve. Developers 1 and 3 agree who takes each task before it starts.
 
 **Not assigned yet:** Payroll, Performance, Learning, Career Paths,
-Compensation, Benefits, Assets, Standard Operations. The PR that starts a
-module names its owner here, in AGENTS.md Article 20 and in CODEOWNERS.
+Compensation, Benefits, Assets, Employee Requests, Standard Operations,
+Reports and the HRMS Dashboard. The PR that starts a module names its owner
+here, in AGENTS.md Article 20 and in CODEOWNERS.
 
-### Developer 1 — Platform & Architecture
+### Developer 1 — Platform & Architecture, Attendance, Hiring
 
 | Path                                                                                      | Description                                              |
 | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -90,8 +91,35 @@ module names its owner here, in AGENTS.md Article 20 and in CODEOWNERS.
 | `.github/`                                                                                | CI, CODEOWNERS, PR template                              |
 
 Primary reviewer for **every** schema and migration change, whoever writes it.
+Also co-owns Attendance and Hiring with Developer 3 (see
+[Attendance & Hiring](#attendance--hiring--developers-1-and-3-co-owned)).
 
-### Developer 2 — Workforce
+### Developer 2 — Leave
+
+| Path                                                          | Description        |
+| ------------------------------------------------------------- | ------------------ |
+| `hrms/leave/` (web and api)                                   | Leave operations   |
+| `hrms/settings/leave/`                                        | Leave Settings     |
+| ESS leave screens (`ess/**/*Leave*`, `ess/components/leave/`) | Leave self-service |
+
+### Developer 3 — Frontend Foundation, Attendance, Hiring
+
+| Path                          | Description                                                     |
+| ----------------------------- | --------------------------------------------------------------- |
+| `apps/web/src/design-system/` | Design system (tokens, components, icons, HRMS module CSS)      |
+| `apps/web/src/layouts/`       | AppShell, TopNav, LeftSidebar, RightRail, BottomBar             |
+| `apps/web/src/platform/`      | Global search, notifications, approvals, tasks, calendar, notes |
+| `apps/web/src/shared/`        | Shared frontend utilities, types, hooks                         |
+| `apps/web/src/assets/`        | Images, fonts and other static assets                           |
+| `apps/web/src/app/`           | Bootstrap, router, providers (shared with Developer 1)          |
+
+Also co-owns Attendance and Hiring with Developer 1 (see below).
+
+**Future foundation work:**
+App Shell evolution · Design System extensions · Global Search integration ·
+Shared frontend services · Frontend build/tooling
+
+### Developer 4 — Workforce
 
 | Path                                                                                                                                         | Description            |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
@@ -100,24 +128,7 @@ Primary reviewer for **every** schema and migration change, whoever writes it.
 | `hrms/settings/{workforce,administration,milestones}/`, Workforce Settings files in `settings/{api,types}/`, api `hrms/settings/onboarding/` | Workforce Settings     |
 | ESS profile, documents and requests screens                                                                                                  | Workforce self-service |
 
-### Developer 3 — Frontend Foundation, Hiring & Leave
-
-| Path                                                                   | Description                                                     |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `apps/web/src/design-system/`                                          | Design system (tokens, components, icons, HRMS module CSS)      |
-| `apps/web/src/layouts/`                                                | AppShell, TopNav, LeftSidebar, RightRail, BottomBar             |
-| `apps/web/src/platform/`                                               | Global search, notifications, approvals, tasks, calendar, notes |
-| `apps/web/src/shared/`                                                 | Shared frontend utilities, types, hooks                         |
-| `apps/web/src/assets/`                                                 | Images, fonts and other static assets                           |
-| `apps/web/src/app/`                                                    | Bootstrap, router, providers (shared with Developer 1)          |
-| `hrms/recruitment/` (web and api)                                      | Hiring                                                          |
-| `hrms/leave/` (web and api), `hrms/settings/leave/`, ESS leave screens | Leave and Leave Settings                                        |
-
-**Future foundation work:**
-App Shell evolution · Design System extensions · Global Search integration ·
-Shared frontend services · Frontend build/tooling
-
-### Developer 4 — Attendance
+### Attendance & Hiring — Developers 1 and 3 (co-owned)
 
 | Path                                                       | Description                                    |
 | ---------------------------------------------------------- | ---------------------------------------------- |
@@ -125,22 +136,23 @@ Shared frontend services · Frontend build/tooling
 | `hrms/shifts/` (web and api)                               | Shift definitions, assignments and rosters     |
 | `hrms/settings/{attendance,timesheets}/`                   | Attendance Settings                            |
 | ESS attendance and timesheet screens, check-in geolocation | Attendance self-service                        |
+| `hrms/recruitment/` (web and api)                          | Hiring                                         |
 
 ### Where modules meet
 
-A change at one of these boundaries is reviewed by both owners:
+A change at one of these boundaries is reviewed by both sides:
 
-- **Attendance ↔ Leave** (Developers 4 and 3): half-day leave, recalculation
-  after leave approval, comp-off, the holiday calendar.
-- **Workforce ↔ Organization** (Developers 2 and 1): designations, grades and
+- **Attendance ↔ Leave** (Developers 1 or 3, and Developer 2): half-day
+  leave, recalculation after leave approval, comp-off, the holiday calendar.
+- **Workforce ↔ Organization** (Developers 4 and 1): designations, grades and
   job levels. Two Workforce Settings tabs embed Organization pages and the
-  form engine. The tab is Developer 2's, and the embedded page stays
+  form engine. The tab is Developer 4's, and the embedded page stays
   Developer 1's.
 - **ESS backend and `essApi.ts`** (Developer 1 until they are split by
   module): one service and one web client for every module. A module's
   owner reviews changes to their part. The planned split moves each
   module's ESS endpoints into that module's folder.
-- **Employee data** (Developer 2): every module reads it.
+- **Employee data** (Developer 4): every module reads it.
 
 ### Module owners work full-stack
 
@@ -280,10 +292,10 @@ For changes to **high-ownership areas**, prefer review from the primary owner:
 | --------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `design-system/`, `layouts/`, `platform/` (web), HRMS module CSS                                                | Developer 3        |
 | `apps/api/` platform, `db/` schema/migrations, auth/RBAC, admin consoles, Settings hub, Organization, ESS shell | Developer 1        |
-| Workforce and Workforce Settings                                                                                | Developer 2        |
-| Hiring, Leave and Leave Settings                                                                                | Developer 3        |
-| Attendance, Shifts and Attendance Settings                                                                      | Developer 4        |
-| A change where two modules meet (see §2)                                                                        | Both owners        |
+| Attendance, Shifts, Attendance Settings and Hiring (co-owned)                                                   | Developer 1 or 3   |
+| Leave and Leave Settings                                                                                        | Developer 2        |
+| Workforce and Workforce Settings                                                                                | Developer 4        |
+| A change where two modules meet (see §2)                                                                        | Both sides         |
 
 For develop → main PRs:
 
@@ -425,12 +437,12 @@ from the assigned owners whenever a PR touches their area.
 
 **Confirmed GitHub usernames:**
 
-| Developer   | GitHub username    | Primary area                                        |
-| ----------- | ------------------ | --------------------------------------------------- |
-| Developer 1 | `@mukeshm2002`     | Platform & Architecture, Settings hub, Organization |
-| Developer 2 | `@Soundhranayaki1` | Workforce                                           |
-| Developer 3 | `@sabinrahul`      | Frontend Foundation, Hiring, Leave                  |
-| Developer 4 | `@bhujasadhanand`  | Attendance, Shifts                                  |
+| Developer   | GitHub username    | Primary area                                                                          |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------- |
+| Developer 1 | `@mukeshm2002`     | Platform & Architecture, Settings hub, Organization; Attendance and Hiring (co-owned) |
+| Developer 2 | `@Soundhranayaki1` | Leave                                                                                 |
+| Developer 3 | `@sabinrahul`      | Frontend Foundation; Attendance and Hiring (co-owned)                                 |
+| Developer 4 | `@bhujasadhanand`  | Workforce                                                                             |
 
 **Active ownership mapping (`.github/CODEOWNERS`):**
 
@@ -441,9 +453,9 @@ from the assigned owners whenever a PR touches their area.
 | `/apps/api/`, `/apps/web/src/administration/`, `/apps/web/src/applications/`: everything no module owns (platform, db, admin consoles, Settings hub, form engine, Organization, shared HRMS wiring, ESS shell and backend)                                       | `@mukeshm2002`                                                    |
 | `/apps/web/` build config, entry files, `public/`; `/apps/web/src/app/`                                                                                                                                                                                          | `@mukeshm2002` `@sabinrahul`                                      |
 | `/apps/web/src/{design-system,layouts,platform,shared,assets}/`                                                                                                                                                                                                  | `@sabinrahul`                                                     |
-| **Workforce:** HRMS `employees`, `employee-administration`, `workforce`, `onboarding`, `offboarding`, `transfers`, `promotions`, `records`, `documents`, `milestones`, `overview` (web and api); Workforce Settings; ESS profile, documents and requests screens | `@Soundhranayaki1`                                                |
-| **Hiring and Leave:** HRMS `recruitment`, `leave` (web and api), `settings/leave`, ESS leave screens                                                                                                                                                             | `@sabinrahul`                                                     |
-| **Attendance:** HRMS `attendance`, `shifts` (web and api), `settings/{attendance,timesheets}`, ESS attendance and timesheet screens                                                                                                                              | `@bhujasadhanand`                                                 |
+| **Workforce:** HRMS `employees`, `employee-administration`, `workforce`, `onboarding`, `offboarding`, `transfers`, `promotions`, `records`, `documents`, `milestones`, `overview` (web and api); Workforce Settings; ESS profile, documents and requests screens | `@bhujasadhanand`                                                 |
+| **Leave:** HRMS `leave` (web and api), `settings/leave`, ESS leave screens                                                                                                                                                                                       | `@Soundhranayaki1`                                                |
+| **Attendance and Hiring (co-owned):** HRMS `attendance`, `shifts`, `recruitment` (web and api), `settings/{attendance,timesheets}`, ESS attendance and timesheet screens                                                                                         | `@mukeshm2002` `@sabinrahul`                                      |
 
 **Precedence note:** CODEOWNERS uses last-match wins. Rules in `.github/CODEOWNERS`
 are ordered from general to specific so that specific paths (e.g. `hrms/leave/`)

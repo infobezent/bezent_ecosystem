@@ -18,7 +18,7 @@ All coding agents operating via Claude Code must strictly follow `AGENTS.md` for
 - **Domain vs. Platform Boundaries:** See `AGENTS.md`, Articles 9, 11 & 12.
 - **Backend Architecture & Database Rules:** See `AGENTS.md`, Articles 13, 14 & 15. (Layered separation, MySQL + Drizzle authoritative, no in-memory fallbacks).
 - **Identity & Role Invariants:** See `AGENTS.md`, Articles 16 & 17. (`User ≠ Employee ≠ Candidate`).
-- **Developer Ownership & Coordination:** See `AGENTS.md`, Article 20. (One owner per HRMS module, end to end incl. its Settings tab — ADR-025. Dev1: Platform/DB/admin consoles/Settings hub/Organization/Repo; Dev2: Workforce + Workforce Settings; Dev3: Design System/AppShell + Hiring + Leave; Dev4: Attendance + Shifts).
+- **Developer Ownership & Coordination:** See `AGENTS.md`, Article 20. (Each HRMS module owned end to end — operations, Settings tab, ESS — ADR-025. Dev1: Platform/DB/admin consoles/Settings hub/Organization/Repo + Attendance & Hiring (co-owned with Dev3); Dev2: Leave; Dev3: Design System/AppShell + Attendance & Hiring (co-owned with Dev1); Dev4: Workforce).
 - **Git & Protected Branch Workflow:** See `AGENTS.md`, Articles 21–28. (Protected `main` & `develop`; one task = one branch = one PR; squash merge only; no force pushes or destructive Git commands).
 - **Validation Gates & CI:** See `AGENTS.md`, Article 29. (Pass `typecheck`, `lint`, `format:check`, `test`, `build`; required check is `verify`).
 - **Agent Stop Conditions & Audit Checklist:** See `AGENTS.md`, Articles 30 & 31.

@@ -636,7 +636,7 @@ before any implementation begins._
 
 <a id="adr-025"></a>
 
-### ADR-025 — Four-owner team: one owner per HRMS module
+### ADR-025 — Four-owner team: each HRMS module owned end to end
 
 **Context:** Ownership (AGENTS.md Article 20, `.github/CODEOWNERS`,
 `docs/COLLABORATION.md`) was written for three developers and split the work
@@ -655,52 +655,59 @@ COLLABORATION.md gave it to Dev 2, and `apps/web/src/administration/`,
 
 **Decision:**
 
-1. **One owner per HRMS module, end to end.** A module's owner owns its admin
-   screens, its ESS screens, its HR Settings tab, its backend and its tests.
-   Any question about a module goes to one person.
+1. **Each HRMS module is owned end to end.** A module's owners own its
+   operations screens, its ESS screens, its HR Settings tab, its backend and
+   its tests. Every module has one owner, except Attendance and Hiring, which
+   Dev 1 and Dev 3 own together.
 2. **Owners:**
-   - _Dev 1 — Platform & Architecture:_ platform backend, `db/` schema and
-     migrations, the admin consoles (`apps/web/src/administration/`,
+   - _Dev 1 — Platform & Architecture, Attendance, Hiring:_ platform backend,
+     `db/` schema and migrations, the admin consoles
+     (`apps/web/src/administration/`,
      `apps/web/src/applications/{company-admin,super-admin}/`,
      `apps/api/src/administration/`), the HR Settings hub (shell, form engine,
      templates), Organization (departments, designations, job levels and
      grades, locations), and the shared HRMS wiring, including the ESS shell.
-   - _Dev 2 — Workforce:_ directory and employees, onboarding, transfers,
+     Co-owner, with Dev 3, of Attendance (with Shifts and Timesheets) and
+     Hiring.
+   - _Dev 2 — Leave:_ Leave, with Leave Settings and the ESS leave screens.
+   - _Dev 3 — Frontend Foundation, Attendance, Hiring:_ design-system, layouts,
+     web `platform/`, shared and assets. Co-owner, with Dev 1, of Attendance
+     (with Shifts and Timesheets) and Hiring.
+   - _Dev 4 — Workforce:_ directory and employees, onboarding, transfers,
      promotions, offboarding, records, documents, milestones and the
-     Workforce overview, with all of Workforce Settings. Next: Documents,
-     Employee Requests.
-   - _Dev 3 — Frontend Foundation, Hiring and Leave:_ design-system, layouts,
-     web `platform/`, shared and assets; Hiring; Leave with Leave Settings.
-     Next: Dashboard, Reports.
-   - _Dev 4 — Attendance:_ Attendance and Shifts, with Attendance Settings.
-     Next: Timesheets.
-3. **Settings follow the module.** Workforce, Attendance and Leave Settings,
-   screens and backend, belong to the module's owner. Workforce Settings
+     Workforce overview, with all of Workforce Settings and the ESS profile,
+     documents and requests screens.
+3. **Co-owned modules.** For Attendance and Hiring, either co-owner can
+   review and approve. The two agree who takes each task before it starts,
+   so no work is done twice and none is left for the other to pick up.
+4. **Settings follow the module.** Workforce, Attendance and Leave Settings,
+   screens and backend, belong to the module's owners. Workforce Settings
    includes the onboarding settings API
    (`apps/api/src/applications/hrms/settings/onboarding/`) and the older
    `settings/administration/` screens that Onboarding still uses. Dev 1 keeps
    the Settings hub, the form engine and Organization. Two Workforce Settings
    tabs embed them (Organization & Hierarchy, Registration & Forms): each tab
-   is Dev 2's, and the pages it embeds stay Dev 1's.
-4. **ESS is split by module.** A module's self-service screens and endpoints
-   belong to its owner: attendance and timesheets to Dev 4, leave to Dev 3,
-   and profile, documents and requests to Dev 2. The ESS shell (dashboard,
-   navigation, routes, context, tasks, notifications) is Dev 1's. Today the
-   ESS backend (`apps/api/src/applications/hrms/ess/`) and the ESS web client
-   (`ess/api/essApi.ts`) are single files that serve every module. Until they
-   are split by module, they stay with Dev 1, and a change to one module's
-   part needs that module owner's review. The split moves each module's ESS
-   endpoints into that module's folder and keeps their URLs.
-5. **Modules not built yet** get an owner in the PR that starts them, which
+   is Dev 4's, and the pages it embeds stay Dev 1's. Hiring has no settings
+   tab yet; when it gets one, the tab belongs to Hiring's owners.
+5. **ESS is split by module.** A module's self-service screens and endpoints
+   belong to its owners: attendance and timesheets to Dev 1 and Dev 3, leave
+   to Dev 2, and profile, documents and requests to Dev 4. The ESS shell
+   (dashboard, navigation, routes, context, tasks, notifications) is Dev 1's.
+   Today the ESS backend (`apps/api/src/applications/hrms/ess/`) and the ESS
+   web client (`ess/api/essApi.ts`) are single files that serve every module.
+   Until they are split by module, they stay with Dev 1, and a change to one
+   module's part needs that module owner's review. The split moves each
+   module's ESS endpoints into that module's folder and keeps their URLs.
+6. **Modules not built yet** get an owner in the PR that starts them, which
    updates Article 20 and CODEOWNERS. These are Payroll, Performance,
-   Learning, Career Paths, Compensation, Benefits, Assets and Standard
-   Operations, plus the "next" modules above until they start. Moving a
-   module that already has an owner needs a new ADR.
-6. **Both owners review changes where two modules meet.** Attendance and
+   Learning, Career Paths, Compensation, Benefits, Assets, Employee Requests,
+   Standard Operations, Reports and the HRMS Dashboard. Moving a module that
+   already has an owner needs a new ADR.
+7. **Both owners review changes where two modules meet.** Attendance and
    Leave meet at half-day leave, recalculation after leave approval, comp-off
    and the holiday calendar. Workforce uses Organization's designations,
    grades and job levels. Every module reads Workforce's employee data.
-7. **The rules do not change.** Every owner follows the same backend
+8. **The rules do not change.** Every owner follows the same backend
    (Articles 13–15), database, Design System and Git rules. Dev 1 reviews
    every schema and migration change, and Dev 3 reviews every CSS or token
    change. Ownership remains coordination guidance, not exclusive commit
@@ -712,6 +719,10 @@ COLLABORATION.md gave it to Dev 2, and `apps/web/src/administration/`,
 - _Two domain groups with ESS shared (first draft of this ADR):_ People &
   Talent and Time & Pay, ESS shared by both, module settings kept by Dev 1.
   Rejected, because most module changes would still have needed two owners.
+- _One owner for every module (second draft of this ADR):_ Attendance and
+  Hiring were each given to one developer. Not chosen: both get two owners.
+  Attendance is the largest HRMS module (about 93k tracked lines across web
+  and api) and has most of the open findings in the Enterprise HR audit.
 - _Settings stay with Dev 1:_ settings and the code that reads them change
   together. Splitting them across owners is how the Settings audit found
   settings with no consumer (W4, A4, X5).
@@ -723,9 +734,10 @@ COLLABORATION.md gave it to Dev 2, and `apps/web/src/administration/`,
 
 **Consequences:** An owner can ship a change to their module without waiting
 for another owner. Schema changes, CSS changes and changes where two modules
-meet still need a second owner. Dev 1 reviews less HRMS business code and
-more schema, platform and shared wiring. Dev 3 now owns business modules as
-well as the foundation. The HRMS navigation catalog, the router,
+meet still need a second owner. Dev 1 and Dev 3 each keep their foundation
+area and also share two business modules. Co-owned modules only work if the
+two co-owners split tasks between themselves (item 3). The HRMS navigation
+catalog, the router,
 `db/schema.ts` and the ESS backend get more regular editors, so the
 shared-file rules in COLLABORATION.md §8 matter more. Inside `ess/`,
 CODEOWNERS assigns owners by file-name patterns. Workforce Settings' API
