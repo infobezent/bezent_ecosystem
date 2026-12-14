@@ -470,6 +470,13 @@
       "when": 1797229019168,
       "tag": "0066_purple_dust",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "5",
+      "when": 1797237029348,
+      "tag": "0067_conscious_living_tribunal",
+      "breakpoints": true
     }
   ]
 }

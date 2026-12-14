@@ -45,10 +45,14 @@ export function toShellNavItems(
   // 3. Fallback to 'learning' for HRMS if accessible.
   const dynamicCandidateId =
     activeId &&
+    activeId !== 'settings' &&
     !fixedIds.has(activeId) &&
     app.navigation.destinations.some((d) => d.id === activeId && d.categoryId)
       ? activeId
-      : dynamicSlotId && !fixedIds.has(dynamicSlotId)
+      : dynamicSlotId &&
+          dynamicSlotId !== 'settings' &&
+          !fixedIds.has(dynamicSlotId) &&
+          app.navigation.destinations.some((d) => d.id === dynamicSlotId && d.categoryId)
         ? dynamicSlotId
         : app.id === 'hrms' && !fixedIds.has('learning')
           ? 'learning'

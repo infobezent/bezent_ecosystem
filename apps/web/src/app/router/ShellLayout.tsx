@@ -8,6 +8,7 @@ import {
   type BezentRouteHandle,
 } from '../../layouts/app-shell';
 import { BezentAiDrawerPanel } from '../../platform/ai';
+import { applyPolicySettings } from './applyPolicySettings';
 import { ApprovalsDrawer } from '../../platform/approvals';
 import { CalendarDrawer } from '../../platform/calendar';
 import { NotesDrawer } from '../../platform/notes';
@@ -139,14 +140,15 @@ export function ShellLayout() {
 
   const [dynamicSlotId, setDynamicSlotId] = useState<string>(() => {
     try {
-      return localStorage.getItem('bezent:dynamic-nav-slot') || 'learning';
+      const stored = localStorage.getItem('bezent:dynamic-nav-slot');
+      return stored && stored !== 'settings' ? stored : 'learning';
     } catch {
       return 'learning';
     }
   });
 
   useEffect(() => {
-    if (!application || !activeId) return;
+    if (!application || !activeId || activeId === 'settings') return;
     const isFixed = application.navigation.destinations.some((d) => d.sidebar && d.id === activeId);
     if (!isFixed) {
       const isKnown = application.navigation.destinations.some(
@@ -240,7 +242,11 @@ export function ShellLayout() {
       case 'ai':
         // Stays open while navigating so the conversation can continue.
         return (
-          <BezentAiDrawerPanel onClose={utility.close} onNavigate={(path) => navigate(path)} />
+          <BezentAiDrawerPanel
+            onClose={utility.close}
+            onNavigate={(path) => navigate(path)}
+            onApplyPolicySettings={applyPolicySettings}
+          />
         );
       default:
         return null;

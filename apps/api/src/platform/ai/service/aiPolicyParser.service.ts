@@ -1,0 +1,495 @@
+import { aiSettingsService, type AiSettingsService } from './aiSettings.service.js';
+import {
+  geminiThinkingConfig,
+  readGeminiAnswer,
+  resolveGeminiModel,
+  type GeminiGenerateContentResponse,
+} from './aiGemini.js';
+
+export type PolicyTargetModule = 'hiring' | 'leave' | 'attendance' | 'workforce';
+
+export interface PolicySettingChange {
+  key: string;
+  label: string;
+  value: string | number | boolean;
+  reason: string;
+}
+
+export interface PolicyParseResult {
+  module: PolicyTargetModule;
+  moduleLabel: string;
+  summary: string;
+  source: 'gemini' | 'local';
+  changes: PolicySettingChange[];
+}
+
+interface FieldSpec {
+  key: string;
+  label: string;
+  type: 'number' | 'boolean' | 'string';
+  min?: number;
+  max?: number;
+  enumValues?: readonly string[];
+}
+
+const MODULE_LABELS: Record<PolicyTargetModule, string> = {
+  hiring: 'Hiring & ATS Settings',
+  leave: 'Leave Settings',
+  attendance: 'Attendance Settings',
+  workforce: 'Workforce Settings',
+};
+
+const MODULE_FIELDS: Record<PolicyTargetModule, readonly FieldSpec[]> = {
+  hiring: [
+    {
+      key: 'requisitionSlaDays',
+      label: 'Requisition SLA (Days)',
+      type: 'number',
+      min: 1,
+      max: 365,
+    },
+    {
+      key: 'stageInactivityDays',
+      label: 'Stage Inactivity Alert (Days)',
+      type: 'number',
+      min: 1,
+      max: 180,
+    },
+    {
+      key: 'interviewFeedbackSlaHours',
+      label: 'Interview Feedback SLA (Hours)',
+      type: 'number',
+      min: 1,
+      max: 240,
+    },
+    {
+      key: 'defaultInterviewDurationMins',
+      label: 'Default Interview Duration (Mins)',
+      type: 'number',
+      min: 15,
+      max: 240,
+    },
+    {
+      key: 'assessmentExpiryDays',
+      label: 'Assessment Expiry (Days)',
+      type: 'number',
+      min: 1,
+      max: 90,
+    },
+    {
+      key: 'assessmentPassScorePct',
+      label: 'Assessment Pass Score (%)',
+      type: 'number',
+      min: 1,
+      max: 100,
+    },
+    { key: 'offerValidityDays', label: 'Offer Validity (Days)', type: 'number', min: 1, max: 90 },
+    { key: 'offerApprovalRequired', label: 'Require Offer Approval', type: 'boolean' },
+    { key: 'offerEsignRequired', label: 'Require Candidate E-Signature', type: 'boolean' },
+    {
+      key: 'talentPoolConsentMonths',
+      label: 'DPDP Consent Retention (Months)',
+      type: 'number',
+      min: 1,
+      max: 60,
+    },
+    {
+      key: 'reapplicationCooldownDays',
+      label: 'Re-application Cooldown (Days)',
+      type: 'number',
+      min: 0,
+      max: 365,
+    },
+    { key: 'autoCloseFilledRequisition', label: 'Auto-Close Filled Requisitions', type: 'boolean' },
+    {
+      key: 'autoCreateOnboardingOnOfferAccept',
+      label: 'Auto-Create Onboarding on Offer Accept',
+      type: 'boolean',
+    },
+  ],
+  leave: [
+    {
+      key: 'maxCarryForwardDays',
+      label: 'Max Carry Forward (Days)',
+      type: 'number',
+      min: 0,
+      max: 365,
+    },
+    { key: 'allowHalfDayLeave', label: 'Allow Half-Day Leave', type: 'boolean' },
+    { key: 'allowNegativeBalance', label: 'Allow Negative Leave Balance', type: 'boolean' },
+    {
+      key: 'requireAttachmentAfterDays',
+      label: 'Medical Certificate Required After (Days)',
+      type: 'number',
+      min: 1,
+      max: 60,
+    },
+    {
+      key: 'minAdvanceNoticeDays',
+      label: 'Minimum Advance Notice (Days)',
+      type: 'number',
+      min: 0,
+      max: 90,
+    },
+  ],
+  attendance: [
+    {
+      key: 'gracePeriodMinutes',
+      label: 'Late Grace Period (Minutes)',
+      type: 'number',
+      min: 0,
+      max: 180,
+    },
+    {
+      key: 'halfDayThresholdHours',
+      label: 'Half-Day Threshold (Hours)',
+      type: 'number',
+      min: 1,
+      max: 12,
+    },
+    {
+      key: 'fullDayThresholdHours',
+      label: 'Full-Day Threshold (Hours)',
+      type: 'number',
+      min: 1,
+      max: 24,
+    },
+    { key: 'autoRegularizeEnabled', label: 'Allow Attendance Regularization', type: 'boolean' },
+    {
+      key: 'regularizationWindowDays',
+      label: 'Regularization Window (Days)',
+      type: 'number',
+      min: 1,
+      max: 90,
+    },
+  ],
+  workforce: [
+    { key: 'idPrefix', label: 'Employee ID Prefix', type: 'string' },
+    { key: 'allowManualOverride', label: 'Allow Manual Employee ID Override', type: 'boolean' },
+    { key: 'preventIdReuse', label: 'Prevent Employee ID Reuse', type: 'boolean' },
+    { key: 'autoProvisionUser', label: 'Auto-Provision User Account', type: 'boolean' },
+  ],
+};
+
+function detectModule(text: string, hint?: string): PolicyTargetModule {
+  if (hint === 'hiring' || hint === 'leave' || hint === 'attendance' || hint === 'workforce') {
+    return hint;
+  }
+  const lower = text.toLowerCase();
+  const scores: Record<PolicyTargetModule, number> = {
+    hiring: 0,
+    leave: 0,
+    attendance: 0,
+    workforce: 0,
+  };
+  for (const kw of [
+    'recruit',
+    'hiring',
+    'offer',
+    'interview',
+    'candidate',
+    'requisition',
+    'talent pool',
+    'assessment',
+  ]) {
+    if (lower.includes(kw)) scores.hiring += 2;
+  }
+  for (const kw of [
+    'leave',
+    'pto',
+    'vacation',
+    'sick',
+    'carry forward',
+    'encashment',
+    'half-day',
+  ]) {
+    if (lower.includes(kw)) scores.leave += 2;
+  }
+  for (const kw of [
+    'attendance',
+    'grace',
+    'punch',
+    'shift',
+    'late',
+    'regularization',
+    'overtime',
+  ]) {
+    if (lower.includes(kw)) scores.attendance += 2;
+  }
+  for (const kw of [
+    'employee id',
+    'probation',
+    'onboarding',
+    'offboarding',
+    'workforce',
+    'clearance',
+  ]) {
+    if (lower.includes(kw)) scores.workforce += 2;
+  }
+  return (
+    (Object.entries(scores).sort((a, b) => b[1] - a[1])[0]?.[0] as PolicyTargetModule) ?? 'hiring'
+  );
+}
+
+function coerceFieldValue(spec: FieldSpec, raw: unknown): string | number | boolean | null {
+  if (spec.type === 'boolean') {
+    if (typeof raw === 'boolean') return raw;
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return null;
+  }
+  if (spec.type === 'number') {
+    const n = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isFinite(n)) return null;
+    const rounded = Math.round(n);
+    if (spec.min !== undefined && rounded < spec.min) return spec.min;
+    if (spec.max !== undefined && rounded > spec.max) return spec.max;
+    return rounded;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const trimmed = raw.trim().slice(0, 32);
+    if (spec.enumValues && !spec.enumValues.includes(trimmed)) return null;
+    return trimmed;
+  }
+  return null;
+}
+
+function localFallbackParse(module: PolicyTargetModule, text: string): PolicySettingChange[] {
+  const changes: PolicySettingChange[] = [];
+  const lower = text.toLowerCase();
+
+  const matchNumber = (patterns: RegExp[]): number | null => {
+    for (const rx of patterns) {
+      const m = lower.match(rx);
+      if (m && m[1]) {
+        const val = Number(m[1]);
+        if (Number.isFinite(val)) return Math.round(val);
+      }
+    }
+    return null;
+  };
+
+  if (module === 'hiring') {
+    const reqSla = matchNumber([
+      /(?:requisition|hiring|role|position)[^.\n]{0,40}?(\d{1,3})\s*days?/i,
+      /sla[^.\n]{0,25}?(\d{1,3})\s*days?/i,
+    ]);
+    if (reqSla !== null) {
+      changes.push({
+        key: 'requisitionSlaDays',
+        label: 'Requisition SLA (Days)',
+        value: Math.min(365, Math.max(1, reqSla)),
+        reason: `Detected ${reqSla} days requisition SLA in policy text`,
+      });
+    }
+    const feedbackHours = matchNumber([
+      /(?:feedback|scorecard|evaluation)[^.\n]{0,40}?(\d{1,3})\s*(?:hours?|hrs?)/i,
+    ]);
+    if (feedbackHours !== null) {
+      changes.push({
+        key: 'interviewFeedbackSlaHours',
+        label: 'Interview Feedback SLA (Hours)',
+        value: Math.min(240, Math.max(1, feedbackHours)),
+        reason: `Detected ${feedbackHours} hours interview feedback SLA`,
+      });
+    }
+    const offerDays = matchNumber([
+      /offer[^.\n]{0,40}?(?:valid|validity|expire|expires|accept)[^.\n]{0,20}?(\d{1,2})\s*days?/i,
+    ]);
+    if (offerDays !== null) {
+      changes.push({
+        key: 'offerValidityDays',
+        label: 'Offer Validity (Days)',
+        value: Math.min(90, Math.max(1, offerDays)),
+        reason: `Detected ${offerDays} days offer validity window`,
+      });
+    }
+    const passPct = matchNumber([/(?:pass|passing|minimum)[^.\n]{0,30}?(\d{1,3})\s*%/i]);
+    if (passPct !== null) {
+      changes.push({
+        key: 'assessmentPassScorePct',
+        label: 'Assessment Pass Score (%)',
+        value: Math.min(100, Math.max(1, passPct)),
+        reason: `Detected ${passPct}% assessment pass threshold`,
+      });
+    }
+    const consentMonths = matchNumber([
+      /(?:consent|retention|dpdp|gdpr)[^.\n]{0,40}?(\d{1,2})\s*months?/i,
+    ]);
+    if (consentMonths !== null) {
+      changes.push({
+        key: 'talentPoolConsentMonths',
+        label: 'DPDP Consent Retention (Months)',
+        value: Math.min(60, Math.max(1, consentMonths)),
+        reason: `Detected ${consentMonths} months consent retention`,
+      });
+    }
+    const cooldownDays = matchNumber([
+      /(?:cooldown|cooling[- ]off|re[- ]?apply|reapplication)[^.\n]{0,40}?(\d{1,3})\s*days?/i,
+    ]);
+    if (cooldownDays !== null) {
+      changes.push({
+        key: 'reapplicationCooldownDays',
+        label: 'Re-application Cooldown (Days)',
+        value: Math.min(365, Math.max(0, cooldownDays)),
+        reason: `Detected ${cooldownDays} days re-application cooldown`,
+      });
+    }
+  } else if (module === 'leave') {
+    const carry = matchNumber([/carry\s*forward[^.\n]{0,35}?(\d{1,3})\s*days?/i]);
+    if (carry !== null) {
+      changes.push({
+        key: 'maxCarryForwardDays',
+        label: 'Max Carry Forward (Days)',
+        value: Math.min(365, Math.max(0, carry)),
+        reason: `Detected ${carry} days carry forward limit`,
+      });
+    }
+    const notice = matchNumber([/(?:advance|prior)\s*notice[^.\n]{0,35}?(\d{1,2})\s*days?/i]);
+    if (notice !== null) {
+      changes.push({
+        key: 'minAdvanceNoticeDays',
+        label: 'Minimum Advance Notice (Days)',
+        value: Math.min(90, Math.max(0, notice)),
+        reason: `Detected ${notice} days advance notice rule`,
+      });
+    }
+  } else if (module === 'attendance') {
+    const grace = matchNumber([
+      /grace(?:\s*period)?[^.\n]{0,30}?(\d{1,3})\s*(?:min|mins|minutes?)/i,
+    ]);
+    if (grace !== null) {
+      changes.push({
+        key: 'gracePeriodMinutes',
+        label: 'Late Grace Period (Minutes)',
+        value: Math.min(180, Math.max(0, grace)),
+        reason: `Detected ${grace} minutes late grace period`,
+      });
+    }
+    const regDays = matchNumber([/regulariz(?:e|ation)[^.\n]{0,40}?(\d{1,2})\s*days?/i]);
+    if (regDays !== null) {
+      changes.push({
+        key: 'regularizationWindowDays',
+        label: 'Regularization Window (Days)',
+        value: Math.min(90, Math.max(1, regDays)),
+        reason: `Detected ${regDays} days regularization window`,
+      });
+    }
+  } else if (module === 'workforce') {
+    const prefixMatch = text.match(/prefix[^.\n]{0,20}?['"`]?([A-Z]{2,8}-)['"`]?/);
+    if (prefixMatch && prefixMatch[1]) {
+      changes.push({
+        key: 'idPrefix',
+        label: 'Employee ID Prefix',
+        value: prefixMatch[1],
+        reason: `Detected employee ID prefix "${prefixMatch[1]}"`,
+      });
+    }
+  }
+
+  return changes;
+}
+
+export class AiPolicyParserService {
+  constructor(private readonly settings: AiSettingsService = aiSettingsService) {}
+
+  async parsePolicy(
+    tenantId: string,
+    companyId: string,
+    input: { policyText: string; fileName?: string; targetModule?: string },
+  ): Promise<PolicyParseResult> {
+    const module = detectModule(input.policyText, input.targetModule);
+    const fields = MODULE_FIELDS[module];
+    const cfg = await this.settings.resolveRuntimeConfig(tenantId, companyId);
+
+    if (cfg && cfg.enabled && cfg.apiKey && !cfg.strictLocalOnly) {
+      try {
+        const model = resolveGeminiModel(cfg.model);
+        const thinking = geminiThinkingConfig(model);
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const prompt = [
+          'Extract HR policy configuration values into strict JSON.',
+          `Target module: "${module}" (${MODULE_LABELS[module]}).`,
+          'Allowed fields:',
+          JSON.stringify(fields),
+          'Return ONLY valid JSON: { "summary": string, "changes": [{ "key": string, "value": string|number|boolean, "reason": string }] }.',
+          'Only include fields explicitly supported by the policy text. Do not invent values.',
+          '',
+          `Policy (${input.fileName ?? 'uploaded text'}):`,
+          input.policyText.slice(0, 12000),
+        ].join('\n');
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 1024,
+              responseMimeType: 'application/json',
+              ...(thinking ? { thinkingConfig: thinking } : {}),
+            },
+          }),
+        });
+
+        if (res.ok) {
+          const data = (await res.json()) as GeminiGenerateContentResponse;
+          const { text } = readGeminiAnswer(data);
+          if (text) {
+            const parsed = JSON.parse(text) as {
+              summary?: string;
+              changes?: Array<{ key?: string; value?: unknown; reason?: string }>;
+            };
+            const fieldMap = new Map(fields.map((f) => [f.key, f]));
+            const validChanges: PolicySettingChange[] = [];
+            for (const c of parsed.changes ?? []) {
+              if (!c.key) continue;
+              const spec = fieldMap.get(c.key);
+              if (!spec) continue;
+              const coerced = coerceFieldValue(spec, c.value);
+              if (coerced === null) continue;
+              validChanges.push({
+                key: spec.key,
+                label: spec.label,
+                value: coerced,
+                reason:
+                  typeof c.reason === 'string' && c.reason.trim()
+                    ? c.reason.trim()
+                    : 'Extracted from policy',
+              });
+            }
+            if (validChanges.length > 0) {
+              return {
+                module,
+                moduleLabel: MODULE_LABELS[module],
+                summary:
+                  typeof parsed.summary === 'string' && parsed.summary.trim()
+                    ? parsed.summary.trim()
+                    : `Extracted ${validChanges.length} setting(s) for ${MODULE_LABELS[module]}.`,
+                source: 'gemini',
+                changes: validChanges,
+              };
+            }
+          }
+        }
+      } catch {
+        // Fall through to local deterministic extraction
+      }
+    }
+
+    const fallbackChanges = localFallbackParse(module, input.policyText);
+    return {
+      module,
+      moduleLabel: MODULE_LABELS[module],
+      summary:
+        fallbackChanges.length > 0
+          ? `Extracted ${fallbackChanges.length} setting(s) for ${MODULE_LABELS[module]}.`
+          : `No matching numeric/rule settings found for ${MODULE_LABELS[module]}. Try including specific days, hours, or percentages.`,
+      source: 'local',
+      changes: fallbackChanges,
+    };
+  }
+}
+
+export const aiPolicyParserService = new AiPolicyParserService();

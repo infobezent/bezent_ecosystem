@@ -18,9 +18,15 @@ import {
   validateReEngageTalent,
   validateAddTouchpoint,
   validateUpdateConsent,
+  validateUpdateRecruitmentSettings,
+  validateUpdateStage,
 } from '../validation/recruitmentExtended.schema.js';
 import type { RecruitmentActorContext } from '../types/recruitment.types.js';
-import type { RecruitmentTalentPoolRecord } from '../../../../db/schema.js';
+import type {
+  RecruitmentTalentPoolRecord,
+  RecruitmentSettingsRow,
+  RecruitmentStage,
+} from '../../../../db/schema.js';
 
 export class RecruitmentExtendedService {
   // ---------------------------------------------------------------------------
@@ -57,9 +63,12 @@ export class RecruitmentExtendedService {
       throw new NotFoundError('Candidate not found');
     }
 
-    const existingCount = await recruitmentExtendedRepository.countOffers(tenantId, companyId);
+    const [existingCount, settings] = await Promise.all([
+      recruitmentExtendedRepository.countOffers(tenantId, companyId),
+      this.getSettings(tenantId, companyId),
+    ]);
     const year = new Date().getFullYear();
-    const offerNumber = `OFF-${year}-${String(existingCount + 1).padStart(3, '0')}`;
+    const offerNumber = `${settings.offerCodePrefix}${year}-${String(existingCount + 1).padStart(3, '0')}`;
     const id = generateSurrogateId('off');
 
     const defaultChain = [
@@ -92,8 +101,8 @@ export class RecruitmentExtendedService {
       employmentType: input.employmentType ?? 'full_time',
       currency: input.currency,
       compensation: input.compensation,
-      approvalChain: defaultChain,
-      status: 'pending_approval',
+      approvalChain: settings.offerApprovalRequired ? defaultChain : [],
+      status: settings.offerApprovalRequired ? 'pending_approval' : 'approved',
       expiryDate: input.expiryDate,
       targetJoiningDate: input.targetJoiningDate,
       notes: input.notes ?? null,
@@ -552,21 +561,50 @@ export class RecruitmentExtendedService {
   // Hiring Overview & Reports
   // ---------------------------------------------------------------------------
 
-  async getOverview(tenantId: string, companyId: string) {
-    const data = await recruitmentExtendedRepository.fetchOverviewAndReportData(
-      tenantId,
-      companyId,
-    );
+  async getOverview(
+    tenantId: string,
+    companyId: string,
+    query: { departmentId?: string; from?: string; to?: string } = {},
+  ) {
+    const [data, settings] = await Promise.all([
+      recruitmentExtendedRepository.fetchOverviewAndReportData(tenantId, companyId),
+      this.getSettings(tenantId, companyId),
+    ]);
     const deptNameById = new Map(data.departments.map((d) => [d.id, d.name]));
     const candById = new Map(data.candidates.map((c) => [c.id, c]));
-    const reqById = new Map(data.requisitions.map((r) => [r.id, r]));
+    const empNameById = new Map(
+      data.employees.map((e) => [e.id, `${e.firstName} ${e.lastName}`.trim()]),
+    );
 
-    const openReqs = data.requisitions.filter((r) => r.status === 'open');
+    const filteredReqs = query.departmentId
+      ? data.requisitions.filter((r) => r.departmentId === query.departmentId)
+      : data.requisitions;
+    const reqIds = new Set(filteredReqs.map((r) => r.id));
+    const reqById = new Map(filteredReqs.map((r) => [r.id, r]));
+
+    const filteredApps = query.departmentId
+      ? data.applications.filter((a) => reqIds.has(a.requisitionId))
+      : data.applications;
+    const filteredAppIds = new Set(filteredApps.map((a) => a.id));
+
+    const openReqs = filteredReqs.filter((r) => r.status === 'open');
     const totalPositions = openReqs.reduce((s, r) => s + r.openings, 0);
     const totalFilled = openReqs.reduce((s, r) => s + r.filledCount, 0);
     const activeCandidates = data.candidates.filter((c) => c.status === 'active');
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const todayInterviews = data.interviews
+
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    const fromDate = query.from || null;
+    const toDate = query.to || null;
+
+    const filteredInterviews = data.interviews.filter((i) => {
+      if (query.departmentId && !filteredAppIds.has(i.applicationId)) return false;
+      if (fromDate && i.scheduledDate < fromDate) return false;
+      if (toDate && i.scheduledDate > toDate) return false;
+      return true;
+    });
+
+    const todayInterviews = filteredInterviews
       .filter((i) => i.scheduledDate === todayStr && i.status !== 'cancelled')
       .map((i) => {
         const cand = candById.get(i.candidateId);
@@ -581,49 +619,124 @@ export class RecruitmentExtendedService {
         };
       });
 
-    const pendingOffers = data.offers.filter(
+    const filteredOffers = query.departmentId
+      ? data.offers.filter((o) => o.jobRequisitionId && reqIds.has(o.jobRequisitionId))
+      : data.offers;
+
+    const pendingOfferApprovals = filteredOffers.filter(
+      (o) => o.status === 'pending_approval',
+    ).length;
+    const pendingOffers = filteredOffers.filter(
       (o) => o.status === 'pending_approval' || o.status === 'sent' || o.status === 'approved',
     ).length;
-    const acceptedOffers = data.offers.filter((o) => o.status === 'accepted').length;
-    const totalDecidedOffers = data.offers.filter(
+    const acceptedOffers = filteredOffers.filter((o) => o.status === 'accepted').length;
+    const totalDecidedOffers = filteredOffers.filter(
       (o) => o.status === 'accepted' || o.status === 'declined',
     ).length;
     const offerAcceptanceRate =
       totalDecidedOffers > 0 ? Math.round((acceptedOffers / totalDecidedOffers) * 100) : 0;
 
-    // Funnel by stage
+    // Health & Attention alerts (driven by Recruitment Settings SLAs)
+    const overduePositions = openReqs.filter((r) => {
+      const daysOpen = Math.max(
+        0,
+        Math.round((now.getTime() - new Date(r.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+      );
+      return (
+        (r.targetCloseDate && r.targetCloseDate < todayStr) ||
+        daysOpen > settings.requisitionSlaDays
+      );
+    }).length;
+    const feedbackSlaCutoffMs = now.getTime() - settings.interviewFeedbackSlaHours * 60 * 60 * 1000;
+    const feedbackOverdue = data.interviews.filter(
+      (i) =>
+        (i.status === 'completed' &&
+          i.feedbackStatus === 'pending' &&
+          new Date(i.updatedAt).getTime() < feedbackSlaCutoffMs) ||
+        (i.status === 'scheduled' && i.scheduledDate < todayStr),
+    ).length;
+    const inactivityCutoffMs = now.getTime() - settings.stageInactivityDays * 24 * 60 * 60 * 1000;
+    const staleCandidates = filteredApps.filter(
+      (a) => a.status === 'active' && new Date(a.updatedAt).getTime() < inactivityCutoffMs,
+    ).length;
+
+    // Funnel by stage with conversion %, drop-off %, avg days
+    const stages =
+      data.stages.length > 0
+        ? data.stages
+        : await recruitmentRepository.listStages(tenantId, companyId);
     const stageCounts = new Map<string, number>();
-    for (const app of data.applications) {
+    const stageDaysSum = new Map<string, number>();
+    for (const app of filteredApps) {
       if (app.currentStageId) {
         stageCounts.set(app.currentStageId, (stageCounts.get(app.currentStageId) ?? 0) + 1);
+        const days = Math.max(
+          1,
+          Math.round((now.getTime() - new Date(app.updatedAt).getTime()) / (1000 * 60 * 60 * 24)),
+        );
+        stageDaysSum.set(app.currentStageId, (stageDaysSum.get(app.currentStageId) ?? 0) + days);
       }
     }
-    const funnel = data.stages.map((st) => ({
-      stageId: st.id,
-      code: st.code,
-      name: st.name,
-      count: stageCounts.get(st.id) ?? 0,
-      stageType: st.stageType,
-    }));
+    const topStageCount =
+      stages.length > 0 ? Math.max(1, stageCounts.get(stages[0]!.id) ?? filteredApps.length) : 1;
+    let prevCount = topStageCount;
+    const funnel = stages.map((st, idx) => {
+      const count = stageCounts.get(st.id) ?? 0;
+      const conversionPct =
+        filteredApps.length > 0 ? Math.round((count / Math.max(1, filteredApps.length)) * 100) : 0;
+      const dropOffPct =
+        idx === 0 || prevCount === 0
+          ? 0
+          : Math.max(0, Math.round(((prevCount - count) / prevCount) * 100));
+      prevCount = count > 0 ? count : prevCount;
+      const avgDays = count > 0 ? Math.round((stageDaysSum.get(st.id) ?? 0) / count) : 0;
+      return {
+        stageId: st.id,
+        code: st.code,
+        name: st.name,
+        count,
+        conversionPct,
+        dropOffPct,
+        avgDays,
+        stageType: st.stageType,
+      };
+    });
 
-    // Active jobs spotlight
+    // Active jobs spotlight with daysOpen & health status
     const appCountByReq = new Map<string, number>();
-    for (const app of data.applications) {
+    for (const app of filteredApps) {
       appCountByReq.set(app.requisitionId, (appCountByReq.get(app.requisitionId) ?? 0) + 1);
     }
-    const activeJobs = openReqs.slice(0, 6).map((r) => ({
-      id: r.id,
-      jobCode: r.requisitionNumber,
-      title: r.jobTitle,
-      department: (r.departmentId && deptNameById.get(r.departmentId)) || 'General',
-      location: r.locationName || 'Remote',
-      openings: r.openings,
-      filledCount: r.filledCount,
-      applicants: appCountByReq.get(r.id) ?? 0,
-      priority: r.priority,
-    }));
+    const activeJobs = openReqs.slice(0, 6).map((r) => {
+      const daysOpen = Math.max(
+        0,
+        Math.round((now.getTime() - new Date(r.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+      );
+      const isOverdue = Boolean(r.targetCloseDate && r.targetCloseDate < todayStr);
+      const applicants = appCountByReq.get(r.id) ?? 0;
+      const healthStatus: 'on_track' | 'at_risk' =
+        isOverdue ||
+        daysOpen > settings.requisitionSlaDays ||
+        (applicants === 0 && daysOpen > Math.min(14, settings.requisitionSlaDays))
+          ? 'at_risk'
+          : 'on_track';
+      return {
+        id: r.id,
+        jobCode: r.requisitionNumber,
+        title: r.jobTitle,
+        department: (r.departmentId && deptNameById.get(r.departmentId)) || 'General',
+        location: r.locationName || 'Remote',
+        openings: r.openings,
+        filledCount: r.filledCount,
+        applicants,
+        daysOpen,
+        recruiterName: (r.recruiterId && empNameById.get(r.recruiterId)) || 'TA Team',
+        healthStatus,
+        priority: r.priority,
+      };
+    });
 
-    const recentActivities = data.activities.slice(0, 10).map((a) => {
+    const recentActivities = data.activities.slice(0, 8).map((a) => {
       const cand = candById.get(a.candidateId);
       return {
         id: a.id,
@@ -634,6 +747,68 @@ export class RecruitmentExtendedService {
         createdAt: a.createdAt,
       };
     });
+
+    const readyForHandoff = data.onboardings.filter(
+      (o) => o.status === 'pending_review' || o.status === 'ready_for_confirmation',
+    ).length;
+
+    // 7-day KPI trend series
+    const last7Days: string[] = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - offset);
+      last7Days.push(d.toISOString().slice(0, 10));
+    }
+
+    const formatShort = (iso: string) => {
+      const dt = new Date(`${iso}T00:00:00`);
+      return Number.isNaN(dt.getTime())
+        ? iso.slice(5)
+        : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    };
+
+    const trends = {
+      openings: last7Days.map((day) => ({
+        date: day,
+        formattedDate: formatShort(day),
+        value: filteredReqs.filter(
+          (r) => r.status === 'open' && new Date(r.createdAt).toISOString().slice(0, 10) <= day,
+        ).length,
+      })),
+      candidates: last7Days.map((day) => {
+        const upToDay = data.candidates.filter(
+          (c) => new Date(c.createdAt).toISOString().slice(0, 10) <= day,
+        ).length;
+        return {
+          date: day,
+          formattedDate: formatShort(day),
+          value: upToDay,
+        };
+      }),
+      interviews: last7Days.map((day) => ({
+        date: day,
+        formattedDate: formatShort(day),
+        value: filteredInterviews.filter((i) => i.scheduledDate === day && i.status !== 'cancelled')
+          .length,
+      })),
+      offersHandoffs: last7Days.map((day) => {
+        const off = filteredOffers.filter(
+          (o) =>
+            new Date(o.createdAt).toISOString().slice(0, 10) <= day &&
+            (o.status === 'pending_approval' || o.status === 'sent' || o.status === 'approved'),
+        ).length;
+        const hnd = data.onboardings.filter(
+          (o) =>
+            new Date(o.createdAt).toISOString().slice(0, 10) <= day &&
+            (o.status === 'pending_review' || o.status === 'ready_for_confirmation'),
+        ).length;
+        return {
+          date: day,
+          formattedDate: formatShort(day),
+          value: off + hnd,
+        };
+      }),
+    };
 
     return {
       kpis: {
@@ -647,16 +822,24 @@ export class RecruitmentExtendedService {
           (a) => a.status === 'submitted' || a.status === 'under_review',
         ).length,
         pendingOffers,
+        pendingOfferApprovals,
         offerAcceptanceRate,
-        readyForHandoff: data.onboardings.filter(
-          (o) => o.status === 'pending_review' || o.status === 'ready_for_confirmation',
-        ).length,
+        readyForHandoff,
+        feedbackOverdue,
       },
+      trends,
+      healthAlerts: {
+        overduePositions,
+        feedbackOverdue,
+        pendingOfferApprovals,
+        staleCandidates,
+      },
+      departments: data.departments,
       funnel,
       todayInterviews,
       activeJobs,
       recentActivities,
-      departmentCount: new Set(data.requisitions.map((r) => r.departmentId).filter(Boolean)).size,
+      departmentCount: new Set(filteredReqs.map((r) => r.departmentId).filter(Boolean)).size,
       requisitionCount: reqById.size,
     };
   }
@@ -792,6 +975,80 @@ export class RecruitmentExtendedService {
       departmentBreakdown: Array.from(deptMap.values()),
       recruiterWorkload: Array.from(recruiterMap.values()),
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recruitment Settings & Stage Configuration
+  // ---------------------------------------------------------------------------
+
+  async getSettings(tenantId: string, companyId: string): Promise<RecruitmentSettingsRow> {
+    const existing = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
+    if (existing) return existing;
+
+    const id = generateSurrogateId('recset');
+    await recruitmentExtendedRepository.insertSettings({
+      id,
+      tenantId,
+      companyId,
+    });
+    const created = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
+    if (!created)
+      throw new AppError('Failed to initialize recruitment settings', 500, 'INTERNAL_ERROR');
+    return created;
+  }
+
+  async updateSettings(
+    tenantId: string,
+    companyId: string,
+    body: unknown,
+    actor: RecruitmentActorContext,
+  ): Promise<RecruitmentSettingsRow> {
+    const input = validateUpdateRecruitmentSettings(body);
+    await this.getSettings(tenantId, companyId);
+
+    const patch: Record<string, unknown> = {
+      updatedByUserId: actor.userId ?? null,
+    };
+    for (const [key, val] of Object.entries(input)) {
+      if (val !== undefined) {
+        patch[key] = val;
+      }
+    }
+    await recruitmentExtendedRepository.updateSettings(tenantId, companyId, patch);
+    return this.getSettings(tenantId, companyId);
+  }
+
+  async updateStage(
+    tenantId: string,
+    companyId: string,
+    stageId: string,
+    body: unknown,
+  ): Promise<RecruitmentStage[]> {
+    const patch = validateUpdateStage(body);
+    const stages = await recruitmentRepository.listStages(tenantId, companyId);
+    const target = stages.find((s) => s.id === stageId);
+    if (!target) {
+      throw new NotFoundError('Pipeline stage not found');
+    }
+    const updatePatch: {
+      name?: string;
+      orderIndex?: number;
+      colorToken?: string;
+      isActive?: boolean;
+    } = {};
+    if (patch.name !== undefined) updatePatch.name = patch.name;
+    if (patch.orderIndex !== undefined) updatePatch.orderIndex = patch.orderIndex;
+    if (patch.colorToken !== undefined) updatePatch.colorToken = patch.colorToken;
+    if (patch.isActive !== undefined) {
+      if (target.isSystem && !patch.isActive) {
+        throw new AppError('System pipeline stages cannot be deactivated', 400, 'BAD_REQUEST');
+      }
+      updatePatch.isActive = patch.isActive;
+    }
+    if (Object.keys(updatePatch).length > 0) {
+      await recruitmentExtendedRepository.updateStage(tenantId, companyId, stageId, updatePatch);
+    }
+    return recruitmentRepository.listStages(tenantId, companyId);
   }
 }
 

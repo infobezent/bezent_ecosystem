@@ -374,3 +374,181 @@ export function validateUpdateConsent(body: unknown): {
     : undefined;
   return { consentStatus, consentExpiryDate };
 }
+
+export interface UpdateRecruitmentSettingsInput {
+  requisitionCodePrefix?: string;
+  requisitionSlaDays?: number;
+  duplicateWindowDays?: number;
+  defaultCurrency?: string;
+  publicCareersEnabled?: boolean;
+  stageInactivityDays?: number;
+  requireScorecardBeforeMove?: boolean;
+  requireRejectionReason?: boolean;
+  requisitionApprovalRequired?: boolean;
+  requireSalaryBandOnRequisition?: boolean;
+  autoCloseFilledRequisition?: boolean;
+  interviewFeedbackSlaHours?: number;
+  defaultInterviewDurationMins?: number;
+  defaultInterviewMode?: 'video' | 'in_person' | 'phone';
+  blindFeedbackEnabled?: boolean;
+  assessmentExpiryDays?: number;
+  assessmentPassScorePct?: number;
+  assessmentAutoReminder?: boolean;
+  offerCodePrefix?: string;
+  offerValidityDays?: number;
+  offerApprovalRequired?: boolean;
+  offerEsignRequired?: boolean;
+  talentPoolConsentMonths?: number;
+  consentRenewalReminderDays?: number;
+  reapplicationCooldownDays?: number;
+  autoSuggestSilverMedalists?: boolean;
+  autoCreateOnboardingOnOfferAccept?: boolean;
+  notifyOnNewApplication?: boolean;
+  notifyOnInterviewScheduled?: boolean;
+  notifyOnFeedbackOverdue?: boolean;
+  notifyOnOfferStatusChange?: boolean;
+}
+
+function optionalBool(val: unknown, field: string): boolean | undefined {
+  if (val === undefined) return undefined;
+  if (typeof val !== 'boolean') {
+    throw new ValidationError(`${field} must be a boolean.`);
+  }
+  return val;
+}
+
+function optionalIntRange(
+  val: unknown,
+  field: string,
+  min: number,
+  max: number,
+): number | undefined {
+  if (val === undefined) return undefined;
+  if (typeof val !== 'number' || !Number.isInteger(val) || val < min || val > max) {
+    throw new ValidationError(`${field} must be an integer between ${min} and ${max}.`);
+  }
+  return val;
+}
+
+export function validateUpdateRecruitmentSettings(body: unknown): UpdateRecruitmentSettingsInput {
+  const r = asRecord(body);
+  const mode = optionalString(r.defaultInterviewMode);
+  if (mode !== undefined && mode !== 'video' && mode !== 'in_person' && mode !== 'phone') {
+    throw new ValidationError("defaultInterviewMode must be 'video', 'in_person', or 'phone'.");
+  }
+  const reqPrefix = optionalString(r.requisitionCodePrefix);
+  if (reqPrefix !== undefined && reqPrefix.length > 16) {
+    throw new ValidationError('requisitionCodePrefix must be at most 16 characters.');
+  }
+  const offerPrefix = optionalString(r.offerCodePrefix);
+  if (offerPrefix !== undefined && offerPrefix.length > 16) {
+    throw new ValidationError('offerCodePrefix must be at most 16 characters.');
+  }
+  const currency = optionalString(r.defaultCurrency);
+  if (currency !== undefined && currency.length > 8) {
+    throw new ValidationError('defaultCurrency must be at most 8 characters.');
+  }
+
+  return {
+    requisitionCodePrefix: reqPrefix,
+    requisitionSlaDays: optionalIntRange(r.requisitionSlaDays, 'requisitionSlaDays', 1, 365),
+    duplicateWindowDays: optionalIntRange(r.duplicateWindowDays, 'duplicateWindowDays', 1, 730),
+    defaultCurrency: currency,
+    publicCareersEnabled: optionalBool(r.publicCareersEnabled, 'publicCareersEnabled'),
+    stageInactivityDays: optionalIntRange(r.stageInactivityDays, 'stageInactivityDays', 1, 180),
+    requireScorecardBeforeMove: optionalBool(
+      r.requireScorecardBeforeMove,
+      'requireScorecardBeforeMove',
+    ),
+    requireRejectionReason: optionalBool(r.requireRejectionReason, 'requireRejectionReason'),
+    requisitionApprovalRequired: optionalBool(
+      r.requisitionApprovalRequired,
+      'requisitionApprovalRequired',
+    ),
+    requireSalaryBandOnRequisition: optionalBool(
+      r.requireSalaryBandOnRequisition,
+      'requireSalaryBandOnRequisition',
+    ),
+    autoCloseFilledRequisition: optionalBool(
+      r.autoCloseFilledRequisition,
+      'autoCloseFilledRequisition',
+    ),
+    interviewFeedbackSlaHours: optionalIntRange(
+      r.interviewFeedbackSlaHours,
+      'interviewFeedbackSlaHours',
+      1,
+      240,
+    ),
+    defaultInterviewDurationMins: optionalIntRange(
+      r.defaultInterviewDurationMins,
+      'defaultInterviewDurationMins',
+      15,
+      240,
+    ),
+    defaultInterviewMode: mode as 'video' | 'in_person' | 'phone' | undefined,
+    blindFeedbackEnabled: optionalBool(r.blindFeedbackEnabled, 'blindFeedbackEnabled'),
+    assessmentExpiryDays: optionalIntRange(r.assessmentExpiryDays, 'assessmentExpiryDays', 1, 90),
+    assessmentPassScorePct: optionalIntRange(
+      r.assessmentPassScorePct,
+      'assessmentPassScorePct',
+      1,
+      100,
+    ),
+    assessmentAutoReminder: optionalBool(r.assessmentAutoReminder, 'assessmentAutoReminder'),
+    offerCodePrefix: offerPrefix,
+    offerValidityDays: optionalIntRange(r.offerValidityDays, 'offerValidityDays', 1, 90),
+    offerApprovalRequired: optionalBool(r.offerApprovalRequired, 'offerApprovalRequired'),
+    offerEsignRequired: optionalBool(r.offerEsignRequired, 'offerEsignRequired'),
+    talentPoolConsentMonths: optionalIntRange(
+      r.talentPoolConsentMonths,
+      'talentPoolConsentMonths',
+      1,
+      60,
+    ),
+    consentRenewalReminderDays: optionalIntRange(
+      r.consentRenewalReminderDays,
+      'consentRenewalReminderDays',
+      1,
+      180,
+    ),
+    reapplicationCooldownDays: optionalIntRange(
+      r.reapplicationCooldownDays,
+      'reapplicationCooldownDays',
+      0,
+      365,
+    ),
+    autoSuggestSilverMedalists: optionalBool(
+      r.autoSuggestSilverMedalists,
+      'autoSuggestSilverMedalists',
+    ),
+    autoCreateOnboardingOnOfferAccept: optionalBool(
+      r.autoCreateOnboardingOnOfferAccept,
+      'autoCreateOnboardingOnOfferAccept',
+    ),
+    notifyOnNewApplication: optionalBool(r.notifyOnNewApplication, 'notifyOnNewApplication'),
+    notifyOnInterviewScheduled: optionalBool(
+      r.notifyOnInterviewScheduled,
+      'notifyOnInterviewScheduled',
+    ),
+    notifyOnFeedbackOverdue: optionalBool(r.notifyOnFeedbackOverdue, 'notifyOnFeedbackOverdue'),
+    notifyOnOfferStatusChange: optionalBool(
+      r.notifyOnOfferStatusChange,
+      'notifyOnOfferStatusChange',
+    ),
+  };
+}
+
+export function validateUpdateStage(body: unknown): {
+  name?: string;
+  orderIndex?: number;
+  colorToken?: string;
+  isActive?: boolean;
+} {
+  const r = asRecord(body);
+  return {
+    name: optionalString(r.name),
+    orderIndex: optionalIntRange(r.orderIndex, 'orderIndex', 0, 100),
+    colorToken: optionalString(r.colorToken),
+    isActive: optionalBool(r.isActive, 'isActive'),
+  };
+}

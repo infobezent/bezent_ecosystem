@@ -11,12 +11,16 @@ import {
   recruitmentOnboardings,
   recruitmentActivities,
   departments,
+  employees,
+  recruitmentSettings,
   type RecruitmentOffer,
   type NewRecruitmentOffer,
   type RecruitmentAssessment,
   type NewRecruitmentAssessment,
   type RecruitmentTalentPoolRecord,
   type NewRecruitmentTalentPoolRecord,
+  type RecruitmentSettingsRow,
+  type NewRecruitmentSettingsRow,
 } from '../../../../db/schema.js';
 import { eq, and, desc, asc, type SQL } from 'drizzle-orm';
 import type { DbExecutor } from './recruitment.repository.js';
@@ -462,6 +466,7 @@ export class RecruitmentExtendedRepository {
       onboardings,
       activities,
       depts,
+      emps,
     ] = await Promise.all([
       dbOrTx
         .select()
@@ -536,6 +541,14 @@ export class RecruitmentExtendedRepository {
         .select({ id: departments.id, name: departments.name })
         .from(departments)
         .where(and(eq(departments.tenantId, tenantId), eq(departments.companyId, companyId))),
+      dbOrTx
+        .select({
+          id: employees.id,
+          firstName: employees.firstName,
+          lastName: employees.lastName,
+        })
+        .from(employees)
+        .where(and(eq(employees.tenantId, tenantId), eq(employees.companyId, companyId))),
     ]);
 
     return {
@@ -549,7 +562,73 @@ export class RecruitmentExtendedRepository {
       onboardings,
       activities,
       departments: depts,
+      employees: emps,
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recruitment Settings & Stage Configuration
+  // ---------------------------------------------------------------------------
+
+  async getSettings(
+    tenantId: string,
+    companyId: string,
+    dbOrTx: DbExecutor = getDb(),
+  ): Promise<RecruitmentSettingsRow | null> {
+    const rows = await dbOrTx
+      .select()
+      .from(recruitmentSettings)
+      .where(
+        and(
+          eq(recruitmentSettings.tenantId, tenantId),
+          eq(recruitmentSettings.companyId, companyId),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async insertSettings(
+    data: NewRecruitmentSettingsRow,
+    dbOrTx: DbExecutor = getDb(),
+  ): Promise<void> {
+    await dbOrTx.insert(recruitmentSettings).values(data);
+  }
+
+  async updateSettings(
+    tenantId: string,
+    companyId: string,
+    patch: Partial<NewRecruitmentSettingsRow>,
+    dbOrTx: DbExecutor = getDb(),
+  ): Promise<void> {
+    await dbOrTx
+      .update(recruitmentSettings)
+      .set(patch)
+      .where(
+        and(
+          eq(recruitmentSettings.tenantId, tenantId),
+          eq(recruitmentSettings.companyId, companyId),
+        ),
+      );
+  }
+
+  async updateStage(
+    tenantId: string,
+    companyId: string,
+    stageId: string,
+    patch: { name?: string; orderIndex?: number; colorToken?: string; isActive?: boolean },
+    dbOrTx: DbExecutor = getDb(),
+  ): Promise<void> {
+    await dbOrTx
+      .update(recruitmentStages)
+      .set(patch)
+      .where(
+        and(
+          eq(recruitmentStages.tenantId, tenantId),
+          eq(recruitmentStages.companyId, companyId),
+          eq(recruitmentStages.id, stageId),
+        ),
+      );
   }
 }
 
