@@ -8,8 +8,10 @@ import {
   updateLeaveGeneralSettings,
 } from '../../applications/hrms/settings/leave/api/leaveSettingsApi';
 import {
+  createAttendancePolicy,
   fetchAttendancePoliciesList,
   fetchGeneralSettings as fetchAttendanceGeneralSettings,
+  publishAttendancePolicy,
   updateAttendancePolicyV1,
   updateGeneralSettings as updateAttendanceGeneralSettings,
 } from '../../applications/hrms/attendance/api/attendanceApi';
@@ -45,7 +47,11 @@ export async function applyPolicySettings(
     }
     case 'attendance': {
       const policies = await fetchAttendancePoliciesList({ scope: 'company' });
-      const targetPolicy = policies.find((p) => p.scope === 'company') ?? policies[0];
+      const draftPolicy = policies.find((p) => p.scope === 'company' && p.status === 'draft');
+      const targetPolicy =
+        draftPolicy ??
+        policies.find((p) => p.scope === 'company' && p.status === 'published') ??
+        policies[0];
       if (targetPolicy) {
         const policyPatch: Record<string, unknown> = {};
         if (typeof patch.fullDayThresholdHours === 'number') {
@@ -92,7 +98,36 @@ export async function applyPolicySettings(
           policyPatch.regularizationCutoffDays = patch.regularizationWindowDays;
         }
         if (Object.keys(policyPatch).length > 0) {
-          await updateAttendancePolicyV1(targetPolicy.id, policyPatch);
+          if (targetPolicy.status === 'draft') {
+            await updateAttendancePolicyV1(targetPolicy.id, policyPatch);
+            await publishAttendancePolicy(targetPolicy.id, {
+              changeReason: 'Applied from BEZENT AI HR Policy upload',
+            });
+          } else {
+            const cloneSource = { ...(targetPolicy as unknown as Record<string, unknown>) };
+            for (const metaKey of [
+              'id',
+              'tenantId',
+              'companyId',
+              'createdAt',
+              'updatedAt',
+              'publishedAt',
+              'publishedBy',
+              'archivedAt',
+              'archivedBy',
+              'version',
+            ]) {
+              delete cloneSource[metaKey];
+            }
+            const created = await createAttendancePolicy({
+              ...cloneSource,
+              ...policyPatch,
+              status: 'draft',
+            });
+            await publishAttendancePolicy(created.id, {
+              changeReason: 'Applied from BEZENT AI HR Policy upload',
+            });
+          }
         }
       }
 
