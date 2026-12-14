@@ -52,7 +52,6 @@
 # HRMS People & Talent — Dev 2 (web and api)
 # ============================================================
 
-/apps/web/src/applications/hrms/recruitment/ @Soundhranayaki1
 /apps/web/src/applications/hrms/onboarding/ @Soundhranayaki1
 /apps/web/src/applications/hrms/offboarding/ @Soundhranayaki1
 /apps/web/src/applications/hrms/employees/ @Soundhranayaki1
@@ -64,7 +63,6 @@
 /apps/web/src/applications/hrms/milestones/ @Soundhranayaki1
 /apps/web/src/applications/hrms/overview/ @Soundhranayaki1
 
-/apps/api/src/applications/hrms/recruitment/ @Soundhranayaki1
 /apps/api/src/applications/hrms/onboarding/ @Soundhranayaki1
 /apps/api/src/applications/hrms/employees/ @Soundhranayaki1
 /apps/api/src/applications/hrms/employee-administration/ @Soundhranayaki1
@@ -74,25 +72,45 @@
 
 
 # ============================================================
-# HRMS Time & Pay — Dev 4 (web and api)
+# HRMS Attendance, Shifts, Timesheets & Hiring — Co-owned
+# (@mukeshm2002 @sabinrahul)
 # ============================================================
 
-/apps/web/src/applications/hrms/attendance/ @bhujasadhanand
-/apps/web/src/applications/hrms/shifts/ @bhujasadhanand
-/apps/web/src/applications/hrms/leave/ @bhujasadhanand
+/apps/web/src/applications/hrms/recruitment/ @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/attendance/ @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/shifts/ @mukeshm2002 @sabinrahul
 
-/apps/api/src/applications/hrms/attendance/ @bhujasadhanand
-/apps/api/src/applications/hrms/shifts/ @bhujasadhanand
+/apps/api/src/applications/hrms/recruitment/ @mukeshm2002 @sabinrahul
+/apps/api/src/applications/hrms/attendance/ @mukeshm2002 @sabinrahul
+/apps/api/src/applications/hrms/shifts/ @mukeshm2002 @sabinrahul
+
+
+# ============================================================
+# HRMS Leave — Dev 4 (web and api)
+# ============================================================
+
+/apps/web/src/applications/hrms/leave/ @bhujasadhanand
 /apps/api/src/applications/hrms/leave/ @bhujasadhanand
 
 
 # ============================================================
-# Employee Self-Service — Dev 2 + Dev 4 (ADR-025)
-# Attendance and leave screens are Dev 4's, the rest Dev 2's.
+# Employee Self-Service
+# Shell (dashboard, tasks, notifications, payslips), ess/shared/
+# and ESS backend: @mukeshm2002
+# Module-specific ESS screens/clients route to their module owner.
 # ============================================================
 
-/apps/web/src/applications/hrms/ess/ @Soundhranayaki1 @bhujasadhanand
-/apps/api/src/applications/hrms/ess/ @Soundhranayaki1 @bhujasadhanand
+/apps/web/src/applications/hrms/ess/ @mukeshm2002
+/apps/api/src/applications/hrms/ess/ @mukeshm2002
+
+/apps/web/src/applications/hrms/ess/**/*Attendance* @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/ess/**/*Timesheets* @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/ess/**/*Leave* @bhujasadhanand
+/apps/web/src/applications/hrms/ess/components/leave/ @bhujasadhanand
+/apps/web/src/applications/hrms/ess/api/essProfileApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/pages/EssProfilePage.tsx @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/pages/EssDocumentsPage.tsx @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/pages/EssRequestsPage.tsx @Soundhranayaki1
 
 
 # ============================================================
