@@ -682,12 +682,15 @@ COLLABORATION.md gave it to Dev 2, and `apps/web/src/administration/`,
    the Settings hub, the form engine and Organization. Two Workforce Settings
    tabs embed them (Organization & Hierarchy, Registration & Forms): each tab
    is Dev 2's, and the pages it embeds stay Dev 1's.
-4. **ESS is split by module.** Attendance and timesheet screens are Dev 4's,
-   leave screens are Dev 3's, and profile, documents and requests screens are
-   Dev 2's. The ESS shell (dashboard, navigation, routes, context, API client)
-   is Dev 1's. The ESS backend is one service that mixes modules, so it stays
-   with Dev 1, and a change to one module's part needs that module owner's
-   review.
+4. **ESS is split by module.** A module's self-service screens and endpoints
+   belong to its owner: attendance and timesheets to Dev 4, leave to Dev 3,
+   and profile, documents and requests to Dev 2. The ESS shell (dashboard,
+   navigation, routes, context, tasks, notifications) is Dev 1's. Today the
+   ESS backend (`apps/api/src/applications/hrms/ess/`) and the ESS web client
+   (`ess/api/essApi.ts`) are single files that serve every module. Until they
+   are split by module, they stay with Dev 1, and a change to one module's
+   part needs that module owner's review. The split moves each module's ESS
+   endpoints into that module's folder and keeps their URLs.
 5. **Modules not built yet** get an owner in the PR that starts them, which
    updates Article 20 and CODEOWNERS. These are Payroll, Performance,
    Learning, Career Paths, Compensation, Benefits, Assets and Standard

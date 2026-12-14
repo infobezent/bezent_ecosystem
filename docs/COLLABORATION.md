@@ -136,8 +136,10 @@ A change at one of these boundaries is reviewed by both owners:
   job levels. Two Workforce Settings tabs embed Organization pages and the
   form engine. The tab is Developer 2's, and the embedded page stays
   Developer 1's.
-- **ESS backend** (Developer 1): one service for every module. A module's
-  owner reviews changes to their part.
+- **ESS backend and `essApi.ts`** (Developer 1 until they are split by
+  module): one service and one web client for every module. A module's
+  owner reviews changes to their part. The planned split moves each
+  module's ESS endpoints into that module's folder.
 - **Employee data** (Developer 2): every module reads it.
 
 ### Module owners work full-stack
