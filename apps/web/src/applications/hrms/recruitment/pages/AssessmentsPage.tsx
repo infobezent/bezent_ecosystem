@@ -48,7 +48,12 @@ export function AssessmentsPage() {
         (a) => a.status === 'submitted' || a.status === 'under_review',
       ).length,
       passed: assessments.filter((a) => a.status === 'evaluated' && a.decision === 'passed').length,
-      failed: assessments.filter((a) => a.status === 'evaluated' && a.decision === 'failed').length,
+      failed: assessments.filter(
+        (a) =>
+          a.status === 'expired' ||
+          (a.status === 'evaluated' &&
+            (a.decision === 'failed' || a.decision === 'needs_follow_up')),
+      ).length,
     };
   }, [assessments]);
 
@@ -58,7 +63,7 @@ export function AssessmentsPage() {
       { id: 'in_progress', label: 'In Progress', count: counts.in_progress },
       { id: 'under_review', label: 'Under Review', count: counts.under_review },
       { id: 'passed', label: 'Passed & Cleared', count: counts.passed },
-      { id: 'failed', label: 'Needs Attention / Failed', count: counts.failed },
+      { id: 'failed', label: 'Needs Attention', count: counts.failed },
     ],
     [counts],
   );
@@ -74,7 +79,11 @@ export function AssessmentsPage() {
       } else if (tabFilter === 'passed') {
         if (item.status !== 'evaluated' || item.decision !== 'passed') return false;
       } else if (tabFilter === 'failed') {
-        if (item.status !== 'evaluated' || item.decision !== 'failed') return false;
+        const needsAttention =
+          item.status === 'expired' ||
+          (item.status === 'evaluated' &&
+            (item.decision === 'failed' || item.decision === 'needs_follow_up'));
+        if (!needsAttention) return false;
       }
 
       // Job filter
@@ -213,9 +222,28 @@ export function AssessmentsPage() {
                   { value: 'coding_challenge', label: 'Coding Challenge' },
                   { value: 'design_project', label: 'Design Project' },
                   { value: 'take_home_assignment', label: 'Take-Home Project' },
+                  { value: 'aptitude_cognitive', label: 'Aptitude / Cognitive' },
                   { value: 'domain_case_study', label: 'Case Study' },
                 ]}
               />
+
+              {(searchQuery.trim() ||
+                jobFilter !== 'all' ||
+                typeFilter !== 'all' ||
+                tabFilter !== 'all') && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setJobFilter('all');
+                    setTypeFilter('all');
+                    setTabFilter('all');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
             </Inline>
 
             <span className="bezent-text-xs bezent-text-secondary">
