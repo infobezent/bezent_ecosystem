@@ -18,6 +18,10 @@
   box-shadow: var(--shadow-utility-drawer);
 }
 
+.utility-drawer:has(.bezent-ai-drawer) {
+  box-shadow: none;
+}
+
 /* Content: directly displayed immediately without splash delay */
 .utility-drawer__content {
   position: absolute;

@@ -453,14 +453,32 @@ export interface HiringOverviewData {
     interviewsToday: number;
     pendingAssessments: number;
     pendingOffers: number;
+    pendingOfferApprovals?: number;
     offerAcceptanceRate: number;
     readyForHandoff: number;
+    feedbackOverdue?: number;
   };
+  healthAlerts?: {
+    overduePositions: number;
+    feedbackOverdue: number;
+    pendingOfferApprovals: number;
+    staleCandidates: number;
+  };
+  trends?: {
+    openings: Array<{ date: string; formattedDate: string; value: number }>;
+    candidates: Array<{ date: string; formattedDate: string; value: number }>;
+    interviews: Array<{ date: string; formattedDate: string; value: number }>;
+    offersHandoffs: Array<{ date: string; formattedDate: string; value: number }>;
+  };
+  departments?: Array<{ id: string; name: string }>;
   funnel: Array<{
     stageId: string;
     code: string;
     name: string;
     count: number;
+    conversionPct?: number;
+    dropOffPct?: number;
+    avgDays?: number;
     stageType: string;
   }>;
   todayInterviews: Array<{
@@ -481,6 +499,9 @@ export interface HiringOverviewData {
     openings: number;
     filledCount: number;
     applicants: number;
+    daysOpen?: number;
+    recruiterName?: string;
+    healthStatus?: 'on_track' | 'at_risk';
     priority: string;
   }>;
   recentActivities: Array<{
@@ -495,8 +516,19 @@ export interface HiringOverviewData {
   requisitionCount: number;
 }
 
-export async function fetchHiringOverview(): Promise<HiringOverviewData> {
-  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/overview`);
+export async function fetchHiringOverview(params?: {
+  departmentId?: string;
+  from?: string;
+  to?: string;
+}): Promise<HiringOverviewData> {
+  const qs = new URLSearchParams();
+  if (params?.departmentId) qs.set('departmentId', params.departmentId);
+  if (params?.from) qs.set('from', params.from);
+  if (params?.to) qs.set('to', params.to);
+  const query = qs.toString();
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/recruitment/overview${query ? `?${query}` : ''}`,
+  );
   return handleResponse<HiringOverviewData>(res, 'Failed to fetch hiring overview');
 }
 
@@ -542,4 +574,87 @@ export interface HiringReportsData {
 export async function fetchHiringReports(): Promise<HiringReportsData> {
   const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/reports`);
   return handleResponse<HiringReportsData>(res, 'Failed to fetch hiring reports');
+}
+
+// ============================================================================
+// Recruitment Settings & Stage Configuration
+// ============================================================================
+
+export interface RecruitmentSettings {
+  id: string;
+  requisitionCodePrefix: string;
+  requisitionSlaDays: number;
+  duplicateWindowDays: number;
+  defaultCurrency: string;
+  publicCareersEnabled: boolean;
+  stageInactivityDays: number;
+  requireScorecardBeforeMove: boolean;
+  requireRejectionReason: boolean;
+  requisitionApprovalRequired: boolean;
+  requireSalaryBandOnRequisition: boolean;
+  autoCloseFilledRequisition: boolean;
+  interviewFeedbackSlaHours: number;
+  defaultInterviewDurationMins: number;
+  defaultInterviewMode: 'video' | 'in_person' | 'phone';
+  blindFeedbackEnabled: boolean;
+  assessmentExpiryDays: number;
+  assessmentPassScorePct: number;
+  assessmentAutoReminder: boolean;
+  offerCodePrefix: string;
+  offerValidityDays: number;
+  offerApprovalRequired: boolean;
+  offerEsignRequired: boolean;
+  talentPoolConsentMonths: number;
+  consentRenewalReminderDays: number;
+  reapplicationCooldownDays: number;
+  autoSuggestSilverMedalists: boolean;
+  autoCreateOnboardingOnOfferAccept: boolean;
+  notifyOnNewApplication: boolean;
+  notifyOnInterviewScheduled: boolean;
+  notifyOnFeedbackOverdue: boolean;
+  notifyOnOfferStatusChange: boolean;
+}
+
+export interface RecruitmentStageConfig {
+  id: string;
+  code: string;
+  name: string;
+  stageType: string;
+  orderIndex: number;
+  colorToken: string;
+  isSystem: boolean;
+  isActive: boolean;
+}
+
+export async function fetchRecruitmentSettings(): Promise<RecruitmentSettings> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/settings`);
+  return handleResponse<RecruitmentSettings>(res, 'Failed to fetch hiring settings');
+}
+
+export async function updateRecruitmentSettings(
+  payload: Partial<RecruitmentSettings>,
+): Promise<RecruitmentSettings> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<RecruitmentSettings>(res, 'Failed to save hiring settings');
+}
+
+export async function fetchHiringStageConfigs(): Promise<RecruitmentStageConfig[]> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/stages`);
+  return handleResponse<RecruitmentStageConfig[]>(res, 'Failed to fetch pipeline stages');
+}
+
+export async function updateRecruitmentStage(
+  stageId: string,
+  payload: { name?: string; orderIndex?: number; colorToken?: string; isActive?: boolean },
+): Promise<RecruitmentStageConfig[]> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/stages/${stageId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<RecruitmentStageConfig[]>(res, 'Failed to update pipeline stage');
 }

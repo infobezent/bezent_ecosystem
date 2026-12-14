@@ -323,7 +323,14 @@ export class RecruitmentExtendedController {
   getOverview = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const ctx = getCompanyContext(req);
-      const data = await this.service.getOverview(ctx.tenantId, ctx.companyId);
+      const data = await this.service.getOverview(ctx.tenantId, ctx.companyId, {
+        departmentId:
+          typeof req.query.departmentId === 'string' && req.query.departmentId
+            ? req.query.departmentId
+            : undefined,
+        from: typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined,
+        to: typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined,
+      });
       res.json({ data });
     } catch (err) {
       next(err);
@@ -334,6 +341,50 @@ export class RecruitmentExtendedController {
     try {
       const ctx = getCompanyContext(req);
       const data = await this.service.getReports(ctx.tenantId, ctx.companyId);
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Recruitment Settings & Stage Configuration
+  // ---------------------------------------------------------------------------
+
+  getSettings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const data = await this.service.getSettings(ctx.tenantId, ctx.companyId);
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateSettings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const data = await this.service.updateSettings(
+        ctx.tenantId,
+        ctx.companyId,
+        req.body,
+        getActor(req),
+      );
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateStage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const data = await this.service.updateStage(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        req.body,
+      );
       res.json({ data });
     } catch (err) {
       next(err);

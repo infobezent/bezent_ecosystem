@@ -6,6 +6,7 @@ export type SettingsModuleId =
   | 'leave'
   | 'attendance'
   | 'timesheets'
+  | 'hiring'
   | 'performance'
   | 'employees'
   | 'hr-settings'
@@ -56,6 +57,14 @@ export const SETTINGS_MODULE_CARDS: SettingsModuleCard[] = [
     tagline: 'Projects & Hours',
     description: 'Configure timesheet fields, rules, and options.',
     icon: 'timeTracker',
+  },
+  {
+    id: 'hiring',
+    name: 'Hiring',
+    tagline: 'ATS & Offers',
+    description:
+      'Configure hiring SLAs, pipeline stages, interview scorecards, assessments, offers, and DPDP talent pool rules.',
+    icon: 'jobOpenings',
   },
   {
     id: 'performance',

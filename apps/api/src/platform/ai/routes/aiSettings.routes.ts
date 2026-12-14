@@ -35,3 +35,14 @@ aiSettingsRouter.put(
  * permissions and workspaces inside the service (ADR-022).
  */
 aiSettingsRouter.post('/chat', aiAssistantController.chat);
+
+aiSettingsRouter.post(
+  '/parse-policy',
+  requireAnyPermission(
+    'company.profile.edit',
+    'hrms.settings.manage',
+    'hrms.workforce.manage',
+    'hrms.recruitment.requisitions_manage',
+  ),
+  aiAssistantController.parsePolicy,
+);

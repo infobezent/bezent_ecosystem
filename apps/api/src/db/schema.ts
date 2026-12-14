@@ -6198,3 +6198,68 @@ export const companyAiSettings = mysqlTable(
 
 export type CompanyAiSettingsRow = typeof companyAiSettings.$inferSelect;
 export type NewCompanyAiSettingsRow = typeof companyAiSettings.$inferInsert;
+
+/**
+ * HRMS Domain: Recruitment / Hiring Settings V1.
+ * Company-scoped configuration governing requisitions, pipeline SLAs, interviews,
+ * assessments, offers, talent pool DPDP privacy, and onboarding handoff.
+ */
+export const recruitmentSettings = mysqlTable(
+  'recruitment_settings',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    requisitionCodePrefix: varchar('requisition_code_prefix', { length: 16 })
+      .default('REQ-')
+      .notNull(),
+    requisitionSlaDays: int('requisition_sla_days').default(30).notNull(),
+    duplicateWindowDays: int('duplicate_window_days').default(90).notNull(),
+    defaultCurrency: varchar('default_currency', { length: 8 }).default('INR').notNull(),
+    publicCareersEnabled: boolean('public_careers_enabled').default(true).notNull(),
+    stageInactivityDays: int('stage_inactivity_days').default(7).notNull(),
+    requireScorecardBeforeMove: boolean('require_scorecard_before_move').default(false).notNull(),
+    requireRejectionReason: boolean('require_rejection_reason').default(true).notNull(),
+    requisitionApprovalRequired: boolean('requisition_approval_required').default(true).notNull(),
+    requireSalaryBandOnRequisition: boolean('require_salary_band_on_requisition')
+      .default(false)
+      .notNull(),
+    autoCloseFilledRequisition: boolean('auto_close_filled_requisition').default(true).notNull(),
+    interviewFeedbackSlaHours: int('interview_feedback_sla_hours').default(24).notNull(),
+    defaultInterviewDurationMins: int('default_interview_duration_mins').default(45).notNull(),
+    defaultInterviewMode: varchar('default_interview_mode', { length: 32 })
+      .default('video')
+      .notNull(),
+    blindFeedbackEnabled: boolean('blind_feedback_enabled').default(true).notNull(),
+    assessmentExpiryDays: int('assessment_expiry_days').default(7).notNull(),
+    assessmentPassScorePct: int('assessment_pass_score_pct').default(70).notNull(),
+    assessmentAutoReminder: boolean('assessment_auto_reminder').default(true).notNull(),
+    offerCodePrefix: varchar('offer_code_prefix', { length: 16 }).default('OFR-').notNull(),
+    offerValidityDays: int('offer_validity_days').default(7).notNull(),
+    offerApprovalRequired: boolean('offer_approval_required').default(true).notNull(),
+    offerEsignRequired: boolean('offer_esign_required').default(true).notNull(),
+    talentPoolConsentMonths: int('talent_pool_consent_months').default(12).notNull(),
+    consentRenewalReminderDays: int('consent_renewal_reminder_days').default(30).notNull(),
+    reapplicationCooldownDays: int('reapplication_cooldown_days').default(90).notNull(),
+    autoSuggestSilverMedalists: boolean('auto_suggest_silver_medalists').default(true).notNull(),
+    autoCreateOnboardingOnOfferAccept: boolean('auto_create_onboarding_on_offer_accept')
+      .default(true)
+      .notNull(),
+    notifyOnNewApplication: boolean('notify_on_new_application').default(true).notNull(),
+    notifyOnInterviewScheduled: boolean('notify_on_interview_scheduled').default(true).notNull(),
+    notifyOnFeedbackOverdue: boolean('notify_on_feedback_overdue').default(true).notNull(),
+    notifyOnOfferStatusChange: boolean('notify_on_offer_status_change').default(true).notNull(),
+    updatedByUserId: varchar('updated_by_user_id', { length: 64 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_recruitment_settings_company').on(table.companyId),
+    index('idx_recruitment_settings_tenant_comp').on(table.tenantId, table.companyId),
+  ],
+);
+
+export type RecruitmentSettingsRow = typeof recruitmentSettings.$inferSelect;
+export type NewRecruitmentSettingsRow = typeof recruitmentSettings.$inferInsert;

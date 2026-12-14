@@ -377,3 +377,24 @@ recruitmentRouter.get(
   requirePermission('hrms.recruitment.view'),
   extendedController.getReports,
 );
+
+// -----------------------------------------------------------------------------
+// Recruitment Settings & Pipeline Stage Configuration
+// -----------------------------------------------------------------------------
+recruitmentRouter.get(
+  '/hrms/recruitment/settings',
+  requirePermission('hrms.recruitment.view'),
+  extendedController.getSettings,
+);
+
+recruitmentRouter.put(
+  '/hrms/recruitment/settings',
+  requirePermission('hrms.recruitment.requisitions_manage'),
+  extendedController.updateSettings,
+);
+
+recruitmentRouter.patch(
+  '/hrms/recruitment/stages/:id',
+  requirePermission('hrms.recruitment.requisitions_manage'),
+  extendedController.updateStage,
+);
