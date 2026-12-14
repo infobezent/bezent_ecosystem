@@ -634,6 +634,77 @@ Failures show as a failed analysis, never as an invented proposal
 **Approval:** _pending — awaiting explicit user approval per Article 4
 before any implementation begins._
 
+<a id="adr-025"></a>
+
+### ADR-025 — Four-owner team: HRMS domains split into two full-stack groups
+
+**Context:** Ownership (AGENTS.md Article 20, `.github/CODEOWNERS`,
+`docs/COLLABORATION.md`) was written for three developers and split the work
+by layer: Dev 1 owned all of `apps/api/**` and HRMS Settings, Dev 2 owned the
+HRMS business frontend and could not touch the backend without coordination,
+and Dev 3 owned the global frontend foundation. A fourth developer is joining.
+The HRMS business frontend alone is about 150k tracked lines across fifteen
+domains, and every HRMS feature also needs backend work that only Dev 1 could
+do, so features waited on Dev 1. The three ownership documents had also
+drifted apart: CODEOWNERS gave `apps/web/src/applications/hrms/` to Dev 1
+while Article 20 and COLLABORATION.md gave it to Dev 2, and
+`apps/web/src/administration/` and `apps/web/src/assets/` had no owner.
+
+**Decision:**
+
+1. **Four owners.** Dev 1 keeps platform and architecture, Dev 3 keeps the
+   global frontend foundation, and the HRMS business domains are split
+   between Dev 2 (People & Talent) and Dev 4 (Time & Pay).
+2. **HRMS domain groups own their domain in both apps** (frontend and
+   backend layers under `apps/{web,api}/src/applications/hrms/<domain>/`):
+   - _Dev 2 — People & Talent:_ recruitment, onboarding, offboarding,
+     employees, employee-administration, workforce, records, documents,
+     promotions, transfers, milestones, overview. Future domains: Performance,
+     Learning, Career, Assets.
+   - _Dev 4 — Time & Pay:_ attendance, shifts, leave. Future domains:
+     Timesheets, Payroll.
+3. **ESS is shared by Dev 2 and Dev 4.** ESS is one experience over every
+   domain (ADR-003), so its attendance and leave screens belong to Dev 4's
+   domains and the rest to Dev 2's. Both are code owners of `ess/`, and either
+   one reviews.
+4. **Dev 1 keeps everything shared:** `apps/api/**` outside the HRMS domain
+   folders (platform, `db/` schema and migrations, `app/`, `administration/`),
+   HRMS Settings (web and api), `apps/web/src/administration/`, the shared
+   HRMS wiring (`hrms/navigation`, `hrms/routes`, `hrms/api`,
+   `hrms/components`, `apps/api/src/applications/hrms/{routes,__tests__}`)
+   and `/.github/`. Dev 1 stays the primary reviewer for every schema and
+   migration change, wherever it comes from.
+5. **Dev 3 is unchanged** and also owns `apps/web/src/assets/`. HRMS module
+   CSS stays under `design-system/styles/applications/hrms/` and needs Dev 3
+   review.
+6. **The rules do not change.** Dev 2 and Dev 4 follow the same backend
+   (Articles 13–15), database, Design System and Git rules as everyone else.
+   Ownership remains coordination guidance, not exclusive commit rights.
+   CODEOWNERS, Article 20 and COLLABORATION.md are updated together and must
+   agree.
+
+**Alternatives considered:**
+
+- _Split only the HRMS frontend between Dev 2 and Dev 4; backend stays with
+  Dev 1:_ the smallest documentation change, but every HRMS feature would
+  still wait on one backend owner.
+- _Split by layer (a second backend owner):_ keeps layer specialists, but a
+  feature still needs two people to ship, and the two backend owners would
+  share the same domain folders.
+- _Dev 4 joins without an area:_ no ownership change, but nobody owns the
+  reviews for the new work.
+
+**Consequences:** Dev 2 and Dev 4 can ship an HRMS feature end to end. Dev 1
+reviews less HRMS business code and more schema, platform and shared wiring.
+The HRMS navigation catalog, the router and `db/schema.ts` gain one more
+regular editor, so the shared-file rules in COLLABORATION.md §8 matter more.
+A future domain is placed in a group when it is first built; any other
+reassignment is a new ADR.
+
+**Approval:** explicit, approved by the user (Dev 1, Architecture
+Maintainer) on 2026-12-14 per Article 4. It takes effect when the PR that
+adds it merges after review by the other owners.
+
 ## Recording a new ADR
 
 Adding ADR-017 and beyond follows the process defined in
