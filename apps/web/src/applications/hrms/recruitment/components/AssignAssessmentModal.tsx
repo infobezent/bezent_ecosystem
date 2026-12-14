@@ -29,20 +29,36 @@ export function AssignAssessmentModal({
   onAssign,
   candidates,
 }: AssignAssessmentModalProps) {
-  const [candidateId, setCandidateId] = useState(candidates[0]?.id || 'cand-1');
-  const [title, setTitle] = useState('Frontend Architecture & Performance Challenge');
+  const [candidateId, setCandidateId] = useState(candidates[0]?.id || '');
+  const [title, setTitle] = useState('');
   const [type, setType] = useState<AssessmentType>('coding_challenge');
   const [platform, setPlatform] = useState('GitHub Classroom');
-  const [testLink, setTestLink] = useState('https://github.com/bezent-evals/fe-arch-test');
-  const [dueDate, setDueDate] = useState('2026-11-06');
-  const [evaluatorName, setEvaluatorName] = useState('Priya Sundaram');
-  const evaluatorRole = 'VP of Engineering';
-  const [instructions, setInstructions] = useState(
-    'Please clone the starter repository, follow the README specification, and open a pull request with your solution and test suite.',
-  );
+  const [testLink, setTestLink] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [evaluatorName, setEvaluatorName] = useState('');
+  const [evaluatorRole, setEvaluatorRole] = useState('');
+  const [instructions, setInstructions] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const resetForm = () => {
+    setCandidateId(candidates[0]?.id || '');
+    setTitle('');
+    setType('coding_challenge');
+    setPlatform('GitHub Classroom');
+    setTestLink('');
+    setDueDate('');
+    setEvaluatorName('');
+    setEvaluatorRole('');
+    setInstructions('');
+    setError(null);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +69,14 @@ export function AssignAssessmentModal({
     }
     if (!title.trim()) {
       setError('Assessment title is required.');
+      return;
+    }
+    if (!dueDate) {
+      setError('Due date is required.');
+      return;
+    }
+    if (!evaluatorName.trim()) {
+      setError('Lead evaluator name is required.');
       return;
     }
 
@@ -74,18 +98,19 @@ export function AssignAssessmentModal({
       assignedDate: new Date().toISOString().slice(0, 10),
       dueDate,
       evaluatorName: evaluatorName.trim(),
-      evaluatorRole: evaluatorRole.trim(),
+      evaluatorRole: evaluatorRole.trim() || undefined,
       maxScore: 100,
     };
 
     onAssign(newAssignment);
+    resetForm();
     onClose();
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       size="lg"
       title={
         <Inline align="center" gap="sm">
@@ -96,7 +121,7 @@ export function AssignAssessmentModal({
       description="Send a technical coding challenge, design project, or domain case study to an applicant."
       footer={
         <Inline justify="end" gap="sm">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={handleClose}>
             Cancel
           </Button>
           <Button variant="primary" onClick={handleSubmit}>
@@ -165,7 +190,15 @@ export function AssignAssessmentModal({
               <Input
                 value={evaluatorName}
                 onChange={(e) => setEvaluatorName(e.target.value)}
-                placeholder="e.g. Mukesh Murugesan"
+                placeholder="e.g. Priya Sundaram"
+              />
+            </FormField>
+
+            <FormField label="Evaluator Role">
+              <Input
+                value={evaluatorRole}
+                onChange={(e) => setEvaluatorRole(e.target.value)}
+                placeholder="e.g. Engineering Manager"
               />
             </FormField>
           </FormGrid>
@@ -183,6 +216,7 @@ export function AssignAssessmentModal({
               rows={3}
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
+              placeholder="Share starter repo links, evaluation criteria, or submission instructions..."
             />
           </FormField>
         </Stack>

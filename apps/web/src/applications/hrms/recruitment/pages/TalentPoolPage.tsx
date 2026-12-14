@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
   Alert,
+  Button,
   Inline,
   Page,
   PageHeader,
   SearchInput,
   Select,
   Stack,
-  Tabs,
   Toolbar,
 } from '../../../../design-system/components';
+import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import { INITIAL_TALENT_PROFILES } from '../data/mockTalentPool';
 import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
@@ -27,6 +28,7 @@ export function TalentPoolPage() {
     'all' | 'silver_medalists' | 'available' | 'consent_due'
   >('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [skillFilter, setSkillFilter] = useState('all');
 
   const [selectedProfile, setSelectedProfile] = useState<TalentProfile | null>(null);
@@ -124,11 +126,20 @@ export function TalentPoolPage() {
     );
   };
 
+  const tabItems = useMemo(
+    () => [
+      { id: 'all', label: 'All Talent', count: counts.all },
+      { id: 'silver_medalists', label: 'Silver Medalists', count: counts.silver_medalists },
+      { id: 'available', label: 'Ready to Re-Engage', count: counts.available },
+      { id: 'consent_due', label: 'Consent Action Due', count: counts.consent_due },
+    ],
+    [counts],
+  );
+
   return (
     <Page>
       <PageHeader
-        title="Talent Pool &amp; Network"
-        subtitle="Rediscover past applicants, runner-ups (silver medalists), and high-potential talent with statutory DPDP/GDPR consent management."
+        title="Talent Pool & Network"
         actions={<RecruitmentSectionTabs group="candidates" />}
       />
 
@@ -140,29 +151,62 @@ export function TalentPoolPage() {
         {/* 1. Metrics */}
         <TalentMetrics talent={talent} />
 
-        {/* 2. Tabs */}
-        <Tabs
-          items={[
-            { id: 'all', label: `All Talent (${counts.all})` },
-            { id: 'silver_medalists', label: `Silver Medalists (${counts.silver_medalists})` },
-            { id: 'available', label: `Ready to Re-Engage (${counts.available})` },
-            { id: 'consent_due', label: `Consent Action Due (${counts.consent_due})` },
-          ]}
-          activeId={tabFilter}
-          onChange={(id) => setTabFilter(id as typeof tabFilter)}
-        />
-
-        {/* 3. Toolbar */}
-        <Toolbar>
-          <Inline justify="between" align="center" className="w-full">
-            <Inline align="center" gap="md">
+        {/* 2. Unified Toolbar: Search, Filter Toggle & Segmented Status Tabs */}
+        <Toolbar
+          left={
+            <Inline align="center" gap="sm" className="bezent-toolbar-stretch">
               <SearchInput
-                placeholder="Search talent name, company, skill, tag..."
+                className="bezent-toolbar-search"
                 value={searchQuery}
+                shape="rounded"
+                aria-label="Search talent pool"
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onClear={() => setSearchQuery('')}
+                placeholder="Search talent, company, skill..."
               />
 
+              <Button
+                variant={showFilters ? 'secondary' : 'outline'}
+                size="md"
+                shape="rounded"
+                onClick={() => setShowFilters((prev) => !prev)}
+                aria-expanded={showFilters}
+                aria-controls="talent-filter-panel"
+                aria-label="Toggle talent pool filters"
+                title="Filters"
+              >
+                <BezentIcon name="filter" size={16} />
+              </Button>
+
+              <div
+                className="bezent-filter-tabs bezent-filter-tabs--grow"
+                role="tablist"
+                aria-label="Filter talent pool by category"
+              >
+                {tabItems.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tabFilter === tab.id}
+                    className={`bezent-filter-tab ${tabFilter === tab.id ? 'is-active' : ''}`}
+                    onClick={() => setTabFilter(tab.id as typeof tabFilter)}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && (
+                      <span className="bezent-filter-tab-count">{tab.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </Inline>
+          }
+        />
+
+        {/* Collapsible Filter Row */}
+        {showFilters && (
+          <div id="talent-filter-panel" role="region" aria-label="Talent pool filters">
+            <Inline align="center" gap="md" wrap>
               <Select
                 value={skillFilter}
                 onChange={(e) => setSkillFilter(e.target.value)}
@@ -175,15 +219,25 @@ export function TalentPoolPage() {
                   { value: 'Python', label: 'Python / Data' },
                 ]}
               />
+
+              {(searchQuery.trim() || skillFilter !== 'all' || tabFilter !== 'all') && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSkillFilter('all');
+                    setTabFilter('all');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
             </Inline>
+          </div>
+        )}
 
-            <span className="bezent-text-xs bezent-text-secondary">
-              Showing {filteredTalent.length} of {talent.length} talent profiles
-            </span>
-          </Inline>
-        </Toolbar>
-
-        {/* 4. Table */}
+        {/* 3. Table */}
         <TalentTable
           talent={filteredTalent}
           onSelectTalent={handleSelectProfile}
