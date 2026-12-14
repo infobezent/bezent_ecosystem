@@ -21,9 +21,12 @@ import { BezentIcon } from '../../design-system/icons';
 import { UtilityDrawerHeader, UtilityIconAction } from '../utility-drawer';
 import {
   AI_CHAT_MAX_MESSAGE_LENGTH,
+  parseAiPolicy,
   sendAiChatMessage,
   type AiAnswerSource,
   type AiChatReply,
+  type PolicyParseResult,
+  type PolicyTargetModule,
 } from './aiAssistantApi';
 import {
   aiConversationReducer,
@@ -34,11 +37,9 @@ import {
 import './BezentAiDrawerPanel.css';
 
 export const BEZENT_AI_QUICK_PROMPTS = [
-  'What can I do here?',
   'How do I import employees?',
   'How do I apply for leave?',
   'Fix a missing attendance punch',
-  'Is AI enabled for my company?',
 ] as const;
 
 const SOURCE_LABEL: Record<AiAnswerSource, string> = {
@@ -52,6 +53,11 @@ export interface BezentAiDrawerPanelProps {
   onNavigate: (path: string) => void;
   /** The chat transport; defaults to `POST /platform/ai/chat`. */
   sendMessage?: (message: string) => Promise<AiChatReply>;
+  /** Applies extracted policy settings to the target module; provided by app host. */
+  onApplyPolicySettings?: (
+    module: PolicyTargetModule,
+    patch: Record<string, unknown>,
+  ) => Promise<void>;
 }
 
 /**
@@ -64,9 +70,18 @@ export function BezentAiDrawerPanel({
   onClose,
   onNavigate,
   sendMessage = sendAiChatMessage,
+  onApplyPolicySettings,
 }: BezentAiDrawerPanelProps) {
   const [state, dispatch] = useReducer(aiConversationReducer, initialAiConversation);
   const [input, setInput] = useState('');
+  const [policyParsing, setPolicyParsing] = useState(false);
+  const [policyApplying, setPolicyApplying] = useState(false);
+  const [policyProposal, setPolicyProposal] = useState<PolicyParseResult | null>(null);
+  const [policyStatus, setPolicyStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
 
@@ -114,8 +129,94 @@ export function BezentAiDrawerPanel({
   };
 
   const startOver = () => {
+    setPolicyProposal(null);
+    setPolicyStatus(null);
     dispatch({ type: 'reset' });
     setInput('');
+  };
+
+  const handlePolicyFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || policyParsing) return;
+
+    setPolicyParsing(true);
+    setPolicyProposal(null);
+    setPolicyStatus(null);
+    try {
+      const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+      let parsed: PolicyParseResult;
+      if (isPdf) {
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        }
+        const fileBase64 = btoa(binary);
+        parsed = await parseAiPolicy({
+          fileBase64,
+          fileName: file.name,
+        });
+      } else {
+        const rawText = await file.text();
+        const cleaned = rawText
+          .replace(/[^\x20-\x7E\r\n\t]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 180000);
+        if (!cleaned) {
+          throw new Error(
+            'Could not read readable text from this file. Try a .txt, .md, or .pdf policy file.',
+          );
+        }
+        parsed = await parseAiPolicy({
+          policyText: cleaned,
+          fileName: file.name,
+        });
+      }
+      if (mounted.current) {
+        setPolicyProposal(parsed);
+      }
+    } catch (err) {
+      if (mounted.current) {
+        setPolicyStatus({
+          type: 'error',
+          message: err instanceof Error ? err.message : 'Failed to parse policy file.',
+        });
+      }
+    } finally {
+      if (mounted.current) setPolicyParsing(false);
+    }
+  };
+
+  const handleApplyPolicy = async () => {
+    if (!policyProposal || !onApplyPolicySettings || policyApplying) return;
+    setPolicyApplying(true);
+    setPolicyStatus(null);
+    try {
+      const patch: Record<string, unknown> = {};
+      for (const ch of policyProposal.changes) {
+        patch[ch.key] = ch.value;
+      }
+      await onApplyPolicySettings(policyProposal.module, patch);
+      if (mounted.current) {
+        setPolicyStatus({
+          type: 'success',
+          message: `Applied ${policyProposal.changes.length} setting(s) to ${policyProposal.moduleLabel}.`,
+        });
+        setPolicyProposal(null);
+      }
+    } catch (err) {
+      if (mounted.current) {
+        setPolicyStatus({
+          type: 'error',
+          message: err instanceof Error ? err.message : 'Failed to apply settings.',
+        });
+      }
+    } finally {
+      if (mounted.current) setPolicyApplying(false);
+    }
   };
 
   return (
@@ -124,6 +225,15 @@ export function BezentAiDrawerPanel({
       pending={state.pending}
       failure={state.failure}
       input={input}
+      policyParsing={policyParsing}
+      policyApplying={policyApplying}
+      policyProposal={policyProposal}
+      policyStatus={policyStatus}
+      canApplyPolicy={Boolean(onApplyPolicySettings)}
+      fileInputRef={fileInputRef}
+      onPolicyFileChange={handlePolicyFileChange}
+      onApplyPolicy={handleApplyPolicy}
+      onDismissPolicy={() => setPolicyProposal(null)}
       onInputChange={setInput}
       onAsk={ask}
       onRetry={retry}
@@ -140,6 +250,15 @@ export interface BezentAiConversationViewProps {
   pending: boolean;
   failure: AiConversationFailure | null;
   input: string;
+  policyParsing?: boolean;
+  policyApplying?: boolean;
+  policyProposal?: PolicyParseResult | null;
+  policyStatus?: { type: 'success' | 'error'; message: string } | null;
+  canApplyPolicy?: boolean;
+  fileInputRef?: Ref<HTMLInputElement>;
+  onPolicyFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onApplyPolicy?: () => void;
+  onDismissPolicy?: () => void;
   onInputChange: (value: string) => void;
   onAsk: (question: string) => void;
   onRetry: () => void;
@@ -155,6 +274,15 @@ export function BezentAiConversationView({
   pending,
   failure,
   input,
+  policyParsing,
+  policyApplying,
+  policyProposal,
+  policyStatus,
+  canApplyPolicy,
+  fileInputRef,
+  onPolicyFileChange,
+  onApplyPolicy,
+  onDismissPolicy,
   onInputChange,
   onAsk,
   onRetry,
@@ -174,7 +302,6 @@ export function BezentAiConversationView({
     <div className="bezent-ai-drawer">
       <UtilityDrawerHeader
         title="BEZENT AI"
-        description="Ask where things are and how to get work done"
         icon="sparkles"
         onClose={onClose}
         actions={
@@ -190,41 +317,57 @@ export function BezentAiConversationView({
         aria-live="polite"
         aria-label="Conversation with BEZENT AI"
       >
-        <Stack gap="md">
+        <Stack gap="md" className="bezent-ai-drawer__empty">
           {isEmpty && (
-            <>
-              <Card variant="tint-blue" padding="md">
-                <Stack gap="xs">
-                  <Inline gap="xs" align="center">
-                    <BezentIcon name="sparkles" size={18} color="currentColor" />
-                    <strong>Hi, I’m BEZENT AI</strong>
-                  </Inline>
-                  <p className="bezent-ai-drawer__text">
-                    I can point you to the right place for employee import, leave, attendance and AI
-                    settings. I only suggest pages your role can open, and I never look up employee
-                    records.
-                  </p>
-                </Stack>
-              </Card>
-              <Stack gap="xs">
-                <span className="bezent-ai-drawer__eyebrow">Try asking</span>
-                <Inline gap="xs" wrap aria-label="Suggested questions">
-                  {BEZENT_AI_QUICK_PROMPTS.map((prompt) => (
-                    <Button
-                      key={prompt}
-                      type="button"
-                      size="sm"
-                      shape="pill"
-                      variant="outline"
-                      disabled={pending}
-                      onClick={() => onAsk(prompt)}
-                    >
-                      {prompt}
-                    </Button>
-                  ))}
-                </Inline>
-              </Stack>
-            </>
+            <div className="bezent-ai-drawer__empty">
+              <div className="bezent-ai-drawer__hero">
+                <div className="bezent-ai-drawer__hero-badge" aria-hidden="true">
+                  <BezentIcon name="sparkles" size={20} color="currentColor" />
+                </div>
+                <h3 className="bezent-ai-drawer__hero-title">Hi, I’m BEZENT AI</h3>
+              </div>
+              <div className="bezent-ai-drawer__pills" aria-label="Suggested questions">
+                <button
+                  type="button"
+                  className="bezent-ai-drawer__pill bezent-ai-drawer__pill--policy"
+                  disabled={policyParsing}
+                  onClick={() => {
+                    const el = (fileInputRef as { current: HTMLInputElement | null })?.current;
+                    el?.click();
+                  }}
+                >
+                  <BezentIcon name="upload" size={14} color="currentColor" />
+                  <span>Upload Policy · Auto-config</span>
+                </button>
+                <button
+                  type="button"
+                  className="bezent-ai-drawer__pill"
+                  disabled={pending}
+                  onClick={() => onAsk('How do I import employees?')}
+                >
+                  <BezentIcon name="sparkles" size={14} color="currentColor" />
+                  <span>How do I import employees?</span>
+                </button>
+                <button
+                  type="button"
+                  className="bezent-ai-drawer__pill"
+                  disabled={pending}
+                  onClick={() => onAsk('How do I apply for leave?')}
+                >
+                  <BezentIcon name="sparkles" size={14} color="currentColor" />
+                  <span>How do I apply for leave?</span>
+                </button>
+                <button
+                  type="button"
+                  className="bezent-ai-drawer__pill"
+                  disabled={pending}
+                  onClick={() => onAsk('Fix a missing attendance punch')}
+                >
+                  <BezentIcon name="sparkles" size={14} color="currentColor" />
+                  <span>Fix a missing attendance punch</span>
+                </button>
+              </div>
+            </div>
           )}
 
           {messages.map((message) =>
@@ -295,14 +438,88 @@ export function BezentAiConversationView({
               </Stack>
             </Alert>
           )}
+          {policyParsing && (
+            <Inline gap="sm" align="center">
+              <Spinner size="sm" label="Reading policy…" />
+              <span className="bezent-ai-drawer__muted">Extracting settings from policy…</span>
+            </Inline>
+          )}
+
+          {policyStatus && (
+            <Alert variant={policyStatus.type === 'success' ? 'success' : 'error'}>
+              {policyStatus.message}
+            </Alert>
+          )}
+
+          {policyProposal && (
+            <Card padding="sm" variant="tint-blue" aria-label="Proposed policy settings">
+              <Stack gap="sm">
+                <Inline justify="between" align="center" gap="xs">
+                  <strong>{policyProposal.moduleLabel}</strong>
+                  <Badge
+                    size="sm"
+                    variant={policyProposal.source === 'gemini' ? 'info' : 'neutral'}
+                  >
+                    {policyProposal.source === 'gemini' ? 'Gemini' : 'Local'}
+                  </Badge>
+                </Inline>
+                <p className="bezent-ai-drawer__text">{policyProposal.summary}</p>
+                {policyProposal.changes.length > 0 && (
+                  <Stack gap="xs">
+                    {policyProposal.changes.map((ch) => (
+                      <Inline key={ch.key} justify="between" align="center" gap="xs">
+                        <span className="bezent-ai-drawer__eyebrow">{ch.label}</span>
+                        <Badge size="sm" variant="success">
+                          {String(ch.value)}
+                        </Badge>
+                      </Inline>
+                    ))}
+                  </Stack>
+                )}
+                <Inline gap="xs" justify="end">
+                  <Button type="button" size="sm" variant="ghost" onClick={onDismissPolicy}>
+                    Dismiss
+                  </Button>
+                  {canApplyPolicy && policyProposal.changes.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      disabled={policyApplying}
+                      onClick={onApplyPolicy}
+                    >
+                      {policyApplying ? 'Applying…' : 'Apply Settings'}
+                    </Button>
+                  )}
+                </Inline>
+              </Stack>
+            </Card>
+          )}
+
           <div ref={endRef} />
         </Stack>
       </div>
 
       <form className="bezent-ai-drawer__composer" onSubmit={handleSubmit}>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".txt,.md,.csv,.json,.pdf,.doc,.docx"
+          onChange={onPolicyFileChange}
+          hidden
+          aria-label="Upload policy file"
+        />
+        <UtilityIconAction
+          icon="add"
+          label="Upload policy to configure settings"
+          onClick={() => {
+            const el = (fileInputRef as { current: HTMLInputElement | null })?.current;
+            el?.click();
+          }}
+        />
         <Input
           aria-label="Ask BEZENT AI"
-          placeholder="Ask about navigation, import, leave…"
+          placeholder="Ask BEZENT AI…"
           value={input}
           maxLength={AI_CHAT_MAX_MESSAGE_LENGTH}
           onChange={(e) => onInputChange(e.target.value)}
@@ -310,15 +527,16 @@ export function BezentAiConversationView({
         <Button
           type="submit"
           variant="primary"
+          size="sm"
+          aria-label="Send"
+          title="Send"
+          className="bezent-ai-drawer__send"
           disabled={pending || !input.trim()}
-          leftIcon={<BezentIcon name="send" size={16} color="currentColor" />}
-        >
-          Send
-        </Button>
+          leftIcon={<BezentIcon name="send" size={15} color="currentColor" />}
+        />
       </form>
       <p className="bezent-ai-drawer__footnote">
-        Answers are limited to what your role can access. BEZENT AI never sees employee records,
-        salaries or bank details.
+        Role-scoped help · BEZENT AI never sees employee records.
       </p>
     </div>
   );

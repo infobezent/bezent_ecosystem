@@ -15,7 +15,7 @@ import {
   TableRow,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
-import type { EssLeaveRequest } from '../../api/essApi';
+import type { EssLeaveRequest } from '../../api/essLeaveApi';
 import {
   capitalise,
   formatDaysLabel,

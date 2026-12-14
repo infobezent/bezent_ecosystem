@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
-import type { EssShiftDetails } from '../../api/essApi';
+import type { EssShiftDetails } from '../../api/essAttendanceApi';
 
 const WELCOME_STORAGE_PREFIX = 'bezent:ess:welcome_seen:';
 const WELCOME_SUBTITLE = 'A fresh start. A new opportunity. Make today count.';

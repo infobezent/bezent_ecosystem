@@ -7,11 +7,11 @@ import {
   formatMinutes,
   formatDisplayTime,
 } from './useEssAttendance';
-import { essApi, type EssTodayAttendance } from '../api/essApi';
+import { essAttendanceApi, type EssTodayAttendance } from '../api/essAttendanceApi';
 import * as geoModule from '../utils/geolocation';
 
-vi.mock('../api/essApi', () => ({
-  essApi: {
+vi.mock('../api/essAttendanceApi', () => ({
+  essAttendanceApi: {
     checkIn: vi.fn(),
     checkOut: vi.fn(),
     startBreak: vi.fn(),
@@ -224,7 +224,7 @@ describe('useEssAttendance in React Component', () => {
   });
 
   it('triggers geolocation-backed check-in and refresh', async () => {
-    vi.mocked(essApi.checkIn).mockResolvedValueOnce({
+    vi.mocked(essAttendanceApi.checkIn).mockResolvedValueOnce({
       id: 'att-1',
       date: '2026-10-17',
       checkInTime: '09:05',
@@ -245,7 +245,7 @@ describe('useEssAttendance in React Component', () => {
     const ok = await hookResult!.handleCheckIn('office', 'Test check in');
     expect(ok).toBe(true);
     expect(geoModule.executePunchWithLocation).toHaveBeenCalled();
-    expect(essApi.checkIn).toHaveBeenCalledWith({
+    expect(essAttendanceApi.checkIn).toHaveBeenCalledWith({
       workLocation: 'office',
       notes: 'Test check in',
       deviceMetadata: { latitude: 12.9716, longitude: 77.5946, source: 'web' },
@@ -273,6 +273,6 @@ describe('useEssAttendance in React Component', () => {
 
     const ok = await hookResult!.handleCheckOut();
     expect(ok).toBe(false);
-    expect(essApi.checkOut).not.toHaveBeenCalled();
+    expect(essAttendanceApi.checkOut).not.toHaveBeenCalled();
   });
 });

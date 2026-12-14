@@ -3,10 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { EssLeavePage } from '../EssLeavePage';
-import { essApi, type EssLeaveApprovalItem, type EssLeaveTransactionItem } from '../../api/essApi';
+import type { EssLeaveApprovalItem, EssLeaveTransactionItem } from '../../api/essLeaveApi';
 
-vi.mock('../../api/essApi', () => ({
-  essApi: {
+vi.mock('../../api/essLeaveApi', () => ({
+  essLeaveApi: {
     getLeave: vi.fn(),
     getLeaveApprovals: vi.fn(),
     applyLeave: vi.fn(),

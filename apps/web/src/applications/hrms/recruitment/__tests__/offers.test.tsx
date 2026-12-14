@@ -14,7 +14,7 @@ describe('OffersPage', () => {
   it('renders the Job Offers page header, metrics, toolbar, and table', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <OffersPage />
+        <OffersPage initialOffers={INITIAL_OFFERS} initialCandidates={INITIAL_CANDIDATES} />
       </MemoryRouter>,
     );
 

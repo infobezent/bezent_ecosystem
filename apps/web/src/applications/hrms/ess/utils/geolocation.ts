@@ -5,7 +5,7 @@ import {
   type GeolocationErrorCode,
   type GeoCoordinates,
 } from '../../../../shared/utils/geolocation';
-import { isLocationRequiredError, type PunchDeviceMetadata } from '../api/essApi';
+import { isLocationRequiredError, type PunchDeviceMetadata } from '../api/essAttendanceApi';
 
 export {
   getGeolocationPermissionState,

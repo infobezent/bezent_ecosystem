@@ -13,7 +13,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '../../../../../design-system/components';
-import type { EssLeaveTransactionItem } from '../../api/essApi';
+import type { EssLeaveTransactionItem } from '../../api/essLeaveApi';
 import { formatShortDate } from './leaveUtils';
 
 export interface LeaveLedgerModalProps {

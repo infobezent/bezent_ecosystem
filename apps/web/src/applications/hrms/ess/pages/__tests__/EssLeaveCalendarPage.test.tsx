@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { EssLeaveCalendarPage } from '../EssLeaveCalendarPage';
 import { estimateWorkingDays, findOverlappingRequest } from '../../components/leave/leaveUtils';
-import type { EssLeaveRequest } from '../../api/essApi';
+import type { EssLeaveRequest } from '../../api/essLeaveApi';
 
 describe('EssLeaveCalendarPage', () => {
   const mockWorkspace = {

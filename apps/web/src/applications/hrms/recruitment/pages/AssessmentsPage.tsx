@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -8,14 +8,21 @@ import {
   SearchInput,
   Select,
   Stack,
-  Tabs,
   Toolbar,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { INITIAL_ASSESSMENTS } from '../data/mockAssessments';
-import { INITIAL_CANDIDATES } from '../data/mockCandidates';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import {
+  fetchAssessments,
+  assignAssessment,
+  gradeAssessment,
+  fetchCandidates,
+  fetchJobRequisitions,
+  adaptCandidateToFrontend,
+  adaptRequisitionToJobOpening,
+} from '../api';
+import type { Candidate } from '../types/candidate';
+import type { JobOpening } from '../types/jobOpening';
 import type { AssessmentAssignment, AssessmentDecision, AssessmentType } from '../types/assessment';
 import { AssessmentMetrics } from '../components/AssessmentMetrics';
 import { AssessmentsTable } from '../components/AssessmentsTable';
@@ -23,20 +30,59 @@ import { AssessmentDetailModal } from '../components/AssessmentDetailModal';
 import { AssignAssessmentModal } from '../components/AssignAssessmentModal';
 import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
-export function AssessmentsPage() {
+export interface AssessmentsPageProps {
+  initialAssessments?: AssessmentAssignment[];
+  initialCandidates?: Candidate[];
+  initialJobs?: JobOpening[];
+}
+
+export function AssessmentsPage({
+  initialAssessments,
+  initialCandidates,
+  initialJobs,
+}: AssessmentsPageProps = {}) {
   const toast = useToast();
-  // State
-  const [assessments, setAssessments] = useState<AssessmentAssignment[]>(INITIAL_ASSESSMENTS);
+  const [assessments, setAssessments] = useState<AssessmentAssignment[]>(initialAssessments ?? []);
+  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
+  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialAssessments);
+  const [error, setError] = useState<string | null>(null);
   const [tabFilter, setTabFilter] = useState<
     'all' | 'in_progress' | 'under_review' | 'passed' | 'failed'
   >('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
   const [jobFilter, setJobFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | AssessmentType>('all');
   const [selectedAssessment, setSelectedAssessment] = useState<AssessmentAssignment | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isGradingMode, setIsGradingMode] = useState(false);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
+
+  const loadAssessmentsData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [asmtData, candsRes, reqsRes] = await Promise.all([
+        fetchAssessments(),
+        fetchCandidates({ limit: 100 }),
+        fetchJobRequisitions({ limit: 100 }),
+      ]);
+      setAssessments(asmtData);
+      setCandidates(candsRes.items.map((c) => adaptCandidateToFrontend(c)));
+      setJobs(reqsRes.items.map((r) => adaptRequisitionToJobOpening(r)));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load assessments');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!initialAssessments) {
+      void loadAssessmentsData();
+    }
+  }, [initialAssessments, loadAssessmentsData]);
 
   // Tab Counts
   const counts = useMemo(() => {
@@ -48,7 +94,12 @@ export function AssessmentsPage() {
         (a) => a.status === 'submitted' || a.status === 'under_review',
       ).length,
       passed: assessments.filter((a) => a.status === 'evaluated' && a.decision === 'passed').length,
-      failed: assessments.filter((a) => a.status === 'evaluated' && a.decision === 'failed').length,
+      failed: assessments.filter(
+        (a) =>
+          a.status === 'expired' ||
+          (a.status === 'evaluated' &&
+            (a.decision === 'failed' || a.decision === 'needs_follow_up')),
+      ).length,
     };
   }, [assessments]);
 
@@ -58,7 +109,7 @@ export function AssessmentsPage() {
       { id: 'in_progress', label: 'In Progress', count: counts.in_progress },
       { id: 'under_review', label: 'Under Review', count: counts.under_review },
       { id: 'passed', label: 'Passed & Cleared', count: counts.passed },
-      { id: 'failed', label: 'Needs Attention / Failed', count: counts.failed },
+      { id: 'failed', label: 'Needs Attention', count: counts.failed },
     ],
     [counts],
   );
@@ -74,7 +125,11 @@ export function AssessmentsPage() {
       } else if (tabFilter === 'passed') {
         if (item.status !== 'evaluated' || item.decision !== 'passed') return false;
       } else if (tabFilter === 'failed') {
-        if (item.status !== 'evaluated' || item.decision !== 'failed') return false;
+        const needsAttention =
+          item.status === 'expired' ||
+          (item.status === 'evaluated' &&
+            (item.decision === 'failed' || item.decision === 'needs_follow_up'));
+        if (!needsAttention) return false;
       }
 
       // Job filter
@@ -116,89 +171,135 @@ export function AssessmentsPage() {
     setIsDetailOpen(true);
   };
 
-  const handleSaveGrade = (
+  const handleSaveGrade = async (
     assessmentId: string,
     score: number,
     decision: AssessmentDecision,
     feedback: string,
   ) => {
-    setAssessments((prev) =>
-      prev.map((a) =>
-        a.id === assessmentId
-          ? {
-              ...a,
-              status: 'evaluated',
-              score,
-              decision,
-              evaluatorFeedback: feedback,
-              evaluatedDate: new Date().toISOString().slice(0, 10),
-            }
-          : a,
-      ),
-    );
-    toast.success(
-      `Successfully graded assessment for ${selectedAssessment?.candidateName}! Score: ${score}/100 (${decision.toUpperCase()})`,
-    );
+    try {
+      const updated = await gradeAssessment(assessmentId, { score, decision, feedback });
+      setAssessments((prev) => prev.map((a) => (a.id === assessmentId ? updated : a)));
+      toast.success(
+        `Successfully graded assessment for ${updated.candidateName}! Score: ${score}/100 (${decision.toUpperCase()})`,
+      );
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to grade assessment');
+    }
   };
 
-  const handleAssignNew = (newAssignment: AssessmentAssignment) => {
-    setAssessments((prev) => [newAssignment, ...prev]);
-    toast.success(
-      `Assigned "${newAssignment.title}" to ${newAssignment.candidateName} (Due: ${newAssignment.dueDate}).`,
-    );
+  const handleAssignNew = async (newAssignment: AssessmentAssignment) => {
+    try {
+      const created = await assignAssessment({
+        candidateId: newAssignment.candidateId,
+        jobRequisitionId: newAssignment.jobId || undefined,
+        title: newAssignment.title,
+        type: newAssignment.type,
+        platform: newAssignment.platform,
+        testLink: newAssignment.testLink,
+        dueDate: newAssignment.dueDate,
+        evaluatorName: newAssignment.evaluatorName,
+        evaluatorRole: newAssignment.evaluatorRole,
+        maxScore: newAssignment.maxScore,
+      });
+      setAssessments((prev) => [created, ...prev]);
+      toast.success(
+        `Assigned "${created.title}" to ${created.candidateName} (Due: ${created.dueDate}).`,
+      );
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to assign assessment');
+    }
   };
 
   return (
     <Page>
-      <PageHeader
-        title="Assessments"
-        subtitle="Assessment assignments, test status, candidate submissions, and evaluation results."
-        actions={
-          <Inline align="center" gap="sm">
-            <RecruitmentSectionTabs group="evaluation" />
-            <Button variant="primary" onClick={() => setIsAssignOpen(true)}>
+      <PageHeader title="Assessments" actions={<RecruitmentSectionTabs group="evaluation" />} />
+
+      <Stack gap="lg">
+        {error && (
+          <Alert variant="danger">
+            <Inline justify="between" align="center" className="w-full">
+              <span>{error}</span>
+              <Button size="sm" variant="secondary" onClick={() => void loadAssessmentsData()}>
+                Retry
+              </Button>
+            </Inline>
+          </Alert>
+        )}
+
+        {/* 1. Metrics Banner */}
+        <AssessmentMetrics assessments={assessments} />
+
+        {/* 2. Unified Toolbar: Search, Filter Toggle, Status Tabs & Primary CTA */}
+        <Toolbar
+          left={
+            <Inline align="center" gap="sm" className="bezent-toolbar-stretch">
+              <SearchInput
+                className="bezent-toolbar-search"
+                value={searchQuery}
+                shape="rounded"
+                aria-label="Search assessments"
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onClear={() => setSearchQuery('')}
+                placeholder="Search candidate, test, platform..."
+              />
+
+              <Button
+                variant={showFilters ? 'secondary' : 'outline'}
+                size="md"
+                shape="rounded"
+                onClick={() => setShowFilters((prev) => !prev)}
+                aria-expanded={showFilters}
+                aria-controls="assessments-filter-panel"
+                aria-label="Toggle assessment filters"
+                title="Filters"
+              >
+                <BezentIcon name="filter" size={16} />
+              </Button>
+
+              <div
+                className="bezent-filter-tabs bezent-filter-tabs--grow"
+                role="tablist"
+                aria-label="Filter assessments by status"
+              >
+                {tabItems.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tabFilter === tab.id}
+                    className={`bezent-filter-tab ${tabFilter === tab.id ? 'is-active' : ''}`}
+                    onClick={() => setTabFilter(tab.id as typeof tabFilter)}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && (
+                      <span className="bezent-filter-tab-count">{tab.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </Inline>
+          }
+          right={
+            <Button variant="dark" size="md" onClick={() => setIsAssignOpen(true)}>
               <Inline align="center" gap="xs">
-                <BezentIcon name="tasks" size="action" />
+                <BezentIcon name="add" size="action" />
                 <span>Assign Assessment</span>
               </Inline>
             </Button>
-          </Inline>
-        }
-      />
-
-      <Stack gap="lg">
-        <Alert variant="info" title="Preview data">
-          This page is showing sample assessment assignments and is not yet connected to live
-          records.
-        </Alert>
-
-        {/* 1. Summary Metrics */}
-        <AssessmentMetrics assessments={assessments} />
-
-        {/* 2. Tabs */}
-        <Tabs
-          items={tabItems}
-          activeId={tabFilter}
-          onChange={(id) => setTabFilter(id as typeof tabFilter)}
+          }
         />
 
-        {/* 3. Toolbar */}
-        <Toolbar>
-          <Inline justify="between" align="center" wrap gap="md">
+        {/* Collapsible Filter Row */}
+        {showFilters && (
+          <div id="assessments-filter-panel" role="region" aria-label="Assessment filters">
             <Inline align="center" gap="md" wrap>
-              <SearchInput
-                placeholder="Search candidate, test title, platform, evaluator..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onClear={() => setSearchQuery('')}
-              />
-
               <Select
                 value={jobFilter}
                 onChange={(e) => setJobFilter(e.target.value)}
                 options={[
                   { value: 'all', label: 'All Job Requisitions' },
-                  ...INITIAL_JOB_OPENINGS.map((j) => ({
+                  ...jobs.map((j) => ({
                     value: j.id,
                     label: `${j.title} (${j.jobCode})`,
                   })),
@@ -213,20 +314,36 @@ export function AssessmentsPage() {
                   { value: 'coding_challenge', label: 'Coding Challenge' },
                   { value: 'design_project', label: 'Design Project' },
                   { value: 'take_home_assignment', label: 'Take-Home Project' },
+                  { value: 'aptitude_cognitive', label: 'Aptitude / Cognitive' },
                   { value: 'domain_case_study', label: 'Case Study' },
                 ]}
               />
+
+              {(searchQuery.trim() ||
+                jobFilter !== 'all' ||
+                typeFilter !== 'all' ||
+                tabFilter !== 'all') && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setJobFilter('all');
+                    setTypeFilter('all');
+                    setTabFilter('all');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
             </Inline>
+          </div>
+        )}
 
-            <span className="bezent-text-xs bezent-text-secondary">
-              Showing {filteredAssessments.length} of {assessments.length} tests
-            </span>
-          </Inline>
-        </Toolbar>
-
-        {/* 4. Table */}
+        {/* 3. Table */}
         <AssessmentsTable
           assessments={filteredAssessments}
+          loading={isLoading}
           onSelectAssessment={handleSelectAssessment}
           onGradeAssessment={handleGradeAssessment}
         />
@@ -249,7 +366,7 @@ export function AssessmentsPage() {
         isOpen={isAssignOpen}
         onClose={() => setIsAssignOpen(false)}
         onAssign={handleAssignNew}
-        candidates={INITIAL_CANDIDATES}
+        candidates={candidates}
       />
     </Page>
   );

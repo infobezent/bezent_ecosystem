@@ -7,7 +7,7 @@ import {
   Modal,
   Stack,
 } from '../../../../../design-system/components';
-import type { EssLeaveRequest } from '../../api/essApi';
+import type { EssLeaveRequest } from '../../api/essLeaveApi';
 import {
   capitalise,
   formatDaysLabel,

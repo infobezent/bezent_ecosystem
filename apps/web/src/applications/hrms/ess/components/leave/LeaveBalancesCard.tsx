@@ -8,7 +8,7 @@ import {
   Inline,
   ProgressBar,
 } from '../../../../../design-system/components';
-import type { EssLeaveBalanceItem } from '../../api/essApi';
+import type { EssLeaveBalanceItem } from '../../api/essLeaveApi';
 import { toneOf } from './leaveUtils';
 
 export interface LeaveBalancesCardProps {

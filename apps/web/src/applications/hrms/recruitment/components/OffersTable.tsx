@@ -1,22 +1,34 @@
+import { useMemo, useState } from 'react';
 import {
-  Avatar,
   Badge,
   Button,
   EmptyState,
   Inline,
-  Stack,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeaderCell,
   TableRow,
+  TableSkeleton,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { JobOffer, OfferStatus } from '../types/offer';
 
+export type OfferSortField =
+  | 'offerNumber'
+  | 'candidateName'
+  | 'jobTitle'
+  | 'department'
+  | 'totalCtc'
+  | 'targetJoiningDate'
+  | 'status';
+
+export type OfferSortDirection = 'asc' | 'desc';
+
 export interface OffersTableProps {
   offers: JobOffer[];
+  loading?: boolean;
   onSelectOffer: (offer: JobOffer) => void;
   onApproveOffer?: (offer: JobOffer) => void;
   onSendOffer?: (offer: JobOffer) => void;
@@ -26,23 +38,59 @@ export interface OffersTableProps {
 export function formatOfferStatusPill(status: OfferStatus) {
   switch (status) {
     case 'accepted':
-      return <Badge variant="success">Accepted</Badge>;
+      return (
+        <Badge variant="success" showDot>
+          Accepted
+        </Badge>
+      );
     case 'sent':
-      return <Badge variant="info">Sent</Badge>;
+      return (
+        <Badge variant="info" showDot>
+          Sent
+        </Badge>
+      );
     case 'approved':
-      return <Badge variant="info">Approved</Badge>;
+      return (
+        <Badge variant="info" showDot>
+          Approved
+        </Badge>
+      );
     case 'pending_approval':
-      return <Badge variant="warning">Pending Sign-Off</Badge>;
+      return (
+        <Badge variant="warning" showDot>
+          Pending Sign-Off
+        </Badge>
+      );
     case 'draft':
-      return <Badge variant="neutral">Draft</Badge>;
+      return (
+        <Badge variant="neutral" showDot>
+          Draft
+        </Badge>
+      );
     case 'declined':
-      return <Badge variant="danger">Declined</Badge>;
+      return (
+        <Badge variant="danger" showDot>
+          Declined
+        </Badge>
+      );
     case 'expired':
-      return <Badge variant="neutral">Expired</Badge>;
+      return (
+        <Badge variant="neutral" showDot>
+          Expired
+        </Badge>
+      );
     case 'revoked':
-      return <Badge variant="danger">Revoked</Badge>;
+      return (
+        <Badge variant="danger" showDot>
+          Revoked
+        </Badge>
+      );
     default:
-      return <Badge variant="neutral">{status}</Badge>;
+      return (
+        <Badge variant="neutral" showDot>
+          {status}
+        </Badge>
+      );
   }
 }
 
@@ -54,152 +102,228 @@ export function formatCtc(amount: number, currency: string = 'INR'): string {
   return `$${amount.toLocaleString()}`;
 }
 
+const SORTABLE_COLUMNS: Array<{ field: OfferSortField; label: string }> = [
+  { field: 'offerNumber', label: 'Offer #' },
+  { field: 'candidateName', label: 'Candidate' },
+  { field: 'jobTitle', label: 'Role' },
+  { field: 'department', label: 'Department' },
+  { field: 'totalCtc', label: 'Annual CTC' },
+  { field: 'targetJoiningDate', label: 'Joining Date' },
+  { field: 'status', label: 'Status' },
+];
+
 export function OffersTable({
   offers,
+  loading = false,
   onSelectOffer,
   onApproveOffer,
   onSendOffer,
   onInitiateHandoff,
 }: OffersTableProps) {
-  if (offers.length === 0) {
-    return (
-      <EmptyState
-        title="No Offers Found"
-        description="No job offers match the current filters. Adjust your search criteria or create a new offer."
-        variant="recruitment"
-      />
-    );
-  }
+  const [sortField, setSortField] = useState<OfferSortField>('offerNumber');
+  const [sortDirection, setSortDirection] = useState<OfferSortDirection>('asc');
+
+  const handleSort = (field: OfferSortField) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const sortedOffers = useMemo(() => {
+    const list = [...offers];
+    list.sort((a, b) => {
+      let comparison = 0;
+      switch (sortField) {
+        case 'offerNumber':
+          comparison = (a.offerNumber || '').localeCompare(b.offerNumber || '', undefined, {
+            numeric: true,
+          });
+          break;
+        case 'candidateName':
+          comparison = (a.candidateName || '').localeCompare(b.candidateName || '');
+          break;
+        case 'jobTitle':
+          comparison = (a.jobTitle || '').localeCompare(b.jobTitle || '');
+          break;
+        case 'department':
+          comparison = (a.department || '').localeCompare(b.department || '');
+          break;
+        case 'totalCtc':
+          comparison = (a.compensation.totalCtc ?? 0) - (b.compensation.totalCtc ?? 0);
+          break;
+        case 'targetJoiningDate':
+          comparison = (a.targetJoiningDate || '').localeCompare(b.targetJoiningDate || '');
+          break;
+        case 'status':
+          comparison = (a.status || '').localeCompare(b.status || '');
+          break;
+        default:
+          comparison = 0;
+      }
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+    return list;
+  }, [offers, sortField, sortDirection]);
 
   return (
     <Table hoverable>
       <TableHead>
         <TableRow>
-          <TableHeaderCell>Candidate</TableHeaderCell>
-          <TableHeaderCell>Role &amp; Department</TableHeaderCell>
-          <TableHeaderCell>Annual CTC</TableHeaderCell>
-          <TableHeaderCell>Status</TableHeaderCell>
-          <TableHeaderCell>Approvals</TableHeaderCell>
-          <TableHeaderCell>Joining / Expiry</TableHeaderCell>
-          <TableHeaderCell>Actions</TableHeaderCell>
+          {SORTABLE_COLUMNS.map(({ field, label }) => {
+            const isActive = sortField === field;
+            return (
+              <TableHeaderCell
+                key={field}
+                aria-sort={
+                  isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
+                }
+              >
+                <button
+                  type="button"
+                  className={`bezent-table-th-sortable ${
+                    isActive ? 'bezent-table-th-sortable--active' : ''
+                  }`}
+                  onClick={() => handleSort(field)}
+                  aria-label={`Sort by ${label} ${
+                    isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`bezent-table-sort-arrow ${
+                      isActive ? 'bezent-table-sort-arrow--active' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
+                  </span>
+                </button>
+              </TableHeaderCell>
+            );
+          })}
+          <TableHeaderCell align="right">Actions</TableHeaderCell>
         </TableRow>
       </TableHead>
-      <TableBody>
-        {offers.map((offer) => {
-          const approvedSteps = offer.approvalChain.filter((s) => s.status === 'approved').length;
-          const totalSteps = offer.approvalChain.length;
-          const initials = offer.candidateName
-            .split(' ')
-            .map((n) => n[0])
-            .join('')
-            .slice(0, 2);
-
-          return (
-            <TableRow key={offer.id}>
-              {/* Candidate */}
+      {loading ? (
+        <TableSkeleton rows={8} columns={8} label="Loading offers…" />
+      ) : sortedOffers.length === 0 ? (
+        <TableBody>
+          <TableRow>
+            <TableCell colSpan={8}>
+              <EmptyState
+                title="No Offers Found"
+                description="No job offers match the current filters. Adjust your search criteria or create a new offer."
+                variant="recruitment"
+              />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      ) : (
+        <TableBody>
+          {sortedOffers.map((offer) => (
+            <TableRow
+              key={offer.id}
+              onClick={() => onSelectOffer(offer)}
+              className="bezent-hiring-clickable"
+            >
+              {/* 1. Offer # */}
               <TableCell>
-                <Inline align="center" gap="sm">
-                  <Avatar initials={initials} color={offer.candidateAvatarColor} size="md" />
-                  <Stack gap="none">
-                    <span className="bezent-font-semibold bezent-text-sm">
-                      {offer.candidateName}
-                    </span>
-                    <span className="bezent-text-xs bezent-text-secondary">
-                      {offer.offerNumber} • {offer.candidateEmail}
-                    </span>
-                  </Stack>
-                </Inline>
+                <span className="bezent-table-meta-dim font-mono">#{offer.offerNumber}</span>
               </TableCell>
 
-              {/* Role & Dept */}
+              {/* 2. Candidate */}
               <TableCell>
-                <Stack gap="none">
-                  <span className="bezent-font-medium bezent-text-sm">{offer.jobTitle}</span>
-                  <span className="bezent-text-xs bezent-text-secondary">
-                    {offer.department} • {offer.designationLevel}
-                  </span>
-                </Stack>
+                <span className="bezent-table-meta-title">{offer.candidateName}</span>
               </TableCell>
 
-              {/* Compensation */}
+              {/* 3. Role */}
               <TableCell>
-                <Stack gap="none">
-                  <span className="bezent-font-bold bezent-text-sm bezent-hiring-accent">
-                    {formatCtc(offer.compensation.totalCtc, offer.currency)}
-                  </span>
-                  <span className="bezent-text-xs bezent-text-secondary">
-                    Base: {formatCtc(offer.compensation.basePay, offer.currency)}
-                  </span>
-                </Stack>
+                <span className="bezent-table-meta-title">{offer.jobTitle}</span>
               </TableCell>
 
-              {/* Status */}
+              {/* 4. Department */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{offer.department}</span>
+              </TableCell>
+
+              {/* 5. Annual CTC */}
+              <TableCell>
+                <span className="bezent-table-meta-title">
+                  {formatCtc(offer.compensation.totalCtc, offer.currency)}
+                </span>
+              </TableCell>
+
+              {/* 6. Joining Date */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{offer.targetJoiningDate}</span>
+              </TableCell>
+
+              {/* 7. Status */}
               <TableCell>{formatOfferStatusPill(offer.status)}</TableCell>
 
-              {/* Approvals */}
-              <TableCell>
-                <Stack gap="none">
-                  <Inline align="center" gap="xs">
-                    <span className="bezent-font-semibold bezent-text-xs">
-                      {approvedSteps} of {totalSteps} signed
-                    </span>
-                    {approvedSteps === totalSteps && (
-                      <BezentIcon name="check" size="action" color="#16A34A" />
-                    )}
-                  </Inline>
-                  <span className="bezent-text-xs bezent-text-secondary">
-                    {offer.approvalChain.find((s) => s.status === 'pending')?.approverRole
-                      ? `Waiting: ${offer.approvalChain.find((s) => s.status === 'pending')?.approverRole}`
-                      : 'All Approved'}
-                  </span>
-                </Stack>
-              </TableCell>
-
-              {/* Joining & Expiry */}
-              <TableCell>
-                <Stack gap="none">
-                  <Inline align="center" gap="xs">
-                    <span className="bezent-text-xs bezent-text-secondary">Join:</span>
-                    <span className="bezent-text-xs bezent-font-semibold bezent-hiring-success-text">
-                      {offer.targetJoiningDate}
-                    </span>
-                  </Inline>
-                  <span className="bezent-text-xs bezent-text-secondary">
-                    Valid till: {offer.expiryDate}
-                  </span>
-                </Stack>
-              </TableCell>
-
-              {/* Actions */}
-              <TableCell>
-                <Inline align="center" gap="xs">
-                  <Button size="sm" variant="secondary" onClick={() => onSelectOffer(offer)}>
-                    View Offer
-                  </Button>
-
+              {/* 8. Actions */}
+              <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                <Inline align="center" gap="xs" justify="end">
                   {offer.status === 'pending_approval' && onApproveOffer && (
-                    <Button size="sm" variant="primary" onClick={() => onApproveOffer(offer)}>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onApproveOffer(offer);
+                      }}
+                    >
                       Review
                     </Button>
                   )}
 
                   {offer.status === 'approved' && onSendOffer && (
-                    <Button size="sm" variant="primary" onClick={() => onSendOffer(offer)}>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSendOffer(offer);
+                      }}
+                    >
                       Send Letter
                     </Button>
                   )}
 
                   {offer.status === 'accepted' && onInitiateHandoff && (
-                    <Badge variant="success" size="sm">
-                      Ready for Handoff
-                    </Badge>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onInitiateHandoff(offer);
+                      }}
+                    >
+                      Handoff
+                    </Button>
                   )}
+
+                  <button
+                    type="button"
+                    className="bezent-table-action-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectOffer(offer);
+                    }}
+                    title="View Offer"
+                    aria-label="View Offer"
+                  >
+                    <BezentIcon name="view" size={16} />
+                  </button>
                 </Inline>
               </TableCell>
             </TableRow>
-          );
-        })}
-      </TableBody>
+          ))}
+        </TableBody>
+      )}
     </Table>
   );
 }

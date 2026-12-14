@@ -10,7 +10,7 @@ import {
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
 import { useAuth } from '../../../../../platform/auth';
-import type { EssFullProfile } from '../../api/essApi';
+import type { EssFullProfile } from '../../api/essProfileApi';
 
 export interface EssPrivacyTabProps {
   profile: EssFullProfile;

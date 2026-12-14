@@ -37,3 +37,46 @@ export async function sendAiChatMessage(message: string): Promise<AiChatReply> {
   }
   return body.data;
 }
+
+export type PolicyTargetModule = 'hiring' | 'leave' | 'attendance' | 'workforce';
+
+export interface PolicySettingChange {
+  key: string;
+  label: string;
+  value: string | number | boolean;
+  reason: string;
+}
+
+export interface PolicyParseResult {
+  module: PolicyTargetModule;
+  moduleLabel: string;
+  summary: string;
+  source: AiAnswerSource;
+  changes: PolicySettingChange[];
+}
+
+export async function parseAiPolicy(payload: {
+  policyText?: string;
+  fileBase64?: string;
+  fileName?: string;
+  targetModule?: PolicyTargetModule | 'auto';
+}): Promise<PolicyParseResult> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/platform/ai/parse-policy`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = (await res.json().catch(() => null)) as {
+    data?: PolicyParseResult;
+    error?: { message?: string; details?: Record<string, string> };
+  } | null;
+
+  if (!res.ok || !body?.data) {
+    throw new Error(
+      body?.error?.details?.policyText ??
+        body?.error?.message ??
+        'BEZENT AI could not parse policy.',
+    );
+  }
+  return body.data;
+}

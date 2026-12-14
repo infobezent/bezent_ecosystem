@@ -7,5 +7,12 @@ export type {
   BezentAiDrawerPanelProps,
   BezentAiConversationViewProps,
 } from './BezentAiDrawerPanel';
-export { sendAiChatMessage, AI_CHAT_MAX_MESSAGE_LENGTH } from './aiAssistantApi';
-export type { AiAnswerSource, AiChatReply, AiSuggestedAction } from './aiAssistantApi';
+export { sendAiChatMessage, parseAiPolicy, AI_CHAT_MAX_MESSAGE_LENGTH } from './aiAssistantApi';
+export type {
+  AiAnswerSource,
+  AiChatReply,
+  AiSuggestedAction,
+  PolicyTargetModule,
+  PolicySettingChange,
+  PolicyParseResult,
+} from './aiAssistantApi';

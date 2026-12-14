@@ -27,8 +27,9 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { useTheme } from '../../../../app/providers/ThemeProvider';
 import { useToast } from '../../../../platform/toast';
+import { essApi } from '../api/essApi';
 import {
-  essApi,
+  essProfileApi,
   type EssFullProfile,
   type EssPersonalDetails,
   type EssEmergencyContact,
@@ -36,7 +37,7 @@ import {
   type EssRequest,
   type EssDocument,
   type EssCareerEvent,
-} from '../api/essApi';
+} from '../api/essProfileApi';
 import { EssProfessionalTab } from '../components/EssProfessionalTab';
 import { EssBankIdTab } from '../components/EssBankIdTab';
 import { EssChangeRequestsTab } from '../components/EssChangeRequestsTab';
@@ -327,11 +328,11 @@ export function EssProfilePage() {
     setCareerHistoryError(null);
     try {
       const [profileData, requestsData, dashboardData, docsRes, careerRes] = await Promise.all([
-        essApi.getProfile(),
-        essApi.getProfileChangeRequests().catch(() => []),
+        essProfileApi.getProfile(),
+        essProfileApi.getProfileChangeRequests().catch(() => []),
         essApi.getDashboard().catch(() => null),
-        essApi.getDocuments().catch(() => ({ documents: [] })),
-        essApi.getCareerHistory().catch((err) => {
+        essProfileApi.getDocuments().catch(() => ({ documents: [] })),
+        essProfileApi.getCareerHistory().catch((err) => {
           setCareerHistoryError(err?.message || 'Failed to load career history');
           return null;
         }),
@@ -451,7 +452,7 @@ export function EssProfilePage() {
         throw new Error('Please enter a valid personal email address format.');
       }
 
-      const updated = await essApi.updateContactDetails(contactForm);
+      const updated = await essProfileApi.updateContactDetails(contactForm);
       setProfile(updated);
       setIsEditingContact(false);
       toast.success(
@@ -541,7 +542,7 @@ export function EssProfilePage() {
         nextList[0] = { ...nextList[0]!, priority: 'primary' };
       }
 
-      const updated = await essApi.updateEmergencyContacts(nextList);
+      const updated = await essProfileApi.updateEmergencyContacts(nextList);
       setProfile(updated);
       setEmergencyModalOpen(false);
       toast.success(
@@ -562,7 +563,7 @@ export function EssProfilePage() {
         ...c,
         priority: idx === index ? ('primary' as const) : ('secondary' as const),
       }));
-      const updated = await essApi.updateEmergencyContacts(nextList);
+      const updated = await essProfileApi.updateEmergencyContacts(nextList);
       setProfile(updated);
       toast.success(
         `${nextList[index]?.name} is now designated as your primary emergency contact.`,
@@ -584,7 +585,7 @@ export function EssProfilePage() {
       if (nextList.length > 0 && !nextList.some((c) => c.priority === 'primary')) {
         nextList[0] = { ...nextList[0]!, priority: 'primary' };
       }
-      const updated = await essApi.updateEmergencyContacts(nextList);
+      const updated = await essProfileApi.updateEmergencyContacts(nextList);
       setProfile(updated);
       toast.info(
         'The selected contact has been removed from your profile.',
@@ -653,7 +654,7 @@ export function EssProfilePage() {
         nextList = [...currentList, { ...familyForm }];
       }
 
-      const updated = await essApi.updateFamilyMembers(nextList);
+      const updated = await essProfileApi.updateFamilyMembers(nextList);
       setProfile(updated);
       setFamilyModalOpen(false);
       toast.success(
@@ -671,7 +672,7 @@ export function EssProfilePage() {
     if (!profile) return;
     try {
       const nextList = profile.familyMembers.filter((_, idx) => idx !== index);
-      const updated = await essApi.updateFamilyMembers(nextList);
+      const updated = await essProfileApi.updateFamilyMembers(nextList);
       setProfile(updated);
       toast.info(
         'The selected dependent has been removed from your profile.',
@@ -738,7 +739,7 @@ export function EssProfilePage() {
       const fieldLabel = fieldLabels[changeField] || changeField;
       const subject = `Correction Request: ${fieldLabel}`;
 
-      const newReq = await essApi.submitProfileChangeRequest({
+      const newReq = await essProfileApi.submitProfileChangeRequest({
         subject,
         section: changeSection,
         reason: changeReason.trim(),

@@ -1,43 +1,121 @@
 # BEZENT CODE OWNERS
+#
+# Four owners, per AGENTS.md Article 20 and ADR-025:
+#   Dev 1  Platform & Architecture      @mukeshm2002
+#   Dev 2  HRMS People & Talent         @Soundhranayaki1
+#   Dev 3  Global Frontend Foundation   @sabinrahul
+#   Dev 4  HRMS Time & Pay              @bhujasadhanand
+#
+# Last match wins: rules go from general to specific.
 
 # ============================================================
 # Repository / Collaboration
 # ============================================================
 
 /.github/ @mukeshm2002
-/docs/ @mukeshm2002 @Soundhranayaki1 @sabinrahul
-/AGENTS.md @mukeshm2002 @Soundhranayaki1 @sabinrahul
-/CLAUDE.md @mukeshm2002 @Soundhranayaki1 @sabinrahul
+/docs/ @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
+/AGENTS.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
+/CLAUDE.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
 
 
 # ============================================================
-# Backend / API / Database — Mukesh
+# Platform & Architecture — Dev 1
+# Backend platform, database schema and migrations, admin
+# consoles, HRMS Settings and the shared HRMS wiring
+# (navigation, routes, shared API client, cross-domain tests).
 # ============================================================
 
 /apps/api/ @mukeshm2002
-
-
-# ============================================================
-# HRMS Application — Mukesh
-# Includes HRMS business frontend, onboarding, employees,
-# recruitment, attendance, leave, settings, etc.
-# ============================================================
-
+/apps/web/src/administration/ @mukeshm2002
 /apps/web/src/applications/hrms/ @mukeshm2002
 
 
 # ============================================================
-# Global Frontend Foundation — Sabin
+# Global Frontend Foundation — Dev 3
 # ============================================================
 
 /apps/web/src/design-system/ @sabinrahul
 /apps/web/src/layouts/ @sabinrahul
 /apps/web/src/platform/ @sabinrahul
 /apps/web/src/shared/ @sabinrahul
+/apps/web/src/assets/ @sabinrahul
 
 
 # ============================================================
-# Shared Application Composition — Mukesh + Sabin
+# Shared Application Composition — Dev 1 + Dev 3
 # ============================================================
 
 /apps/web/src/app/ @mukeshm2002 @sabinrahul
+
+
+# ============================================================
+# HRMS People & Talent — Dev 2 (web and api)
+# ============================================================
+
+/apps/web/src/applications/hrms/onboarding/ @Soundhranayaki1
+/apps/web/src/applications/hrms/offboarding/ @Soundhranayaki1
+/apps/web/src/applications/hrms/employees/ @Soundhranayaki1
+/apps/web/src/applications/hrms/employee-administration/ @Soundhranayaki1
+/apps/web/src/applications/hrms/records/ @Soundhranayaki1
+/apps/web/src/applications/hrms/documents/ @Soundhranayaki1
+/apps/web/src/applications/hrms/promotions/ @Soundhranayaki1
+/apps/web/src/applications/hrms/transfers/ @Soundhranayaki1
+/apps/web/src/applications/hrms/milestones/ @Soundhranayaki1
+/apps/web/src/applications/hrms/overview/ @Soundhranayaki1
+
+/apps/api/src/applications/hrms/onboarding/ @Soundhranayaki1
+/apps/api/src/applications/hrms/employees/ @Soundhranayaki1
+/apps/api/src/applications/hrms/employee-administration/ @Soundhranayaki1
+/apps/api/src/applications/hrms/workforce/ @Soundhranayaki1
+/apps/api/src/applications/hrms/documents/ @Soundhranayaki1
+/apps/api/src/applications/hrms/milestones/ @Soundhranayaki1
+
+
+# ============================================================
+# HRMS Attendance, Shifts, Timesheets & Hiring — Co-owned
+# (@mukeshm2002 @sabinrahul)
+# ============================================================
+
+/apps/web/src/applications/hrms/recruitment/ @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/attendance/ @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/shifts/ @mukeshm2002 @sabinrahul
+
+/apps/api/src/applications/hrms/recruitment/ @mukeshm2002 @sabinrahul
+/apps/api/src/applications/hrms/attendance/ @mukeshm2002 @sabinrahul
+/apps/api/src/applications/hrms/shifts/ @mukeshm2002 @sabinrahul
+
+
+# ============================================================
+# HRMS Leave — Dev 4 (web and api)
+# ============================================================
+
+/apps/web/src/applications/hrms/leave/ @bhujasadhanand
+/apps/api/src/applications/hrms/leave/ @bhujasadhanand
+
+
+# ============================================================
+# Employee Self-Service
+# Shell (dashboard, tasks, notifications, payslips), ess/shared/
+# and ESS backend: @mukeshm2002
+# Module-specific ESS screens/clients route to their module owner.
+# ============================================================
+
+/apps/web/src/applications/hrms/ess/ @mukeshm2002
+/apps/api/src/applications/hrms/ess/ @mukeshm2002
+
+/apps/web/src/applications/hrms/ess/**/*Attendance* @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/ess/**/*Timesheets* @mukeshm2002 @sabinrahul
+/apps/web/src/applications/hrms/ess/**/*Leave* @bhujasadhanand
+/apps/web/src/applications/hrms/ess/components/leave/ @bhujasadhanand
+/apps/web/src/applications/hrms/ess/api/essProfileApi.ts @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/pages/EssProfilePage.tsx @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/pages/EssDocumentsPage.tsx @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/pages/EssRequestsPage.tsx @Soundhranayaki1
+
+
+# ============================================================
+# HRMS Settings — Dev 1 (web and api)
+# ============================================================
+
+/apps/web/src/applications/hrms/settings/ @mukeshm2002
+/apps/api/src/applications/hrms/settings/ @mukeshm2002

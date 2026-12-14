@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  essApi,
+  essAttendanceApi,
   type EssTodayAttendance,
   type EssShiftDetails,
   type EssPunchEvent,
-} from '../api/essApi';
+} from '../api/essAttendanceApi';
 import { executePunchWithLocation, formatPunchErrorMessage } from '../utils/geolocation';
 
 export type EssAttendanceStatus = 'not_checked_in' | 'working' | 'on_break' | 'checked_out';
@@ -329,7 +329,7 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
       setPunchSuccess(null);
       try {
         await executePunchWithLocation((deviceMetadata) =>
-          essApi.checkIn({
+          essAttendanceApi.checkIn({
             workLocation: location || workLocation || 'office',
             notes,
             deviceMetadata: {
@@ -363,7 +363,7 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
     setPunchSuccess(null);
     try {
       await executePunchWithLocation((deviceMetadata) =>
-        essApi.checkOut({
+        essAttendanceApi.checkOut({
           deviceMetadata: {
             ...(deviceMetadata ?? {}),
             source: 'web',
@@ -395,7 +395,7 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
       setPunchSuccess(null);
       try {
         await executePunchWithLocation((deviceMetadata) =>
-          essApi.startBreak({
+          essAttendanceApi.startBreak({
             breakType: safeBreakType,
             notes: safeNotes,
             deviceMetadata: {
@@ -427,7 +427,7 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
       setPunchSuccess(null);
       try {
         await executePunchWithLocation((deviceMetadata) =>
-          essApi.endBreak({
+          essAttendanceApi.endBreak({
             notes: safeNotes,
             deviceMetadata: {
               ...(deviceMetadata ?? {}),

@@ -8,6 +8,7 @@ import {
   int,
   decimal,
   uniqueIndex,
+  foreignKey,
   json,
   text,
   type AnyMySqlColumn,
@@ -5731,6 +5732,262 @@ export type RecruitmentOnboarding = typeof recruitmentOnboardings.$inferSelect;
 export type NewRecruitmentOnboarding = typeof recruitmentOnboardings.$inferInsert;
 
 /**
+ * HRMS Domain: Recruitment — Job Offers & Approval Workflow
+ */
+export const recruitmentOffers = mysqlTable(
+  'recruitment_offers',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    offerNumber: varchar('offer_number', { length: 50 }).notNull(),
+    applicationId: varchar('application_id', { length: 64 }),
+    candidateId: varchar('candidate_id', { length: 64 })
+      .notNull()
+      .references(() => candidates.id, { onDelete: 'cascade' }),
+    jobRequisitionId: varchar('job_requisition_id', { length: 64 }),
+    jobTitle: varchar('job_title', { length: 255 }).notNull(),
+    department: varchar('department', { length: 150 }).default('General').notNull(),
+    designationLevel: varchar('designation_level', { length: 100 }),
+    workLocation: varchar('work_location', { length: 255 }),
+    employmentType: varchar('employment_type', { length: 50 }).default('full_time').notNull(),
+    currency: varchar('currency', { length: 10 }).default('INR').notNull(),
+    compensation: json('compensation')
+      .$type<{
+        basePay: number;
+        hra?: number;
+        specialAllowance?: number;
+        performanceBonus?: number;
+        signingBonus?: number;
+        equityGrantValue?: number;
+        totalCtc: number;
+      }>()
+      .notNull(),
+    approvalChain: json('approval_chain')
+      .$type<
+        Array<{
+          id: string;
+          approverName: string;
+          approverRole: string;
+          status: 'pending' | 'approved' | 'rejected';
+          actionDate?: string;
+          comments?: string;
+        }>
+      >()
+      .notNull(),
+    status: mysqlEnum('status', [
+      'draft',
+      'pending_approval',
+      'approved',
+      'sent',
+      'accepted',
+      'declined',
+      'expired',
+      'revoked',
+    ])
+      .default('draft')
+      .notNull(),
+    offeredDate: varchar('offered_date', { length: 20 }),
+    expiryDate: varchar('expiry_date', { length: 20 }).notNull(),
+    targetJoiningDate: varchar('target_joining_date', { length: 20 }).notNull(),
+    acceptedDate: varchar('accepted_date', { length: 20 }),
+    declinedReason: text('declined_reason'),
+    notes: text('notes'),
+    createdBy: varchar('created_by', { length: 64 }),
+    updatedBy: varchar('updated_by', { length: 64 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_recruitment_offers_comp_num').on(table.companyId, table.offerNumber),
+    index('idx_recruitment_offers_tenant_comp').on(table.tenantId, table.companyId),
+    index('idx_recruitment_offers_cand').on(table.candidateId),
+    index('idx_recruitment_offers_status').on(table.companyId, table.status),
+    foreignKey({
+      name: 'fk_rec_offers_app',
+      columns: [table.applicationId],
+      foreignColumns: [candidateApplications.id],
+    }).onDelete('set null'),
+    foreignKey({
+      name: 'fk_rec_offers_req',
+      columns: [table.jobRequisitionId],
+      foreignColumns: [jobRequisitions.id],
+    }).onDelete('set null'),
+  ],
+);
+
+export type RecruitmentOffer = typeof recruitmentOffers.$inferSelect;
+export type NewRecruitmentOffer = typeof recruitmentOffers.$inferInsert;
+
+/**
+ * HRMS Domain: Recruitment — Practical & Technical Assessments
+ */
+export const recruitmentAssessments = mysqlTable(
+  'recruitment_assessments',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    applicationId: varchar('application_id', { length: 64 }),
+    candidateId: varchar('candidate_id', { length: 64 })
+      .notNull()
+      .references(() => candidates.id, { onDelete: 'cascade' }),
+    jobRequisitionId: varchar('job_requisition_id', { length: 64 }),
+    title: varchar('title', { length: 255 }).notNull(),
+    type: mysqlEnum('type', [
+      'coding_challenge',
+      'design_project',
+      'take_home_assignment',
+      'aptitude_cognitive',
+      'domain_case_study',
+    ]).notNull(),
+    status: mysqlEnum('status', [
+      'assigned',
+      'in_progress',
+      'submitted',
+      'under_review',
+      'evaluated',
+      'expired',
+    ])
+      .default('assigned')
+      .notNull(),
+    platform: varchar('platform', { length: 120 }).notNull(),
+    testLink: varchar('test_link', { length: 500 }),
+    instructions: text('instructions'),
+    assignedDate: varchar('assigned_date', { length: 20 }).notNull(),
+    dueDate: varchar('due_date', { length: 20 }).notNull(),
+    submittedDate: varchar('submitted_date', { length: 20 }),
+    submissionUrl: varchar('submission_url', { length: 500 }),
+    submissionNotes: text('submission_notes'),
+    evaluatorName: varchar('evaluator_name', { length: 150 }),
+    evaluatorRole: varchar('evaluator_role', { length: 150 }),
+    score: int('score'),
+    maxScore: int('max_score').default(100).notNull(),
+    decision: mysqlEnum('decision', ['passed', 'failed', 'needs_follow_up']),
+    criteriaScores: json('criteria_scores').$type<
+      Array<{
+        id: string;
+        name: string;
+        score: number;
+        maxScore: number;
+        notes?: string;
+      }>
+    >(),
+    evaluatorFeedback: text('evaluator_feedback'),
+    evaluatedDate: varchar('evaluated_date', { length: 20 }),
+    createdBy: varchar('created_by', { length: 64 }),
+    updatedBy: varchar('updated_by', { length: 64 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    index('idx_recruitment_asmt_tenant_comp').on(table.tenantId, table.companyId),
+    index('idx_recruitment_asmt_cand').on(table.candidateId),
+    index('idx_recruitment_asmt_status').on(table.companyId, table.status),
+    foreignKey({
+      name: 'fk_rec_asmt_app',
+      columns: [table.applicationId],
+      foreignColumns: [candidateApplications.id],
+    }).onDelete('set null'),
+    foreignKey({
+      name: 'fk_rec_asmt_req',
+      columns: [table.jobRequisitionId],
+      foreignColumns: [jobRequisitions.id],
+    }).onDelete('set null'),
+  ],
+);
+
+export type RecruitmentAssessment = typeof recruitmentAssessments.$inferSelect;
+export type NewRecruitmentAssessment = typeof recruitmentAssessments.$inferInsert;
+
+/**
+ * HRMS Domain: Recruitment — Talent Pool & DPDP Consent Tracking
+ */
+export const recruitmentTalentPool = mysqlTable(
+  'recruitment_talent_pool',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    talentNumber: varchar('talent_number', { length: 50 }).notNull(),
+    candidateId: varchar('candidate_id', { length: 64 }).references(() => candidates.id, {
+      onDelete: 'set null',
+    }),
+    fullName: varchar('full_name', { length: 200 }).notNull(),
+    email: varchar('email', { length: 255 }).notNull(),
+    phone: varchar('phone', { length: 50 }),
+    currentTitle: varchar('current_title', { length: 200 }),
+    currentCompany: varchar('current_company', { length: 200 }),
+    location: varchar('location', { length: 200 }),
+    experienceYears: int('experience_years').default(0).notNull(),
+    source: mysqlEnum('source', [
+      'silver_medalist',
+      'past_applicant',
+      'referral',
+      'sourced',
+      'executive_network',
+    ])
+      .default('past_applicant')
+      .notNull(),
+    status: mysqlEnum('status', ['available', 'passive', 're_engaged', 'do_not_contact'])
+      .default('available')
+      .notNull(),
+    primaryRole: varchar('primary_role', { length: 200 }).notNull(),
+    skills: json('skills').$type<string[]>().notNull(),
+    tags: json('tags').$type<string[]>().notNull(),
+    previousApplication: json('previous_application').$type<{
+      jobId: string;
+      jobTitle: string;
+      jobCode: string;
+      appliedDate: string;
+      lastStageReached: string;
+      rejectionReason?: string;
+    }>(),
+    consentStatus: mysqlEnum('consent_status', [
+      'active_consent',
+      'consent_expiring_soon',
+      'consent_expired',
+      'revoked',
+    ])
+      .default('active_consent')
+      .notNull(),
+    consentGrantedDate: varchar('consent_granted_date', { length: 20 }).notNull(),
+    consentExpiryDate: varchar('consent_expiry_date', { length: 20 }).notNull(),
+    consentSource: varchar('consent_source', { length: 120 }).default('Candidate Portal'),
+    engagementHistory: json('engagement_history')
+      .$type<
+        Array<{
+          id: string;
+          date: string;
+          type: 'email' | 'call' | 'linkedin' | 'note';
+          summary: string;
+          contactedBy: string;
+        }>
+      >()
+      .notNull(),
+    notes: text('notes'),
+    createdBy: varchar('created_by', { length: 64 }),
+    updatedBy: varchar('updated_by', { length: 64 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_recruitment_talent_comp_num').on(table.companyId, table.talentNumber),
+    index('idx_recruitment_talent_tenant_comp').on(table.tenantId, table.companyId),
+    index('idx_recruitment_talent_status').on(table.companyId, table.status),
+  ],
+);
+
+export type RecruitmentTalentPoolRecord = typeof recruitmentTalentPool.$inferSelect;
+export type NewRecruitmentTalentPoolRecord = typeof recruitmentTalentPool.$inferInsert;
+
+/**
  * HRMS Domain: Shifts — Database-backed Shift Management
  * Defines reusable company work shift templates with timing rules, break allowance, and grace periods.
  */
@@ -5943,3 +6200,68 @@ export const companyAiSettings = mysqlTable(
 
 export type CompanyAiSettingsRow = typeof companyAiSettings.$inferSelect;
 export type NewCompanyAiSettingsRow = typeof companyAiSettings.$inferInsert;
+
+/**
+ * HRMS Domain: Recruitment / Hiring Settings V1.
+ * Company-scoped configuration governing requisitions, pipeline SLAs, interviews,
+ * assessments, offers, talent pool DPDP privacy, and onboarding handoff.
+ */
+export const recruitmentSettings = mysqlTable(
+  'recruitment_settings',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    requisitionCodePrefix: varchar('requisition_code_prefix', { length: 16 })
+      .default('REQ-')
+      .notNull(),
+    requisitionSlaDays: int('requisition_sla_days').default(30).notNull(),
+    duplicateWindowDays: int('duplicate_window_days').default(90).notNull(),
+    defaultCurrency: varchar('default_currency', { length: 8 }).default('INR').notNull(),
+    publicCareersEnabled: boolean('public_careers_enabled').default(true).notNull(),
+    stageInactivityDays: int('stage_inactivity_days').default(7).notNull(),
+    requireScorecardBeforeMove: boolean('require_scorecard_before_move').default(false).notNull(),
+    requireRejectionReason: boolean('require_rejection_reason').default(true).notNull(),
+    requisitionApprovalRequired: boolean('requisition_approval_required').default(true).notNull(),
+    requireSalaryBandOnRequisition: boolean('require_salary_band_on_requisition')
+      .default(false)
+      .notNull(),
+    autoCloseFilledRequisition: boolean('auto_close_filled_requisition').default(true).notNull(),
+    interviewFeedbackSlaHours: int('interview_feedback_sla_hours').default(24).notNull(),
+    defaultInterviewDurationMins: int('default_interview_duration_mins').default(45).notNull(),
+    defaultInterviewMode: varchar('default_interview_mode', { length: 32 })
+      .default('video')
+      .notNull(),
+    blindFeedbackEnabled: boolean('blind_feedback_enabled').default(true).notNull(),
+    assessmentExpiryDays: int('assessment_expiry_days').default(7).notNull(),
+    assessmentPassScorePct: int('assessment_pass_score_pct').default(70).notNull(),
+    assessmentAutoReminder: boolean('assessment_auto_reminder').default(true).notNull(),
+    offerCodePrefix: varchar('offer_code_prefix', { length: 16 }).default('OFR-').notNull(),
+    offerValidityDays: int('offer_validity_days').default(7).notNull(),
+    offerApprovalRequired: boolean('offer_approval_required').default(true).notNull(),
+    offerEsignRequired: boolean('offer_esign_required').default(true).notNull(),
+    talentPoolConsentMonths: int('talent_pool_consent_months').default(12).notNull(),
+    consentRenewalReminderDays: int('consent_renewal_reminder_days').default(30).notNull(),
+    reapplicationCooldownDays: int('reapplication_cooldown_days').default(90).notNull(),
+    autoSuggestSilverMedalists: boolean('auto_suggest_silver_medalists').default(true).notNull(),
+    autoCreateOnboardingOnOfferAccept: boolean('auto_create_onboarding_on_offer_accept')
+      .default(true)
+      .notNull(),
+    notifyOnNewApplication: boolean('notify_on_new_application').default(true).notNull(),
+    notifyOnInterviewScheduled: boolean('notify_on_interview_scheduled').default(true).notNull(),
+    notifyOnFeedbackOverdue: boolean('notify_on_feedback_overdue').default(true).notNull(),
+    notifyOnOfferStatusChange: boolean('notify_on_offer_status_change').default(true).notNull(),
+    updatedByUserId: varchar('updated_by_user_id', { length: 64 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_recruitment_settings_company').on(table.companyId),
+    index('idx_recruitment_settings_tenant_comp').on(table.tenantId, table.companyId),
+  ],
+);
+
+export type RecruitmentSettingsRow = typeof recruitmentSettings.$inferSelect;
+export type NewRecruitmentSettingsRow = typeof recruitmentSettings.$inferInsert;
