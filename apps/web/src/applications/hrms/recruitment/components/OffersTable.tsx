@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   Badge,
   Button,
-  Card,
   EmptyState,
   Inline,
   Table,
@@ -170,163 +169,161 @@ export function OffersTable({
   }, [offers, sortField, sortDirection]);
 
   return (
-    <Card>
-      <Table hoverable>
-        <TableHead>
-          <TableRow>
-            {SORTABLE_COLUMNS.map(({ field, label }) => {
-              const isActive = sortField === field;
-              return (
-                <TableHeaderCell
-                  key={field}
-                  aria-sort={
-                    isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
-                  }
-                >
-                  <button
-                    type="button"
-                    className={`bezent-table-th-sortable ${
-                      isActive ? 'bezent-table-th-sortable--active' : ''
-                    }`}
-                    onClick={() => handleSort(field)}
-                    aria-label={`Sort by ${label} ${
-                      isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
-                    }`}
-                  >
-                    <span>{label}</span>
-                    <span
-                      className={`bezent-table-sort-arrow ${
-                        isActive ? 'bezent-table-sort-arrow--active' : ''
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
-                    </span>
-                  </button>
-                </TableHeaderCell>
-              );
-            })}
-            <TableHeaderCell align="right">Actions</TableHeaderCell>
-          </TableRow>
-        </TableHead>
-        {loading ? (
-          <TableSkeleton rows={8} columns={8} label="Loading offers…" />
-        ) : sortedOffers.length === 0 ? (
-          <TableBody>
-            <TableRow>
-              <TableCell colSpan={8}>
-                <EmptyState
-                  title="No Offers Found"
-                  description="No job offers match the current filters. Adjust your search criteria or create a new offer."
-                  variant="recruitment"
-                />
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        ) : (
-          <TableBody>
-            {sortedOffers.map((offer) => (
-              <TableRow
-                key={offer.id}
-                onClick={() => onSelectOffer(offer)}
-                className="bezent-hiring-clickable"
+    <Table hoverable>
+      <TableHead>
+        <TableRow>
+          {SORTABLE_COLUMNS.map(({ field, label }) => {
+            const isActive = sortField === field;
+            return (
+              <TableHeaderCell
+                key={field}
+                aria-sort={
+                  isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
+                }
               >
-                {/* 1. Offer # */}
-                <TableCell>
-                  <span className="bezent-table-meta-dim font-mono">#{offer.offerNumber}</span>
-                </TableCell>
-
-                {/* 2. Candidate */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{offer.candidateName}</span>
-                </TableCell>
-
-                {/* 3. Role */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{offer.jobTitle}</span>
-                </TableCell>
-
-                {/* 4. Department */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{offer.department}</span>
-                </TableCell>
-
-                {/* 5. Annual CTC */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">
-                    {formatCtc(offer.compensation.totalCtc, offer.currency)}
+                <button
+                  type="button"
+                  className={`bezent-table-th-sortable ${
+                    isActive ? 'bezent-table-th-sortable--active' : ''
+                  }`}
+                  onClick={() => handleSort(field)}
+                  aria-label={`Sort by ${label} ${
+                    isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`bezent-table-sort-arrow ${
+                      isActive ? 'bezent-table-sort-arrow--active' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
                   </span>
-                </TableCell>
+                </button>
+              </TableHeaderCell>
+            );
+          })}
+          <TableHeaderCell align="right">Actions</TableHeaderCell>
+        </TableRow>
+      </TableHead>
+      {loading ? (
+        <TableSkeleton rows={8} columns={8} label="Loading offers…" />
+      ) : sortedOffers.length === 0 ? (
+        <TableBody>
+          <TableRow>
+            <TableCell colSpan={8}>
+              <EmptyState
+                title="No Offers Found"
+                description="No job offers match the current filters. Adjust your search criteria or create a new offer."
+                variant="recruitment"
+              />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      ) : (
+        <TableBody>
+          {sortedOffers.map((offer) => (
+            <TableRow
+              key={offer.id}
+              onClick={() => onSelectOffer(offer)}
+              className="bezent-hiring-clickable"
+            >
+              {/* 1. Offer # */}
+              <TableCell>
+                <span className="bezent-table-meta-dim font-mono">#{offer.offerNumber}</span>
+              </TableCell>
 
-                {/* 6. Joining Date */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{offer.targetJoiningDate}</span>
-                </TableCell>
+              {/* 2. Candidate */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{offer.candidateName}</span>
+              </TableCell>
 
-                {/* 7. Status */}
-                <TableCell>{formatOfferStatusPill(offer.status)}</TableCell>
+              {/* 3. Role */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{offer.jobTitle}</span>
+              </TableCell>
 
-                {/* 8. Actions */}
-                <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                  <Inline align="center" gap="xs" justify="end">
-                    {offer.status === 'pending_approval' && onApproveOffer && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onApproveOffer(offer);
-                        }}
-                      >
-                        Review
-                      </Button>
-                    )}
+              {/* 4. Department */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{offer.department}</span>
+              </TableCell>
 
-                    {offer.status === 'approved' && onSendOffer && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSendOffer(offer);
-                        }}
-                      >
-                        Send Letter
-                      </Button>
-                    )}
+              {/* 5. Annual CTC */}
+              <TableCell>
+                <span className="bezent-table-meta-title">
+                  {formatCtc(offer.compensation.totalCtc, offer.currency)}
+                </span>
+              </TableCell>
 
-                    {offer.status === 'accepted' && onInitiateHandoff && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onInitiateHandoff(offer);
-                        }}
-                      >
-                        Handoff
-                      </Button>
-                    )}
+              {/* 6. Joining Date */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{offer.targetJoiningDate}</span>
+              </TableCell>
 
-                    <button
-                      type="button"
-                      className="bezent-table-action-btn"
+              {/* 7. Status */}
+              <TableCell>{formatOfferStatusPill(offer.status)}</TableCell>
+
+              {/* 8. Actions */}
+              <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                <Inline align="center" gap="xs" justify="end">
+                  {offer.status === 'pending_approval' && onApproveOffer && (
+                    <Button
+                      size="sm"
+                      variant="primary"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSelectOffer(offer);
+                        onApproveOffer(offer);
                       }}
-                      title="View Offer"
-                      aria-label="View Offer"
                     >
-                      <BezentIcon name="view" size={16} />
-                    </button>
-                  </Inline>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        )}
-      </Table>
-    </Card>
+                      Review
+                    </Button>
+                  )}
+
+                  {offer.status === 'approved' && onSendOffer && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSendOffer(offer);
+                      }}
+                    >
+                      Send Letter
+                    </Button>
+                  )}
+
+                  {offer.status === 'accepted' && onInitiateHandoff && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onInitiateHandoff(offer);
+                      }}
+                    >
+                      Handoff
+                    </Button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="bezent-table-action-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectOffer(offer);
+                    }}
+                    title="View Offer"
+                    aria-label="View Offer"
+                  >
+                    <BezentIcon name="view" size={16} />
+                  </button>
+                </Inline>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      )}
+    </Table>
   );
 }

@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   Badge,
   Button,
-  Card,
   EmptyState,
   Inline,
   Table,
@@ -137,156 +136,154 @@ export function HandoffTable({
   }, [handoffs, sortField, sortDirection]);
 
   return (
-    <Card>
-      <Table hoverable>
-        <TableHead>
-          <TableRow>
-            {SORTABLE_COLUMNS.map(({ field, label }) => {
-              const isActive = sortField === field;
-              return (
-                <TableHeaderCell
-                  key={field}
-                  aria-sort={
-                    isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
-                  }
-                >
-                  <button
-                    type="button"
-                    className={`bezent-table-th-sortable ${
-                      isActive ? 'bezent-table-th-sortable--active' : ''
-                    }`}
-                    onClick={() => handleSort(field)}
-                    aria-label={`Sort by ${label} ${
-                      isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
-                    }`}
-                  >
-                    <span>{label}</span>
-                    <span
-                      className={`bezent-table-sort-arrow ${
-                        isActive ? 'bezent-table-sort-arrow--active' : ''
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
-                    </span>
-                  </button>
-                </TableHeaderCell>
-              );
-            })}
-            <TableHeaderCell align="right">Actions</TableHeaderCell>
-          </TableRow>
-        </TableHead>
-        {loading ? (
-          <TableSkeleton rows={8} columns={8} label="Loading onboarding handoff queue…" />
-        ) : sortedHandoffs.length === 0 ? (
-          <TableBody>
-            <TableRow>
-              <TableCell colSpan={8}>
-                <EmptyState
-                  title="No Handoff Items"
-                  description="No hired candidates currently match your filter criteria."
-                  variant="recruitment"
-                />
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        ) : (
-          <TableBody>
-            {sortedHandoffs.map((item) => (
-              <TableRow
-                key={item.id}
-                onClick={() => onSelectHandoff(item)}
-                className="bezent-hiring-clickable"
+    <Table hoverable>
+      <TableHead>
+        <TableRow>
+          {SORTABLE_COLUMNS.map(({ field, label }) => {
+            const isActive = sortField === field;
+            return (
+              <TableHeaderCell
+                key={field}
+                aria-sort={
+                  isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
+                }
               >
-                {/* 1. Candidate # */}
-                <TableCell>
-                  <span className="bezent-table-meta-dim font-mono">#{item.candidateNumber}</span>
-                </TableCell>
+                <button
+                  type="button"
+                  className={`bezent-table-th-sortable ${
+                    isActive ? 'bezent-table-th-sortable--active' : ''
+                  }`}
+                  onClick={() => handleSort(field)}
+                  aria-label={`Sort by ${label} ${
+                    isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`bezent-table-sort-arrow ${
+                      isActive ? 'bezent-table-sort-arrow--active' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
+                  </span>
+                </button>
+              </TableHeaderCell>
+            );
+          })}
+          <TableHeaderCell align="right">Actions</TableHeaderCell>
+        </TableRow>
+      </TableHead>
+      {loading ? (
+        <TableSkeleton rows={8} columns={8} label="Loading onboarding handoff queue…" />
+      ) : sortedHandoffs.length === 0 ? (
+        <TableBody>
+          <TableRow>
+            <TableCell colSpan={8}>
+              <EmptyState
+                title="No Handoff Items"
+                description="No hired candidates currently match your filter criteria."
+                variant="recruitment"
+              />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      ) : (
+        <TableBody>
+          {sortedHandoffs.map((item) => (
+            <TableRow
+              key={item.id}
+              onClick={() => onSelectHandoff(item)}
+              className="bezent-hiring-clickable"
+            >
+              {/* 1. Candidate # */}
+              <TableCell>
+                <span className="bezent-table-meta-dim font-mono">#{item.candidateNumber}</span>
+              </TableCell>
 
-                {/* 2. Candidate */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.candidateName}</span>
-                </TableCell>
+              {/* 2. Candidate */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.candidateName}</span>
+              </TableCell>
 
-                {/* 3. Role */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.jobTitle}</span>
-                </TableCell>
+              {/* 3. Role */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.jobTitle}</span>
+              </TableCell>
 
-                {/* 4. Department */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.department}</span>
-                </TableCell>
+              {/* 4. Department */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.department}</span>
+              </TableCell>
 
-                {/* 5. Joining Date */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.targetJoiningDate}</span>
-                </TableCell>
+              {/* 5. Joining Date */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.targetJoiningDate}</span>
+              </TableCell>
 
-                {/* 6. Duplicate Guard */}
-                <TableCell>
-                  {item.duplicateCheck.hasDuplicate ? (
-                    <Badge variant="warning" size="sm">
-                      Match Detected
-                    </Badge>
-                  ) : (
-                    <Badge variant="neutral" size="sm">
-                      Clean Record
-                    </Badge>
-                  )}
-                </TableCell>
+              {/* 6. Duplicate Guard */}
+              <TableCell>
+                {item.duplicateCheck.hasDuplicate ? (
+                  <Badge variant="warning" size="sm">
+                    Match Detected
+                  </Badge>
+                ) : (
+                  <Badge variant="neutral" size="sm">
+                    Clean Record
+                  </Badge>
+                )}
+              </TableCell>
 
-                {/* 7. Status */}
-                <TableCell>{formatHandoffStatusPill(item.status)}</TableCell>
+              {/* 7. Status */}
+              <TableCell>{formatHandoffStatusPill(item.status)}</TableCell>
 
-                {/* 8. Actions */}
-                <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                  <Inline align="center" gap="xs" justify="end">
-                    {item.status === 'ready_for_handoff' && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onInitiateConversion(item);
-                        }}
-                      >
-                        Convert to Case
-                      </Button>
-                    )}
-
-                    {item.status === 'handoff_completed' && onOpenWorkforceOnboarding && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenWorkforceOnboarding(item);
-                        }}
-                      >
-                        Open in Onboarding
-                      </Button>
-                    )}
-
-                    <button
-                      type="button"
-                      className="bezent-table-action-btn"
+              {/* 8. Actions */}
+              <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                <Inline align="center" gap="xs" justify="end">
+                  {item.status === 'ready_for_handoff' && (
+                    <Button
+                      size="sm"
+                      variant="primary"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSelectHandoff(item);
+                        onInitiateConversion(item);
                       }}
-                      title="View Details"
-                      aria-label="View Details"
                     >
-                      <BezentIcon name="view" size={16} />
-                    </button>
-                  </Inline>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        )}
-      </Table>
-    </Card>
+                      Convert to Case
+                    </Button>
+                  )}
+
+                  {item.status === 'handoff_completed' && onOpenWorkforceOnboarding && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenWorkforceOnboarding(item);
+                      }}
+                    >
+                      Open in Onboarding
+                    </Button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="bezent-table-action-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectHandoff(item);
+                    }}
+                    title="View Details"
+                    aria-label="View Details"
+                  >
+                    <BezentIcon name="view" size={16} />
+                  </button>
+                </Inline>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      )}
+    </Table>
   );
 }

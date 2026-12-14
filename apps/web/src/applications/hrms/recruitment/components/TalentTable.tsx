@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   Badge,
   Button,
-  Card,
   EmptyState,
   Inline,
   Table,
@@ -169,142 +168,140 @@ export function TalentTable({
   }, [talent, sortField, sortDirection]);
 
   return (
-    <Card>
-      <Table hoverable>
-        <TableHead>
-          <TableRow>
-            {SORTABLE_COLUMNS.map(({ field, label }) => {
-              const isActive = sortField === field;
-              return (
-                <TableHeaderCell
-                  key={field}
-                  aria-sort={
-                    isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
-                  }
+    <Table hoverable>
+      <TableHead>
+        <TableRow>
+          {SORTABLE_COLUMNS.map(({ field, label }) => {
+            const isActive = sortField === field;
+            return (
+              <TableHeaderCell
+                key={field}
+                aria-sort={
+                  isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
+                }
+              >
+                <button
+                  type="button"
+                  className={`bezent-table-th-sortable ${
+                    isActive ? 'bezent-table-th-sortable--active' : ''
+                  }`}
+                  onClick={() => handleSort(field)}
+                  aria-label={`Sort by ${label} ${
+                    isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
+                  }`}
                 >
+                  <span>{label}</span>
+                  <span
+                    className={`bezent-table-sort-arrow ${
+                      isActive ? 'bezent-table-sort-arrow--active' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
+                  </span>
+                </button>
+              </TableHeaderCell>
+            );
+          })}
+          <TableHeaderCell align="right">Actions</TableHeaderCell>
+        </TableRow>
+      </TableHead>
+      {loading ? (
+        <TableSkeleton rows={8} columns={8} label="Loading talent pool…" />
+      ) : sortedTalent.length === 0 ? (
+        <TableBody>
+          <TableRow>
+            <TableCell colSpan={8}>
+              <EmptyState
+                title="No Talent Profiles Found"
+                description="No talent records match your current filters or tag selections."
+                variant="recruitment"
+              />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      ) : (
+        <TableBody>
+          {sortedTalent.map((profile) => (
+            <TableRow
+              key={profile.id}
+              onClick={() => onSelectTalent(profile)}
+              className="bezent-hiring-clickable"
+            >
+              {/* 1. Talent ID */}
+              <TableCell>
+                <span className="bezent-table-meta-dim font-mono">#{profile.talentNumber}</span>
+              </TableCell>
+
+              {/* 2. Name */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{profile.fullName}</span>
+              </TableCell>
+
+              {/* 3. Current Role */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{profile.currentTitle}</span>
+              </TableCell>
+
+              {/* 4. Company */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{profile.currentCompany}</span>
+              </TableCell>
+
+              {/* 5. Highlight / Tag */}
+              <TableCell>
+                {profile.source === 'silver_medalist' ? (
+                  <Badge variant="info" size="sm">
+                    ★ Silver Medalist
+                  </Badge>
+                ) : profile.tags[0] ? (
+                  <Badge variant="neutral" size="sm">
+                    {profile.tags[0]}
+                  </Badge>
+                ) : (
+                  <span className="bezent-table-meta-dim">—</span>
+                )}
+              </TableCell>
+
+              {/* 6. Consent */}
+              <TableCell>
+                {formatConsentBadge(profile.consentStatus, profile.consentExpiryDate)}
+              </TableCell>
+
+              {/* 7. Status */}
+              <TableCell>{formatTalentStatusPill(profile.status)}</TableCell>
+
+              {/* 8. Actions */}
+              <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                <Inline align="center" gap="xs" justify="end">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReEngage(profile);
+                    }}
+                  >
+                    Re-Engage
+                  </Button>
                   <button
                     type="button"
-                    className={`bezent-table-th-sortable ${
-                      isActive ? 'bezent-table-th-sortable--active' : ''
-                    }`}
-                    onClick={() => handleSort(field)}
-                    aria-label={`Sort by ${label} ${
-                      isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
-                    }`}
+                    className="bezent-table-action-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectTalent(profile);
+                    }}
+                    title="View Details"
+                    aria-label="View Details"
                   >
-                    <span>{label}</span>
-                    <span
-                      className={`bezent-table-sort-arrow ${
-                        isActive ? 'bezent-table-sort-arrow--active' : ''
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
-                    </span>
+                    <BezentIcon name="view" size={16} />
                   </button>
-                </TableHeaderCell>
-              );
-            })}
-            <TableHeaderCell align="right">Actions</TableHeaderCell>
-          </TableRow>
-        </TableHead>
-        {loading ? (
-          <TableSkeleton rows={8} columns={8} label="Loading talent pool…" />
-        ) : sortedTalent.length === 0 ? (
-          <TableBody>
-            <TableRow>
-              <TableCell colSpan={8}>
-                <EmptyState
-                  title="No Talent Profiles Found"
-                  description="No talent records match your current filters or tag selections."
-                  variant="recruitment"
-                />
+                </Inline>
               </TableCell>
             </TableRow>
-          </TableBody>
-        ) : (
-          <TableBody>
-            {sortedTalent.map((profile) => (
-              <TableRow
-                key={profile.id}
-                onClick={() => onSelectTalent(profile)}
-                className="bezent-hiring-clickable"
-              >
-                {/* 1. Talent ID */}
-                <TableCell>
-                  <span className="bezent-table-meta-dim font-mono">#{profile.talentNumber}</span>
-                </TableCell>
-
-                {/* 2. Name */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{profile.fullName}</span>
-                </TableCell>
-
-                {/* 3. Current Role */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{profile.currentTitle}</span>
-                </TableCell>
-
-                {/* 4. Company */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{profile.currentCompany}</span>
-                </TableCell>
-
-                {/* 5. Highlight / Tag */}
-                <TableCell>
-                  {profile.source === 'silver_medalist' ? (
-                    <Badge variant="info" size="sm">
-                      ★ Silver Medalist
-                    </Badge>
-                  ) : profile.tags[0] ? (
-                    <Badge variant="neutral" size="sm">
-                      {profile.tags[0]}
-                    </Badge>
-                  ) : (
-                    <span className="bezent-table-meta-dim">—</span>
-                  )}
-                </TableCell>
-
-                {/* 6. Consent */}
-                <TableCell>
-                  {formatConsentBadge(profile.consentStatus, profile.consentExpiryDate)}
-                </TableCell>
-
-                {/* 7. Status */}
-                <TableCell>{formatTalentStatusPill(profile.status)}</TableCell>
-
-                {/* 8. Actions */}
-                <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                  <Inline align="center" gap="xs" justify="end">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onReEngage(profile);
-                      }}
-                    >
-                      Re-Engage
-                    </Button>
-                    <button
-                      type="button"
-                      className="bezent-table-action-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectTalent(profile);
-                      }}
-                      title="View Details"
-                      aria-label="View Details"
-                    >
-                      <BezentIcon name="view" size={16} />
-                    </button>
-                  </Inline>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        )}
-      </Table>
-    </Card>
+          ))}
+        </TableBody>
+      )}
+    </Table>
   );
 }

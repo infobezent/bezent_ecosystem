@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   Badge,
   Button,
-  Card,
   EmptyState,
   Inline,
   Table,
@@ -189,152 +188,150 @@ export function AssessmentsTable({
   }, [assessments, sortField, sortDirection]);
 
   return (
-    <Card>
-      <Table hoverable>
-        <TableHead>
-          <TableRow>
-            {SORTABLE_COLUMNS.map(({ field, label }) => {
-              const isActive = sortField === field;
-              return (
-                <TableHeaderCell
-                  key={field}
-                  aria-sort={
-                    isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
-                  }
+    <Table hoverable>
+      <TableHead>
+        <TableRow>
+          {SORTABLE_COLUMNS.map(({ field, label }) => {
+            const isActive = sortField === field;
+            return (
+              <TableHeaderCell
+                key={field}
+                aria-sort={
+                  isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'
+                }
+              >
+                <button
+                  type="button"
+                  className={`bezent-table-th-sortable ${
+                    isActive ? 'bezent-table-th-sortable--active' : ''
+                  }`}
+                  onClick={() => handleSort(field)}
+                  aria-label={`Sort by ${label} ${
+                    isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
+                  }`}
                 >
+                  <span>{label}</span>
+                  <span
+                    className={`bezent-table-sort-arrow ${
+                      isActive ? 'bezent-table-sort-arrow--active' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
+                  </span>
+                </button>
+              </TableHeaderCell>
+            );
+          })}
+          <TableHeaderCell align="right">Actions</TableHeaderCell>
+        </TableRow>
+      </TableHead>
+      {loading ? (
+        <TableSkeleton rows={8} columns={9} label="Loading assessments…" />
+      ) : sortedAssessments.length === 0 ? (
+        <TableBody>
+          <TableRow>
+            <TableCell colSpan={9}>
+              <EmptyState
+                title="No assessments found"
+                description="Try adjusting your status tab, job filter, or search query."
+                variant="recruitment"
+              />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      ) : (
+        <TableBody>
+          {sortedAssessments.map((item) => (
+            <TableRow
+              key={item.id}
+              onClick={() => onSelectAssessment(item)}
+              className="bezent-hiring-clickable"
+            >
+              {/* 1. Candidate ID */}
+              <TableCell>
+                <span className="bezent-table-meta-dim font-mono">#{item.candidateNumber}</span>
+              </TableCell>
+
+              {/* 2. Candidate */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.candidateName}</span>
+              </TableCell>
+
+              {/* 3. Assessment */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.title}</span>
+              </TableCell>
+
+              {/* 4. Category */}
+              <TableCell>
+                <span className="bezent-table-meta-title">
+                  {formatAssessmentTypeLabel(item.type)}
+                </span>
+              </TableCell>
+
+              {/* 5. Job Role */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.jobTitle}</span>
+              </TableCell>
+
+              {/* 6. Due Date */}
+              <TableCell>
+                <span className="bezent-table-meta-title">{item.dueDate}</span>
+              </TableCell>
+
+              {/* 7. Score */}
+              <TableCell>
+                {item.score !== undefined ? (
+                  <span className="bezent-table-meta-title">
+                    {item.score} / {item.maxScore}
+                  </span>
+                ) : item.status === 'submitted' || item.status === 'under_review' ? (
+                  <Badge variant="warning" size="sm">
+                    Awaiting Grading
+                  </Badge>
+                ) : (
+                  <span className="bezent-table-meta-dim">—</span>
+                )}
+              </TableCell>
+
+              {/* 8. Status */}
+              <TableCell>{formatAssessmentStatusBadge(item.status)}</TableCell>
+
+              {/* 9. Actions */}
+              <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                <Inline gap="xs" align="center" justify="end">
+                  {(item.status === 'submitted' || item.status === 'under_review') &&
+                    onGradeAssessment && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onGradeAssessment(item);
+                        }}
+                      >
+                        Grade
+                      </Button>
+                    )}
                   <button
                     type="button"
-                    className={`bezent-table-th-sortable ${
-                      isActive ? 'bezent-table-th-sortable--active' : ''
-                    }`}
-                    onClick={() => handleSort(field)}
-                    aria-label={`Sort by ${label} ${
-                      isActive && sortDirection === 'asc' ? 'descending' : 'ascending'
-                    }`}
+                    className="bezent-table-action-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectAssessment(item);
+                    }}
+                    title="View Details"
+                    aria-label="View Details"
                   >
-                    <span>{label}</span>
-                    <span
-                      className={`bezent-table-sort-arrow ${
-                        isActive ? 'bezent-table-sort-arrow--active' : ''
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '⇅'}
-                    </span>
+                    <BezentIcon name="view" size={16} />
                   </button>
-                </TableHeaderCell>
-              );
-            })}
-            <TableHeaderCell align="right">Actions</TableHeaderCell>
-          </TableRow>
-        </TableHead>
-        {loading ? (
-          <TableSkeleton rows={8} columns={9} label="Loading assessments…" />
-        ) : sortedAssessments.length === 0 ? (
-          <TableBody>
-            <TableRow>
-              <TableCell colSpan={9}>
-                <EmptyState
-                  title="No assessments found"
-                  description="Try adjusting your status tab, job filter, or search query."
-                  variant="recruitment"
-                />
+                </Inline>
               </TableCell>
             </TableRow>
-          </TableBody>
-        ) : (
-          <TableBody>
-            {sortedAssessments.map((item) => (
-              <TableRow
-                key={item.id}
-                onClick={() => onSelectAssessment(item)}
-                className="bezent-hiring-clickable"
-              >
-                {/* 1. Candidate ID */}
-                <TableCell>
-                  <span className="bezent-table-meta-dim font-mono">#{item.candidateNumber}</span>
-                </TableCell>
-
-                {/* 2. Candidate */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.candidateName}</span>
-                </TableCell>
-
-                {/* 3. Assessment */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.title}</span>
-                </TableCell>
-
-                {/* 4. Category */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">
-                    {formatAssessmentTypeLabel(item.type)}
-                  </span>
-                </TableCell>
-
-                {/* 5. Job Role */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.jobTitle}</span>
-                </TableCell>
-
-                {/* 6. Due Date */}
-                <TableCell>
-                  <span className="bezent-table-meta-title">{item.dueDate}</span>
-                </TableCell>
-
-                {/* 7. Score */}
-                <TableCell>
-                  {item.score !== undefined ? (
-                    <span className="bezent-table-meta-title">
-                      {item.score} / {item.maxScore}
-                    </span>
-                  ) : item.status === 'submitted' || item.status === 'under_review' ? (
-                    <Badge variant="warning" size="sm">
-                      Awaiting Grading
-                    </Badge>
-                  ) : (
-                    <span className="bezent-table-meta-dim">—</span>
-                  )}
-                </TableCell>
-
-                {/* 8. Status */}
-                <TableCell>{formatAssessmentStatusBadge(item.status)}</TableCell>
-
-                {/* 9. Actions */}
-                <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                  <Inline gap="xs" align="center" justify="end">
-                    {(item.status === 'submitted' || item.status === 'under_review') &&
-                      onGradeAssessment && (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onGradeAssessment(item);
-                          }}
-                        >
-                          Grade
-                        </Button>
-                      )}
-                    <button
-                      type="button"
-                      className="bezent-table-action-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectAssessment(item);
-                      }}
-                      title="View Details"
-                      aria-label="View Details"
-                    >
-                      <BezentIcon name="view" size={16} />
-                    </button>
-                  </Inline>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        )}
-      </Table>
-    </Card>
+          ))}
+        </TableBody>
+      )}
+    </Table>
   );
 }
