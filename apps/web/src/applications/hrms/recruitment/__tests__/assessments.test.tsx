@@ -8,12 +8,17 @@ import { AssessmentDetailModal } from '../components/AssessmentDetailModal';
 import { AssignAssessmentModal } from '../components/AssignAssessmentModal';
 import { INITIAL_ASSESSMENTS } from '../data/mockAssessments';
 import { INITIAL_CANDIDATES } from '../data/mockCandidates';
+import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
 
 describe('AssessmentsPage', () => {
   it('renders the Assessments page header, metrics, toolbar, and table', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <AssessmentsPage />
+        <AssessmentsPage
+          initialAssessments={INITIAL_ASSESSMENTS}
+          initialCandidates={INITIAL_CANDIDATES}
+          initialJobs={INITIAL_JOB_OPENINGS}
+        />
       </MemoryRouter>,
     );
 

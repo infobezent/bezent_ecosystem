@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Alert,
@@ -11,29 +12,70 @@ import {
   Stack,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
-import { INITIAL_CANDIDATES } from '../data/mockCandidates';
-import { INITIAL_INTERVIEWS } from '../data/mockInterviews';
-import { INITIAL_OFFERS } from '../data/mockOffers';
-import { INITIAL_HANDOFFS } from '../data/mockHandoffs';
+import {
+  fetchHiringOverview,
+  fetchJobRequisitions,
+  fetchInterviews,
+  adaptRequisitionToJobOpening,
+  adaptInterviewToSchedule,
+  type HiringOverviewData,
+} from '../api';
+import type { JobOpening } from '../types/jobOpening';
+import type { InterviewSchedule } from '../types/interview';
 import { OverviewMetrics } from '../components/OverviewMetrics';
 import { ActiveJobsSpotlight } from '../components/ActiveJobsSpotlight';
 import { TodayInterviewsWidget } from '../components/TodayInterviewsWidget';
 import { RecentActivityWidget } from '../components/RecentActivityWidget';
 
-export function HiringOverviewPage() {
-  const navigate = useNavigate();
+export interface HiringOverviewPageProps {
+  initialOverview?: HiringOverviewData;
+  initialJobs?: JobOpening[];
+  initialInterviews?: InterviewSchedule[];
+}
 
-  const openJobs = INITIAL_JOB_OPENINGS.filter((j) => j.status === 'open');
-  const totalVacancies = openJobs.reduce((acc, j) => acc + j.positionsCount, 0);
-  const activeCandidates = INITIAL_CANDIDATES.filter(
-    (c) => c.currentStage !== 'rejected' && c.currentStage !== 'withdrawn',
-  );
-  const interviewsToday = INITIAL_INTERVIEWS.filter((i) => i.scheduledDate === '2026-10-30');
-  const offersPending = INITIAL_OFFERS.filter(
-    (o) => o.status === 'pending_approval' || o.status === 'sent',
-  );
-  const handoffsReady = INITIAL_HANDOFFS.filter((h) => h.status === 'ready_for_handoff');
+export function HiringOverviewPage({
+  initialOverview,
+  initialJobs,
+  initialInterviews,
+}: HiringOverviewPageProps = {}) {
+  const navigate = useNavigate();
+  const [overview, setOverview] = useState<HiringOverviewData | null>(initialOverview ?? null);
+  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
+  const [interviews, setInterviews] = useState<InterviewSchedule[]>(initialInterviews ?? []);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadOverview = useCallback(async () => {
+    setError(null);
+    try {
+      const [ov, reqs, ivs] = await Promise.all([
+        fetchHiringOverview(),
+        fetchJobRequisitions({ limit: 50 }),
+        fetchInterviews({ limit: 50 }),
+      ]);
+      setOverview(ov);
+      setJobs(reqs.items.map((r) => adaptRequisitionToJobOpening(r)));
+      setInterviews(ivs.items.map((i) => adaptInterviewToSchedule(i)));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load hiring overview');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!initialOverview) {
+      void loadOverview();
+    }
+  }, [initialOverview, loadOverview]);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const openJobs = jobs.filter((j) => j.status === 'open');
+  const totalVacancies =
+    overview?.kpis.totalOpenings ?? openJobs.reduce((acc, j) => acc + j.positionsCount, 0);
+  const activeCandidatesCount = overview?.kpis.activeCandidates ?? 0;
+  const interviewsTodayCount =
+    overview?.kpis.interviewsToday ??
+    interviews.filter((i) => i.scheduledDate === today && i.status !== 'cancelled').length;
+  const offersPendingCount = overview?.kpis.pendingOffers ?? 0;
+  const handoffsReadyCount = overview?.kpis.readyForHandoff ?? 0;
 
   const navigationShortcuts = [
     {
@@ -50,7 +92,7 @@ export function HiringOverviewPage() {
     },
     {
       title: 'Hiring Pipeline',
-      desc: '8-stage visual Kanban board',
+      desc: 'Visual Kanban board',
       path: '/hrms/recruitment/pipeline',
       icon: 'pipeline' as const,
     },
@@ -96,7 +138,6 @@ export function HiringOverviewPage() {
     <Page>
       <PageHeader
         title="Hiring Overview"
-        subtitle="Enterprise talent acquisition command center: open requisitions, candidate pipeline, interviews today, and offer lifecycle."
         actions={
           <Inline gap="sm">
             <Button variant="secondary" onClick={() => navigate('/hrms/recruitment/pipeline')}>
@@ -106,7 +147,7 @@ export function HiringOverviewPage() {
               </Inline>
             </Button>
 
-            <Button variant="primary" onClick={() => navigate('/hrms/recruitment/job-openings')}>
+            <Button variant="dark" onClick={() => navigate('/hrms/recruitment/job-openings')}>
               <Inline align="center" gap="xs">
                 <BezentIcon name="add" size="action" />
                 <span>Post Job Opening</span>
@@ -117,26 +158,32 @@ export function HiringOverviewPage() {
       />
 
       <Stack gap="lg">
-        <Alert variant="info" title="Preview data">
-          This overview is showing sample hiring activity and is not yet connected to live records.
-          See Job Openings, Candidates and Interviews for real data.
-        </Alert>
+        {error && (
+          <Alert variant="danger">
+            <Inline justify="between" align="center" className="w-full">
+              <span>{error}</span>
+              <Button size="sm" variant="secondary" onClick={() => void loadOverview()}>
+                Retry
+              </Button>
+            </Inline>
+          </Alert>
+        )}
 
         {/* 1. Top Metrics */}
         <OverviewMetrics
-          openJobsCount={openJobs.length}
+          openJobsCount={overview?.kpis.openRequisitions ?? openJobs.length}
           totalVacancies={totalVacancies}
-          activeCandidatesCount={activeCandidates.length}
-          interviewsTodayCount={interviewsToday.length}
-          offersPendingCount={offersPending.length}
-          handoffsReadyCount={handoffsReady.length}
+          activeCandidatesCount={activeCandidatesCount}
+          interviewsTodayCount={interviewsTodayCount}
+          offersPendingCount={offersPendingCount}
+          handoffsReadyCount={handoffsReadyCount}
         />
 
         {/* 2. Main Two-Column Layout */}
         <Grid columns={2} gap="lg">
           {/* Left Column: Spotlight + Shortcuts */}
           <Stack gap="lg">
-            <ActiveJobsSpotlight jobs={INITIAL_JOB_OPENINGS} />
+            <ActiveJobsSpotlight jobs={jobs} />
 
             {/* Quick Navigation Directory */}
             <Card variant="flat" padding="md">
@@ -147,7 +194,7 @@ export function HiringOverviewPage() {
                       Talent Acquisition Modules
                     </span>
                     <span className="bezent-text-xs bezent-text-secondary">
-                      Comprehensive 10-Domain ATS Suite
+                      10-Domain ATS Suite
                     </span>
                   </Inline>
 
@@ -175,7 +222,7 @@ export function HiringOverviewPage() {
 
           {/* Right Column: Today's Schedule + Live Activity */}
           <Stack gap="lg">
-            <TodayInterviewsWidget interviews={INITIAL_INTERVIEWS} todayDate="2026-10-30" />
+            <TodayInterviewsWidget interviews={interviews} todayDate={today} />
 
             <RecentActivityWidget />
           </Stack>

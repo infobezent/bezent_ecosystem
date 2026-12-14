@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { RecruitmentController } from '../controller/recruitment.controller.js';
 import { RecruitmentOnboardingController } from '../controller/recruitmentOnboarding.controller.js';
+import { RecruitmentExtendedController } from '../controller/recruitmentExtended.controller.js';
 import { requirePermission } from '../../../../platform/access/middleware/access.middleware.js';
 
 export const recruitmentRouter = Router();
 const controller = new RecruitmentController();
 const onboardingController = new RecruitmentOnboardingController();
+const extendedController = new RecruitmentExtendedController();
 
 // -----------------------------------------------------------------------------
 // Job Requisitions
@@ -242,4 +244,136 @@ recruitmentRouter.post(
   '/hrms/recruitment/onboarding/:id/cancel',
   requirePermission('hrms.recruitment.onboarding_manage'),
   onboardingController.cancelOnboarding,
+);
+
+// -----------------------------------------------------------------------------
+// Job Offers
+// -----------------------------------------------------------------------------
+recruitmentRouter.get(
+  '/hrms/recruitment/offers',
+  requirePermission('hrms.recruitment.view'),
+  extendedController.listOffers,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/offers/:id',
+  requirePermission('hrms.recruitment.view'),
+  extendedController.getOfferById,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/offers',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.createOffer,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/offers/:id/approve',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.approveOffer,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/offers/:id/send',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.sendOffer,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/offers/:id/accept',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.acceptOffer,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/offers/:id/decline',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.declineOffer,
+);
+
+// -----------------------------------------------------------------------------
+// Assessments
+// -----------------------------------------------------------------------------
+recruitmentRouter.get(
+  '/hrms/recruitment/assessments',
+  requirePermission('hrms.recruitment.view'),
+  extendedController.listAssessments,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/assessments/:id',
+  requirePermission('hrms.recruitment.view'),
+  extendedController.getAssessmentById,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/assessments',
+  requirePermission('hrms.recruitment.interviews_manage'),
+  extendedController.assignAssessment,
+);
+
+recruitmentRouter.patch(
+  '/hrms/recruitment/assessments/:id/submit',
+  requirePermission('hrms.recruitment.interviews_manage'),
+  extendedController.submitAssessment,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/assessments/:id/grade',
+  requirePermission('hrms.recruitment.interviews_manage'),
+  extendedController.gradeAssessment,
+);
+
+// -----------------------------------------------------------------------------
+// Talent Pool
+// -----------------------------------------------------------------------------
+recruitmentRouter.get(
+  '/hrms/recruitment/talent-pool',
+  requirePermission('hrms.recruitment.candidates_view'),
+  extendedController.listTalentPool,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/talent-pool/:id',
+  requirePermission('hrms.recruitment.candidates_view'),
+  extendedController.getTalentPoolById,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/talent-pool',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  extendedController.createTalentProfile,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/talent-pool/:id/re-engage',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.reEngageTalent,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/talent-pool/:id/touchpoints',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  extendedController.addTouchpoint,
+);
+
+recruitmentRouter.patch(
+  '/hrms/recruitment/talent-pool/:id/consent',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  extendedController.updateConsent,
+);
+
+// -----------------------------------------------------------------------------
+// Hiring Overview & Reports
+// -----------------------------------------------------------------------------
+recruitmentRouter.get(
+  '/hrms/recruitment/overview',
+  requirePermission('hrms.recruitment.view'),
+  extendedController.getOverview,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/reports',
+  requirePermission('hrms.recruitment.view'),
+  extendedController.getReports,
 );

@@ -13,7 +13,10 @@ describe('HiringOverviewPage', () => {
   it('renders the Hiring Overview command center, KPIs, spotlight, and activity', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <HiringOverviewPage />
+        <HiringOverviewPage
+          initialJobs={INITIAL_JOB_OPENINGS}
+          initialInterviews={INITIAL_INTERVIEWS}
+        />
       </MemoryRouter>,
     );
 

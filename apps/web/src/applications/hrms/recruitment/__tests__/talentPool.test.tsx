@@ -13,7 +13,10 @@ describe('TalentPoolPage', () => {
   it('renders the Talent Pool page header, metrics, toolbar, and table', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <TalentPoolPage />
+        <TalentPoolPage
+          initialTalent={INITIAL_TALENT_PROFILES}
+          initialJobs={INITIAL_JOB_OPENINGS}
+        />
       </MemoryRouter>,
     );
 
