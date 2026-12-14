@@ -104,28 +104,48 @@ export async function applyPolicySettings(
               changeReason: 'Applied from BEZENT AI HR Policy upload',
             });
           } else {
-            const cloneSource = { ...(targetPolicy as unknown as Record<string, unknown>) };
-            for (const metaKey of [
-              'id',
-              'tenantId',
-              'companyId',
-              'createdAt',
-              'updatedAt',
-              'publishedAt',
-              'publishedBy',
-              'archivedAt',
-              'archivedBy',
-              'version',
-            ]) {
-              delete cloneSource[metaKey];
-            }
             const created = await createAttendancePolicy({
-              ...cloneSource,
-              ...policyPatch,
+              policyName: targetPolicy.policyName,
+              scope: targetPolicy.scope,
+              scopeId: targetPolicy.scopeId ?? null,
+              description: targetPolicy.description ?? '',
               status: 'draft',
+              fullDayThresholdHours:
+                typeof policyPatch.fullDayThresholdHours === 'number'
+                  ? policyPatch.fullDayThresholdHours
+                  : Number(targetPolicy.fullDayThresholdHours),
+              halfDayThresholdHours:
+                typeof policyPatch.halfDayThresholdHours === 'number'
+                  ? policyPatch.halfDayThresholdHours
+                  : Number(targetPolicy.halfDayThresholdHours),
+              breakDeductionMethod: targetPolicy.breakDeductionMethod,
+              enableLateTracking: targetPolicy.enableLateTracking,
+              gracePeriodMinutes:
+                typeof policyPatch.gracePeriodMinutes === 'number'
+                  ? policyPatch.gracePeriodMinutes
+                  : targetPolicy.gracePeriodMinutes,
+              enableEarlyExitTracking: targetPolicy.enableEarlyExitTracking,
+              missingPunchPolicy: targetPolicy.missingPunchPolicy,
+              allowRegularization:
+                typeof policyPatch.allowRegularization === 'boolean'
+                  ? policyPatch.allowRegularization
+                  : targetPolicy.allowRegularization,
+              regularizationCutoffDays:
+                typeof policyPatch.regularizationCutoffDays === 'number'
+                  ? policyPatch.regularizationCutoffDays
+                  : targetPolicy.regularizationCutoffDays,
+              requiresApproval: targetPolicy.requiresApproval,
+              effectiveFrom: targetPolicy.effectiveFrom ?? new Date().toISOString().slice(0, 10),
+              classificationRules:
+                (policyPatch.classificationRules as typeof targetPolicy.classificationRules) ??
+                targetPolicy.classificationRules,
+              penaltyRules: targetPolicy.penaltyRules,
+              odRules: targetPolicy.odRules,
+              captureMethods: targetPolicy.captureMethods ?? ['web', 'mobile', 'biometric'],
             });
             await publishAttendancePolicy(created.id, {
               changeReason: 'Applied from BEZENT AI HR Policy upload',
+              effectiveFrom: targetPolicy.effectiveFrom ?? new Date().toISOString().slice(0, 10),
             });
           }
         }
@@ -169,8 +189,18 @@ export async function applyPolicySettings(
       }
       if (Object.keys(probationPatch).length > 0) {
         await updateProbationPolicy({
-          ...(bundle.probation as unknown as Record<string, unknown>),
-          ...probationPatch,
+          defaultProbationDays:
+            (probationPatch.defaultProbationDays as number | undefined) ??
+            bundle.probation.defaultProbationDays,
+          confirmationMode:
+            (probationPatch.confirmationMode as 'manager_review' | 'auto_confirm' | undefined) ??
+            bundle.probation.confirmationMode,
+          reminderLeadDays: bundle.probation.reminderLeadDays,
+          maxExtensionDays: bundle.probation.maxExtensionDays,
+          maxExtensionsAllowed: bundle.probation.maxExtensionsAllowed,
+          autoGenerateLetter:
+            (probationPatch.autoGenerateLetter as boolean | undefined) ??
+            bundle.probation.autoGenerateLetter,
         });
       }
       const offboardingPatch: Record<string, unknown> = {};
@@ -182,8 +212,16 @@ export async function applyPolicySettings(
       }
       if (Object.keys(offboardingPatch).length > 0) {
         await updateOffboardingPolicy({
-          ...(bundle.offboarding as unknown as Record<string, unknown>),
-          ...offboardingPatch,
+          probationNoticeDays: bundle.offboarding.probationNoticeDays,
+          confirmedNoticeDays:
+            (offboardingPatch.confirmedNoticeDays as number | undefined) ??
+            bundle.offboarding.confirmedNoticeDays,
+          leadershipNoticeDays: bundle.offboarding.leadershipNoticeDays,
+          allowNoticeBuyout:
+            (offboardingPatch.allowNoticeBuyout as boolean | undefined) ??
+            bundle.offboarding.allowNoticeBuyout,
+          allowLeaveOffset: bundle.offboarding.allowLeaveOffset,
+          resignationWithdrawalWindowDays: bundle.offboarding.resignationWithdrawalWindowDays,
         });
       }
       return;
