@@ -48,6 +48,10 @@
   transition: right 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.app-shell__drawer:has(.bezent-ai-drawer) {
+  box-shadow: none;
+}
+
 /* A flush workspace has no gap, so the drawer meets the bars too. */
 .app-shell__workspace--flush ~ .app-shell__drawer {
   top: var(--shell-topbar-height);

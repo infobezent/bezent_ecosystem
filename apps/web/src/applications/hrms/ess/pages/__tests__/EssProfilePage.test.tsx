@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EssProfilePage } from '../EssProfilePage';
-import { essApi, type EssFullProfile } from '../../api/essApi';
+import { essApi } from '../../api/essApi';
+import { essProfileApi, type EssFullProfile } from '../../api/essProfileApi';
 
 const mockProfile: EssFullProfile = {
   employee: {
@@ -91,8 +92,8 @@ const mockProfile: EssFullProfile = {
 
 describe('ESS My Profile Page (Personal Tab V1.0)', () => {
   beforeEach(() => {
-    vi.spyOn(essApi, 'getProfile').mockResolvedValue(mockProfile);
-    vi.spyOn(essApi, 'getProfileChangeRequests').mockResolvedValue([]);
+    vi.spyOn(essProfileApi, 'getProfile').mockResolvedValue(mockProfile);
+    vi.spyOn(essProfileApi, 'getProfileChangeRequests').mockResolvedValue([]);
     vi.spyOn(essApi, 'getDashboard').mockResolvedValue({
       employee: mockProfile.employee,
       todayAttendance: {} as never,

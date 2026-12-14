@@ -10,8 +10,8 @@ import { EmployeeService } from '../employees/service/employee.service.js';
 import type { EmployeeRepository } from '../employees/repository/employee.repository.js';
 import type { OrganizationRepository } from '../../../platform/organization/repository/organization.repository.js';
 import { workforceSettingsService } from '../workforce/service/workforceSettings.service.js';
-import { EssService } from '../ess/service/ess.service.js';
-import type { EssRepository } from '../ess/repository/ess.repository.js';
+import { EssLeaveService } from '../leave/service/essLeave.service.js';
+import type { EssLeaveRepository } from '../leave/repository/essLeave.repository.js';
 import { RecruitmentOnboardingService } from '../recruitment/service/recruitmentOnboarding.service.js';
 import type { RecruitmentRepository } from '../recruitment/repository/recruitment.repository.js';
 import { requireEssAuth } from '../../../platform/auth/middleware/auth.middleware.js';
@@ -681,7 +681,7 @@ describe('BEZENT HRMS — Phase 3.6: Core Business Logic & Integration Hardening
   describe('6. Leave Ledger Sign Conventions & Direction Formatting', () => {
     let mockEssRepo: any;
     let mockLeaveService: any;
-    let essService: EssService;
+    let essService: EssLeaveService;
 
     const mockBalances = [
       {
@@ -714,7 +714,7 @@ describe('BEZENT HRMS — Phase 3.6: Core Business Logic & Integration Hardening
         }),
       };
 
-      essService = new EssService(mockEssRepo as EssRepository, mockLeaveService as any);
+      essService = new EssLeaveService(mockEssRepo as EssLeaveRepository, mockLeaveService as any);
     });
 
     it('correctly classifies manual_debit, forfeit, and carry_forward_out as debit operations', async () => {

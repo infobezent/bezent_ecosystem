@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EssPrivacyTab } from '../EssPrivacyTab';
 import { AuthContext, type AuthContextValue } from '../../../../../../platform/auth';
-import type { EssFullProfile } from '../../../api/essApi';
+import type { EssFullProfile } from '../../../api/essProfileApi';
 
 import type { CompanyAccess, AccessOverview } from '../../../../../../platform/auth/authApi';
 

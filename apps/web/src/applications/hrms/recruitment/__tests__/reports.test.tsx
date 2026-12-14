@@ -17,7 +17,12 @@ describe('HiringReportsPage', () => {
   it('renders the Hiring Reports page header, KPIs, and analysis sections', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <HiringReportsPage />
+        <HiringReportsPage
+          initialKpis={INITIAL_HIRING_KPIS}
+          initialSources={INITIAL_SOURCE_EFFECTIVENESS}
+          initialFunnel={INITIAL_STAGE_FUNNEL}
+          initialWorkload={INITIAL_RECRUITER_WORKLOAD}
+        />
       </MemoryRouter>,
     );
 

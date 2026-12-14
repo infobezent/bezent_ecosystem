@@ -20,6 +20,7 @@ import {
 import { LeaveSettingsSection } from '../leave';
 import { AttendanceSettingsSection } from '../attendance';
 import { TimesheetsSettingsSection } from '../timesheets';
+import { HiringSettingsSection } from '../hiring';
 import { PerformanceSettingsSection } from '../performance';
 import { MilestonesSettingsSection } from '../milestones/MilestonesSettingsSection';
 import { TemplatesSettingsSection } from '../templates';
@@ -171,6 +172,9 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
             )}
             {activeModule === 'leave' && <LeaveSettingsSection />}
             {activeModule === 'timesheets' && <TimesheetsSettingsSection />}
+            {activeModule === 'hiring' && (
+              <HiringSettingsSection onBack={() => setActiveModule('overview')} />
+            )}
             {activeModule === 'performance' && <PerformanceSettingsSection />}
             {activeModule === 'milestones' && <MilestonesSettingsSection />}
           </div>

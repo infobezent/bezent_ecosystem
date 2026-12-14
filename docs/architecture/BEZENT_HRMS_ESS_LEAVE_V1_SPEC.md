@@ -3,7 +3,7 @@
 > **Document Status:** Complete & Approved for Implementation  
 > **Document Version:** `1.0.0`  
 > **Path:** `apps/web/src/applications/hrms/ess/pages/EssLeavePage.tsx`  
-> **Backend Service:** `apps/api/src/applications/hrms/ess/service/ess.service.ts` · `leave.service.ts`  
+> **Backend Service:** `apps/api/src/applications/hrms/leave/service/essLeave.service.ts` · `leave.service.ts`  
 > **Role & Scope:** Employee Self-Service (ESS). Accessible by all active employees with `ess` workspace.
 
 ---

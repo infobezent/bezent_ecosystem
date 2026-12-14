@@ -55,7 +55,7 @@ export function TodayInterviewsWidget({ interviews, todayDate }: TodayInterviews
             </div>
           ) : (
             <Stack gap="sm">
-              {todayList.map((item) => (
+              {todayList.slice(0, 3).map((item) => (
                 <div key={item.id} className="bezent-hiring-item">
                   <Inline justify="between" align="center">
                     <Inline align="center" gap="sm">
@@ -99,6 +99,17 @@ export function TodayInterviewsWidget({ interviews, todayDate }: TodayInterviews
                   </Inline>
                 </div>
               ))}
+              {todayList.length > 3 && (
+                <Inline justify="end">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => navigate('/hrms/recruitment/interviews')}
+                  >
+                    +{todayList.length - 3} more in Calendar →
+                  </Button>
+                </Inline>
+              )}
             </Stack>
           )}
         </Stack>

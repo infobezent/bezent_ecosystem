@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Badge, Card } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
-import type { EssLeaveRequest } from '../../api/essApi';
+import type { EssLeaveRequest } from '../../api/essLeaveApi';
 import {
   capitalise,
   formatDaysLabel,

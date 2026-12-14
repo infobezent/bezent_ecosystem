@@ -6,7 +6,7 @@ import {
   getGeolocationPermissionState,
   GeolocationError,
 } from './geolocation';
-import type { PunchDeviceMetadata } from '../api/essApi';
+import type { PunchDeviceMetadata } from '../api/essAttendanceApi';
 
 describe('ESS Geolocation Integration', () => {
   const originalNavigator = globalThis.navigator;

@@ -2,10 +2,10 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EssAttendancePage } from '../EssAttendancePage';
-import { essApi } from '../../api/essApi';
+import { essAttendanceApi } from '../../api/essAttendanceApi';
 
-vi.mock('../../api/essApi', () => ({
-  essApi: {
+vi.mock('../../api/essAttendanceApi', () => ({
+  essAttendanceApi: {
     getAttendance: vi.fn(),
     getAttendanceRegularizations: vi.fn(),
     checkIn: vi.fn(),
@@ -175,8 +175,8 @@ describe('EssAttendancePage Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(essApi.getAttendance).mockResolvedValue(mockWorkspace);
-    vi.mocked(essApi.getAttendanceRegularizations).mockResolvedValue(mockRegularizations);
+    vi.mocked(essAttendanceApi.getAttendance).mockResolvedValue(mockWorkspace);
+    vi.mocked(essAttendanceApi.getAttendanceRegularizations).mockResolvedValue(mockRegularizations);
   });
 
   it('renders initial loading state without crashing', () => {

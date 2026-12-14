@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { essApi, type EssDashboardData, type EssEmployeeSummary } from '../api/essApi';
+import { essApi, type EssDashboardData } from '../api/essApi';
+import type { EssEmployeeSummary } from '../api/essProfileApi';
 import { getActiveCompanyId, useAuth } from '../../../../platform/auth';
 
 interface EssContextValue {
