@@ -4,7 +4,7 @@
 #   Dev 1  Platform & Architecture      @mukeshm2002
 #   Dev 2  HRMS People & Talent         @Soundhranayaki1
 #   Dev 3  Global Frontend Foundation   @sabinrahul
-#   Dev 4  HRMS Time & Pay              @<dev4-github-username>
+#   Dev 4  HRMS Time & Pay              @bhujasadhanand
 #
 # Last match wins: rules go from general to specific.
 
@@ -13,9 +13,9 @@
 # ============================================================
 
 /.github/ @mukeshm2002
-/docs/ @mukeshm2002 @Soundhranayaki1 @sabinrahul @<dev4-github-username>
-/AGENTS.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @<dev4-github-username>
-/CLAUDE.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @<dev4-github-username>
+/docs/ @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
+/AGENTS.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
+/CLAUDE.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
 
 
 # ============================================================
@@ -77,13 +77,13 @@
 # HRMS Time & Pay — Dev 4 (web and api)
 # ============================================================
 
-/apps/web/src/applications/hrms/attendance/ @<dev4-github-username>
-/apps/web/src/applications/hrms/shifts/ @<dev4-github-username>
-/apps/web/src/applications/hrms/leave/ @<dev4-github-username>
+/apps/web/src/applications/hrms/attendance/ @bhujasadhanand
+/apps/web/src/applications/hrms/shifts/ @bhujasadhanand
+/apps/web/src/applications/hrms/leave/ @bhujasadhanand
 
-/apps/api/src/applications/hrms/attendance/ @<dev4-github-username>
-/apps/api/src/applications/hrms/shifts/ @<dev4-github-username>
-/apps/api/src/applications/hrms/leave/ @<dev4-github-username>
+/apps/api/src/applications/hrms/attendance/ @bhujasadhanand
+/apps/api/src/applications/hrms/shifts/ @bhujasadhanand
+/apps/api/src/applications/hrms/leave/ @bhujasadhanand
 
 
 # ============================================================
@@ -91,8 +91,8 @@
 # Attendance and leave screens are Dev 4's, the rest Dev 2's.
 # ============================================================
 
-/apps/web/src/applications/hrms/ess/ @Soundhranayaki1 @<dev4-github-username>
-/apps/api/src/applications/hrms/ess/ @Soundhranayaki1 @<dev4-github-username>
+/apps/web/src/applications/hrms/ess/ @Soundhranayaki1 @bhujasadhanand
+/apps/api/src/applications/hrms/ess/ @Soundhranayaki1 @bhujasadhanand
 
 
 # ============================================================

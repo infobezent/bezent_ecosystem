@@ -400,28 +400,28 @@ from the assigned owners whenever a PR touches their area.
 
 **Confirmed GitHub usernames:**
 
-| Developer   | GitHub username           | Primary area                            |
-| ----------- | ------------------------- | --------------------------------------- |
-| Developer 1 | `@mukeshm2002`            | Platform & Architecture                 |
-| Developer 2 | `@Soundhranayaki1`        | HRMS People & Talent                    |
-| Developer 3 | `@sabinrahul`             | Frontend Foundation & Shared Experience |
-| Developer 4 | `@<dev4-github-username>` | HRMS Time & Pay                         |
+| Developer   | GitHub username    | Primary area                            |
+| ----------- | ------------------ | --------------------------------------- |
+| Developer 1 | `@mukeshm2002`     | Platform & Architecture                 |
+| Developer 2 | `@Soundhranayaki1` | HRMS People & Talent                    |
+| Developer 3 | `@sabinrahul`      | Frontend Foundation & Shared Experience |
+| Developer 4 | `@bhujasadhanand`  | HRMS Time & Pay                         |
 
 **Active ownership mapping (`.github/CODEOWNERS`):**
 
-| Path                                                                                                                                                                                            | Owners                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `/.github/`                                                                                                                                                                                     | `@mukeshm2002`                                                            |
-| `/docs/`, `/AGENTS.md`, `/CLAUDE.md`                                                                                                                                                            | `@mukeshm2002` `@Soundhranayaki1` `@sabinrahul` `@<dev4-github-username>` |
-| `/apps/api/` (everything not listed below)                                                                                                                                                      | `@mukeshm2002`                                                            |
-| `/apps/web/src/administration/`                                                                                                                                                                 | `@mukeshm2002`                                                            |
-| `/apps/web/src/applications/hrms/` (shared wiring and anything not listed below)                                                                                                                | `@mukeshm2002`                                                            |
-| `/apps/{web,api}/src/applications/hrms/settings/`                                                                                                                                               | `@mukeshm2002`                                                            |
-| `/apps/web/src/{design-system,layouts,platform,shared,assets}/`                                                                                                                                 | `@sabinrahul`                                                             |
-| `/apps/web/src/app/`                                                                                                                                                                            | `@mukeshm2002` `@sabinrahul`                                              |
-| HRMS `recruitment`, `onboarding`, `offboarding`, `employees`, `employee-administration`, `workforce`, `records`, `documents`, `promotions`, `transfers`, `milestones`, `overview` (web and api) | `@Soundhranayaki1`                                                        |
-| HRMS `attendance`, `shifts`, `leave` (web and api)                                                                                                                                              | `@<dev4-github-username>`                                                 |
-| HRMS `ess` (web and api)                                                                                                                                                                        | `@Soundhranayaki1` `@<dev4-github-username>`                              |
+| Path                                                                                                                                                                                            | Owners                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `/.github/`                                                                                                                                                                                     | `@mukeshm2002`                                                    |
+| `/docs/`, `/AGENTS.md`, `/CLAUDE.md`                                                                                                                                                            | `@mukeshm2002` `@Soundhranayaki1` `@sabinrahul` `@bhujasadhanand` |
+| `/apps/api/` (everything not listed below)                                                                                                                                                      | `@mukeshm2002`                                                    |
+| `/apps/web/src/administration/`                                                                                                                                                                 | `@mukeshm2002`                                                    |
+| `/apps/web/src/applications/hrms/` (shared wiring and anything not listed below)                                                                                                                | `@mukeshm2002`                                                    |
+| `/apps/{web,api}/src/applications/hrms/settings/`                                                                                                                                               | `@mukeshm2002`                                                    |
+| `/apps/web/src/{design-system,layouts,platform,shared,assets}/`                                                                                                                                 | `@sabinrahul`                                                     |
+| `/apps/web/src/app/`                                                                                                                                                                            | `@mukeshm2002` `@sabinrahul`                                      |
+| HRMS `recruitment`, `onboarding`, `offboarding`, `employees`, `employee-administration`, `workforce`, `records`, `documents`, `promotions`, `transfers`, `milestones`, `overview` (web and api) | `@Soundhranayaki1`                                                |
+| HRMS `attendance`, `shifts`, `leave` (web and api)                                                                                                                                              | `@bhujasadhanand`                                                 |
+| HRMS `ess` (web and api)                                                                                                                                                                        | `@Soundhranayaki1` `@bhujasadhanand`                              |
 
 **Precedence note:** CODEOWNERS uses last-match wins. Rules in `.github/CODEOWNERS`
 are ordered from general to specific so that specific paths (e.g. `hrms/leave/`)
