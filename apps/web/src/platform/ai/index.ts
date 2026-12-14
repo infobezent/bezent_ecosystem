@@ -14,5 +14,6 @@ export type {
   AiSuggestedAction,
   PolicyTargetModule,
   PolicySettingChange,
+  PolicyModuleProposal,
   PolicyParseResult,
 } from './aiAssistantApi';

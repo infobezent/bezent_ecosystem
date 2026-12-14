@@ -8,12 +8,16 @@ import {
   updateLeaveGeneralSettings,
 } from '../../applications/hrms/settings/leave/api/leaveSettingsApi';
 import {
+  fetchAttendancePoliciesList,
   fetchGeneralSettings as fetchAttendanceGeneralSettings,
+  updateAttendancePolicyV1,
   updateGeneralSettings as updateAttendanceGeneralSettings,
 } from '../../applications/hrms/attendance/api/attendanceApi';
 import {
   fetchWorkforceSettingsBundle,
   updateGeneralSettings as updateWorkforceGeneralSettings,
+  updateOffboardingPolicy,
+  updateProbationPolicy,
 } from '../../applications/hrms/settings/workforce/api/workforceSettingsApi';
 
 /**
@@ -40,6 +44,58 @@ export async function applyPolicySettings(
       return;
     }
     case 'attendance': {
+      const policies = await fetchAttendancePoliciesList({ scope: 'company' });
+      const targetPolicy = policies.find((p) => p.scope === 'company') ?? policies[0];
+      if (targetPolicy) {
+        const policyPatch: Record<string, unknown> = {};
+        if (typeof patch.fullDayThresholdHours === 'number') {
+          policyPatch.fullDayThresholdHours = patch.fullDayThresholdHours;
+        }
+        if (typeof patch.halfDayThresholdHours === 'number') {
+          policyPatch.halfDayThresholdHours = patch.halfDayThresholdHours;
+        }
+        if (
+          typeof patch.gracePeriodMinutes === 'number' ||
+          typeof patch.earlyExitGraceMinutes === 'number'
+        ) {
+          if (typeof patch.gracePeriodMinutes === 'number') {
+            policyPatch.gracePeriodMinutes = patch.gracePeriodMinutes;
+          }
+          if (targetPolicy.classificationRules) {
+            policyPatch.classificationRules = {
+              ...targetPolicy.classificationRules,
+              ...(typeof patch.gracePeriodMinutes === 'number' &&
+              targetPolicy.classificationRules.lateArrivalConfig
+                ? {
+                    lateArrivalConfig: {
+                      ...targetPolicy.classificationRules.lateArrivalConfig,
+                      graceMinutes: patch.gracePeriodMinutes,
+                    },
+                  }
+                : {}),
+              ...(typeof patch.earlyExitGraceMinutes === 'number' &&
+              targetPolicy.classificationRules.earlyExitConfig
+                ? {
+                    earlyExitConfig: {
+                      ...targetPolicy.classificationRules.earlyExitConfig,
+                      graceMinutes: patch.earlyExitGraceMinutes,
+                    },
+                  }
+                : {}),
+            };
+          }
+        }
+        if (typeof patch.autoRegularizeEnabled === 'boolean') {
+          policyPatch.allowRegularization = patch.autoRegularizeEnabled;
+        }
+        if (typeof patch.regularizationWindowDays === 'number') {
+          policyPatch.regularizationCutoffDays = patch.regularizationWindowDays;
+        }
+        if (Object.keys(policyPatch).length > 0) {
+          await updateAttendancePolicyV1(targetPolicy.id, policyPatch);
+        }
+      }
+
       const current = await fetchAttendanceGeneralSettings();
       const sanitized: Record<string, unknown> = {};
       for (const [k, v] of Object.entries({ ...current, ...patch })) {
@@ -54,10 +110,47 @@ export async function applyPolicySettings(
     }
     case 'workforce': {
       const bundle = await fetchWorkforceSettingsBundle();
-      await updateWorkforceGeneralSettings({
-        ...(bundle.general as unknown as Record<string, unknown>),
-        ...patch,
-      });
+      const generalKeys = [
+        'idPrefix',
+        'allowManualOverride',
+        'preventIdReuse',
+        'autoProvisionUser',
+      ];
+      if (generalKeys.some((k) => patch[k] !== undefined)) {
+        await updateWorkforceGeneralSettings({
+          ...(bundle.general as unknown as Record<string, unknown>),
+          ...patch,
+        });
+      }
+      const probationPatch: Record<string, unknown> = {};
+      if (typeof patch.defaultProbationDays === 'number') {
+        probationPatch.defaultProbationDays = patch.defaultProbationDays;
+      }
+      if (typeof patch.confirmationMode === 'string') {
+        probationPatch.confirmationMode = patch.confirmationMode;
+      }
+      if (typeof patch.autoGenerateLetter === 'boolean') {
+        probationPatch.autoGenerateLetter = patch.autoGenerateLetter;
+      }
+      if (Object.keys(probationPatch).length > 0) {
+        await updateProbationPolicy({
+          ...(bundle.probation as unknown as Record<string, unknown>),
+          ...probationPatch,
+        });
+      }
+      const offboardingPatch: Record<string, unknown> = {};
+      if (typeof patch.confirmedNoticeDays === 'number') {
+        offboardingPatch.confirmedNoticeDays = patch.confirmedNoticeDays;
+      }
+      if (typeof patch.allowNoticeBuyout === 'boolean') {
+        offboardingPatch.allowNoticeBuyout = patch.allowNoticeBuyout;
+      }
+      if (Object.keys(offboardingPatch).length > 0) {
+        await updateOffboardingPolicy({
+          ...(bundle.offboarding as unknown as Record<string, unknown>),
+          ...offboardingPatch,
+        });
+      }
       return;
     }
   }

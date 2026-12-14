@@ -195,15 +195,34 @@ export function BezentAiDrawerPanel({
     setPolicyApplying(true);
     setPolicyStatus(null);
     try {
-      const patch: Record<string, unknown> = {};
-      for (const ch of policyProposal.changes) {
-        patch[ch.key] = ch.value;
+      const moduleList =
+        policyProposal.modules && policyProposal.modules.length > 0
+          ? policyProposal.modules
+          : [
+              {
+                module: policyProposal.module,
+                moduleLabel: policyProposal.moduleLabel,
+                summary: policyProposal.summary,
+                changes: policyProposal.changes,
+              },
+            ];
+      let totalApplied = 0;
+      for (const mod of moduleList) {
+        if (mod.changes.length === 0) continue;
+        const patch: Record<string, unknown> = {};
+        for (const ch of mod.changes) {
+          patch[ch.key] = ch.value;
+        }
+        await onApplyPolicySettings(mod.module, patch);
+        totalApplied += mod.changes.length;
       }
-      await onApplyPolicySettings(policyProposal.module, patch);
       if (mounted.current) {
         setPolicyStatus({
           type: 'success',
-          message: `Applied ${policyProposal.changes.length} setting(s) to ${policyProposal.moduleLabel}.`,
+          message:
+            moduleList.length > 1
+              ? `Applied ${totalApplied} setting(s) across ${moduleList.length} module(s).`
+              : `Applied ${totalApplied} setting(s) to ${moduleList[0]?.moduleLabel ?? policyProposal.moduleLabel}.`,
         });
         setPolicyProposal(null);
       }
@@ -451,50 +470,83 @@ export function BezentAiConversationView({
             </Alert>
           )}
 
-          {policyProposal && (
-            <Card padding="sm" variant="tint-blue" aria-label="Proposed policy settings">
-              <Stack gap="sm">
-                <Inline justify="between" align="center" gap="xs">
-                  <strong>{policyProposal.moduleLabel}</strong>
-                  <Badge
-                    size="sm"
-                    variant={policyProposal.source === 'gemini' ? 'info' : 'neutral'}
-                  >
-                    {policyProposal.source === 'gemini' ? 'Gemini' : 'Local'}
-                  </Badge>
-                </Inline>
-                <p className="bezent-ai-drawer__text">{policyProposal.summary}</p>
-                {policyProposal.changes.length > 0 && (
-                  <Stack gap="xs">
-                    {policyProposal.changes.map((ch) => (
-                      <Inline key={ch.key} justify="between" align="center" gap="xs">
-                        <span className="bezent-ai-drawer__eyebrow">{ch.label}</span>
-                        <Badge size="sm" variant="success">
-                          {String(ch.value)}
-                        </Badge>
-                      </Inline>
+          {policyProposal &&
+            (() => {
+              const modules =
+                policyProposal.modules && policyProposal.modules.length > 0
+                  ? policyProposal.modules
+                  : policyProposal.changes.length > 0
+                    ? [
+                        {
+                          module: policyProposal.module,
+                          moduleLabel: policyProposal.moduleLabel,
+                          summary: policyProposal.summary,
+                          changes: policyProposal.changes,
+                        },
+                      ]
+                    : [];
+              const totalChanges = modules.reduce((acc, m) => acc + m.changes.length, 0);
+              return (
+                <Card padding="sm" variant="tint-blue" aria-label="Proposed policy settings">
+                  <Stack gap="sm">
+                    <Inline justify="between" align="center" gap="xs">
+                      <strong>
+                        {modules.length > 1
+                          ? `HR Policy (${modules.length} Modules)`
+                          : policyProposal.moduleLabel}
+                      </strong>
+                      <Badge
+                        size="sm"
+                        variant={policyProposal.source === 'gemini' ? 'info' : 'neutral'}
+                      >
+                        {policyProposal.source === 'gemini' ? 'Gemini' : 'Local'}
+                      </Badge>
+                    </Inline>
+                    <p className="bezent-ai-drawer__text">{policyProposal.summary}</p>
+                    {modules.map((mod) => (
+                      <Stack key={mod.module} gap="xs">
+                        {modules.length > 1 && (
+                          <span className="bezent-ai-drawer__eyebrow">{mod.moduleLabel}</span>
+                        )}
+                        {mod.changes.map((ch) => (
+                          <Inline
+                            key={`${mod.module}-${ch.key}`}
+                            justify="between"
+                            align="center"
+                            gap="xs"
+                          >
+                            <span className="bezent-ai-drawer__text">{ch.label}</span>
+                            <Badge size="sm" variant="success">
+                              {String(ch.value)}
+                            </Badge>
+                          </Inline>
+                        ))}
+                      </Stack>
                     ))}
+                    <Inline gap="xs" justify="end">
+                      <Button type="button" size="sm" variant="ghost" onClick={onDismissPolicy}>
+                        Dismiss
+                      </Button>
+                      {canApplyPolicy && totalChanges > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          disabled={policyApplying}
+                          onClick={onApplyPolicy}
+                        >
+                          {policyApplying
+                            ? 'Applying…'
+                            : modules.length > 1
+                              ? `Apply All (${totalChanges})`
+                              : 'Apply Settings'}
+                        </Button>
+                      )}
+                    </Inline>
                   </Stack>
-                )}
-                <Inline gap="xs" justify="end">
-                  <Button type="button" size="sm" variant="ghost" onClick={onDismissPolicy}>
-                    Dismiss
-                  </Button>
-                  {canApplyPolicy && policyProposal.changes.length > 0 && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="primary"
-                      disabled={policyApplying}
-                      onClick={onApplyPolicy}
-                    >
-                      {policyApplying ? 'Applying…' : 'Apply Settings'}
-                    </Button>
-                  )}
-                </Inline>
-              </Stack>
-            </Card>
-          )}
+                </Card>
+              );
+            })()}
 
           <div ref={endRef} />
         </Stack>
