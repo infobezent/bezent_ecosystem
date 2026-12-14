@@ -26,7 +26,8 @@ import {
   toneOf,
 } from './leaveUtils';
 
-export type LeaveStatusFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type LeaveStatusFilter =
+  'all' | 'pending' | 'approved' | 'rejected' | 'cancelled' | 'cancellation_pending';
 type SortField = 'startDate' | 'totalDays' | 'createdAt' | 'status';
 type SortDir = 'asc' | 'desc';
 
@@ -41,6 +42,7 @@ const FILTER_OPTIONS: Array<{ value: LeaveStatusFilter; label: string }> = [
   { value: 'all', label: 'All Requests' },
   { value: 'pending', label: 'Pending' },
   { value: 'approved', label: 'Approved' },
+  { value: 'cancellation_pending', label: 'Cancellation pending' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'cancelled', label: 'Cancelled' },
 ];
@@ -69,12 +71,6 @@ export function MyLeaveRequestsSection({
 
   const canCancel = (req: EssLeaveRequest) =>
     req.status === 'pending' || (req.status === 'approved' && req.startDate > today);
-
-  const approverLabel = (req: EssLeaveRequest) => {
-    if (req.status === 'cancelled') return '—';
-    if (req.status === 'pending') return 'Reporting Manager';
-    return 'Reporting Manager';
-  };
 
   const handleStatusChange = (next: LeaveStatusFilter) => {
     setStatusFilter(next);
@@ -265,7 +261,6 @@ export function MyLeaveRequestsSection({
                       Applied On {renderSortIndicator('createdAt')}
                     </button>
                   </TableHeaderCell>
-                  <TableHeaderCell>Approver</TableHeaderCell>
                   <TableHeaderCell>
                     <button
                       type="button"
@@ -288,7 +283,6 @@ export function MyLeaveRequestsSection({
                     <TableCell>{formatShortDate(req.endDate)}</TableCell>
                     <TableCell>{formatDaysLabel(req.totalDays, req.session)}</TableCell>
                     <TableCell>{formatShortDate(req.createdAt.slice(0, 10))}</TableCell>
-                    <TableCell>{approverLabel(req)}</TableCell>
                     <TableCell>
                       <Badge variant={statusBadgeVariant(req.status)}>
                         {capitalise(req.status)}
@@ -332,7 +326,6 @@ export function MyLeaveRequestsSection({
                 </div>
                 <div className="ess-leave-mobile-card-meta">
                   <span>Applied: {formatShortDate(req.createdAt.slice(0, 10))}</span>
-                  <span>Approver: {approverLabel(req)}</span>
                 </div>
                 <div className="ess-leave-mobile-card-actions">
                   <Button variant="ghost" size="sm" onClick={() => onViewDetails(req)}>

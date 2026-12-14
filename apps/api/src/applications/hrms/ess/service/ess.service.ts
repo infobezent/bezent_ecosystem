@@ -46,7 +46,12 @@ export class EssService {
     private readonly repo: EssRepository = new EssRepository(),
     private readonly leave: Pick<
       LeaveService,
-      'getWorkspace' | 'applyLeave' | 'cancelLeave' | 'getApprovalQueue' | 'decideApproval'
+      | 'getWorkspace'
+      | 'applyLeave'
+      | 'previewLeave'
+      | 'cancelLeave'
+      | 'getApprovalQueue'
+      | 'decideApproval'
     > = leaveService,
   ) {}
 
@@ -83,7 +88,9 @@ export class EssService {
     const todayStr = new Date().toISOString().slice(0, 10);
     const nextApproved = balances.requests
       ?.filter(
-        (r) => r.status?.toLowerCase() === 'approved' && (r.endDate || r.startDate) >= todayStr,
+        (r) =>
+          ['approved', 'cancellation_pending'].includes(r.status?.toLowerCase() ?? '') &&
+          (r.endDate || r.startDate) >= todayStr,
       )
       .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
     let nextApprovedLeaveLabel = 'No upcoming leave';
@@ -322,6 +329,7 @@ export class EssService {
       monthlyAttendance,
       dailyBriefing,
       leaveBalances: leaveBalanceItems,
+      leaveBalancePrecision: balances.balancePrecision,
       nextApprovedLeave: nextApprovedLeaveLabel,
       pendingRequestsCount,
       assignedTasksCount,
@@ -755,10 +763,18 @@ export class EssService {
     if (leaveWorkspace?.requests?.length) {
       const holidaySet = new Set((leaveWorkspace.holidays ?? []).map((h) => h.date));
       for (const req of leaveWorkspace.requests) {
-        if (req.status?.toLowerCase() !== 'approved') continue;
+        if (!['approved', 'cancellation_pending'].includes(req.status?.toLowerCase() ?? ''))
+          continue;
         const start = req.startDate;
         const end = req.endDate || req.startDate;
         if (!start) continue;
+        // Days the leave did not charge (weekly offs, holidays) are not leave days.
+        const snapshot = req.calculationSnapshot as {
+          scheduleBreakdown?: Array<{ date: string; chargedDays: number }>;
+        } | null;
+        const free = new Set(
+          (snapshot?.scheduleBreakdown ?? []).filter((d) => d.chargedDays === 0).map((d) => d.date),
+        );
         const [sy, sm, sd] = start.split('-').map(Number);
         const [ey, em, ed] = end.split('-').map(Number);
         if (!sy || !sm || !sd || !ey || !em || !ed) continue;
@@ -769,6 +785,7 @@ export class EssService {
           if (
             dateKey.startsWith(targetMonthPrefix) &&
             !holidaySet.has(dateKey) &&
+            !free.has(dateKey) &&
             !recordsMap.has(dateKey)
           ) {
             const leaveRec: EmployeeAttendance = {
@@ -1593,6 +1610,16 @@ export class EssService {
     );
   }
 
+  async previewLeave(ctx: EmployeeContext, input: ApplyLeaveInput, actorUserId?: string) {
+    return this.leave.previewLeave(
+      ctx.tenantId,
+      ctx.companyId,
+      ctx.id,
+      actorUserId || ctx.id,
+      input,
+    );
+  }
+
   async applyLeave(ctx: EmployeeContext, input: ApplyLeaveInput, actorUserId?: string) {
     const request = await this.leave.applyLeave(
       ctx.tenantId,
@@ -1628,8 +1655,14 @@ export class EssService {
       tenantId: ctx.tenantId,
       companyId: ctx.companyId,
       employeeId: ctx.id,
-      title: 'Leave Request Cancelled',
-      message: `Your leave request for ${updated.startDate} has been cancelled.`,
+      title:
+        updated.status === 'cancellation_pending'
+          ? 'Leave Cancellation Requested'
+          : 'Leave Request Cancelled',
+      message:
+        updated.status === 'cancellation_pending'
+          ? `Your cancellation for ${updated.startDate} is waiting for approval. The leave stays booked until then.`
+          : `Your leave request for ${updated.startDate} has been cancelled.`,
       type: 'info',
       link: '/ess/leave',
     });

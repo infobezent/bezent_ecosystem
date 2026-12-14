@@ -92,6 +92,17 @@ export function LeaveDetailsModal({ request, onClose }: LeaveDetailsModalProps) 
             Your application is currently pending review by your reporting manager or HR.
           </Alert>
         )}
+        {request.status === 'cancellation_pending' && (
+          <Alert variant="info" title="Cancellation requested">
+            This leave stays booked until the cancellation is approved.
+          </Alert>
+        )}
+        {request.status === 'rejected' && request.rejectionReason && (
+          <Stack gap="xs">
+            <span>Rejection reason</span>
+            <p>{request.rejectionReason}</p>
+          </Stack>
+        )}
         {request.status === 'approved' && (
           <Alert variant="success" title="Approved">
             This leave has been approved and booked against your leave balance.

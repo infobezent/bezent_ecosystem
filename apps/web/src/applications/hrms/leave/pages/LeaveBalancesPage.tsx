@@ -1,3 +1,4 @@
+import { formatBalance } from '../components/leaveDisplay';
 import { useCallback, useEffect, useState } from 'react';
 import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
 import {
@@ -164,7 +165,9 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
               },
               {
                 label: 'Days Available',
-                value: Math.round(m.totalAvailable * 10) / 10,
+                value: data?.balancePrecision
+                  ? formatBalance(m.totalAvailable, data.balancePrecision)
+                  : Math.round(m.totalAvailable * 10) / 10,
                 tone: 'success',
                 hint: 'Across tracked leave types',
               },
@@ -327,7 +330,7 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
                               key={t.id}
                               title={
                                 cell
-                                  ? `Entitled ${cell.entitled} · Used ${cell.used} · Pending ${cell.pending}`
+                                  ? `Entitled ${formatBalance(cell.entitled, data.balancePrecision)} · Used ${cell.used} · Pending ${cell.pending}`
                                   : 'No balance yet this leave year'
                               }
                             >
@@ -335,7 +338,8 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
                                 <Stack gap="none">
                                   <span>
                                     <Badge variant={cell.available < 0 ? 'danger' : 'neutral'}>
-                                      {cell.available} / {cell.entitled}
+                                      {formatBalance(cell.available, data.balancePrecision)} /{' '}
+                                      {formatBalance(cell.entitled, data.balancePrecision)}
                                     </Badge>
                                   </span>
                                   {cell.pending > 0 && (
@@ -482,6 +486,7 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
         isOpen={adjustOpen}
         onClose={() => setAdjustOpen(false)}
         employeeId={adjustFor}
+        effectiveDate={cycleStart}
         employees={data?.rows.map((r) => r.employee) ?? []}
         leaveTypes={data?.leaveTypes ?? []}
         onAdjusted={(msg) => {

@@ -300,7 +300,7 @@ export class AttendanceOverviewService {
         and(
           eq(employeeLeaveRequests.tenantId, tenantId),
           eq(employeeLeaveRequests.companyId, companyId),
-          eq(employeeLeaveRequests.status, 'approved'),
+          inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
           lte(employeeLeaveRequests.startDate, date),
           gte(employeeLeaveRequests.endDate, date),
           inArray(employeeLeaveRequests.employeeId, eligibleEmpIds),
@@ -802,7 +802,7 @@ export class AttendanceOverviewService {
         and(
           eq(employeeLeaveRequests.tenantId, tenantId),
           eq(employeeLeaveRequests.companyId, companyId),
-          eq(employeeLeaveRequests.status, 'approved'),
+          inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
           lte(employeeLeaveRequests.startDate, date),
           gte(employeeLeaveRequests.endDate, date),
           inArray(employeeLeaveRequests.employeeId, empIds),

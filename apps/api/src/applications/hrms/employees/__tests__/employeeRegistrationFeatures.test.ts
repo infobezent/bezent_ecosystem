@@ -37,6 +37,7 @@ describe('Employee Registration Features & Invariants', () => {
         startingNumber: 1,
         currentCounter: 0,
         resetFrequency: 'never',
+        counterPeriod: null,
         allowManualOverride: true,
         preventIdReuse: true,
         autoProvisionUser: false,

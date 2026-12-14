@@ -30,7 +30,7 @@ import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
 import { workflowsApi } from './api/leaveAdminApi';
 import { companyAdminApi } from '../../../company-admin/api/companyAdminApi';
-import { fetchEmployees } from '../../employees/api/employeesApi';
+import { fetchAllEmployees } from '../../leave/api/fetchAllEmployees';
 import type {
   ApprovalLevel,
   ApprovalQueueItem,
@@ -107,10 +107,10 @@ export function ApprovalWorkflowTab({
         setRoles(r.filter((x) => x.status !== 'inactive').map((x) => ({ id: x.id, name: x.name }))),
       )
       .catch(() => undefined);
-    fetchEmployees({ pageSize: 200 })
-      .then((res) =>
+    fetchAllEmployees()
+      .then((rows) =>
         setEmployees(
-          res.data.map((e) => ({
+          rows.map((e) => ({
             id: e.id,
             name:
               `${e.firstName} ${e.lastName ?? ''}`.trim() +

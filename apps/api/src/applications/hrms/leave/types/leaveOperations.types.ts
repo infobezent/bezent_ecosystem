@@ -1,3 +1,4 @@
+import type { BalancePrecision } from './settings.types.js';
 import type { ScheduleBreakdownItem } from '../rules/leaveCalendar.js';
 import type { LeaveCalculationSnapshot } from './leave.types.js';
 
@@ -59,6 +60,7 @@ export interface LeaveRequestApprovalStep {
   action: string;
   approverEmployeeId: string | null;
   approverName: string | null;
+  approverRoleId?: string | null;
   actedBy: string | null;
   comment: string | null;
   actedAt: Date | null;
@@ -245,6 +247,7 @@ export interface BalanceRegisterRow {
 
 export interface BalanceRegister {
   cycle: { start: string; end: string; label: string };
+  balancePrecision: BalancePrecision;
   leaveTypes: Array<{ id: string; name: string; code: string; colorToken: string }>;
   rows: BalanceRegisterRow[];
   total: number;
@@ -276,6 +279,7 @@ export interface LedgerEntry {
 
 export interface EmployeeLedger {
   employee: CalendarEmployee;
+  balancePrecision: BalancePrecision;
   cycle: { start: string; end: string; label: string };
   balances: Array<
     { leaveTypeId: string; leaveTypeName: string; leaveTypeCode: string } & BalanceCell
@@ -338,6 +342,7 @@ export interface YearEndRow {
 
 export interface YearEndView {
   cycle: { start: string; end: string; label: string };
+  balancePrecision: BalancePrecision;
   nextCycle: { start: string; end: string; label: string };
   alreadyClosed: boolean;
   /** True when the leave year has ended and is not yet closed. */

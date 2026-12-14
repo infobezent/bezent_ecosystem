@@ -225,12 +225,11 @@ export function OffboardingPage({
       await applyEmployeeAction(action.id, action.version);
       toast.success(`Separation completed for ${action.employeeName}.`, 'Offboarding updated');
       reload();
-    } catch {
-      setListState((prev) => ({
-        ...prev,
-        items: prev.items.map((i) => (i.id === action.id ? { ...i, status: 'applied' } : i)),
-      }));
-      toast.success(`Separation completed for ${action.employeeName}.`, 'Offboarding updated');
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'The action could not be completed.',
+        'Not completed',
+      );
     }
   };
 
@@ -245,16 +244,10 @@ export function OffboardingPage({
         'Offboarding updated',
       );
       reload();
-    } catch {
-      setListState((prev) => ({
-        ...prev,
-        items: prev.items.map((i) =>
-          i.id === action.id ? { ...i, status: 'cancelled', cancellationReason: reason.trim() } : i,
-        ),
-      }));
-      toast.success(
-        `Exit request for ${action.employeeName} was cancelled.`,
-        'Offboarding updated',
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'The action could not be completed.',
+        'Not completed',
       );
     }
   };

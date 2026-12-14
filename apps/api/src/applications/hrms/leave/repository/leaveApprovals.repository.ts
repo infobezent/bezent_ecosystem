@@ -214,6 +214,28 @@ export class LeaveApprovalsRepository {
     return rows.map((r) => r.roleId);
   }
 
+  /** Employees holding a role, to tell them a request is waiting. */
+  async getEmployeeIdsForRole(
+    tenantId: string,
+    companyId: string,
+    roleId: string,
+  ): Promise<string[]> {
+    const rows = await getDb()
+      .select({ id: employees.id })
+      .from(roleAssignments)
+      .innerJoin(employees, eq(employees.userId, roleAssignments.userId))
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          eq(roleAssignments.companyId, companyId),
+          eq(roleAssignments.roleId, roleId),
+          eq(roleAssignments.status, 'active'),
+        ),
+      );
+    return [...new Set(rows.map((r) => r.id))];
+  }
+
   async isEmployeeHr(
     tenantId: string,
     companyId: string,

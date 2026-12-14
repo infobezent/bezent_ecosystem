@@ -1,3 +1,4 @@
+import { formatBalance } from './leaveDisplay';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -97,12 +98,15 @@ export function BalanceLedgerDrawer({
                   <Inline justify="between" align="center">
                     <strong>{b.leaveTypeName}</strong>
                     <Badge variant={b.available < 0 ? 'danger' : 'success'}>
-                      {b.available} available
+                      {formatBalance(b.available, ledger.balancePrecision)} available
                     </Badge>
                   </Inline>
                   <CardDescription>
-                    Entitled {b.entitled} · Used {b.used} · Pending {b.pending}
-                    {b.carriedForward > 0 ? ` · CF ${b.carriedForward}` : ''}
+                    Entitled {formatBalance(b.entitled, ledger.balancePrecision)} · Used {b.used} ·
+                    Pending {b.pending}
+                    {b.carriedForward > 0
+                      ? ` · CF ${formatBalance(b.carriedForward, ledger.balancePrecision)}`
+                      : ''}
                   </CardDescription>
                 </Stack>
               </Card>
@@ -163,7 +167,7 @@ export function BalanceLedgerDrawer({
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <strong>{e.runningAvailable}</strong>
+                      <strong>{formatBalance(e.runningAvailable, ledger.balancePrecision)}</strong>
                     </TableCell>
                   </TableRow>
                 ))}

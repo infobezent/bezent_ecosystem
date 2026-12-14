@@ -223,6 +223,7 @@ export interface EssDashboardData {
   monthlyAttendance: EssMonthlyAttendanceSnapshot;
   dailyBriefing: EssDailyBriefing;
   leaveBalances: EssLeaveBalanceItem[];
+  leaveBalancePrecision: 'whole_numbers' | 'half' | 'two_decimals';
   nextApprovedLeave?: string | null;
   pendingRequestsCount: number;
   assignedTasksCount: number;

@@ -249,6 +249,7 @@ export function HolidaysTab({ canManage = true, initialCalendars }: HolidaysTabP
         <CalendarFormModal
           year={year}
           locations={locations}
+          hasDefault={calendars.some((c) => c.isDefault && c.status === 'published')}
           onClose={() => setCreateOpen(false)}
           onSaved={(cal) => {
             setCreateOpen(false);
@@ -286,18 +287,21 @@ function CalendarFormModal({
   year,
   locations,
   calendar,
+  hasDefault = false,
   onClose,
   onSaved,
 }: {
   year: number;
   locations: Array<{ id: string; name: string }>;
   calendar?: HolidayCalendarDetail;
+  /** A default already exists for this leave year. */
+  hasDefault?: boolean;
   onClose: () => void;
   onSaved: (cal: HolidayCalendarDetail) => void;
 }) {
   const [name, setName] = useState(calendar?.name ?? 'Company Holidays');
   const [calYear, setCalYear] = useState(calendar?.year ?? year);
-  const [isDefault, setIsDefault] = useState(calendar?.isDefault ?? true);
+  const [isDefault, setIsDefault] = useState(calendar?.isDefault ?? !hasDefault);
   const [quota, setQuota] = useState(String(calendar?.optionalHolidayQuota ?? 0));
   const [locationIds, setLocationIds] = useState<string[]>(calendar?.locationIds ?? []);
   const [saving, setSaving] = useState(false);

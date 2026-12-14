@@ -1,3 +1,5 @@
+import type { BalancePrecision } from '../../../settings/leave/types/settings.types';
+import { formatBalance } from '../../../leave/components/leaveDisplay';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
   Alert,
@@ -19,9 +21,10 @@ import {
   type EssHalfDaySession,
   type EssLeaveAttachmentInput,
   type EssLeaveBalanceItem,
+  type EssLeavePreview,
   type EssLeaveRequest,
 } from '../../api/essApi';
-import { estimateWorkingDays, findOverlappingRequest, formatRangeLabel } from './leaveUtils';
+import { findOverlappingRequest, formatRangeLabel } from './leaveUtils';
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_ATTACHMENT_TYPES = new Set([
@@ -45,6 +48,7 @@ export interface ApplyLeaveDrawerProps {
   holidays: Array<{ name: string; date: string; dayOfWeek: string; type: string }>;
   onSuccess: () => Promise<void> | void;
   initialDate?: string | null;
+  precision?: BalancePrecision;
 }
 
 const DURATION_OPTIONS = [
@@ -62,9 +66,9 @@ export function ApplyLeaveDrawer({
   onClose,
   balances,
   existingRequests,
-  holidays,
   onSuccess,
   initialDate,
+  precision,
 }: ApplyLeaveDrawerProps) {
   const toast = useToast();
   const [leaveTypeId, setLeaveTypeId] = useState(balances[0]?.leaveTypeId ?? '');
@@ -107,26 +111,46 @@ export function ApplyLeaveDrawer({
 
   const invalidDateRange = Boolean(startDate && endDate && endDate < startDate);
 
-  const workingDays = useMemo(() => {
-    if (invalidDateRange) return 0;
-    return estimateWorkingDays(startDate, endDate, effectiveSession, holidays);
-  }, [startDate, endDate, effectiveSession, holidays, invalidDateRange]);
+  // The server works out the days, balance and document rule, so the form matches what submit does.
+  const [preview, setPreview] = useState<EssLeavePreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  useEffect(() => {
+    setPreview(null);
+    setPreviewError(null);
+    if (!isOpen || !leaveTypeId || !startDate || !endDate || endDate < startDate) return;
+    let current = true;
+    essApi
+      .previewLeave({ leaveTypeId, startDate, endDate, session: effectiveSession })
+      .then((result) => {
+        if (current) setPreview(result);
+      })
+      .catch((err: unknown) => {
+        if (current) {
+          setPreviewError(err instanceof Error ? err.message : 'Could not check these dates');
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [isOpen, leaveTypeId, startDate, endDate, effectiveSession]);
+
+  const workingDays = preview?.totalDays ?? 0;
+  const tracked = preview ? preview.isTracked : Boolean(selectedBalance?.isTracked);
+  const available = preview ? preview.availableDays : (selectedBalance?.availableDays ?? null);
 
   const overlappingRequest = useMemo(() => {
     if (invalidDateRange) return null;
-    return findOverlappingRequest(startDate, endDate, existingRequests);
-  }, [startDate, endDate, existingRequests, invalidDateRange]);
+    return findOverlappingRequest(startDate, endDate, existingRequests, effectiveSession);
+  }, [startDate, endDate, existingRequests, invalidDateRange, effectiveSession]);
 
   const exceedsBalance =
-    selectedBalance !== null &&
-    selectedBalance.isTracked &&
-    selectedBalance.availableDays !== null &&
-    workingDays > selectedBalance.availableDays;
+    preview !== null &&
+    tracked &&
+    available !== null &&
+    workingDays > available + preview.negativeAllowance;
 
   const remainingAfter =
-    selectedBalance !== null && selectedBalance.isTracked && selectedBalance.availableDays !== null
-      ? Math.max(0, Number((selectedBalance.availableDays - workingDays).toFixed(2)))
-      : null;
+    tracked && available !== null ? Number((available - workingDays).toFixed(2)) : null;
 
   const canSubmit =
     Boolean(leaveTypeId) &&
@@ -274,6 +298,12 @@ export function ApplyLeaveDrawer({
           </Alert>
         )}
 
+        {previewError && !overlappingRequest && (
+          <Alert variant="error" title="These dates cannot be requested">
+            {previewError}
+          </Alert>
+        )}
+
         {overlappingRequest && (
           <Alert variant="error" title="Overlapping leave request">
             You already have a {overlappingRequest.status} {overlappingRequest.leaveTypeName}{' '}
@@ -285,7 +315,7 @@ export function ApplyLeaveDrawer({
         {exceedsBalance && selectedBalance && (
           <Alert variant="warning" title="Insufficient leave balance">
             Selected working days ({workingDays}) exceed your available{' '}
-            {selectedBalance.leaveTypeName} balance of {selectedBalance.availableDays} day(s).
+            {selectedBalance.leaveTypeName} balance of {formatBalance(available, precision)} day(s).
           </Alert>
         )}
 
@@ -299,7 +329,7 @@ export function ApplyLeaveDrawer({
                 value: b.leaveTypeId,
                 label:
                   b.isTracked && b.availableDays !== null
-                    ? `${b.leaveTypeName} (${b.availableDays} left)`
+                    ? `${b.leaveTypeName} (${formatBalance(b.availableDays, precision)} left)`
                     : b.leaveTypeName,
               }))}
             />
@@ -350,7 +380,8 @@ export function ApplyLeaveDrawer({
 
             <div className="ess-leave-attachment-field">
               <label className="bezent-input-label" htmlFor="leave-attachment-input">
-                Supporting Document (Optional)
+                Supporting Document{' '}
+                {preview?.documentRequired ? '(Expected for this request)' : '(Optional)'}
               </label>
               <input
                 ref={fileInputRef}
@@ -440,8 +471,8 @@ export function ApplyLeaveDrawer({
             <div className="ess-leave-summary-metric">
               <span className="ess-leave-summary-metric-label">Available Balance</span>
               <span className="ess-leave-summary-metric-value">
-                {selectedBalance?.isTracked && selectedBalance.availableDays !== null
-                  ? `${selectedBalance.availableDays} days`
+                {tracked && available !== null
+                  ? `${formatBalance(available, precision)} days`
                   : 'Unlimited'}
               </span>
             </div>

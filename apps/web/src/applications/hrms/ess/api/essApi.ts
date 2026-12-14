@@ -1,3 +1,4 @@
+import type { BalancePrecision } from '../../settings/leave/types/settings.types';
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
 
@@ -310,6 +311,7 @@ export interface EssDashboardData {
   monthlyAttendance: EssMonthlyAttendanceSnapshot;
   dailyBriefing: EssDailyBriefing;
   leaveBalances: EssLeaveBalanceItem[];
+  leaveBalancePrecision?: BalancePrecision;
   nextApprovedLeave?: string | null;
   pendingRequestsCount: number;
   assignedTasksCount: number;
@@ -346,7 +348,8 @@ export interface EssLeaveRequest {
   attachmentMimeType?: string | null;
   attachmentSizeBytes?: number | null;
   attachmentUrl?: string | null;
-  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'cancellation_pending';
+  rejectionReason?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -626,6 +629,15 @@ export interface PunchDeviceMetadata {
 
 /* ── API methods ─────────────────────────────────────────────────── */
 
+export interface EssLeavePreview {
+  totalDays: number;
+  isTracked: boolean;
+  availableDays: number | null;
+  negativeAllowance: number;
+  documentRequired: boolean;
+  warnings: string[];
+}
+
 export const essApi = {
   // Dashboard
   getDashboard: () => req<EssDashboardData>('/dashboard'),
@@ -722,6 +734,7 @@ export const essApi = {
       policy: { id: string; name: string } | null;
       cycle: { start: string; end: string; label: string };
       balances: EssLeaveBalanceItem[];
+      balancePrecision?: BalancePrecision;
       requests: EssLeaveRequest[];
       holidays: Array<{ name: string; date: string; dayOfWeek: string; type: string }>;
       holidayCalendarMissing: boolean;
@@ -738,6 +751,12 @@ export const essApi = {
       method: 'POST',
       body: JSON.stringify({ comment }),
     }),
+  previewLeave: (payload: {
+    leaveTypeId: string;
+    startDate: string;
+    endDate: string;
+    session?: EssHalfDaySession | null;
+  }) => req<EssLeavePreview>('/leave/preview', { method: 'POST', body: JSON.stringify(payload) }),
   applyLeave: (payload: {
     leaveTypeId: string;
     startDate: string;

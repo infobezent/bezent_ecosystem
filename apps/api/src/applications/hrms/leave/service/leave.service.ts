@@ -70,6 +70,18 @@ export const BACKDATED_OVERRIDE_CAP_DAYS = 90;
 export interface ApplyLeaveOptions {
   backdatedOverride?: boolean;
   payrollLockOverride?: boolean;
+  /** HR applying for someone: hidden leave types are allowed. */
+  onBehalf?: boolean;
+}
+
+/** What a request would cost, worked out by the same rules that decide on submission. */
+export interface LeavePreview {
+  totalDays: number;
+  isTracked: boolean;
+  availableDays: number | null;
+  negativeAllowance: number;
+  documentRequired: boolean;
+  warnings: string[];
 }
 
 const reject = (code: string, message: string): never => {
@@ -123,6 +135,7 @@ export class LeaveService {
     tenantId: string,
     companyId: string,
     employeeId: string,
+    options: { includeHidden?: boolean } = {},
   ): Promise<LeaveWorkspace> {
     await this.defaults.ensureDefaultLeaveSetup(tenantId, companyId);
     const [employee, ctx] = await Promise.all([
@@ -144,7 +157,7 @@ export class LeaveService {
     const summaries: LeaveBalanceSummary[] = [];
     for (const ent of policy?.entitlements ?? []) {
       const type = await this.typesRepo.findById(tenantId, companyId, ent.leaveTypeId);
-      if (!type || !type.isActive || !type.visibleToEmployee) continue;
+      if (!type || !type.isActive || (!type.visibleToEmployee && !options.includeHidden)) continue;
       const balance = balances.find((b) => b.leaveTypeId === type.id);
       const used = balance ? Number(balance.usedDays) : 0;
       const pending = balance ? Number(balance.pendingDays) : 0;
@@ -195,6 +208,7 @@ export class LeaveService {
       policy: policy ? { id: policy.id, name: policy.name } : null,
       cycle: { start: cycle.start, end: cycle.end, label: cycle.label },
       balances: summaries,
+      balancePrecision: settings.balancePrecision,
       requests,
       holidays: (calendar?.holidays ?? []).map((h) => {
         const day = weekdayName(h.date);
@@ -222,6 +236,40 @@ export class LeaveService {
     raw: ApplyLeaveInput,
     options: ApplyLeaveOptions = {},
   ): Promise<EmployeeLeaveRequest & { warnings: string[] }> {
+    const result = await this.submit(
+      tenantId,
+      companyId,
+      employeeId,
+      actorUserId,
+      raw,
+      options,
+      false,
+    );
+    return result as EmployeeLeaveRequest & { warnings: string[] };
+  }
+
+  /** Runs every submission check without saving, for the apply form. */
+  async previewLeave(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    actorUserId: string,
+    raw: ApplyLeaveInput,
+  ): Promise<LeavePreview> {
+    const input = { ...raw, reason: 'preview', attachment: null };
+    const result = await this.submit(tenantId, companyId, employeeId, actorUserId, input, {}, true);
+    return result as LeavePreview;
+  }
+
+  private async submit(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    actorUserId: string,
+    raw: ApplyLeaveInput,
+    options: ApplyLeaveOptions,
+    dryRun: boolean,
+  ): Promise<LeavePreview | (EmployeeLeaveRequest & { warnings: string[] })> {
     const input = this.validateInput(raw);
     await this.defaults.ensureDefaultLeaveSetup(tenantId, companyId);
     const ctx = await this.companyContext(tenantId, companyId);
@@ -244,7 +292,7 @@ export class LeaveService {
 
     // 2. Leave type.
     const type = await this.typesRepo.findById(tenantId, companyId, input.leaveTypeId);
-    if (!type || !type.isActive || !type.visibleToEmployee) {
+    if (!type || !type.isActive || (!type.visibleToEmployee && !options.onBehalf)) {
       reject('LEAVE_TYPE_INACTIVE', 'This leave type is not currently available.');
     }
     const leaveType = type as LeaveTypeRecord;
@@ -326,7 +374,12 @@ export class LeaveService {
         reject('LEAVE_HALF_DAY_NOT_ALLOWED', `${leaveType.name} cannot be taken as a half day.`);
       }
     }
-    const schedule = await this.repo.getWorkingDays(tenantId, companyId, employeeId);
+    const schedule = await this.repo.getWorkingDays(
+      tenantId,
+      companyId,
+      employeeId,
+      input.startDate,
+    );
     const workingDays = schedule.workingDays.map((d) => d.toLowerCase());
     const isOptionalHolidayType = leaveType.category === 'optional_holiday';
     const needsCalendar =
@@ -395,6 +448,7 @@ export class LeaveService {
       ctx.today,
       cycle,
       isNonWorkingDay,
+      options.onBehalf,
     );
 
     const overlap = await this.repo.findOverlappingLeave(
@@ -403,6 +457,7 @@ export class LeaveService {
       employeeId,
       input.startDate,
       input.endDate,
+      input.session,
     );
     if (overlap) {
       throw new ConflictError(
@@ -431,6 +486,31 @@ export class LeaveService {
           asOf,
         )
       : null;
+
+    const negativeAllowance =
+      leaveType.negativeBalanceEnabled && leaveType.negativeBalanceLimit !== null
+        ? Number(leaveType.negativeBalanceLimit)
+        : 0;
+
+    if (dryRun) {
+      const balance = tracked
+        ? (await this.repo.getBalancesForCycle(tenantId, companyId, employeeId, cycle.start)).find(
+            (b) => b.leaveTypeId === leaveType.id,
+          )
+        : undefined;
+      return {
+        totalDays: duration.totalDays,
+        isTracked: tracked,
+        availableDays: !tracked
+          ? null
+          : balance
+            ? Number(balance.totalDays) - Number(balance.usedDays) - Number(balance.pendingDays)
+            : (entitlementTarget ?? 0),
+        negativeAllowance,
+        documentRequired,
+        warnings,
+      };
+    }
 
     // 12. Approval routing.
     const workflow = await this.approvals.resolveWorkflow(
@@ -527,10 +607,7 @@ export class LeaveService {
         cycle,
         entitlementTarget,
         isTracked: tracked,
-        negativeAllowance:
-          leaveType.negativeBalanceEnabled && leaveType.negativeBalanceLimit !== null
-            ? Number(leaveType.negativeBalanceLimit)
-            : 0,
+        negativeAllowance,
         approvalSteps: plan.steps,
         autoApprove: plan.autoApprove,
         notifications: plan.notifications,
@@ -579,6 +656,18 @@ export class LeaveService {
       reject(
         'LEAVE_CANCEL_STARTED',
         'Approved leave that has already started can only be corrected by HR.',
+      );
+    }
+    const locked = await this.repo.findLockedPeriodOverlapping(
+      tenantId,
+      companyId,
+      request.startDate,
+      request.endDate,
+    );
+    if (locked) {
+      reject(
+        'LEAVE_PAYROLL_LOCKED',
+        `The attendance period ${locked.periodCode} is locked for payroll. Please contact HR.`,
       );
     }
     const employee = await this.repo.getEmployeeProfile(tenantId, companyId, employeeId);
@@ -889,8 +978,19 @@ export class LeaveService {
     today: string,
     cycle: { start: string; end: string },
     isNonWorkingDay: (date: string) => boolean,
+    onBehalf = false,
   ): Promise<{ ruleIds: string[]; warnings: string[] }> {
-    const rules = await this.restrictions.listActive(tenantId, companyId);
+    const active = await this.restrictions.listActive(tenantId, companyId);
+    // HR applying for someone may pass a blackout that allows the override.
+    const rules = onBehalf
+      ? active.filter(
+          (r) =>
+            !(
+              r.ruleType === 'blackout' &&
+              (r.config as { allowHrOverride?: boolean }).allowHrOverride
+            ),
+        )
+      : active;
     if (rules.length === 0) return { ruleIds: [], warnings: [] };
 
     const from =

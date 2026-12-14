@@ -19,6 +19,7 @@ import {
   validateUpdateEmployeeAction,
 } from '../validation/employeeAction.schema.js';
 import type {
+  ActionPolicyMeta,
   ChangeableEmployeeField,
   EmployeeActionChangeSet,
   EmployeeActionDetail,
@@ -77,6 +78,27 @@ function change(
   toLabel: string | null,
 ): EmployeeFieldChange {
   return { field, from, fromLabel: from === null ? null : fromLabel, to, toLabel };
+}
+
+const TRANSFER_TYPES: EmployeeActionType[] = [
+  'department_change',
+  'location_transfer',
+  'reporting_manager_change',
+];
+const EMPLOYMENT_TYPE_CODES: Record<EmploymentType, string> = {
+  full_time: 'FT',
+  part_time: 'PT',
+  contract: 'CT',
+  intern: 'IN',
+};
+const LEADERSHIP_PATTERN =
+  /\b(chief|ceo|cto|cfo|coo|cio|cpo|vp|vice president|president|director|head of|general manager)\b/i;
+
+/** First day of the month after `date`; a date already on the 1st is kept. */
+function alignToNextPayrollMonth(date: string): string {
+  if (date.endsWith('-01')) return date;
+  const [y, m] = date.split('-').map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
 }
 
 function daysBetween(from: string, to: string): number {
@@ -154,7 +176,13 @@ export class EmployeeActionService {
     const employee = await this.requireEmployee(tenantId, companyId, dto.employeeId);
 
     // Separations default their effective date to the last working date.
-    const effectiveDate = dto.effectiveDate ?? dto.values.lastWorkingDate!;
+    const requestedDate = dto.effectiveDate ?? dto.values.lastWorkingDate!;
+    const { date: effectiveDate, alignedFrom } = await this.alignEffectiveDate(
+      tenantId,
+      companyId,
+      dto.actionType,
+      requestedDate,
+    );
 
     const changeSet = await this.buildChangeSet(
       tenantId,
@@ -164,6 +192,9 @@ export class EmployeeActionService {
       dto.values,
       effectiveDate,
     );
+    await this.attachTransferPolicy(tenantId, companyId, employee, dto.actionType, changeSet, {
+      alignedFrom,
+    });
     await this.assertNoConflictingPendingAction(tenantId, companyId, employee.id, changeSet, null);
 
     const id = `ea_${randomUUID()}`;
@@ -291,6 +322,18 @@ export class EmployeeActionService {
       effectiveDate = values.lastWorkingDate ?? effectiveDate;
     }
 
+    let alignedFrom = action.policy?.alignedFrom ?? null;
+    if (dto.effectiveDate !== undefined) {
+      const aligned = await this.alignEffectiveDate(
+        tenantId,
+        companyId,
+        action.actionType,
+        effectiveDate,
+      );
+      effectiveDate = aligned.date;
+      alignedFrom = aligned.alignedFrom;
+    }
+
     const changeSet = await this.buildChangeSet(
       tenantId,
       companyId,
@@ -299,6 +342,9 @@ export class EmployeeActionService {
       values,
       effectiveDate,
     );
+    await this.attachTransferPolicy(tenantId, companyId, employee, action.actionType, changeSet, {
+      alignedFrom,
+    });
     await this.assertNoConflictingPendingAction(tenantId, companyId, employee.id, changeSet, id);
 
     await this.repo.transaction(async (tx) => {
@@ -336,6 +382,19 @@ export class EmployeeActionService {
     const action = await this.requireAction(tenantId, companyId, id);
     this.assertPending(action, 'cancelled');
     this.assertVersion(action, dto.version);
+
+    // Offboarding policy: a resignation can only be withdrawn within the configured window.
+    if (action.actionType === 'resignation') {
+      const policy = await this.settings.getOffboardingPolicy(tenantId, companyId);
+      const submitted = action.requestDate ?? action.createdAt.toISOString().slice(0, 10);
+      const lastDay = addDaysIso(submitted, policy.resignationWithdrawalWindowDays);
+      if (this.today() > lastDay) {
+        throw new ConflictError(
+          `The ${policy.resignationWithdrawalWindowDays}-day withdrawal window for this resignation closed on ${lastDay}`,
+          'WITHDRAWAL_WINDOW_CLOSED',
+        );
+      }
+    }
 
     await this.repo.transaction(async (tx) => {
       const updated = await this.repo.updatePendingWithVersion(
@@ -394,6 +453,13 @@ export class EmployeeActionService {
       );
     }
 
+    if (action.policy?.requiresReleaseApproval && !action.policy.releaseApprovedAt) {
+      throw new ConflictError(
+        'The releasing manager must approve this transfer before it can be applied',
+        'RELEASING_MANAGER_APPROVAL_REQUIRED',
+      );
+    }
+
     const employee = await this.requireEmployee(tenantId, companyId, action.employeeId);
     if (isSeparated(employee)) {
       throw new ConflictError(
@@ -417,6 +483,13 @@ export class EmployeeActionService {
     const employeeUpdate = Object.fromEntries(
       action.changes.map((fieldChange) => [fieldChange.field, fieldChange.to]),
     ) as EmploymentFieldUpdate;
+    const lifecycle = TRANSFER_TYPES.includes(action.actionType)
+      ? await this.settings.getLifecyclePolicy(tenantId, companyId)
+      : null;
+    const probationPolicy =
+      action.actionType === 'confirm_employee'
+        ? await this.settings.getProbationPolicy(tenantId, companyId)
+        : null;
 
     await this.repo.transaction(async (tx) => {
       const marked = await this.repo.updatePendingWithVersion(
@@ -443,13 +516,193 @@ export class EmployeeActionService {
         throw new ConflictError('Employee record could not be updated', 'STALE_ACTION');
       }
 
+      // Transfers & Lifecycle: knock-on reassignments.
+      const notes: string[] = [];
+      if (probationPolicy?.autoGenerateLetter) {
+        await this.repo.insertLetterDocument(tx, {
+          id: `doc_${randomUUID()}`,
+          tenantId,
+          companyId,
+          employeeId: employee.id,
+          name: 'Confirmation Letter',
+        });
+        notes.push('Confirmation letter filed in Records');
+      }
+      if (
+        lifecycle?.autoReassignShifts &&
+        (action.actionType === 'department_change' || action.actionType === 'location_transfer')
+      ) {
+        const ended = await this.repo.endEmployeeShiftAssignments(
+          tx,
+          tenantId,
+          companyId,
+          employee.id,
+          this.today(),
+        );
+        if (ended > 0) notes.push(`${ended} personal shift assignment(s) ended`);
+      }
+      if (
+        lifecycle?.autoReassignLeaveApprover &&
+        action.actionType === 'reporting_manager_change' &&
+        employee.reportingManagerId &&
+        typeof employeeUpdate.reportingManagerId === 'string'
+      ) {
+        const moved = await this.repo.reassignLeaveApprover(
+          tx,
+          tenantId,
+          companyId,
+          employee.reportingManagerId,
+          employeeUpdate.reportingManagerId,
+          employee.id,
+        );
+        if (moved > 0) notes.push(`${moved} open leave approval(s) re-assigned`);
+      }
+
       await this.repo.insertHistory(
         tx,
-        this.historyRecord(tenantId, companyId, id, 'applied', 'pending', 'applied', null, actor),
+        this.historyRecord(
+          tenantId,
+          companyId,
+          id,
+          'applied',
+          'pending',
+          'applied',
+          notes.length ? notes.join('; ') : null,
+          actor,
+        ),
       );
     });
 
     return this.getActionDetail(tenantId, companyId, id);
+  }
+
+  /**
+   * Probation policy `auto_confirm`: employees whose probation end date has arrived are
+   * confirmed through the normal confirm action (ledger, history, letter) without manual review.
+   */
+  async autoConfirmDueProbations(tenantId: string, companyId: string): Promise<number> {
+    const policy = await this.settings.getProbationPolicy(tenantId, companyId);
+    if (policy.confirmationMode !== 'auto_confirm') return 0;
+    const due = await this.employeeRepo.listProbationDue(tenantId, companyId, this.today());
+    let confirmed = 0;
+    for (const row of due) {
+      try {
+        const created = await this.createAction(
+          tenantId,
+          companyId,
+          {
+            employeeId: row.id,
+            actionType: 'confirm_employee',
+            effectiveDate: row.probationEndDate,
+            reason: 'Auto-confirmed at the end of probation (Probation policy)',
+            values: {},
+          },
+          'system:auto-confirm',
+        );
+        await this.applyAction(
+          tenantId,
+          companyId,
+          created.id,
+          { version: created.version },
+          'system:auto-confirm',
+        );
+        confirmed += 1;
+      } catch {
+        // A pending conflicting action or a stale record: leave it for manual handling.
+      }
+    }
+    return confirmed;
+  }
+
+  /** Releasing manager sign-off on a pending transfer (Transfers & Lifecycle policy). */
+  async approveRelease(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    input: unknown,
+    actor: string | null,
+  ): Promise<EmployeeActionDetail> {
+    const dto = validateApplyEmployeeAction(input);
+    const action = await this.requireAction(tenantId, companyId, id);
+    this.assertPending(action, 'approved for release');
+    this.assertVersion(action, dto.version);
+    if (!action.policy?.requiresReleaseApproval) {
+      throw new BadRequestError(
+        'This action does not need releasing manager approval',
+        'NO_RELEASE_APPROVAL_NEEDED',
+      );
+    }
+    if (action.policy.releaseApprovedAt) return this.getActionDetail(tenantId, companyId, id);
+
+    const changeSet: EmployeeActionChangeSet = {
+      changes: action.changes,
+      requestDate: action.requestDate,
+      policy: {
+        ...action.policy,
+        releaseApprovedBy: actor,
+        releaseApprovedAt: new Date().toISOString(),
+      },
+    };
+    await this.repo.transaction(async (tx) => {
+      const updated = await this.repo.updatePendingWithVersion(
+        tx,
+        tenantId,
+        companyId,
+        id,
+        dto.version,
+        { changeData: changeSet },
+      );
+      if (!updated) throw this.staleVersionError();
+      await this.repo.insertHistory(
+        tx,
+        this.historyRecord(
+          tenantId,
+          companyId,
+          id,
+          'updated',
+          'pending',
+          'pending',
+          'Releasing manager approved the transfer',
+          actor,
+        ),
+      );
+    });
+    return this.getActionDetail(tenantId, companyId, id);
+  }
+
+  /** Transfers & Lifecycle → effective date alignment. */
+  private async alignEffectiveDate(
+    tenantId: string,
+    companyId: string,
+    actionType: EmployeeActionType,
+    date: string,
+  ): Promise<{ date: string; alignedFrom: string | null }> {
+    if (!TRANSFER_TYPES.includes(actionType)) return { date, alignedFrom: null };
+    const lifecycle = await this.settings.getLifecyclePolicy(tenantId, companyId);
+    if (lifecycle.effectiveDateAlignment !== 'next_payroll_month') {
+      return { date, alignedFrom: null };
+    }
+    const aligned = alignToNextPayrollMonth(date);
+    return { date: aligned, alignedFrom: aligned === date ? null : date };
+  }
+
+  private async attachTransferPolicy(
+    tenantId: string,
+    companyId: string,
+    employee: EmployeeDetails,
+    actionType: EmployeeActionType,
+    changeSet: EmployeeActionChangeSet,
+    extra: { alignedFrom: string | null },
+  ): Promise<void> {
+    const policy: ActionPolicyMeta = { ...(changeSet.policy ?? {}) };
+    if (extra.alignedFrom) policy.alignedFrom = extra.alignedFrom;
+    if (actionType === 'department_change' || actionType === 'location_transfer') {
+      const lifecycle = await this.settings.getLifecyclePolicy(tenantId, companyId);
+      if (lifecycle.requireReleasingManagerApproval && employee.reportingManagerId) {
+        policy.requiresReleaseApproval = true;
+      }
+    }
+    if (Object.keys(policy).length > 0) changeSet.policy = policy;
   }
 
   // ==========================================================================
@@ -716,23 +969,16 @@ export class EmployeeActionService {
             'INVALID_EFFECTIVE_DATE',
           );
         }
-        // Workforce Settings → Offboarding Policy: notice period (when buyout is not allowed)
+        // Workforce Settings → Offboarding Policy: notice period
+        let notice: NonNullable<ActionPolicyMeta['notice']> | null = null;
         if (actionType === 'resignation') {
-          const offboardingPolicy = await this.settings.getOffboardingPolicy(tenantId, companyId);
-          if (!offboardingPolicy.allowNoticeBuyout) {
-            const noticeDays =
-              employee.employmentStatus === 'probation'
-                ? offboardingPolicy.probationNoticeDays
-                : offboardingPolicy.confirmedNoticeDays;
-            const requestDate = values.requestDate ?? this.today();
-            const earliest = addDaysIso(requestDate, noticeDays);
-            if (lastWorkingDate < earliest) {
-              throw new BadRequestError(
-                `Notice period of ${noticeDays} days applies; the last working date must be on or after ${earliest}`,
-                'NOTICE_PERIOD_NOT_SERVED',
-              );
-            }
-          }
+          notice = await this.computeNotice(
+            tenantId,
+            companyId,
+            employee,
+            values.requestDate ?? this.today(),
+            lastWorkingDate,
+          );
         }
         const separatedStatus: EmploymentStatus =
           actionType === 'resignation' ? 'resigned' : 'terminated';
@@ -752,11 +998,71 @@ export class EmployeeActionService {
             lastWorkingDate,
           ),
         );
-        return { changes, requestDate: values.requestDate ?? null };
+        return {
+          changes,
+          requestDate: values.requestDate ?? null,
+          ...(notice ? { policy: { notice } } : {}),
+        };
       }
     }
 
     return { changes };
+  }
+
+  /**
+   * Notice requirement: probation → probation days; leadership designation → leadership days;
+   * otherwise the employment type's default, else the confirmed-employee days. A shortfall can be
+   * covered by notice buyout and/or unused leave, only where the policy allows it.
+   */
+  private async computeNotice(
+    tenantId: string,
+    companyId: string,
+    employee: EmployeeDetails,
+    requestDate: string,
+    lastWorkingDate: string,
+  ): Promise<NonNullable<ActionPolicyMeta['notice']>> {
+    const policy = await this.settings.getOffboardingPolicy(tenantId, companyId);
+    let requiredDays = policy.confirmedNoticeDays;
+    let basis = 'confirmed';
+    if (employee.employmentStatus === 'probation') {
+      requiredDays = policy.probationNoticeDays;
+      basis = 'probation';
+    } else if (employee.designationName && LEADERSHIP_PATTERN.test(employee.designationName)) {
+      requiredDays = policy.leadershipNoticeDays;
+      basis = 'leadership';
+    } else {
+      const types = await this.settings.listEmploymentTypes(tenantId, companyId, false);
+      const type = types.find((t) => t.code === EMPLOYMENT_TYPE_CODES[employee.employmentType]);
+      if (type) {
+        requiredDays = type.defaultNoticeDays;
+        basis = `employment_type:${type.code}`;
+      }
+    }
+
+    const servedDays = Math.max(0, daysBetween(requestDate, lastWorkingDate));
+    const shortfallDays = Math.max(0, requiredDays - servedDays);
+    let leaveOffsetDays = 0;
+    let buyoutDays = 0;
+    if (shortfallDays > 0) {
+      if (policy.allowLeaveOffset) {
+        const unused = await this.repo.unusedLeaveDays(
+          tenantId,
+          companyId,
+          employee.id,
+          this.today(),
+        );
+        leaveOffsetDays = Math.min(shortfallDays, Math.floor(unused));
+      }
+      buyoutDays = shortfallDays - leaveOffsetDays;
+      if (buyoutDays > 0 && !policy.allowNoticeBuyout) {
+        const earliest = addDaysIso(requestDate, requiredDays);
+        throw new BadRequestError(
+          `Notice period of ${requiredDays} days applies; the last working date must be on or after ${earliest}`,
+          'NOTICE_PERIOD_NOT_SERVED',
+        );
+      }
+    }
+    return { basis, requiredDays, servedDays, shortfallDays, buyoutDays, leaveOffsetDays };
   }
 
   /** At apply time, referenced masters and managers must still be valid for the company. */

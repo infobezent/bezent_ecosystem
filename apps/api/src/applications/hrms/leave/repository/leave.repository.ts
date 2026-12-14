@@ -23,6 +23,7 @@ import {
   attendanceSettingsRepository,
   DEFAULT_COMPANY_SHIFTS,
 } from '../../attendance/repository/attendanceSettings.repository.js';
+import { shiftResolutionService } from '../../shifts/service/shiftResolution.service.js';
 
 type Db = ReturnType<typeof getDb>;
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -74,6 +75,15 @@ const toNumber = (v: string | number | null | undefined) =>
   v === null || v === undefined ? 0 : Number(v);
 
 // ── Transaction helpers shared by the leave services ─────────────────────────
+
+/** A first-half and a second-half request on the same date do not clash. */
+function otherHalfIsFree(startDate: string, endDate: string, session: string | null) {
+  if (!session || startDate !== endDate) return undefined;
+  return sql`NOT (${employeeLeaveRequests.startDate} = ${startDate}
+    AND ${employeeLeaveRequests.endDate} = ${endDate}
+    AND ${employeeLeaveRequests.session} IS NOT NULL
+    AND ${employeeLeaveRequests.session} <> ${session})`;
+}
 
 export async function insertLedgerEntry(
   tx: Tx,
@@ -256,12 +266,30 @@ export class LeaveRepository {
     return row ?? null;
   }
 
-  /** The employee's assigned working days, or the company default shift (Decision D11). */
+  /**
+   * The employee's assigned working days, or the company default shift (Decision D11).
+   * A shift assignment made on the Shifts page wins over the registration schedule,
+   * in the same order attendance resolves it.
+   */
   async getWorkingDays(
     tenantId: string,
     companyId: string,
     employeeId: string,
+    date: string,
   ): Promise<{ workingDays: string[]; source: 'employee_schedule' | 'company_default' }> {
+    const resolved = await shiftResolutionService.resolveEmployeeShift(
+      tenantId,
+      companyId,
+      employeeId,
+      date,
+    );
+    if (resolved.assignment && resolved.schedule.workingDays.length) {
+      return {
+        workingDays: resolved.schedule.workingDays.map(String),
+        source: 'employee_schedule',
+      };
+    }
+
     const [schedule] = await getDb()
       .select({ workingDays: employeeWorkSchedules.workingDays })
       .from(employeeWorkSchedules)
@@ -312,6 +340,7 @@ export class LeaveRepository {
     employeeId: string,
     startDate: string,
     endDate: string,
+    session: string | null = null,
   ): Promise<EmployeeLeaveRequest | null> {
     const rows = await getDb()
       .select()
@@ -324,6 +353,7 @@ export class LeaveRepository {
           inArray(employeeLeaveRequests.status, ['pending', 'approved', 'cancellation_pending']),
           lte(employeeLeaveRequests.startDate, endDate),
           gte(employeeLeaveRequests.endDate, startDate),
+          otherHalfIsFree(startDate, endDate, session),
         ),
       )
       .limit(1);
@@ -502,6 +532,7 @@ export class LeaveRepository {
             inArray(employeeLeaveRequests.status, ['pending', 'approved', 'cancellation_pending']),
             lte(employeeLeaveRequests.startDate, request.endDate),
             gte(employeeLeaveRequests.endDate, request.startDate),
+            otherHalfIsFree(request.startDate, request.endDate, request.session ?? null),
           ),
         )
         .limit(1);

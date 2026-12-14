@@ -38,6 +38,7 @@ export interface TransfersTableProps {
   onRetry: () => void;
   onOpenAction: (actionId: string) => void;
   onApplyAction: (action: EmployeeActionListItem) => void;
+  onApproveRelease: (action: EmployeeActionListItem) => void;
   onCancelAction: (action: EmployeeActionListItem) => void;
   onOpenEmployee: (employeeId: string) => void;
   onInitiateTransfer?: () => void;
@@ -62,6 +63,7 @@ export const TransfersTable: React.FC<TransfersTableProps> = ({
   onRetry,
   onOpenAction,
   onApplyAction,
+  onApproveRelease,
   onCancelAction,
   onOpenEmployee,
   onInitiateTransfer,
@@ -161,7 +163,11 @@ export const TransfersTable: React.FC<TransfersTableProps> = ({
           const deptChange = action.changes.find((c) => c.field === 'departmentId');
           const locChange = action.changes.find((c) => c.field === 'locationId');
           const isPending = action.status === 'pending';
-          const canApply = isPending && action.effectiveDate <= today;
+          const needsRelease =
+            isPending &&
+            Boolean(action.policy?.requiresReleaseApproval) &&
+            !action.policy?.releaseApprovedAt;
+          const canApply = isPending && action.effectiveDate <= today && !needsRelease;
 
           return (
             <Card
@@ -212,6 +218,20 @@ export const TransfersTable: React.FC<TransfersTableProps> = ({
                       >
                         <BezentIcon name="eye" size={16} />
                       </IconButton>
+                      {needsRelease && (
+                        <IconButton
+                          label="Approve Release"
+                          variant="ghost"
+                          tooltipDirection="left"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onApproveRelease(action);
+                          }}
+                          aria-label={`Approve release for ${action.employeeName}`}
+                        >
+                          <BezentIcon name="checkCircle" size={16} />
+                        </IconButton>
+                      )}
                       {canApply && (
                         <IconButton
                           label="Apply Transfer"
@@ -319,7 +339,11 @@ export const TransfersTable: React.FC<TransfersTableProps> = ({
             const managerChange = action.changes.find((c) => c.field === 'reportingManagerId');
 
             const isPending = action.status === 'pending';
-            const canApply = isPending && action.effectiveDate <= today;
+            const needsRelease =
+              isPending &&
+              Boolean(action.policy?.requiresReleaseApproval) &&
+              !action.policy?.releaseApprovedAt;
+            const canApply = isPending && action.effectiveDate <= today && !needsRelease;
 
             const avatarColor = getAvatarColor(action.employeeId || action.employeeNumber);
 
@@ -439,6 +463,20 @@ export const TransfersTable: React.FC<TransfersTableProps> = ({
                     >
                       <BezentIcon name="eye" size={16} />
                     </IconButton>
+                    {needsRelease && (
+                      <IconButton
+                        label="Approve Release"
+                        variant="ghost"
+                        tooltipDirection="left"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onApproveRelease(action);
+                        }}
+                        aria-label={`Approve release for ${action.employeeName}`}
+                      >
+                        <BezentIcon name="checkCircle" size={16} />
+                      </IconButton>
+                    )}
                     {canApply && (
                       <IconButton
                         label="Apply Transfer"

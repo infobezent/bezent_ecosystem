@@ -105,6 +105,7 @@ describe('BEZENT HRMS — Phase 1 Business Correctness Suite', () => {
         startingNumber: 1001,
         currentCounter: 1000,
         resetFrequency: 'never',
+        counterPeriod: null,
         allowManualOverride: true,
         preventIdReuse: true,
         autoProvisionUser: true,

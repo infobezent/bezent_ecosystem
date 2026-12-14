@@ -1,3 +1,5 @@
+import type { BalancePrecision } from '../../../settings/leave/types/settings.types';
+import { formatBalance } from '../../../leave/components/leaveDisplay';
 import { useState } from 'react';
 import {
   Badge,
@@ -12,6 +14,7 @@ import { toneOf } from './leaveUtils';
 export interface LeaveBalancesCardProps {
   balances: EssLeaveBalanceItem[];
   onOpenLedger?: () => void;
+  precision?: BalancePrecision;
 }
 
 const DEFAULT_VISIBLE_COUNT = 4;
@@ -20,7 +23,7 @@ const DEFAULT_VISIBLE_COUNT = 4;
  * Left column card displaying leave balances in a clean 2x2 grid with
  * leave-code badge, remaining/total days, availability bar, and used count.
  */
-export function LeaveBalancesCard({ balances, onOpenLedger }: LeaveBalancesCardProps) {
+export function LeaveBalancesCard({ balances, onOpenLedger, precision }: LeaveBalancesCardProps) {
   const [showAll, setShowAll] = useState(false);
 
   const visibleBalances = showAll ? balances : balances.slice(0, DEFAULT_VISIBLE_COUNT);
@@ -82,7 +85,8 @@ export function LeaveBalancesCard({ balances, onOpenLedger }: LeaveBalancesCardP
 
                   {b.isTracked && b.totalDays !== null ? (
                     <span className="ess-leave-balance-fraction">
-                      {avail}d <span>/ {b.totalDays}d left</span>
+                      {formatBalance(avail, precision)}d{' '}
+                      <span>/ {formatBalance(b.totalDays, precision)}d left</span>
                     </span>
                   ) : (
                     <span className="ess-leave-balance-fraction">

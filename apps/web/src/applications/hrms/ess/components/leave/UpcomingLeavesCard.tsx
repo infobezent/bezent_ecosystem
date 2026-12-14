@@ -22,7 +22,13 @@ export function UpcomingLeavesCard({ requests, onSelectRequest }: UpcomingLeaves
   const today = todayIsoDate();
 
   const upcoming = requests
-    .filter((r) => (r.status === 'approved' || r.status === 'pending') && r.endDate >= today)
+    .filter(
+      (r) =>
+        (r.status === 'approved' ||
+          r.status === 'cancellation_pending' ||
+          r.status === 'pending') &&
+        r.endDate >= today,
+    )
     .sort((a, b) => a.startDate.localeCompare(b.startDate))
     .slice(0, 5);
 

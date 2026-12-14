@@ -92,6 +92,8 @@ export class LeaveTypesService {
   ): Promise<string | null> {
     if (value === undefined) return existing;
     if (value === null || value === '') return null;
+    // Keeping the workflow already on the type is allowed even if it has since been switched off.
+    if (value === existing) return existing;
     if (typeof value !== 'string') throw new BadRequestError('Workflow must be a workflow id.');
     const workflow = await this.workflows.findWorkflow(tenantId, companyId, value);
     if (!workflow || !workflow.isActive) {

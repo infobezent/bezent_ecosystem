@@ -433,6 +433,15 @@ export class EmployeeService {
     if (now - (this.lastActivationSweep.get(key) ?? 0) < throttleMs) return 0;
     this.lastActivationSweep.set(key, now);
 
+    // Probation policy: auto-confirm employees whose probation has ended.
+    try {
+      const { EmployeeActionService } =
+        await import('../../employee-administration/service/employeeAction.service.js');
+      await new EmployeeActionService().autoConfirmDueProbations(tenantId, companyId);
+    } catch {
+      // never block the directory on the sweep
+    }
+
     const general = await workforceSettingsService.getGeneralSettings(tenantId, companyId);
     const timing = general.activationTiming ?? 'instant';
     if (timing === 'manual') return 0;

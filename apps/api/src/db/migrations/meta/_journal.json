@@ -463,6 +463,13 @@
       "when": 1796987950391,
       "tag": "0065_fine_iceman",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "5",
+      "when": 1797100000000,
+      "tag": "0066_workforce_numbering_period",
+      "breakpoints": true
     }
   ]
 }

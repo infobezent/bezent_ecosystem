@@ -114,7 +114,10 @@ export function EssLeaveCalendarPage({
 
   const activeRequests = useMemo(
     () =>
-      (workspace?.requests ?? []).filter((r) => r.status === 'approved' || r.status === 'pending'),
+      (workspace?.requests ?? []).filter(
+        (r) =>
+          r.status === 'approved' || r.status === 'cancellation_pending' || r.status === 'pending',
+      ),
     [workspace?.requests],
   );
 
@@ -128,7 +131,7 @@ export function EssLeaveCalendarPage({
     let pending = 0;
     for (const req of activeRequests) {
       if (req.endDate >= monthStart && req.startDate <= monthEnd) {
-        if (req.status === 'approved') approved += 1;
+        if (req.status === 'approved' || req.status === 'cancellation_pending') approved += 1;
         else if (req.status === 'pending') pending += 1;
       }
     }
@@ -168,7 +171,8 @@ export function EssLeaveCalendarPage({
   const selectedDayLeaves = useMemo(
     () =>
       activeRequests.filter((r) => {
-        if (r.status === 'approved' && !showApproved) return false;
+        if ((r.status === 'approved' || r.status === 'cancellation_pending') && !showApproved)
+          return false;
         if (r.status === 'pending' && !showPending) return false;
         return r.startDate <= selectedIso && r.endDate >= selectedIso;
       }),
@@ -322,7 +326,11 @@ export function EssLeaveCalendarPage({
               const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
               const dayHolidays = showHoliday ? (holidayMap.get(cell.iso) ?? []) : [];
               const dayLeaves = activeRequests.filter((r) => {
-                if (r.status === 'approved' && !showApproved) return false;
+                if (
+                  (r.status === 'approved' || r.status === 'cancellation_pending') &&
+                  !showApproved
+                )
+                  return false;
                 if (r.status === 'pending' && !showPending) return false;
                 return r.startDate <= cell.iso && r.endDate >= cell.iso;
               });
@@ -374,7 +382,7 @@ export function EssLeaveCalendarPage({
                         key={`${cell.iso}-${req.id}`}
                         type="button"
                         className={`ess-leave-cal-pill ${
-                          req.status === 'approved'
+                          req.status === 'approved' || req.status === 'cancellation_pending'
                             ? 'ess-leave-cal-pill--approved'
                             : 'ess-leave-cal-pill--pending'
                         }`}
@@ -401,7 +409,7 @@ export function EssLeaveCalendarPage({
                         <span
                           key={`dot-${cell.iso}-${req.id}`}
                           className={`ess-leave-cal-dot ${
-                            req.status === 'approved'
+                            req.status === 'approved' || req.status === 'cancellation_pending'
                               ? 'ess-leave-cal-dot--approved'
                               : 'ess-leave-cal-dot--pending'
                           }`}
@@ -443,7 +451,7 @@ export function EssLeaveCalendarPage({
                     key={`agenda-${selectedIso}-${req.id}`}
                     type="button"
                     className={`ess-leave-cal-pill ${
-                      req.status === 'approved'
+                      req.status === 'approved' || req.status === 'cancellation_pending'
                         ? 'ess-leave-cal-pill--approved'
                         : 'ess-leave-cal-pill--pending'
                     }`}
@@ -467,6 +475,7 @@ export function EssLeaveCalendarPage({
           setPrefillDate(null);
         }}
         balances={workspace.balances}
+        precision={workspace.balancePrecision}
         existingRequests={workspace.requests}
         holidays={workspace.holidays}
         onSuccess={load}

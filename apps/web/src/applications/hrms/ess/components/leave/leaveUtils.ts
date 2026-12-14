@@ -10,6 +10,7 @@ export function toneOf(token: string): BadgeTone {
 }
 
 export function statusBadgeVariant(status: EssLeaveRequest['status']): BadgeTone {
+  if (status === 'cancellation_pending') return 'warning';
   switch (status) {
     case 'approved':
       return 'success';
@@ -23,7 +24,8 @@ export function statusBadgeVariant(status: EssLeaveRequest['status']): BadgeTone
 }
 
 export function capitalise(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  const words = s.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function formatShortDate(iso: string): string {
@@ -96,14 +98,25 @@ export function findOverlappingRequest(
   startDate: string,
   endDate: string,
   requests: EssLeaveRequest[],
+  session: EssHalfDaySession | null = null,
 ): EssLeaveRequest | null {
+  // A first half and a second half on the same date do not clash.
+  const otherHalf = (r: EssLeaveRequest) =>
+    Boolean(session && r.session) &&
+    r.session !== session &&
+    startDate === endDate &&
+    r.startDate === startDate &&
+    r.endDate === endDate;
   if (!startDate || !endDate || endDate < startDate) return null;
   return (
     requests.find(
       (r) =>
-        (r.status === 'pending' || r.status === 'approved') &&
+        (r.status === 'pending' ||
+          r.status === 'approved' ||
+          r.status === 'cancellation_pending') &&
         r.startDate <= endDate &&
-        r.endDate >= startDate,
+        r.endDate >= startDate &&
+        !otherHalf(r),
     ) ?? null
   );
 }

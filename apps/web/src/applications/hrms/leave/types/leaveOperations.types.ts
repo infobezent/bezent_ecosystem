@@ -1,3 +1,4 @@
+import type { BalancePrecision } from '../../settings/leave/types/settings.types';
 export type LeaveRequestStatus =
   'pending' | 'approved' | 'rejected' | 'cancelled' | 'cancellation_pending';
 
@@ -190,6 +191,7 @@ export interface EmployeeLeaveBalance {
 }
 
 export interface EmployeeLeaveWorkspace {
+  balancePrecision?: BalancePrecision;
   balances: EmployeeLeaveBalance[];
 }
 
@@ -256,6 +258,7 @@ export interface BalanceCell {
 }
 
 export interface BalanceRegister {
+  balancePrecision?: BalancePrecision;
   cycle: { start: string; end: string; label: string };
   leaveTypes: Array<{ id: string; name: string; code: string; colorToken: string }>;
   rows: Array<{ employee: CalendarEmployee; balances: Record<string, BalanceCell> }>;
@@ -286,6 +289,7 @@ export interface LedgerEntry {
 }
 
 export interface EmployeeLedger {
+  balancePrecision?: BalancePrecision;
   employee: CalendarEmployee;
   cycle: { start: string; end: string; label: string };
   balances: Array<
@@ -333,6 +337,7 @@ export interface HolidayCalendarView {
 }
 
 export interface YearEndView {
+  balancePrecision?: BalancePrecision;
   cycle: { start: string; end: string; label: string };
   nextCycle: { start: string; end: string; label: string };
   alreadyClosed: boolean;

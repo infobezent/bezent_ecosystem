@@ -1221,7 +1221,7 @@ export class AttendanceRepository {
         and(
           eq(employeeLeaveRequests.tenantId, tenantId),
           eq(employeeLeaveRequests.companyId, companyId),
-          eq(employeeLeaveRequests.status, 'approved'),
+          inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
           lte(employeeLeaveRequests.startDate, filter.date),
           gte(employeeLeaveRequests.endDate, filter.date),
         ),
@@ -3695,7 +3695,7 @@ export class AttendanceRepository {
           eq(employeeLeaveRequests.tenantId, tenantId),
           eq(employeeLeaveRequests.companyId, companyId),
           eq(employeeLeaveRequests.employeeId, employeeId),
-          eq(employeeLeaveRequests.status, 'approved'),
+          inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
           lte(employeeLeaveRequests.startDate, endDate),
           gte(employeeLeaveRequests.endDate, startDate),
         ),

@@ -173,7 +173,9 @@ export class LeaveHolidaysRepository {
 
   async createCalendar(record: NewHolidayCalendarRecord, locationIds: string[]): Promise<void> {
     await getDb().transaction(async (tx) => {
-      if (record.isDefault) await this.clearDefault(tx, record.companyId, record.year, record.id);
+      // A draft never takes the default away from the calendar employees are using.
+      if (record.isDefault && record.status === 'published')
+        await this.clearDefault(tx, record.companyId, record.year, record.id);
       await tx.insert(holidayCalendars).values(record);
       await this.replaceLocations(tx, record, locationIds);
     });
@@ -185,7 +187,8 @@ export class LeaveHolidaysRepository {
     locationIds?: string[],
   ): Promise<void> {
     await getDb().transaction(async (tx) => {
-      if (patch.isDefault)
+      const published = (patch.status ?? calendar.status) === 'published';
+      if (published && (patch.isDefault ?? calendar.isDefault))
         await this.clearDefault(tx, calendar.companyId, calendar.year, calendar.id);
       await tx
         .update(holidayCalendars)

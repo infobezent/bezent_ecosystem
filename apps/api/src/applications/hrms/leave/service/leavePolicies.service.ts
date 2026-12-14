@@ -130,6 +130,8 @@ export class LeavePoliciesService {
     subject: PolicyResolutionSubject,
     date?: string,
   ): Promise<LeavePolicyView | null> {
+    const ineligible = (await this.repo.findBenefitIneligibleTypes?.(tenantId, companyId)) ?? [];
+    if (subject.employmentType && ineligible.includes(subject.employmentType)) return null;
     const onDate = date ?? (await this.companyToday(tenantId, companyId));
     const candidates = await this.repo.findPoliciesInForceOn(tenantId, companyId, onDate);
     const picked = selectPolicyForEmployee(candidates, subject);

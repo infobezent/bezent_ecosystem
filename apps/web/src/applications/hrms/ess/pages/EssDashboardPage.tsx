@@ -1,3 +1,4 @@
+import { formatBalance } from '../../leave/components/leaveDisplay';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Page, Alert, LoadingState, EmptyState, Modal } from '../../../../design-system/components';
@@ -625,18 +626,26 @@ export function EssDashboardPage() {
                     <div className="ess-leave-ring-center">
                       <span className="ess-leave-ring-avail">
                         {bal.availableDays !== null
-                          ? String(bal.availableDays).padStart(2, '0')
+                          ? formatBalance(bal.availableDays, data.leaveBalancePrecision).padStart(
+                              2,
+                              '0',
+                            )
                           : '∞'}
                       </span>
                       <span className="ess-leave-ring-total">
-                        {bal.totalDays !== null ? String(bal.totalDays).padStart(2, '0') : '∞'}
+                        {bal.totalDays !== null
+                          ? formatBalance(bal.totalDays, data.leaveBalancePrecision).padStart(
+                              2,
+                              '0',
+                            )
+                          : '∞'}
                       </span>
                     </div>
                   </div>
                   <div className="ess-leave-ring-name">{bal.leaveTypeName}</div>
                   <div className="ess-leave-ring-sub">
                     {bal.totalDays !== null
-                      ? `${bal.availableDays ?? 0} / ${bal.totalDays} Days remaining`
+                      ? `${formatBalance(bal.availableDays ?? 0, data.leaveBalancePrecision)} / ${formatBalance(bal.totalDays, data.leaveBalancePrecision)} Days remaining`
                       : 'Unlimited'}
                   </div>
                 </div>

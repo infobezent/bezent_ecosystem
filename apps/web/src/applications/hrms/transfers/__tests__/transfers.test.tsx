@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { TransfersPage } from '../pages/TransfersPage';
@@ -148,6 +148,7 @@ describe('TransfersTable', () => {
         onRetry={noop}
         onOpenAction={noop}
         onApplyAction={noop}
+        onApproveRelease={vi.fn()}
         onCancelAction={noop}
         onOpenEmployee={noop}
       />,
@@ -171,6 +172,7 @@ describe('TransfersTable', () => {
         onRetry={noop}
         onOpenAction={noop}
         onApplyAction={noop}
+        onApproveRelease={vi.fn()}
         onCancelAction={noop}
         onOpenEmployee={noop}
       />,
@@ -193,6 +195,7 @@ describe('TransfersTable', () => {
         onRetry={noop}
         onOpenAction={noop}
         onApplyAction={noop}
+        onApproveRelease={vi.fn()}
         onCancelAction={noop}
         onOpenEmployee={noop}
       />,
@@ -217,6 +220,7 @@ describe('TransfersTable', () => {
         onRetry={noop}
         onOpenAction={noop}
         onApplyAction={noop}
+        onApproveRelease={vi.fn()}
         onCancelAction={noop}
         onOpenEmployee={noop}
       />,
@@ -235,6 +239,7 @@ describe('TransfersTable', () => {
         onRetry={noop}
         onOpenAction={noop}
         onApplyAction={noop}
+        onApproveRelease={vi.fn()}
         onCancelAction={noop}
         onOpenEmployee={noop}
       />,
