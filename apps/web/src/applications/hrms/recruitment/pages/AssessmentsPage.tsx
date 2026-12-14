@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -12,9 +12,17 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { INITIAL_ASSESSMENTS } from '../data/mockAssessments';
-import { INITIAL_CANDIDATES } from '../data/mockCandidates';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import {
+  fetchAssessments,
+  assignAssessment,
+  gradeAssessment,
+  fetchCandidates,
+  fetchJobRequisitions,
+  adaptCandidateToFrontend,
+  adaptRequisitionToJobOpening,
+} from '../api';
+import type { Candidate } from '../types/candidate';
+import type { JobOpening } from '../types/jobOpening';
 import type { AssessmentAssignment, AssessmentDecision, AssessmentType } from '../types/assessment';
 import { AssessmentMetrics } from '../components/AssessmentMetrics';
 import { AssessmentsTable } from '../components/AssessmentsTable';
@@ -22,10 +30,23 @@ import { AssessmentDetailModal } from '../components/AssessmentDetailModal';
 import { AssignAssessmentModal } from '../components/AssignAssessmentModal';
 import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
-export function AssessmentsPage() {
+export interface AssessmentsPageProps {
+  initialAssessments?: AssessmentAssignment[];
+  initialCandidates?: Candidate[];
+  initialJobs?: JobOpening[];
+}
+
+export function AssessmentsPage({
+  initialAssessments,
+  initialCandidates,
+  initialJobs,
+}: AssessmentsPageProps = {}) {
   const toast = useToast();
-  // State
-  const [assessments, setAssessments] = useState<AssessmentAssignment[]>(INITIAL_ASSESSMENTS);
+  const [assessments, setAssessments] = useState<AssessmentAssignment[]>(initialAssessments ?? []);
+  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
+  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialAssessments);
+  const [error, setError] = useState<string | null>(null);
   const [tabFilter, setTabFilter] = useState<
     'all' | 'in_progress' | 'under_review' | 'passed' | 'failed'
   >('all');
@@ -37,6 +58,31 @@ export function AssessmentsPage() {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isGradingMode, setIsGradingMode] = useState(false);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
+
+  const loadAssessmentsData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [asmtData, candsRes, reqsRes] = await Promise.all([
+        fetchAssessments(),
+        fetchCandidates({ limit: 100 }),
+        fetchJobRequisitions({ limit: 100 }),
+      ]);
+      setAssessments(asmtData);
+      setCandidates(candsRes.items.map((c) => adaptCandidateToFrontend(c)));
+      setJobs(reqsRes.items.map((r) => adaptRequisitionToJobOpening(r)));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load assessments');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!initialAssessments) {
+      void loadAssessmentsData();
+    }
+  }, [initialAssessments, loadAssessmentsData]);
 
   // Tab Counts
   const counts = useMemo(() => {
@@ -125,36 +171,44 @@ export function AssessmentsPage() {
     setIsDetailOpen(true);
   };
 
-  const handleSaveGrade = (
+  const handleSaveGrade = async (
     assessmentId: string,
     score: number,
     decision: AssessmentDecision,
     feedback: string,
   ) => {
-    setAssessments((prev) =>
-      prev.map((a) =>
-        a.id === assessmentId
-          ? {
-              ...a,
-              status: 'evaluated',
-              score,
-              decision,
-              evaluatorFeedback: feedback,
-              evaluatedDate: new Date().toISOString().slice(0, 10),
-            }
-          : a,
-      ),
-    );
-    toast.success(
-      `Successfully graded assessment for ${selectedAssessment?.candidateName}! Score: ${score}/100 (${decision.toUpperCase()})`,
-    );
+    try {
+      const updated = await gradeAssessment(assessmentId, { score, decision, feedback });
+      setAssessments((prev) => prev.map((a) => (a.id === assessmentId ? updated : a)));
+      toast.success(
+        `Successfully graded assessment for ${updated.candidateName}! Score: ${score}/100 (${decision.toUpperCase()})`,
+      );
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to grade assessment');
+    }
   };
 
-  const handleAssignNew = (newAssignment: AssessmentAssignment) => {
-    setAssessments((prev) => [newAssignment, ...prev]);
-    toast.success(
-      `Assigned "${newAssignment.title}" to ${newAssignment.candidateName} (Due: ${newAssignment.dueDate}).`,
-    );
+  const handleAssignNew = async (newAssignment: AssessmentAssignment) => {
+    try {
+      const created = await assignAssessment({
+        candidateId: newAssignment.candidateId,
+        jobRequisitionId: newAssignment.jobId || undefined,
+        title: newAssignment.title,
+        type: newAssignment.type,
+        platform: newAssignment.platform,
+        testLink: newAssignment.testLink,
+        dueDate: newAssignment.dueDate,
+        evaluatorName: newAssignment.evaluatorName,
+        evaluatorRole: newAssignment.evaluatorRole,
+        maxScore: newAssignment.maxScore,
+      });
+      setAssessments((prev) => [created, ...prev]);
+      toast.success(
+        `Assigned "${created.title}" to ${created.candidateName} (Due: ${created.dueDate}).`,
+      );
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to assign assessment');
+    }
   };
 
   return (
@@ -162,10 +216,16 @@ export function AssessmentsPage() {
       <PageHeader title="Assessments" actions={<RecruitmentSectionTabs group="evaluation" />} />
 
       <Stack gap="lg">
-        <Alert variant="info" title="Preview data">
-          This page is showing sample assessment assignments and is not yet connected to live
-          records.
-        </Alert>
+        {error && (
+          <Alert variant="danger">
+            <Inline justify="between" align="center" className="w-full">
+              <span>{error}</span>
+              <Button size="sm" variant="secondary" onClick={() => void loadAssessmentsData()}>
+                Retry
+              </Button>
+            </Inline>
+          </Alert>
+        )}
 
         {/* 1. Metrics Banner */}
         <AssessmentMetrics assessments={assessments} />
@@ -239,7 +299,7 @@ export function AssessmentsPage() {
                 onChange={(e) => setJobFilter(e.target.value)}
                 options={[
                   { value: 'all', label: 'All Job Requisitions' },
-                  ...INITIAL_JOB_OPENINGS.map((j) => ({
+                  ...jobs.map((j) => ({
                     value: j.id,
                     label: `${j.title} (${j.jobCode})`,
                   })),
@@ -283,6 +343,7 @@ export function AssessmentsPage() {
         {/* 3. Table */}
         <AssessmentsTable
           assessments={filteredAssessments}
+          loading={isLoading}
           onSelectAssessment={handleSelectAssessment}
           onGradeAssessment={handleGradeAssessment}
         />
@@ -305,7 +366,7 @@ export function AssessmentsPage() {
         isOpen={isAssignOpen}
         onClose={() => setIsAssignOpen(false)}
         onAssign={handleAssignNew}
-        candidates={INITIAL_CANDIDATES}
+        candidates={candidates}
       />
     </Page>
   );

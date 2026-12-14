@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -12,8 +12,14 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { INITIAL_TALENT_PROFILES } from '../data/mockTalentPool';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import {
+  fetchTalentPool,
+  reEngageTalentProfile,
+  addTalentTouchpoint,
+  fetchJobRequisitions,
+  adaptRequisitionToJobOpening,
+} from '../api';
+import type { JobOpening } from '../types/jobOpening';
 import type { EngagementTouchpoint, ReEngageInput, TalentProfile } from '../types/talentPool';
 import { TalentMetrics } from '../components/TalentMetrics';
 import { TalentTable } from '../components/TalentTable';
@@ -21,9 +27,17 @@ import { TalentProfileModal } from '../components/TalentProfileModal';
 import { ReEngageModal } from '../components/ReEngageModal';
 import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 
-export function TalentPoolPage() {
+export interface TalentPoolPageProps {
+  initialTalent?: TalentProfile[];
+  initialJobs?: JobOpening[];
+}
+
+export function TalentPoolPage({ initialTalent, initialJobs }: TalentPoolPageProps = {}) {
   const toast = useToast();
-  const [talent, setTalent] = useState<TalentProfile[]>(INITIAL_TALENT_PROFILES);
+  const [talent, setTalent] = useState<TalentProfile[]>(initialTalent ?? []);
+  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialTalent);
+  const [error, setError] = useState<string | null>(null);
   const [tabFilter, setTabFilter] = useState<
     'all' | 'silver_medalists' | 'available' | 'consent_due'
   >('all');
@@ -34,6 +48,29 @@ export function TalentPoolPage() {
   const [selectedProfile, setSelectedProfile] = useState<TalentProfile | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isReEngageOpen, setIsReEngageOpen] = useState(false);
+
+  const loadTalentData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [talentData, reqsRes] = await Promise.all([
+        fetchTalentPool(),
+        fetchJobRequisitions({ limit: 100 }),
+      ]);
+      setTalent(talentData);
+      setJobs(reqsRes.items.map((r) => adaptRequisitionToJobOpening(r)));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load talent pool');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!initialTalent) {
+      void loadTalentData();
+    }
+  }, [initialTalent, loadTalentData]);
 
   // Counts
   const counts = useMemo(() => {
@@ -89,41 +126,30 @@ export function TalentPoolPage() {
     setIsReEngageOpen(true);
   };
 
-  const handleConfirmReEngage = (input: ReEngageInput) => {
-    setTalent((prev) =>
-      prev.map((t) => {
-        if (t.id !== input.talentId) return t;
-        const newTouchpoint: EngagementTouchpoint = {
-          id: `eng-${Date.now()}`,
-          date: new Date().toISOString().slice(0, 10),
-          type: input.outreachChannel === 'phone' ? 'call' : 'email',
-          summary: `Re-engaged into active pipeline (${input.fastTrackStage} stage). Outreach message sent.`,
-          contactedBy: 'Talent Acquisition Team',
-        };
-        return {
-          ...t,
-          status: 're_engaged',
-          engagementHistory: [newTouchpoint, ...t.engagementHistory],
-        };
-      }),
-    );
-
-    const job = INITIAL_JOB_OPENINGS.find((j) => j.id === input.targetJobId);
-    toast.success(
-      `Successfully re-engaged ${selectedProfile?.fullName} into ${job?.title || 'requisition'} at ${input.fastTrackStage} stage!`,
-    );
+  const handleConfirmReEngage = async (input: ReEngageInput) => {
+    try {
+      const updated = await reEngageTalentProfile(input);
+      setTalent((prev) => prev.map((t) => (t.id === input.talentId ? updated : t)));
+      const job = jobs.find((j) => j.id === input.targetJobId);
+      toast.success(
+        `Successfully re-engaged ${updated.fullName} into ${job?.title || 'requisition'} at ${input.fastTrackStage} stage!`,
+      );
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to re-engage talent');
+    }
   };
 
-  const handleAddTouchpoint = (talentId: string, touchpoint: EngagementTouchpoint) => {
-    setTalent((prev) =>
-      prev.map((t) => {
-        if (t.id !== talentId) return t;
-        return {
-          ...t,
-          engagementHistory: [touchpoint, ...t.engagementHistory],
-        };
-      }),
-    );
+  const handleAddTouchpoint = async (talentId: string, touchpoint: EngagementTouchpoint) => {
+    try {
+      const apiType = touchpoint.type === 'invitation' ? 'email' : touchpoint.type;
+      const updated = await addTalentTouchpoint(talentId, {
+        type: apiType,
+        summary: touchpoint.summary,
+      });
+      setTalent((prev) => prev.map((t) => (t.id === talentId ? updated : t)));
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to log touchpoint');
+    }
   };
 
   const tabItems = useMemo(
@@ -144,9 +170,16 @@ export function TalentPoolPage() {
       />
 
       <Stack gap="lg">
-        <Alert variant="info" title="Preview data">
-          This page is showing sample talent profiles and is not yet connected to live records.
-        </Alert>
+        {error && (
+          <Alert variant="danger">
+            <Inline justify="between" align="center" className="w-full">
+              <span>{error}</span>
+              <Button size="sm" variant="secondary" onClick={() => void loadTalentData()}>
+                Retry
+              </Button>
+            </Inline>
+          </Alert>
+        )}
 
         {/* 1. Metrics */}
         <TalentMetrics talent={talent} />
@@ -240,6 +273,7 @@ export function TalentPoolPage() {
         {/* 3. Table */}
         <TalentTable
           talent={filteredTalent}
+          loading={isLoading}
           onSelectTalent={handleSelectProfile}
           onReEngage={handleReEngageClick}
         />
@@ -266,7 +300,7 @@ export function TalentPoolPage() {
           setSelectedProfile(null);
         }}
         onConfirmReEngage={handleConfirmReEngage}
-        jobOpenings={INITIAL_JOB_OPENINGS}
+        jobOpenings={jobs}
       />
     </Page>
   );

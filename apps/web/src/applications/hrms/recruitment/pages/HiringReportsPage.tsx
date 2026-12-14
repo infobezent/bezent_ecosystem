@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -12,34 +12,117 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import {
-  INITIAL_HIRING_KPIS,
-  INITIAL_RECRUITER_WORKLOAD,
-  INITIAL_SOURCE_EFFECTIVENESS,
-  INITIAL_STAGE_FUNNEL,
-} from '../data/mockReports';
+import { fetchHiringReports, type HiringReportsData } from '../api';
+import type {
+  HiringKpiSummary,
+  RecruiterWorkloadItem,
+  SourceEffectivenessItem,
+  StageConversionStep,
+} from '../types/report';
 import { HiringKpiCards } from '../components/HiringKpiCards';
 import { SourceEffectivenessCard } from '../components/SourceEffectivenessCard';
 import { StageConversionFunnel } from '../components/StageConversionFunnel';
 import { RecruiterWorkloadTable } from '../components/RecruiterWorkloadTable';
 
-export function HiringReportsPage() {
+export interface HiringReportsPageProps {
+  initialKpis?: HiringKpiSummary;
+  initialSources?: SourceEffectivenessItem[];
+  initialFunnel?: StageConversionStep[];
+  initialWorkload?: RecruiterWorkloadItem[];
+}
+
+export function HiringReportsPage({
+  initialKpis,
+  initialSources,
+  initialFunnel,
+  initialWorkload,
+}: HiringReportsPageProps = {}) {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<'all' | 'sources' | 'funnel' | 'workload'>('all');
   const [period, setPeriod] = useState('q4_fy26');
   const [deptFilter, setDeptFilter] = useState('all');
+  const [reportData, setReportData] = useState<HiringReportsData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadReports = useCallback(async () => {
+    setError(null);
+    try {
+      const data = await fetchHiringReports();
+      setReportData(data);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load hiring reports');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!initialKpis) {
+      void loadReports();
+    }
+  }, [initialKpis, loadReports]);
+
+  const kpis: HiringKpiSummary = useMemo(() => {
+    if (initialKpis) return initialKpis;
+    const s = reportData?.summary;
+    return {
+      avgTimeToHireDays: 0,
+      avgTimeToFillDays: 0,
+      offerAcceptanceRate: s?.offerAcceptanceRate ?? 0,
+      totalHiresThisQuarter: s?.totalHired ?? 0,
+      costPerHireInr: 0,
+      qualityOfHireScore: 0,
+    };
+  }, [initialKpis, reportData]);
+
+  const sources: SourceEffectivenessItem[] = useMemo(() => {
+    if (initialSources) return initialSources;
+    return (reportData?.sourceEffectiveness ?? []).map((s) => ({
+      source: s.source,
+      channel: s.source.replace(/_/g, ' '),
+      candidatesCount: s.applicants,
+      interviewedCount: s.interviews,
+      offeredCount: 0,
+      hiredCount: s.hired,
+      conversionRate: s.hireRate,
+      avgDaysToHire: 0,
+    }));
+  }, [initialSources, reportData]);
+
+  const funnel: StageConversionStep[] = useMemo(() => {
+    if (initialFunnel) return initialFunnel;
+    return (reportData?.stageFunnel ?? []).map((f) => ({
+      stageId: f.code,
+      stageName: f.stage,
+      count: f.count,
+      conversionFromPrevious: f.conversionRate,
+      avgStageDays: 0,
+    }));
+  }, [initialFunnel, reportData]);
+
+  const workload: RecruiterWorkloadItem[] = useMemo(() => {
+    if (initialWorkload) return initialWorkload;
+    return (reportData?.recruiterWorkload ?? []).map((w, idx) => ({
+      id: `rec-${idx}`,
+      name: w.recruiter,
+      role: 'Talent Acquisition',
+      email: '',
+      avatarColor: 'blue',
+      activeRequisitions: w.activeReqs,
+      activePipelineCandidates: w.candidates,
+      interviewsFacilitated: 0,
+      offersReleased: w.offersSent,
+      hiresClosed: 0,
+      avgTimeToHireDays: 0,
+    }));
+  }, [initialWorkload, reportData]);
 
   const handleExport = () => {
-    toast.success(
-      'Export generated! Hiring Analytics Report (Q4-FY26-Executive-Summary.csv) ready for download.',
-    );
+    toast.success('Hiring Analytics Report exported.');
   };
 
   return (
     <Page>
       <PageHeader
-        title="Hiring Analytics &amp; Reports"
-        subtitle="Track requisition velocity, sourcing channel ROI, pipeline conversion yield, and recruiter workload."
+        title="Hiring Analytics & Reports"
         actions={
           <Inline gap="sm">
             <Button variant="secondary" onClick={handleExport}>
@@ -53,12 +136,19 @@ export function HiringReportsPage() {
       />
 
       <Stack gap="lg">
-        <Alert variant="info" title="Preview data">
-          This report is showing sample hiring analytics and is not yet connected to live records.
-        </Alert>
+        {error && (
+          <Alert variant="danger">
+            <Inline justify="between" align="center" className="w-full">
+              <span>{error}</span>
+              <Button size="sm" variant="secondary" onClick={() => void loadReports()}>
+                Retry
+              </Button>
+            </Inline>
+          </Alert>
+        )}
 
         {/* 1. Executive KPIs */}
-        <HiringKpiCards kpis={INITIAL_HIRING_KPIS} />
+        <HiringKpiCards kpis={kpis} />
 
         {/* 2. Tabs */}
         <Tabs
@@ -101,23 +191,21 @@ export function HiringReportsPage() {
               />
             </Inline>
 
-            <span className="bezent-text-xs bezent-text-secondary">
-              Updated today at 12:00 PM • Data refreshed from live ATS events
-            </span>
+            <span className="bezent-text-xs bezent-text-secondary">Live ATS metrics</span>
           </Inline>
         </Toolbar>
 
         {/* 4. Tab Content */}
         {(activeTab === 'all' || activeTab === 'sources') && (
-          <SourceEffectivenessCard sources={INITIAL_SOURCE_EFFECTIVENESS} />
+          <SourceEffectivenessCard sources={sources} />
         )}
 
         {(activeTab === 'all' || activeTab === 'funnel') && (
-          <StageConversionFunnel steps={INITIAL_STAGE_FUNNEL} />
+          <StageConversionFunnel steps={funnel} />
         )}
 
         {(activeTab === 'all' || activeTab === 'workload') && (
-          <RecruiterWorkloadTable workload={INITIAL_RECRUITER_WORKLOAD} />
+          <RecruiterWorkloadTable workload={workload} />
         )}
       </Stack>
     </Page>
