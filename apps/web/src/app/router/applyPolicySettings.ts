@@ -8,7 +8,9 @@ import {
   updateLeaveGeneralSettings,
 } from '../../applications/hrms/settings/leave/api/leaveSettingsApi';
 import {
+  fetchAttendancePoliciesList,
   fetchGeneralSettings as fetchAttendanceGeneralSettings,
+  updateAttendancePolicyV1,
   updateGeneralSettings as updateAttendanceGeneralSettings,
 } from '../../applications/hrms/attendance/api/attendanceApi';
 import {
@@ -40,6 +42,39 @@ export async function applyPolicySettings(
       return;
     }
     case 'attendance': {
+      const policies = await fetchAttendancePoliciesList({ scope: 'company' });
+      const targetPolicy = policies.find((p) => p.scope === 'company') ?? policies[0];
+      if (targetPolicy) {
+        const policyPatch: Record<string, unknown> = {};
+        if (typeof patch.fullDayThresholdHours === 'number') {
+          policyPatch.fullDayThresholdHours = patch.fullDayThresholdHours;
+        }
+        if (typeof patch.halfDayThresholdHours === 'number') {
+          policyPatch.halfDayThresholdHours = patch.halfDayThresholdHours;
+        }
+        if (typeof patch.gracePeriodMinutes === 'number') {
+          policyPatch.gracePeriodMinutes = patch.gracePeriodMinutes;
+          if (targetPolicy.classificationRules?.lateArrivalConfig) {
+            policyPatch.classificationRules = {
+              ...targetPolicy.classificationRules,
+              lateArrivalConfig: {
+                ...targetPolicy.classificationRules.lateArrivalConfig,
+                graceMinutes: patch.gracePeriodMinutes,
+              },
+            };
+          }
+        }
+        if (typeof patch.autoRegularizeEnabled === 'boolean') {
+          policyPatch.allowRegularization = patch.autoRegularizeEnabled;
+        }
+        if (typeof patch.regularizationWindowDays === 'number') {
+          policyPatch.regularizationCutoffDays = patch.regularizationWindowDays;
+        }
+        if (Object.keys(policyPatch).length > 0) {
+          await updateAttendancePolicyV1(targetPolicy.id, policyPatch);
+        }
+      }
+
       const current = await fetchAttendanceGeneralSettings();
       const sanitized: Record<string, unknown> = {};
       for (const [k, v] of Object.entries({ ...current, ...patch })) {
