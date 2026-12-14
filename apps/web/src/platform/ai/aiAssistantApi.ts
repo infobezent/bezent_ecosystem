@@ -47,12 +47,20 @@ export interface PolicySettingChange {
   reason: string;
 }
 
+export interface PolicyModuleProposal {
+  module: PolicyTargetModule;
+  moduleLabel: string;
+  summary: string;
+  changes: PolicySettingChange[];
+}
+
 export interface PolicyParseResult {
   module: PolicyTargetModule;
   moduleLabel: string;
   summary: string;
   source: AiAnswerSource;
   changes: PolicySettingChange[];
+  modules?: PolicyModuleProposal[];
 }
 
 export async function parseAiPolicy(payload: {

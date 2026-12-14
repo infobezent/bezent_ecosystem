@@ -16,12 +16,20 @@ export interface PolicySettingChange {
   reason: string;
 }
 
+export interface PolicyModuleProposal {
+  module: PolicyTargetModule;
+  moduleLabel: string;
+  summary: string;
+  changes: PolicySettingChange[];
+}
+
 export interface PolicyParseResult {
   module: PolicyTargetModule;
   moduleLabel: string;
   summary: string;
   source: 'gemini' | 'local';
   changes: PolicySettingChange[];
+  modules?: PolicyModuleProposal[];
 }
 
 interface FieldSpec {
@@ -142,6 +150,13 @@ const MODULE_FIELDS: Record<PolicyTargetModule, readonly FieldSpec[]> = {
       max: 180,
     },
     {
+      key: 'earlyExitGraceMinutes',
+      label: 'Early Exit Grace (Minutes)',
+      type: 'number',
+      min: 0,
+      max: 180,
+    },
+    {
       key: 'halfDayThresholdHours',
       label: 'Half-Day Threshold (Hours)',
       type: 'number',
@@ -169,6 +184,36 @@ const MODULE_FIELDS: Record<PolicyTargetModule, readonly FieldSpec[]> = {
     { key: 'allowManualOverride', label: 'Allow Manual Employee ID Override', type: 'boolean' },
     { key: 'preventIdReuse', label: 'Prevent Employee ID Reuse', type: 'boolean' },
     { key: 'autoProvisionUser', label: 'Auto-Provision User Account', type: 'boolean' },
+    {
+      key: 'defaultProbationDays',
+      label: 'Probation Period (Days)',
+      type: 'number',
+      min: 1,
+      max: 365,
+    },
+    {
+      key: 'confirmationMode',
+      label: 'Confirmation Mode',
+      type: 'string',
+      enumValues: ['manager_review', 'auto_confirm'],
+    },
+    {
+      key: 'autoGenerateLetter',
+      label: 'Auto-Generate Confirmation Letter',
+      type: 'boolean',
+    },
+    {
+      key: 'confirmedNoticeDays',
+      label: 'Notice Period (Days)',
+      type: 'number',
+      min: 0,
+      max: 365,
+    },
+    {
+      key: 'allowNoticeBuyout',
+      label: 'Allow Notice Buyout (Salary in Lieu)',
+      type: 'boolean',
+    },
   ],
 };
 
@@ -406,6 +451,36 @@ function localFallbackParse(module: PolicyTargetModule, text: string): PolicySet
         reason: `Detected employee ID prefix "${prefixMatch[1]}"`,
       });
     }
+    const probMonths = matchNumber([/probation[^.\n]{0,40}?(\d{1,2})\s*months?/i]);
+    const probDays = matchNumber([
+      /(?:final\s*(?:review|appraisal)|probation)[^.\n]{0,40}?(\d{1,3})(?:th|st|nd|rd)?\s*days?/i,
+    ]);
+    if (probDays !== null || probMonths !== null) {
+      const days = probDays ?? probMonths! * 30;
+      changes.push({
+        key: 'defaultProbationDays',
+        label: 'Probation Period (Days)',
+        value: Math.min(365, Math.max(1, days)),
+        reason: `Detected ${days} days probation period`,
+      });
+    }
+    const noticeMonths = matchNumber([/notice\s*period[^.\n]{0,40}?(\d{1,2})\s*months?/i]);
+    if (noticeMonths !== null) {
+      changes.push({
+        key: 'confirmedNoticeDays',
+        label: 'Notice Period (Days)',
+        value: Math.min(365, Math.max(0, noticeMonths * 30)),
+        reason: `Detected ${noticeMonths} months (${noticeMonths * 30} days) notice period`,
+      });
+    }
+    if (/salary\s+in\s+lieu\s+of\s+notice/i.test(lower)) {
+      changes.push({
+        key: 'allowNoticeBuyout',
+        label: 'Allow Notice Buyout (Salary in Lieu)',
+        value: true,
+        reason: 'Policy allows salary in lieu of notice',
+      });
+    }
   }
 
   return changes;
@@ -467,7 +542,7 @@ export class AiPolicyParserService {
         resolvedText = pdfText;
       }
     }
-    let module = detectModule(resolvedText, input.targetModule);
+    const module = detectModule(resolvedText, input.targetModule);
     const fields = MODULE_FIELDS[module];
     const cfg = await this.settings.resolveRuntimeConfig(tenantId, companyId);
 
@@ -478,14 +553,14 @@ export class AiPolicyParserService {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
         const allFieldCatalog = input.targetModule ? { [module]: fields } : MODULE_FIELDS;
         const prompt = [
-          'Extract HR policy configuration values into strict JSON from the provided policy document.',
+          'Extract ALL applicable HR policy configuration values into strict JSON from the provided policy document.',
           input.targetModule
             ? `Target module: "${module}" (${MODULE_LABELS[module]}).`
-            : 'Choose the single best-matching module from: "hiring", "leave", "attendance", "workforce" that has the clearest numeric/rule settings in the document.',
+            : 'Extract settings for EVERY module from ["hiring", "leave", "attendance", "workforce"] that has clear rules/numbers in the document.',
           'Allowed fields per module:',
           JSON.stringify(allFieldCatalog),
-          'Return ONLY valid JSON: { "module": "hiring"|"leave"|"attendance"|"workforce", "summary": string, "changes": [{ "key": string, "value": string|number|boolean, "reason": string }] }.',
-          'Only include fields explicitly supported by the policy text or tables. Do not invent values.',
+          'Return ONLY valid JSON: { "summary": string, "modules": [{ "module": "hiring"|"leave"|"attendance"|"workforce", "summary": string, "changes": [{ "key": string, "value": string|number|boolean, "reason": string }] }] }.',
+          'Only include modules with at least 1 explicitly supported setting. Do not invent values.',
           ...(input.fileBase64
             ? [`Policy file: ${input.fileName ?? 'policy.pdf'}`]
             : [`Policy (${input.fileName ?? 'uploaded text'}):`, resolvedText.slice(0, 20000)]),
@@ -524,42 +599,77 @@ export class AiPolicyParserService {
               module?: string;
               summary?: string;
               changes?: Array<{ key?: string; value?: unknown; reason?: string }>;
+              modules?: Array<{
+                module?: string;
+                summary?: string;
+                changes?: Array<{ key?: string; value?: unknown; reason?: string }>;
+              }>;
             };
-            const chosenModule: PolicyTargetModule =
-              parsed.module === 'hiring' ||
-              parsed.module === 'leave' ||
-              parsed.module === 'attendance' ||
-              parsed.module === 'workforce'
-                ? parsed.module
-                : module;
-            const fieldMap = new Map(MODULE_FIELDS[chosenModule].map((f) => [f.key, f]));
-            const validChanges: PolicySettingChange[] = [];
-            for (const c of parsed.changes ?? []) {
-              if (!c.key) continue;
-              const spec = fieldMap.get(c.key);
-              if (!spec) continue;
-              const coerced = coerceFieldValue(spec, c.value);
-              if (coerced === null) continue;
-              validChanges.push({
-                key: spec.key,
-                label: spec.label,
-                value: coerced,
-                reason:
-                  typeof c.reason === 'string' && c.reason.trim()
-                    ? c.reason.trim()
-                    : 'Extracted from policy',
-              });
+
+            const rawModules =
+              Array.isArray(parsed.modules) && parsed.modules.length > 0
+                ? parsed.modules
+                : [
+                    {
+                      module: parsed.module,
+                      summary: parsed.summary,
+                      changes: parsed.changes,
+                    },
+                  ];
+
+            const validModules: PolicyModuleProposal[] = [];
+            for (const rawMod of rawModules) {
+              const modId = rawMod.module;
+              const targetMod: PolicyTargetModule =
+                modId === 'hiring' ||
+                modId === 'leave' ||
+                modId === 'attendance' ||
+                modId === 'workforce'
+                  ? modId
+                  : module;
+              const fieldMap = new Map(MODULE_FIELDS[targetMod].map((f) => [f.key, f]));
+              const validChanges: PolicySettingChange[] = [];
+              for (const c of rawMod.changes ?? []) {
+                if (!c.key) continue;
+                const spec = fieldMap.get(c.key);
+                if (!spec) continue;
+                const coerced = coerceFieldValue(spec, c.value);
+                if (coerced === null) continue;
+                validChanges.push({
+                  key: spec.key,
+                  label: spec.label,
+                  value: coerced,
+                  reason:
+                    typeof c.reason === 'string' && c.reason.trim()
+                      ? c.reason.trim()
+                      : 'Extracted from policy',
+                });
+              }
+              if (validChanges.length > 0) {
+                validModules.push({
+                  module: targetMod,
+                  moduleLabel: MODULE_LABELS[targetMod],
+                  summary:
+                    typeof rawMod.summary === 'string' && rawMod.summary.trim()
+                      ? rawMod.summary.trim()
+                      : `Extracted ${validChanges.length} setting(s) for ${MODULE_LABELS[targetMod]}.`,
+                  changes: validChanges,
+                });
+              }
             }
-            if (validChanges.length > 0) {
+
+            if (validModules.length > 0) {
+              const primary = validModules[0]!;
               return {
-                module: chosenModule,
-                moduleLabel: MODULE_LABELS[chosenModule],
+                module: primary.module,
+                moduleLabel: primary.moduleLabel,
                 summary:
                   typeof parsed.summary === 'string' && parsed.summary.trim()
                     ? parsed.summary.trim()
-                    : `Extracted ${validChanges.length} setting(s) for ${MODULE_LABELS[chosenModule]}.`,
+                    : `Extracted settings across ${validModules.length} module(s).`,
                 source: 'gemini',
-                changes: validChanges,
+                changes: primary.changes,
+                modules: validModules,
               };
             }
           }
@@ -569,25 +679,32 @@ export class AiPolicyParserService {
       }
     }
 
-    let fallbackChanges = localFallbackParse(module, resolvedText);
-    if (fallbackChanges.length === 0 && !input.targetModule) {
-      for (const candidateMod of ['attendance', 'hiring', 'leave', 'workforce'] as const) {
-        const candidateChanges = localFallbackParse(candidateMod, resolvedText);
-        if (candidateChanges.length > fallbackChanges.length) {
-          module = candidateMod;
-          fallbackChanges = candidateChanges;
-        }
+    const fallbackModules: PolicyModuleProposal[] = [];
+    const modsToCheck: readonly PolicyTargetModule[] = input.targetModule
+      ? [module]
+      : ['attendance', 'workforce', 'leave', 'hiring'];
+    for (const candidateMod of modsToCheck) {
+      const candidateChanges = localFallbackParse(candidateMod, resolvedText);
+      if (candidateChanges.length > 0) {
+        fallbackModules.push({
+          module: candidateMod,
+          moduleLabel: MODULE_LABELS[candidateMod],
+          summary: `Extracted ${candidateChanges.length} setting(s) for ${MODULE_LABELS[candidateMod]}.`,
+          changes: candidateChanges,
+        });
       }
     }
+    const primaryFallback = fallbackModules[0];
     return {
-      module,
-      moduleLabel: MODULE_LABELS[module],
+      module: primaryFallback?.module ?? module,
+      moduleLabel: primaryFallback?.moduleLabel ?? MODULE_LABELS[module],
       summary:
-        fallbackChanges.length > 0
-          ? `Extracted ${fallbackChanges.length} setting(s) for ${MODULE_LABELS[module]}.`
-          : `No matching numeric/rule settings found for ${MODULE_LABELS[module]}. Try including specific days, hours, or percentages.`,
+        fallbackModules.length > 0
+          ? `Extracted settings across ${fallbackModules.length} module(s).`
+          : `No matching numeric/rule settings found. Try including specific days, hours, or percentages.`,
       source: 'local',
-      changes: fallbackChanges,
+      changes: primaryFallback?.changes ?? [],
+      modules: fallbackModules,
     };
   }
 }
