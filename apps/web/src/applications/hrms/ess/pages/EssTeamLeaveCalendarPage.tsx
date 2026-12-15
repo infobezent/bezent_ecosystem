@@ -20,7 +20,17 @@ const MAX_PILLS_PER_DAY = 3;
 const pad = (n: number) => String(n).padStart(2, '0');
 const toIsoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-const isApproved = (e: CalendarEntry) => e.status !== 'pending';
+export const isApproved = (e: CalendarEntry) => e.status !== 'pending';
+
+/** Leave entries that charge time on the given day. */
+export function leavesOnDate(entries: CalendarEntry[], iso: string): CalendarEntry[] {
+  return entries.filter((e) => e.days.some((d) => d.date === iso && d.charged > 0));
+}
+
+/** "Name · Leave type": the type shown is whatever the privacy setting let through. */
+export function entryLabel(entry: CalendarEntry, names: Map<string, { name: string }>): string {
+  return `${names.get(entry.employeeId)?.name ?? 'Team member'} · ${entry.leaveTypeName}`;
+}
 
 /**
  * Monthly calendar of the people who report to the signed-in manager (directly or through
@@ -66,8 +76,7 @@ export function EssTeamLeaveCalendarPage() {
   );
 
   const leavesOn = useCallback(
-    (iso: string) =>
-      (calendar?.entries ?? []).filter((e) => e.days.some((d) => d.date === iso && d.charged > 0)),
+    (iso: string) => leavesOnDate(calendar?.entries ?? [], iso),
     [calendar?.entries],
   );
 
@@ -83,11 +92,7 @@ export function EssTeamLeaveCalendarPage() {
   }, [cursor]);
 
   const monthLabel = cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  const label = (e: CalendarEntry) => {
-    const name = people.get(e.employeeId)?.name ?? 'Team member';
-    return `${name} · ${e.leaveTypeName}`;
-  };
-
+  const label = (e: CalendarEntry) => entryLabel(e, people);
   const selectedEntries = leavesOn(selectedIso);
   const selectedHoliday = dayInfo.get(selectedIso)?.holiday ?? null;
   const selectedLabel = (() => {

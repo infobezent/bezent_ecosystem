@@ -387,6 +387,11 @@ attendanceRouter.post(
   '/hrms/attendance/comp-off/requests',
   attendanceCompOffController.createRequest,
 );
+attendanceRouter.post(
+  '/hrms/attendance/comp-off/grants',
+  requirePermission('hrms.attendance.policy_manage'),
+  attendanceCompOffController.grantCompOff,
+);
 attendanceRouter.get(
   '/hrms/attendance/comp-off/requests/:id',
   attendanceCompOffController.getRequestDetail,
