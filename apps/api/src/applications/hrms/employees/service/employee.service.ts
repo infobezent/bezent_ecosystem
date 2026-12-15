@@ -1,4 +1,4 @@
-import { EmployeeRepository } from '../repository/employee.repository.js';
+import { EmployeeRepository, type DbExecutor } from '../repository/employee.repository.js';
 import { EmployeeProfileService } from './employeeProfile.service.js';
 import { OrganizationRepository } from '../../../../platform/organization/repository/organization.repository.js';
 import {
@@ -337,13 +337,16 @@ export class EmployeeService {
     }
     if (shouldAutoProvision) {
       try {
-        await provisionUserForEmployee(tenantId, companyId, {
+        const bridgeEmp = {
           id: created.id,
           email: validatedDto.email,
           firstName: validatedDto.firstName,
           lastName: validatedDto.lastName ?? null,
           userId: created.userId,
-        });
+        };
+        await (tx
+          ? provisionUserForEmployee(tenantId, companyId, bridgeEmp, tx as DbExecutor)
+          : provisionUserForEmployee(tenantId, companyId, bridgeEmp));
       } catch (err) {
         console.warn(
           `[auth:bridge] Failed to auto-provision user for employee ${validatedDto.email}:`,
@@ -378,7 +381,9 @@ export class EmployeeService {
     );
 
     // 6. Return full detailed representation
-    const fullDetails = await this.repo.getById(tenantId, companyId, created.id);
+    const fullDetails = await (tx
+      ? this.repo.getById(tenantId, companyId, created.id, tx as DbExecutor)
+      : this.repo.getById(tenantId, companyId, created.id));
     if (!fullDetails) {
       throw new Error('Failed to load created employee details');
     }

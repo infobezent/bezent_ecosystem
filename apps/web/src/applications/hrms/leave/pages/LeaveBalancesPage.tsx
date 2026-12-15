@@ -35,6 +35,7 @@ import type { BalanceRegister } from '../types/leaveOperations.types';
 import { initialsOf } from '../components/leaveDisplay';
 import { BalanceLedgerDrawer } from '../components/BalanceLedgerDrawer';
 import { AdjustBalanceModal } from '../components/AdjustBalanceModal';
+import { LeaveFilterPopover } from '../components/LeaveFilterPopover';
 
 type Option = { id: string; name: string };
 const PAGE_SIZE = 25;
@@ -200,29 +201,40 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
                 aria-label="Search balances"
               />
 
-              <div className="bezent-filter-anchor">
-                <Button
-                  variant={activeFilterCount > 0 || isFilterOpen ? 'secondary' : 'outline'}
-                  size="md"
-                  shape="rounded"
-                  type="button"
-                  className={activeFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                  onClick={() => setIsFilterOpen((prev) => !prev)}
-                  aria-label={
-                    activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
-                  }
-                  title={
-                    activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
-                  }
-                >
-                  <BezentIcon name="filter" size={16} />
-                  {activeFilterCount > 0 && (
-                    <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
-                      {activeFilterCount}
-                    </span>
-                  )}
-                </Button>
-              </div>
+              <LeaveFilterPopover
+                isOpen={isFilterOpen}
+                onOpenChange={setIsFilterOpen}
+                title="Filter Leave Balances"
+                activeCount={activeFilterCount}
+                hasFilters={hasFilters}
+                onReset={clearFilters}
+              >
+                <Select
+                  label="Department"
+                  aria-label="Department"
+                  value={query.departmentId}
+                  onChange={(e) => update({ departmentId: e.target.value })}
+                  options={[
+                    { value: '', label: 'All departments' },
+                    ...departments.map((d) => ({ value: d.id, label: d.name })),
+                  ]}
+                />
+                <Select
+                  label="Location"
+                  aria-label="Location"
+                  value={query.locationId}
+                  onChange={(e) => update({ locationId: e.target.value })}
+                  options={[
+                    { value: '', label: 'All locations' },
+                    ...locations.map((l) => ({ value: l.id, label: l.name })),
+                  ]}
+                />
+                <Checkbox
+                  label="Negative only"
+                  checked={query.negativeOnly}
+                  onChange={(e) => update({ negativeOnly: e.target.checked })}
+                />
+              </LeaveFilterPopover>
 
               <Button
                 variant="outline"
@@ -283,197 +295,130 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
           </Alert>
         )}
 
-        <div className={`bezent-att-workspace-layout ${isFilterOpen ? 'is-filter-open' : ''}`}>
-          <div className="bezent-att-table-container">
-            <Card padding="none">
-              {loading && !data ? (
-                <LoadingState label="Loading leave balances..." />
-              ) : !data || data.rows.length === 0 ? (
-                <EmptyState
-                  title="No balances to show"
-                  description="No employee matches these filters for the selected leave year."
-                />
-              ) : (
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>Employee</TableHeaderCell>
-                      {data.leaveTypes.map((t) => (
-                        <TableHeaderCell key={t.id} title={t.name}>
-                          {t.code}
-                        </TableHeaderCell>
-                      ))}
-                      <TableHeaderCell>Actions</TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {data.rows.map((row) => (
-                      <TableRow key={row.employee.id}>
-                        <TableCell>
-                          <Inline gap="sm" align="center">
-                            <Avatar initials={initialsOf(row.employee.name)} size="sm" />
+        <Card padding="none">
+          {loading && !data ? (
+            <LoadingState label="Loading leave balances..." />
+          ) : !data || data.rows.length === 0 ? (
+            <EmptyState
+              title="No balances to show"
+              description="No employee matches these filters for the selected leave year."
+            />
+          ) : (
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Employee</TableHeaderCell>
+                  {data.leaveTypes.map((t) => (
+                    <TableHeaderCell key={t.id} title={t.name}>
+                      {t.code}
+                    </TableHeaderCell>
+                  ))}
+                  <TableHeaderCell>Actions</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.rows.map((row) => (
+                  <TableRow key={row.employee.id}>
+                    <TableCell>
+                      <Inline gap="sm" align="center">
+                        <Avatar initials={initialsOf(row.employee.name)} size="sm" />
+                        <Stack gap="none">
+                          <strong>{row.employee.name}</strong>
+                          <CardDescription>
+                            {row.employee.employeeNumber}
+                            {row.employee.departmentName ? ` · ${row.employee.departmentName}` : ''}
+                          </CardDescription>
+                        </Stack>
+                      </Inline>
+                    </TableCell>
+                    {data.leaveTypes.map((t) => {
+                      const cell = row.balances[t.id];
+                      return (
+                        <TableCell
+                          key={t.id}
+                          title={
+                            cell
+                              ? `Entitled ${formatBalance(cell.entitled, data.balancePrecision)} · Used ${cell.used} · Pending ${cell.pending}`
+                              : 'No balance yet this leave year'
+                          }
+                        >
+                          {cell ? (
                             <Stack gap="none">
-                              <strong>{row.employee.name}</strong>
-                              <CardDescription>
-                                {row.employee.employeeNumber}
-                                {row.employee.departmentName
-                                  ? ` · ${row.employee.departmentName}`
-                                  : ''}
-                              </CardDescription>
-                            </Stack>
-                          </Inline>
-                        </TableCell>
-                        {data.leaveTypes.map((t) => {
-                          const cell = row.balances[t.id];
-                          return (
-                            <TableCell
-                              key={t.id}
-                              title={
-                                cell
-                                  ? `Entitled ${formatBalance(cell.entitled, data.balancePrecision)} · Used ${cell.used} · Pending ${cell.pending}`
-                                  : 'No balance yet this leave year'
-                              }
-                            >
-                              {cell ? (
-                                <Stack gap="none">
-                                  <span>
-                                    <Badge variant={cell.available < 0 ? 'danger' : 'neutral'}>
-                                      {formatBalance(cell.available, data.balancePrecision)} /{' '}
-                                      {formatBalance(cell.entitled, data.balancePrecision)}
-                                    </Badge>
-                                  </span>
-                                  {cell.pending > 0 && (
-                                    <CardDescription>{cell.pending} pending</CardDescription>
-                                  )}
-                                </Stack>
-                              ) : (
-                                <CardDescription>—</CardDescription>
+                              <span>
+                                <Badge variant={cell.available < 0 ? 'danger' : 'neutral'}>
+                                  {formatBalance(cell.available, data.balancePrecision)} /{' '}
+                                  {formatBalance(cell.entitled, data.balancePrecision)}
+                                </Badge>
+                              </span>
+                              {cell.pending > 0 && (
+                                <CardDescription>{cell.pending} pending</CardDescription>
                               )}
-                            </TableCell>
-                          );
-                        })}
-                        <TableCell>
-                          <Inline gap="xs">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              type="button"
-                              onClick={() => setLedgerFor(row.employee.id)}
-                            >
-                              Ledger
-                            </Button>
-                            {canAdjust && (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                type="button"
-                                onClick={() => {
-                                  setAdjustFor(row.employee.id);
-                                  setAdjustOpen(true);
-                                }}
-                              >
-                                Adjust
-                              </Button>
-                            )}
-                          </Inline>
+                            </Stack>
+                          ) : (
+                            <CardDescription>—</CardDescription>
+                          )}
                         </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </Card>
-
-            {total > PAGE_SIZE && (
-              <Inline justify="between" align="center">
-                <CardDescription>
-                  Showing {(page - 1) * PAGE_SIZE + 1}–{lastRow} of {total}
-                </CardDescription>
-                <Inline gap="sm">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    disabled={page <= 1 || loading}
-                    onClick={() => setPage((p) => p - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    disabled={lastRow >= total || loading}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Next
-                  </Button>
-                </Inline>
-              </Inline>
-            )}
-          </div>
-
-          {isFilterOpen && (
-            <aside className="bezent-att-filter-drawer" aria-label="Filter Leave Balances">
-              <div className="bezent-att-filter-drawer__header">
-                <div className="bezent-att-filter-drawer__title">
-                  <BezentIcon name="filter" size={15} />
-                  <span>Filter Leave Balances</span>
-                </div>
-                <Inline gap="xs" align="center">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    onClick={clearFilters}
-                    disabled={!hasFilters}
-                  >
-                    Reset
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    onClick={() => setIsFilterOpen(false)}
-                    aria-label="Close filters"
-                  >
-                    <BezentIcon name="close" size={15} />
-                  </Button>
-                </Inline>
-              </div>
-
-              <div className="bezent-att-filter-drawer__body">
-                <Stack gap="md">
-                  <Select
-                    label="Department"
-                    aria-label="Department"
-                    value={query.departmentId}
-                    onChange={(e) => update({ departmentId: e.target.value })}
-                    options={[
-                      { value: '', label: 'All departments' },
-                      ...departments.map((d) => ({ value: d.id, label: d.name })),
-                    ]}
-                  />
-                  <Select
-                    label="Location"
-                    aria-label="Location"
-                    value={query.locationId}
-                    onChange={(e) => update({ locationId: e.target.value })}
-                    options={[
-                      { value: '', label: 'All locations' },
-                      ...locations.map((l) => ({ value: l.id, label: l.name })),
-                    ]}
-                  />
-                  <Checkbox
-                    label="Negative only"
-                    checked={query.negativeOnly}
-                    onChange={(e) => update({ negativeOnly: e.target.checked })}
-                  />
-                </Stack>
-              </div>
-            </aside>
+                      );
+                    })}
+                    <TableCell>
+                      <Inline gap="xs">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          type="button"
+                          onClick={() => setLedgerFor(row.employee.id)}
+                        >
+                          Ledger
+                        </Button>
+                        {canAdjust && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            type="button"
+                            onClick={() => {
+                              setAdjustFor(row.employee.id);
+                              setAdjustOpen(true);
+                            }}
+                          >
+                            Adjust
+                          </Button>
+                        )}
+                      </Inline>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
-        </div>
+        </Card>
+
+        {total > PAGE_SIZE && (
+          <Inline justify="between" align="center">
+            <CardDescription>
+              Showing {(page - 1) * PAGE_SIZE + 1}–{lastRow} of {total}
+            </CardDescription>
+            <Inline gap="sm">
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                disabled={lastRow >= total || loading}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </Inline>
+          </Inline>
+        )}
       </Stack>
 
       <BalanceLedgerDrawer
