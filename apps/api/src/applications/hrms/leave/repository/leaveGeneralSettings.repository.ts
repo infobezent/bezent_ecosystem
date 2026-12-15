@@ -1,4 +1,4 @@
-import { eq, and, desc, sql, lte } from 'drizzle-orm';
+import { eq, and, desc, sql, lte, gt } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   companies,
@@ -225,6 +225,48 @@ export class LeaveGeneralSettingsRepository {
    *
    * `markActivated` lets the caller persist the derived activation status in the same transaction.
    */
+  /** Removes the versions still waiting for their date; what is in force is untouched. */
+  async cancelScheduledVersions(
+    tenantId: string,
+    companyId: string,
+  ): Promise<{ removed: LeaveGeneralSettingsVersion[]; currentVersionNumber: number }> {
+    return getDb().transaction(async (tx) => {
+      await tx
+        .select({ id: leaveGeneralSettings.id })
+        .from(leaveGeneralSettings)
+        .where(
+          and(
+            eq(leaveGeneralSettings.tenantId, tenantId),
+            eq(leaveGeneralSettings.companyId, companyId),
+          ),
+        )
+        .for('update');
+      const now = nowToSecond();
+      const waiting = and(
+        eq(leaveGeneralSettingsVersions.tenantId, tenantId),
+        eq(leaveGeneralSettingsVersions.companyId, companyId),
+        gt(leaveGeneralSettingsVersions.effectiveFrom, now),
+      );
+      const removed = await tx.select().from(leaveGeneralSettingsVersions).where(waiting);
+      if (removed.length === 0) {
+        throw new ConflictError('There is no scheduled settings change to cancel.', 'NO_SCHEDULED');
+      }
+      await tx.delete(leaveGeneralSettingsVersions).where(waiting);
+      const latest = await this.getLatestPublishedVersion(tenantId, companyId, tx);
+      const currentVersionNumber = latest?.versionNumber ?? 1;
+      await tx
+        .update(leaveGeneralSettings)
+        .set({ currentVersionNumber, updatedAt: now })
+        .where(
+          and(
+            eq(leaveGeneralSettings.tenantId, tenantId),
+            eq(leaveGeneralSettings.companyId, companyId),
+          ),
+        );
+      return { removed, currentVersionNumber };
+    });
+  }
+
   async publishNewVersion(
     tenantId: string,
     companyId: string,
@@ -264,8 +306,20 @@ export class LeaveGeneralSettingsRepository {
         const now = nowToSecond();
         const effectiveFromDate = input.effectiveFrom ? new Date(input.effectiveFrom) : now;
 
-        if (latestVersion) {
-          const latestTs = new Date(latestVersion.effectiveFrom).getTime();
+        // A change still waiting for its date is replaced by this save instead of blocking it.
+        await tx
+          .delete(leaveGeneralSettingsVersions)
+          .where(
+            and(
+              eq(leaveGeneralSettingsVersions.tenantId, tenantId),
+              eq(leaveGeneralSettingsVersions.companyId, companyId),
+              gt(leaveGeneralSettingsVersions.effectiveFrom, now),
+            ),
+          );
+        const remaining = await this.getLatestPublishedVersion(tenantId, companyId, tx);
+
+        if (remaining) {
+          const latestTs = new Date(remaining.effectiveFrom).getTime();
           if (effectiveFromDate.getTime() === latestTs) {
             throw new ConflictError(
               `A settings version with effective timestamp ${new Date(latestTs).toISOString()} already exists.`,
@@ -292,7 +346,7 @@ export class LeaveGeneralSettingsRepository {
           maxAdvanceBookingDays: input.maxAdvanceBookingDays,
         };
 
-        const newVersionNumber = latestNumber + 1;
+        const newVersionNumber = (remaining?.versionNumber ?? current!.currentVersionNumber) + 1;
         const id = generateSurrogateId('lvgv');
         await tx.insert(leaveGeneralSettingsVersions).values({
           id,

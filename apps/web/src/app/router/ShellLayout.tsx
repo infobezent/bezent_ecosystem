@@ -28,6 +28,7 @@ import { useTheme } from '../providers/ThemeProvider';
 import { toShellLauncher, toShellNavItems } from './shellNavigation';
 import { DEV_SEARCH_PROVIDER } from './devSearchFixtures';
 import { useDevUtilityData } from './devUtilityFixtures';
+import { useShellNotifications } from './useShellNotifications';
 import { CustomFieldsProvider } from '../../applications/hrms/settings/context/CustomFieldsContext';
 import { useOptionalAuth, resolveProfileIdentity } from '../../platform/auth';
 import { landingPath } from '../../platform/auth/landing';
@@ -171,6 +172,7 @@ export function ShellLayout() {
   );
   const utility = useActiveUtility();
   const data = useDevUtilityData();
+  const alerts = useShellNotifications();
 
   const taskBadgeCount = useMemo(() => getTaskBadgeCount(data.tasks), [data.tasks]);
   const railItems: ShellRailItem[] = useMemo(
@@ -365,16 +367,22 @@ export function ShellLayout() {
         onSignOut={handleSignOut}
         onSwitchAccount={handleSwitchAccount}
         onSettingsClick={() => navigate('/hrms/settings')}
-        notificationCount={data.notifications.filter((n) => !n.read).length}
+        notificationCount={alerts.notifications.filter((n) => !n.read).length}
         notificationsOpen={utility.activeId === 'notifications'}
         onNotificationsToggle={() => utility.toggle('notifications')}
         notificationsPanel={
           utility.activeId === 'notifications' ? (
             <NotificationsPanel
-              notifications={data.notifications}
+              notifications={alerts.notifications}
               onClose={utility.close}
-              onMarkRead={data.markNotificationRead}
-              onMarkAllRead={data.markAllNotificationsRead}
+              onMarkRead={(id) => {
+                const link = alerts.markRead(id);
+                if (link) {
+                  utility.close();
+                  navigate(link);
+                }
+              }}
+              onMarkAllRead={alerts.markAllRead}
             />
           ) : undefined
         }

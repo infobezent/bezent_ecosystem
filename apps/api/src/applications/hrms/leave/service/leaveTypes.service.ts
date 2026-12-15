@@ -36,6 +36,7 @@ import {
   type PaidClassification,
 } from '../types/leaveTypes.types.js';
 import type { LeaveTypeRecord, NewLeaveTypeRecord } from '../../../../db/schema.js';
+import { leaveAccrualService, type LeaveAccrualService } from './leaveAccrual.service.js';
 
 /** decimal(5,2) capacity, kept to half-day steps. */
 const MAX_DAYS = 999.5;
@@ -81,6 +82,7 @@ export class LeaveTypesService {
       LeaveApprovalsRepository,
       'findWorkflow'
     > = leaveApprovalsRepository,
+    private readonly accrual: Pick<LeaveAccrualService, 'syncTypeFlags'> = leaveAccrualService,
   ) {}
 
   /** Approval workflow override (Tab 7): must be an active workflow of the company, or null. */
@@ -162,6 +164,9 @@ export class LeaveTypesService {
         workflowId,
       }),
     );
+    if (created.isTracked && (created.carryForwardEnabled || created.encashmentEnabled)) {
+      await this.accrual.syncTypeFlags(tenantId, companyId, created, userId, today);
+    }
     await this.logAudit(userId, 'leave_type_created', created, {});
     return created;
   }
@@ -215,6 +220,15 @@ export class LeaveTypesService {
     const updated = await this.withDuplicateGuard(() =>
       this.repo.update(tenantId, companyId, id, { ...fields, workflowId }),
     );
+    if (
+      updated.isTracked &&
+      (changed.includes('carryForwardEnabled') || changed.includes('encashmentEnabled'))
+    ) {
+      const today = localDateInTimezone(
+        await this.policiesRepo.getCompanyTimezone(tenantId, companyId),
+      );
+      await this.accrual.syncTypeFlags(tenantId, companyId, updated, userId, today);
+    }
     await this.logAudit(userId, 'leave_type_updated', updated, { fieldsUpdated: changed });
     return updated;
   }

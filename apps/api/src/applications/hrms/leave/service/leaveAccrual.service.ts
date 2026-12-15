@@ -262,6 +262,35 @@ export class LeaveAccrualService {
     return this.ruleFor(leaveTypeId, v.effectiveFrom);
   }
 
+  /** Keeps the accrual rule in step when the switches are changed on the leave type itself. */
+  async syncTypeFlags(
+    tenantId: string,
+    companyId: string,
+    type: {
+      id: string;
+      effectiveFrom: string;
+      carryForwardEnabled: boolean;
+      encashmentEnabled: boolean;
+    },
+    userId: string,
+    today: string,
+  ): Promise<void> {
+    const flags = {
+      carryForwardEnabled: type.carryForwardEnabled,
+      encashmentEnabled: type.encashmentEnabled,
+    };
+    if (await this.repo.applyTypeFlags(type.id, today, flags)) return;
+    if (!flags.carryForwardEnabled && !flags.encashmentEnabled) return;
+    await this.saveRule(
+      tenantId,
+      companyId,
+      type.id,
+      userId,
+      { ...flags, effectiveFrom: type.effectiveFrom },
+      today,
+    );
+  }
+
   // ── Entitlement ────────────────────────────────────────────────────────────
 
   /** Accrued entitlement as of `asOf` for a tracked type; null when the type is untracked. */
@@ -331,6 +360,7 @@ export class LeaveAccrualService {
     employeeId: string,
     cycle: LeaveCycle,
     asOf: string,
+    overrides: { lastWorkingDate?: string } = {},
   ): Promise<void> {
     const [candidates, staff] = await Promise.all([
       this.policiesRepo.findPoliciesInForceOn(tenantId, companyId, asOf),
@@ -345,6 +375,7 @@ export class LeaveAccrualService {
       member,
       cycle,
       asOf,
+      overrides,
     );
   }
 
@@ -355,8 +386,17 @@ export class LeaveAccrualService {
     member: Parameters<typeof selectPolicyForEmployee>[1],
     cycle: LeaveCycle,
     asOf: string,
+    overrides: { lastWorkingDate?: string } = {},
   ): Promise<number> {
-    const targets = await this.targetsFor(c, employeeId, candidates, member, cycle, asOf);
+    const targets = await this.targetsFor(
+      c,
+      employeeId,
+      candidates,
+      member,
+      cycle,
+      asOf,
+      overrides,
+    );
     for (const [leaveTypeId, target] of targets) {
       await this.repo.ensureAndReconcile({
         tenantId: c.tenantId,
@@ -379,6 +419,7 @@ export class LeaveAccrualService {
     member: Parameters<typeof selectPolicyForEmployee>[1],
     cycle: LeaveCycle,
     asOf: string,
+    overrides: { lastWorkingDate?: string } = {},
   ): Promise<Map<string, number>> {
     const targets = new Map<string, number>();
     const picked = selectPolicyForEmployee(candidates, member);
@@ -393,7 +434,7 @@ export class LeaveAccrualService {
       const target = await this.computeTarget(
         c.tenantId,
         c.companyId,
-        employee,
+        { ...employee, ...overrides },
         type,
         ent.annualQuota,
         cycle,

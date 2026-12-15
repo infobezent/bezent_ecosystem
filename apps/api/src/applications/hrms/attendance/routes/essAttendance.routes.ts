@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { essAttendanceController } from '../controller/essAttendance.controller.js';
+import { essCompOffController } from '../controller/essCompOff.controller.js';
 import {
   createSlidingWindowRateLimiter,
   getSafeClientIp,
@@ -46,3 +47,11 @@ essAttendanceRouter.get(
   '/attendance/regularizations',
   essAttendanceController.getAttendanceRegularizations,
 );
+
+// Comp-off self-service: my claims, and the claims waiting on me as a manager.
+essAttendanceRouter.get('/attendance/comp-off', essCompOffController.list);
+essAttendanceRouter.get('/attendance/comp-off/eligibility', essCompOffController.eligibility);
+essAttendanceRouter.get('/attendance/comp-off/approvals', essCompOffController.approvals);
+essAttendanceRouter.post('/attendance/comp-off', essCompOffController.submit);
+essAttendanceRouter.post('/attendance/comp-off/:id/withdraw', essCompOffController.withdraw);
+essAttendanceRouter.post('/attendance/comp-off/:id/decision', essCompOffController.decide);

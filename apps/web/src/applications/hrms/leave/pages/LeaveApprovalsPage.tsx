@@ -62,6 +62,7 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
   const [rejecting, setRejecting] = useState<ApprovalQueueItem | null>(null);
   const [rejectComment, setRejectComment] = useState('');
   const [openRequest, setOpenRequest] = useState<string | null>(null);
+  const [otherPending, setOtherPending] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,6 +72,12 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
         leaveOperationsApi.queue(scope),
         leaveOperationsApi.approvalStats(),
       ]);
+      // Requests with another approver, or none, do not appear under "Assigned to me".
+      const others =
+        scope === 'mine' && canSeeAll && q.length === 0
+          ? (await leaveOperationsApi.queue('all')).length
+          : 0;
+      setOtherPending(others);
       setQueue(q);
       setStats(s);
       setSelected(new Set());
@@ -79,7 +86,7 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
     } finally {
       setLoading(false);
     }
-  }, [scope]);
+  }, [scope, canSeeAll]);
 
   useEffect(() => {
     if (!initialQueue) void load();
@@ -234,11 +241,18 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
             <LoadingState label="Loading approvals..." />
           ) : queue.length === 0 ? (
             <EmptyState
-              title="You're all caught up"
+              title={otherPending > 0 ? 'Nothing assigned to you' : "You're all caught up"}
               description={
-                scope === 'mine'
-                  ? 'No leave request is waiting for your decision.'
-                  : 'No leave request is pending approval.'
+                otherPending > 0
+                  ? `${otherPending} leave ${otherPending === 1 ? 'request is' : 'requests are'} still pending approval.`
+                  : scope === 'mine'
+                    ? 'No leave request is waiting for your decision.'
+                    : 'No leave request is pending approval.'
+              }
+              primaryAction={
+                otherPending > 0
+                  ? { label: 'View all pending', onClick: () => setScope('all') }
+                  : undefined
               }
             />
           ) : (

@@ -123,6 +123,25 @@ describe.skipIf(!isDatabaseConfigured)(
     });
 
     it('rejects out-of-order effective timestamps with ConflictError', async () => {
+      // Dates are only checked against versions already in force; a waiting one is replaced.
+      await new Promise((resolve) => setTimeout(resolve, 1100)); // later than Version 1
+      await leaveGeneralSettingsRepository.publishNewVersion(
+        testTenantId,
+        testCompanyId,
+        {
+          leaveYearCycle: 'calendar_year',
+          goLiveDate: '2026-11-01',
+          dayCountingMethod: 'working_days',
+          balancePrecision: 'two_decimals',
+          balanceRoundingRule: 'nearest',
+          maxBackdatedDays: 7,
+          maxAdvanceBookingDays: 180,
+          changeReason: 'Taking effect immediately',
+          effectiveFrom: new Date(Math.floor(Date.now() / 1000) * 1000).toISOString(),
+          expectedCurrentVersionNumber: 2,
+        },
+        'usr_test_operator',
+      );
       const latest = await leaveGeneralSettingsRepository.getLatestPublishedVersion(
         testTenantId,
         testCompanyId,
@@ -204,6 +223,69 @@ describe.skipIf(!isDatabaseConfigured)(
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(ConflictError);
+    });
+
+    it('replaces a version still waiting for its date instead of blocking the save', async () => {
+      const latest = await leaveGeneralSettingsRepository.getLatestPublishedVersion(
+        testTenantId,
+        testCompanyId,
+      );
+      const save = (effectiveFrom: string, expected: number, maxBackdatedDays: number) =>
+        leaveGeneralSettingsRepository.publishNewVersion(
+          testTenantId,
+          testCompanyId,
+          {
+            leaveYearCycle: 'calendar_year',
+            goLiveDate: '2026-11-01',
+            dayCountingMethod: 'working_days',
+            balancePrecision: 'two_decimals',
+            balanceRoundingRule: 'nearest',
+            maxBackdatedDays,
+            maxAdvanceBookingDays: 180,
+            changeReason: 'Correcting a scheduled change',
+            effectiveFrom,
+            expectedCurrentVersionNumber: expected,
+          },
+          'usr_test_operator',
+        );
+      const day = 86_400_000;
+      const scheduled = await save(
+        new Date(Date.now() + 40 * day).toISOString(),
+        latest!.versionNumber,
+        10,
+      );
+      // Correcting it, even for an earlier date, replaces it rather than being refused.
+      const corrected = await save(
+        new Date(Date.now() + 30 * day).toISOString(),
+        scheduled.version.versionNumber,
+        12,
+      );
+      expect(corrected.version.versionNumber).toBe(scheduled.version.versionNumber);
+      expect(
+        (corrected.version.settingsPayload as { maxBackdatedDays: number }).maxBackdatedDays,
+      ).toBe(12);
+    });
+
+    it('cancels a waiting version and leaves the one in force', async () => {
+      const before = await leaveGeneralSettingsRepository.getLatestPublishedVersion(
+        testTenantId,
+        testCompanyId,
+      );
+      const result = await leaveGeneralSettingsRepository.cancelScheduledVersions(
+        testTenantId,
+        testCompanyId,
+      );
+      expect(result.removed.length).toBeGreaterThanOrEqual(1);
+      const after = await leaveGeneralSettingsRepository.getLatestPublishedVersion(
+        testTenantId,
+        testCompanyId,
+      );
+      expect(new Date(after!.effectiveFrom).getTime()).toBeLessThanOrEqual(Date.now());
+      expect(after!.versionNumber).toBeLessThan(before!.versionNumber);
+      expect(result.currentVersionNumber).toBe(after!.versionNumber);
+      await expect(
+        leaveGeneralSettingsRepository.cancelScheduledVersions(testTenantId, testCompanyId),
+      ).rejects.toMatchObject({ code: 'NO_SCHEDULED' });
     });
   },
 );

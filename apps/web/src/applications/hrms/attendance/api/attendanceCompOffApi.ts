@@ -423,6 +423,35 @@ export async function fetchCompOffRequestDetail(
 }
 
 /**
+ * HR grants comp-off directly. It skips the overtime eligibility rules and needs no approval,
+ * so the days are added to the employee's balance straight away.
+ */
+export async function grantCompOff(payload: {
+  employeeId: string;
+  workDate: string;
+  days: number;
+  reason: string;
+  validUntil?: string;
+}): Promise<CompOffRequestItem> {
+  const url = `${appConfig.apiBaseUrl}/hrms/attendance/comp-off/grants`;
+  const res = await authorizedFetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  let body: ApiResponseEnvelope<CompOffRequestItem> | null = null;
+  try {
+    body = (await res.json()) as ApiResponseEnvelope<CompOffRequestItem>;
+  } catch {
+    body = null;
+  }
+  if (!res.ok || !body?.data) {
+    handleApiError(res, body, 'Failed to grant comp-off');
+  }
+  return body!.data;
+}
+
+/**
  * Submit Comp-Off Earning Claim
  */
 export async function createCompOffRequest(payload: {

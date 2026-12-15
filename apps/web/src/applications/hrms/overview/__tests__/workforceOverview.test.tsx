@@ -134,4 +134,17 @@ describe('Workforce Overview Page', () => {
     expect(html).toContain('bezent-wf-timeline-card');
     expect(html).toContain('bezent-wf-timeline-track-line');
   });
+
+  it('includes Last 1 Month in the timeframe filter options', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <WorkforceOverviewPage />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Last 30 Days');
+    expect(html).toContain('Last 1 Month');
+    expect(html).toContain('Last 3 Months');
+    expect(html).toContain('Last 6 Months');
+  });
 });

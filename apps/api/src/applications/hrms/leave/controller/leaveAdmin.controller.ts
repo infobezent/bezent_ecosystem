@@ -52,6 +52,7 @@ export class LeaveApprovalsController {
   ) {}
 
   listWorkflows = handle((_req, c) => this.service.listWorkflows(c.tenantId, c.companyId));
+  listRoleOptions = handle((_req, c) => this.service.listRoleOptions(c.tenantId, c.companyId));
   getWorkflow = handle((req, c) =>
     this.service.getWorkflow(c.tenantId, c.companyId, String(req.params.id)),
   );

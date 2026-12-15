@@ -1,4 +1,5 @@
 import { leaveService, type LeaveService } from './leave.service.js';
+import { leaveOperationsService, type LeaveOperationsService } from './leaveOperations.service.js';
 import { EssLeaveRepository } from '../repository/essLeave.repository.js';
 import {
   essNotificationRepository,
@@ -31,10 +32,38 @@ export class EssLeaveService {
       | 'decideApproval'
     > = leaveService,
     private readonly notifications: EssNotificationWriter = essNotificationRepository,
+    private readonly operations: Pick<
+      LeaveOperationsService,
+      'getCalendar'
+    > = leaveOperationsService,
   ) {}
 
   async getLeaveWorkspace(ctx: EmployeeContext) {
     return this.leave.getWorkspace(ctx.tenantId, ctx.companyId, ctx.id);
+  }
+
+  /**
+   * Who is out across the signed-in employee's reporting line (direct and indirect reports).
+   * Employees with no reports get an empty calendar. Each leave type's team-calendar setting
+   * decides whether colleagues see the type, a plain "Leave", or nothing.
+   */
+  async getTeamCalendar(
+    ctx: EmployeeContext,
+    query: Record<string, unknown> = {},
+    userId = 'system',
+  ) {
+    return this.operations.getCalendar(
+      ctx.tenantId,
+      ctx.companyId,
+      {
+        userId,
+        scope: { kind: 'team', managerEmployeeId: ctx.id },
+        isHrOverride: false,
+        canBackdateOverride: false,
+        canPayrollOverride: false,
+      },
+      query,
+    );
   }
 
   async getLeaveTransactions(

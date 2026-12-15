@@ -104,6 +104,8 @@ export const holidaysApi = {
 
 export const workflowsApi = {
   list: () => call<ApprovalWorkflowItem[]>('/workflows', 'Failed to load approval workflows'),
+  roleOptions: () =>
+    call<Array<{ id: string; name: string }>>('/workflows/role-options', 'Failed to load roles'),
   create: (dto: ApprovalWorkflowDto) =>
     call<ApprovalWorkflowItem>('/workflows', 'Failed to create workflow', send('POST', dto)),
   update: (id: string, dto: Partial<ApprovalWorkflowDto>) =>

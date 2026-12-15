@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lte, lt, gte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lte, lt, gte, sql, notInArray } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import { ConflictError } from '../../../../app/errors/AppError.js';
 import {
@@ -9,6 +9,7 @@ import {
   leaveAccrualRules,
   leaveCycleCloseRuns,
   leaveEncashmentHandovers,
+  employees,
   leaveTypes,
   type EmployeeLeaveBalance,
   type LeaveAccrualRuleRecord,
@@ -76,6 +77,27 @@ export class LeaveAccrualRepository {
         })
         .where(eq(leaveTypes.id, record.leaveTypeId));
     });
+  }
+
+  /**
+   * Writes the leave type's carry-forward and encashment switches onto its rules from the one in
+   * force on `today` onwards. Returns false when the type has no rule yet.
+   */
+  async applyTypeFlags(
+    leaveTypeId: string,
+    today: string,
+    flags: { carryForwardEnabled: boolean; encashmentEnabled: boolean },
+  ): Promise<boolean> {
+    const current = await this.findRuleFor(leaveTypeId, today);
+    const rows = await getDb()
+      .select({ id: leaveAccrualRules.id, effectiveFrom: leaveAccrualRules.effectiveFrom })
+      .from(leaveAccrualRules)
+      .where(eq(leaveAccrualRules.leaveTypeId, leaveTypeId));
+    for (const row of rows) {
+      if (current && row.effectiveFrom < current.effectiveFrom) continue;
+      await getDb().update(leaveAccrualRules).set(flags).where(eq(leaveAccrualRules.id, row.id));
+    }
+    return rows.length > 0;
   }
 
   /** Approved loss-of-pay days per month (keyed by the month window start). */
@@ -162,11 +184,14 @@ export class LeaveAccrualRepository {
       })
       .from(employeeLeaveBalances)
       .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveBalances.leaveTypeId))
+      .innerJoin(employees, eq(employees.id, employeeLeaveBalances.employeeId))
       .where(
         and(
           eq(employeeLeaveBalances.tenantId, tenantId),
           eq(employeeLeaveBalances.companyId, companyId),
           eq(employeeLeaveBalances.cycleStartDate, cycleStart),
+          // Leave of those who have left was settled on exit; year-end must not pay it again.
+          notInArray(employees.employmentStatus, ['resigned', 'terminated']),
         ),
       );
     return rows.map((r) => ({ ...r.balance, isTracked: r.isTracked, leaveTypeName: r.name }));

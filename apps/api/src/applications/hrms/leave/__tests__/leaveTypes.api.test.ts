@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../../app/server/createApp.js';
 import { isDatabaseConfigured } from '../../../../db/connection.js';
 import { hrmsTestHeaders } from '../../../../platform/__tests__/support/testSession.js';
+import { removeLeaveTypes } from '../../../../platform/__tests__/support/leaveTypeCleanup.js';
 
 describe.skipIf(!isDatabaseConfigured)('Leave Types V1 API Integration Suite', () => {
   const app = createApp();
@@ -11,6 +12,7 @@ describe.skipIf(!isDatabaseConfigured)('Leave Types V1 API Integration Suite', (
   const companyId = 'comp_demo_01';
 
   let headers: Record<string, string>;
+  const createdTypeIds: string[] = [];
   // Self-contained fixture: the suite must not depend on leave types that happen to exist locally.
   const fixtureCode = `CAS${Date.now().toString().slice(-6)}`;
   const fixtureName = `Casual Leave ${fixtureCode}`;
@@ -22,6 +24,11 @@ describe.skipIf(!isDatabaseConfigured)('Leave Types V1 API Integration Suite', (
       .set(headers)
       .send({ name: fixtureName, code: fixtureCode, category: 'paid' });
     expect(res.status).toBe(201);
+    createdTypeIds.push(res.body.data.id);
+  });
+
+  afterAll(async () => {
+    await removeLeaveTypes(createdTypeIds);
   });
 
   it('GET /api/v1/hrms/leave/types — lists leave types and summary for authorized company', async () => {
@@ -84,6 +91,7 @@ describe.skipIf(!isDatabaseConfigured)('Leave Types V1 API Integration Suite', (
 
     expect(createRes.status).toBe(201);
     const createdId = createRes.body.data.id;
+    createdTypeIds.push(createdId);
     expect(createdId).toBeDefined();
     expect(createRes.body.data.code).toBe(testCode);
 

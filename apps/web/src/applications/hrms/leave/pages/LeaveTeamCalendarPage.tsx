@@ -28,6 +28,7 @@ import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { CalendarEntry, TeamCalendar } from '../types/leaveOperations.types';
 import { formatDate, initialsOf, sessionLabel } from '../components/leaveDisplay';
+import { todayIsoDate } from '../../ess/components/leave/leaveUtils';
 
 type Option = { id: string; name: string };
 
@@ -51,7 +52,7 @@ export interface LeaveTeamCalendarPageProps {
 }
 
 export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProps = {}) {
-  const [month, setMonth] = useState((initialData?.from ?? new Date().toISOString()).slice(0, 7));
+  const [month, setMonth] = useState((initialData?.from ?? todayIsoDate()).slice(0, 7));
   const [departmentId, setDepartmentId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [departments, setDepartments] = useState<Option[]>([]);
@@ -190,7 +191,7 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
                 variant="outline"
                 size="md"
                 shape="rounded"
-                onClick={() => setMonth(new Date().toISOString().slice(0, 7))}
+                onClick={() => setMonth(todayIsoDate().slice(0, 7))}
               >
                 {MONTH_FMT.format(new Date(`${month}-01T00:00:00`))}
               </Button>

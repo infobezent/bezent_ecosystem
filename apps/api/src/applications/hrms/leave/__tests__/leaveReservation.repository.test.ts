@@ -100,6 +100,77 @@ describe.skipIf(!isDatabaseConfigured)('LeaveRepository — reservation under co
     expect(rejected[0]!.reason).toMatchObject({ code: 'LEAVE_OVERLAP', statusCode: 409 });
   });
 
+  it('returns sandwiched weekend days when the adjoining request is cancelled', async () => {
+    const pendingSl = async () => {
+      const [row] = await db
+        .select({ days: employeeLeaveBalances.pendingDays })
+        .from(employeeLeaveBalances)
+        .where(
+          and(
+            eq(employeeLeaveBalances.employeeId, employeeId),
+            eq(employeeLeaveBalances.leaveTypeId, slId),
+            eq(employeeLeaveBalances.cycleStartDate, cycle.start),
+          ),
+        );
+      return Number(row?.days ?? 0);
+    };
+    const before = await pendingSl();
+    const friday = await leaveRepository.createRequestWithReservation(
+      reservation(slId, '2030-09-06', '2030-09-06', 1),
+    );
+    const monday = reservation(slId, '2030-09-09', '2030-09-09', 3);
+    const day = (date: string, sandwichWith?: string) => ({
+      date,
+      dayType: 'working' as const,
+      holidayName: null,
+      chargedDays: 1,
+      exclusionReasons: [],
+      ...(sandwichWith ? { sandwichWith } : {}),
+    });
+    monday.request.calculationSnapshot = {
+      scheduleBreakdown: [
+        day('2030-09-07', friday.id),
+        day('2030-09-08', friday.id),
+        day('2030-09-09'),
+      ],
+    };
+    const later = await leaveRepository.createRequestWithReservation(monday);
+
+    await leaveRepository.cancelPendingRequest(
+      tenantId,
+      companyId,
+      employeeId,
+      friday.id,
+      'usr_test',
+    );
+
+    const [after] = await db
+      .select()
+      .from(employeeLeaveRequests)
+      .where(eq(employeeLeaveRequests.id, later.id));
+    expect(Number(after!.totalDays)).toBe(1);
+    // Of the four days reserved, only Monday's own day is left.
+    expect(await pendingSl()).toBe(before + 1);
+  });
+
+  it('runs the caller check after locking the employee, and reserves nothing if it fails', async () => {
+    const input = reservation(slId, '2030-10-07', '2030-10-07', 1);
+    input.verifyUnderLock = () => Promise.reject(new Error('yearly limit reached'));
+    await expect(leaveRepository.createRequestWithReservation(input)).rejects.toThrow(
+      'yearly limit reached',
+    );
+    const saved = await db
+      .select()
+      .from(employeeLeaveRequests)
+      .where(
+        and(
+          eq(employeeLeaveRequests.employeeId, employeeId),
+          eq(employeeLeaveRequests.startDate, '2030-10-07'),
+        ),
+      );
+    expect(saved).toEqual([]);
+  });
+
   it('never lets concurrent requests overspend the balance', async () => {
     // AL quota 5; whichever of these wins first, the second cannot also fit (3 + 3 > 5 - used).
     const results = await Promise.allSettled([

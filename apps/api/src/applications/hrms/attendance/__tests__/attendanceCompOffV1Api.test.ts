@@ -13,6 +13,7 @@ import {
   attendanceOvertimeRequests,
   employeeAttendance,
   employees,
+  leaveBalanceTransactions,
   memberships,
   roleAssignments,
   users,
@@ -23,6 +24,8 @@ import {
   signInForTest,
 } from '../../../../platform/__tests__/support/testSession.js';
 import { attendanceCompOffExpiryService } from '../service/attendanceCompOffExpiry.service.js';
+
+import { attendanceCompOffService } from '../service/attendanceCompOff.service.js';
 
 describe.skipIf(!isDatabaseConfigured)(
   'BEZENT HRMS — Comp-Off V1.0 API Acceptance, Lifecycle & Integration Suite',
@@ -37,6 +40,13 @@ describe.skipIf(!isDatabaseConfigured)(
     const reviewerEmpId = 'emp_co_reviewer_001';
     const reviewerUserId = 'usr_co_reviewer_operator';
     const reviewerEmail = 'co.reviewer@bezent-test.example';
+    const compOffLedger = async () =>
+      (
+        await getDb()
+          .select({ days: leaveBalanceTransactions.days })
+          .from(leaveBalanceTransactions)
+          .where(eq(leaveBalanceTransactions.referenceId, testEntitlementId))
+      ).map((r) => Number(r.days));
     // The submission deadline (policy: 60 days) and entitlement expiry are measured
     // against "now", so fixed calendar dates in this suite expire and break CI. Use
     // the most recent Sunday (weekly off) that is at least 7 days ago: always a
@@ -253,6 +263,22 @@ describe.skipIf(!isDatabaseConfigured)(
       );
     });
 
+    it('3b. accepts the employee number (e.g. EMP-CO-001) instead of the internal id', async () => {
+      // Resolving the code to the same employee surfaces the existing claim as a duplicate;
+      // an unresolved code would have come back 404 "employee not found".
+      const res = await request(app)
+        .post('/api/v1/hrms/attendance/comp-off/requests')
+        .set(headers)
+        .send({
+          employeeId: 'EMP-CO-001',
+          workDate: testDate,
+          requestedCreditDays: 1.0,
+          reason: 'Claim filed by employee code',
+        });
+
+      expect(res.status).toBe(409);
+    });
+
     it('4. Rejects request when credit exceeds policy-eligible duration', async () => {
       const res = await request(app)
         .post('/api/v1/hrms/attendance/comp-off/requests')
@@ -355,7 +381,19 @@ describe.skipIf(!isDatabaseConfigured)(
       );
       expect(handoff.creditDays).toBe(1.0);
       expect(handoff.leaveTypeCode).toBe('comp_off');
-      expect(handoff.status).toBe('acknowledged');
+      expect(handoff.status).toBe('credited');
+      expect(await compOffLedger()).toEqual([1]);
+    });
+
+    it('10b. credits a handoff that was approved before crediting existed, only once', async () => {
+      const own = eq(attendanceCompOffHandoffs.entitlementId, testEntitlementId);
+      await getDb().update(attendanceCompOffHandoffs).set({ status: 'pending_handoff' }).where(own);
+
+      const first = await attendanceCompOffService.creditPendingHandoffs(tenantId, companyId);
+      expect(first.creditedCount).toBeGreaterThanOrEqual(1);
+      const [handoff] = await getDb().select().from(attendanceCompOffHandoffs).where(own);
+      expect(handoff!.status).toBe('credited');
+      expect(await compOffLedger()).toEqual([1]);
     });
 
     it('11. POST /hrms/attendance/comp-off/entitlements/:id/reverse rolls back entitlement and audits reversal', async () => {
@@ -370,6 +408,8 @@ describe.skipIf(!isDatabaseConfigured)(
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.status).toBe('reversed');
+      // The unused day is taken back out of the leave balance.
+      expect((await compOffLedger()).sort()).toEqual([-1, 1]);
     });
 
     it('12. POST /hrms/attendance/comp-off/from-overtime/:settlementId converts OT Comp-Off settlement into Comp-Off entitlement', async () => {
@@ -539,6 +579,69 @@ describe.skipIf(!isDatabaseConfigured)(
       await db
         .delete(attendanceCompOffEntitlements)
         .where(eq(attendanceCompOffEntitlements.id, sweepEntId));
+    });
+
+    describe('manual grant by HR', () => {
+      // A day with no attendance at all: a normal claim would be refused as not eligible.
+      const grantDate = isoDay(new Date(Date.parse(testDate) - 14 * DAY_MS));
+      const validUntil = isoDay(new Date(Date.now() + 90 * DAY_MS));
+      let grantedEntitlementId = '';
+      const grant = (body: Record<string, unknown>) =>
+        request(app)
+          .post('/api/v1/hrms/attendance/comp-off/grants')
+          .set(reviewerHeaders)
+          .send({ employeeId: 'EMP-CO-001', workDate: grantDate, days: 2, ...body });
+
+      it('16. requires a reason and a sensible number of days', async () => {
+        expect((await grant({ reason: '  ' })).status).toBe(400);
+        expect((await grant({ reason: 'Server outage cover', days: 0 })).status).toBe(400);
+        expect((await grant({ reason: 'Server outage cover', days: 11 })).status).toBe(400);
+        expect(
+          (await grant({ reason: 'Server outage cover', validUntil: '2000-01-01' })).status,
+        ).toBe(400);
+      });
+
+      it('17. credits the days without the overtime eligibility check, using its own expiry', async () => {
+        const res = await grant({ reason: 'Covered the production outage', validUntil });
+
+        expect(res.status).toBe(201);
+        expect(res.body.data.status).toBe('approved');
+        expect(res.body.data.approvedCreditDays).toBe(2);
+        expect(res.body.data.sourceRecordType).toBe('manual_grant');
+
+        const list = await request(app)
+          .get(`/api/v1/hrms/attendance/comp-off/entitlements?employeeId=${empId}`)
+          .set(headers);
+        const granted = list.body.data.find(
+          (e: { validFrom: string }) => e.validFrom === grantDate,
+        );
+        expect(granted.earnedDays).toBe(2);
+        expect(granted.expiresAt).toBe(validUntil);
+        expect(granted.status).toBe('active');
+        grantedEntitlementId = granted.id;
+      });
+
+      it('18. will not credit the same work date twice', async () => {
+        const res = await grant({ reason: 'Granting again by mistake' });
+        expect(res.status).toBe(409);
+      });
+
+      it('19. is refused without a valid session', async () => {
+        const res = await request(app)
+          .post('/api/v1/hrms/attendance/comp-off/grants')
+          .set({ ...headers, Authorization: 'Bearer not-a-valid-session' })
+          .send({ employeeId: 'EMP-CO-001', workDate: grantDate, days: 1, reason: 'x' });
+        expect([401, 403]).toContain(res.status);
+      });
+
+      it('20. takes the granted days back out of the balance when reversed', async () => {
+        const res = await request(app)
+          .post(`/api/v1/hrms/attendance/comp-off/entitlements/${grantedEntitlementId}/reverse`)
+          .set(reviewerHeaders)
+          .send({ reversalReason: 'Test cleanup: reversing the manual grant.' });
+        expect(res.status).toBe(200);
+        expect(res.body.data.status).toBe('reversed');
+      });
     });
 
     afterAll(async () => {

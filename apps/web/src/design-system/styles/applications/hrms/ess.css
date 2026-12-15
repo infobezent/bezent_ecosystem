@@ -9604,6 +9604,34 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
   display: none;
 }
 
+.ess-team-cal-more {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 0 4px;
+}
+
+.ess-team-cal-day {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.ess-team-cal-day-title {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ess-team-cal-day-row {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
 .ess-leave-cal-pill {
   display: block;
   width: 100%;

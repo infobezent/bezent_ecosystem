@@ -168,6 +168,26 @@ export interface PunchDeviceMetadata {
   [key: string]: unknown;
 }
 
+/** A comp-off claim as the portal shows it, for the employee and for their manager. */
+export interface EssCompOffClaim {
+  id: string;
+  requestNumber: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  workDate: string;
+  requestedCreditDays: number;
+  approvedCreditDays: number;
+  reason: string;
+  status: string;
+}
+
+export interface EssCompOffEligibility {
+  isEligible: boolean;
+  eligibleCreditDays: number;
+  reason: string | null;
+}
+
 export const essAttendanceApi = {
   // Attendance
   getAttendance: (params?: { month?: string }) =>
@@ -224,6 +244,24 @@ export const essAttendanceApi = {
     reason: string;
   }) =>
     essRequest<EssAttendanceRegularizationDto>('/attendance/regularize', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getCompOffEligibility: (workDate: string) =>
+    essRequest<EssCompOffEligibility>(
+      `/attendance/comp-off/eligibility?workDate=${encodeURIComponent(workDate)}`,
+    ),
+  submitCompOff: (payload: { workDate: string; requestedCreditDays: number; reason: string }) =>
+    essRequest<EssCompOffClaim>('/attendance/comp-off', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getCompOffApprovals: () => essRequest<EssCompOffClaim[]>('/attendance/comp-off/approvals'),
+  decideCompOff: (
+    id: string,
+    payload: { decision: 'approved' | 'rejected'; reviewNotes?: string },
+  ) =>
+    essRequest<EssCompOffClaim>(`/attendance/comp-off/${encodeURIComponent(id)}/decision`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

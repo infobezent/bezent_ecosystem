@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EmployeeActionRepository } from '../repository/employeeAction.repository.js';
+import { LeaveExitService } from '../../leave/service/leaveExit.service.js';
 import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
 import { EmployeeRepository } from '../../employees/repository/employee.repository.js';
 import { OrganizationRepository } from '../../../../platform/organization/repository/organization.repository.js';
@@ -116,6 +117,7 @@ export class EmployeeActionService {
     private readonly orgRepo = new OrganizationRepository(),
     private readonly today: () => string = todayIsoDate,
     private readonly settings = workforceSettingsService,
+    private readonly leaveExit = new LeaveExitService(),
   ) {}
 
   // ==========================================================================
@@ -491,6 +493,11 @@ export class EmployeeActionService {
         ? await this.settings.getProbationPolicy(tenantId, companyId)
         : null;
 
+    const isExit = action.actionType === 'resignation' || action.actionType === 'termination';
+    const exitPlan = isExit
+      ? await this.leaveExit.plan(tenantId, companyId, employee.id, action.effectiveDate)
+      : null;
+
     await this.repo.transaction(async (tx) => {
       const marked = await this.repo.updatePendingWithVersion(
         tx,
@@ -556,6 +563,31 @@ export class EmployeeActionService {
           employee.id,
         );
         if (moved > 0) notes.push(`${moved} open leave approval(s) re-assigned`);
+      }
+
+      if (exitPlan) {
+        const settled = await this.leaveExit.settle(tx, {
+          ...exitPlan,
+          lastWorkingDate: action.effectiveDate,
+          tenantId,
+          companyId,
+          employeeId: employee.id,
+          offsetDays: action.policy?.notice?.leaveOffsetDays ?? 0,
+          actionId: id,
+          actorUserId: actor ?? 'system',
+        });
+        if (settled.cancelledRequests > 0) {
+          notes.push(
+            `${settled.cancelledRequests} leave request(s) after the last working day cancelled`,
+          );
+        }
+        const agreed = action.policy?.notice?.leaveOffsetDays ?? 0;
+        if (agreed > 0) {
+          notes.push(`${settled.offsetDays} of ${agreed} notice day(s) taken from Annual Leave`);
+        }
+        if (settled.encashedDays > 0) {
+          notes.push(`${settled.encashedDays} leave day(s) sent to payroll for encashment`);
+        }
       }
 
       await this.repo.insertHistory(

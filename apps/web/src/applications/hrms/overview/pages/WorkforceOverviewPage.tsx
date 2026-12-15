@@ -163,10 +163,17 @@ function formatTimelineDate(dateStr: string | null | undefined): string {
 }
 
 type TimePeriodKey =
-  'last_30_days' | 'last_3_months' | 'last_6_months' | 'last_12_months' | 'this_year' | 'all_time';
+  | 'last_30_days'
+  | 'last_1_month'
+  | 'last_3_months'
+  | 'last_6_months'
+  | 'last_12_months'
+  | 'this_year'
+  | 'all_time';
 
 const TIME_PERIOD_OPTIONS: SelectOption[] = [
   { value: 'last_30_days', label: 'Last 30 Days' },
+  { value: 'last_1_month', label: 'Last 1 Month' },
   { value: 'last_3_months', label: 'Last 3 Months' },
   { value: 'last_6_months', label: 'Last 6 Months' },
   { value: 'last_12_months', label: 'Last 12 Months' },
@@ -192,6 +199,9 @@ function getDateRangeForPeriod(period: TimePeriodKey): { from: string; to: strin
   switch (period) {
     case 'last_30_days':
       from.setDate(from.getDate() - 30);
+      break;
+    case 'last_1_month':
+      from.setMonth(from.getMonth() - 1);
       break;
     case 'last_3_months':
       from.setMonth(from.getMonth() - 3);
