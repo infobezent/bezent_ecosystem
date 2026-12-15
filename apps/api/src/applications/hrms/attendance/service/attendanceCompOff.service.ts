@@ -24,14 +24,16 @@ import {
   employeeAttendance,
   attendancePolicies,
   attendanceOvertimeSettlements,
+  attendanceCompOffHandoffs,
   attendanceCompOffEntitlements,
   type AttendanceCompOffPolicy,
   type AttendanceCompOffHandoff,
 } from '../../../../db/schema.js';
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { AttendanceCompOffRepository } from '../repository/attendanceCompOff.repository.js';
 import { AttendanceCompOffCalculationService } from './attendanceCompOffCalculation.service.js';
+import { LeaveCompOffService } from '../../leave/service/leaveCompOff.service.js';
 import type {
   CreateCompOffRequestInput,
   DecideCompOffRequestInput,
@@ -49,6 +51,7 @@ export class AttendanceCompOffService {
   constructor(
     private readonly repo = new AttendanceCompOffRepository(),
     private readonly calculationService = new AttendanceCompOffCalculationService(),
+    private readonly leaveCompOff = new LeaveCompOffService(),
   ) {}
 
   /**
@@ -583,18 +586,36 @@ export class AttendanceCompOffService {
       throw new NotFoundError(`Handoff record with ID '${handoffId}' not found.`);
     }
 
-    // Acknowledge receipt of the handoff contract
+    const credited = await this.leaveCompOff.credit({
+      tenantId,
+      companyId,
+      entitlementId: handoff.entitlementId,
+      employeeId: handoff.employeeId,
+      days: Number(handoff.creditDays),
+      workDate: String(
+        (handoff.payload as { workDate?: string } | null)?.workDate ?? handoff.validFrom,
+      ),
+      validUntil: handoff.validUntil,
+      actorUserId: 'system',
+    });
     const updated = await this.repo.updateHandoff(tenantId, companyId, handoffId, {
-      status: 'acknowledged',
+      status: credited ? 'credited' : 'acknowledged',
       acknowledgedAt: new Date(),
       lastAttemptAt: new Date(),
       retryCount: handoff.retryCount + 1,
       responseDetails: {
-        note: 'Handoff contract registered and acknowledged. Pending canonical Leave ledger balance ingestion.',
+        note: credited
+          ? 'Days added to the leave balance.'
+          : 'Not credited: the compensatory leave type is inactive or not tracked.',
         contractVersion: '1.0',
         timestamp: new Date().toISOString(),
       },
     });
+    if (credited) {
+      await this.repo.updateEntitlement(tenantId, companyId, handoff.entitlementId, {
+        status: 'active',
+      });
+    }
 
     return updated;
   }
@@ -671,6 +692,14 @@ export class AttendanceCompOffService {
     await this.repo.updateRequest(tenantId, companyId, ent.requestId, {
       status: 'cancelled',
       cancellationReason: `Reversed: ${reversalReason}`,
+    });
+
+    await this.leaveCompOff.reverse({
+      tenantId,
+      companyId,
+      entitlementId,
+      actorUserId: userId,
+      reason: `Comp-off reversed: ${reversalReason}`,
     });
 
     // Reverse any linked handoffs
@@ -939,6 +968,46 @@ export class AttendanceCompOffService {
   /**
    * Scans for active comp-off entitlements past their expires_at date and marks them 'expired'.
    */
+  /**
+   * Credits approved, unexpired comp-offs that never reached a leave balance. Crediting is once per
+   * entitlement, so repeating this is harmless.
+   */
+  async creditPendingHandoffs(
+    tenantId?: string,
+    companyId?: string,
+  ): Promise<{ creditedCount: number }> {
+    const conditions = [
+      inArray(attendanceCompOffHandoffs.status, ['pending_handoff', 'acknowledged']),
+      inArray(attendanceCompOffEntitlements.status, ['active', 'pending_handoff']),
+      gte(attendanceCompOffEntitlements.expiresAt, this.formatDate(new Date())),
+    ];
+    if (tenantId) conditions.push(eq(attendanceCompOffHandoffs.tenantId, tenantId));
+    if (companyId) conditions.push(eq(attendanceCompOffHandoffs.companyId, companyId));
+    const pending = await getDb()
+      .select({
+        id: attendanceCompOffHandoffs.id,
+        tenantId: attendanceCompOffHandoffs.tenantId,
+        companyId: attendanceCompOffHandoffs.companyId,
+      })
+      .from(attendanceCompOffHandoffs)
+      .innerJoin(
+        attendanceCompOffEntitlements,
+        eq(attendanceCompOffEntitlements.id, attendanceCompOffHandoffs.entitlementId),
+      )
+      .where(and(...conditions));
+
+    let creditedCount = 0;
+    for (const row of pending) {
+      try {
+        const done = await this.executeLeaveHandoff(row.tenantId, row.companyId, row.id);
+        if (done.status === 'credited') creditedCount++;
+      } catch (err) {
+        console.error(`[attendance] comp-off credit failed for handoff ${row.id}:`, err);
+      }
+    }
+    return { creditedCount };
+  }
+
   async lapseExpiredCompOffEntitlements(
     tenantId?: string,
     companyId?: string,
@@ -972,6 +1041,13 @@ export class AttendanceCompOffService {
         .update(attendanceCompOffEntitlements)
         .set({ status: 'expired' })
         .where(eq(attendanceCompOffEntitlements.id, row.id));
+
+      await this.leaveCompOff.lapse({
+        tenantId: row.tenantId,
+        companyId: row.companyId,
+        entitlementId: row.id,
+        actorUserId: 'system',
+      });
 
       await this.repo.logAudit({
         id: generateSurrogateId('co_aud_'),

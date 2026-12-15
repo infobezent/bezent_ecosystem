@@ -54,15 +54,26 @@ export function todayIsoDate(): string {
   return `${y}-${m}-${d}`;
 }
 
+export const WEEKDAY_NAMES = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+];
+
 /**
  * Estimates working days between startDate and endDate inclusive,
- * excluding weekends (Sat/Sun) and mandatory company holidays.
+ * excluding weekly offs (Sat/Sun unless a work schedule is given) and mandatory holidays.
  */
 export function estimateWorkingDays(
   startDate: string,
   endDate: string,
   session: EssHalfDaySession | null,
   holidays: Array<{ date: string; type: string }> = [],
+  workingDays?: string[],
 ): number {
   if (!startDate || !endDate) return 0;
   const start = new Date(`${startDate}T00:00:00`);
@@ -79,11 +90,14 @@ export function estimateWorkingDays(
   const cursor = new Date(start);
   while (cursor <= end) {
     const day = cursor.getDay();
+    const offDay = workingDays?.length
+      ? !workingDays.includes(WEEKDAY_NAMES[day]!)
+      : day === 0 || day === 6;
     const y = cursor.getFullYear();
     const m = String(cursor.getMonth() + 1).padStart(2, '0');
     const d = String(cursor.getDate()).padStart(2, '0');
     const iso = `${y}-${m}-${d}`;
-    if (day !== 0 && day !== 6 && !holidaySet.has(iso)) {
+    if (!offDay && !holidaySet.has(iso)) {
       count += 1;
     }
     cursor.setDate(cursor.getDate() + 1);
@@ -100,13 +114,14 @@ export function countLeaveTaken(
   approved: Array<{ startDate: string; endDate: string; totalDays?: number | null }>,
   today: string,
   holidays: Array<{ date: string; type: string }> = [],
+  workingDays?: string[],
 ): number {
   const used = balances.reduce((sum, b) => sum + (b.usedDays ?? 0), 0);
   const upcoming = approved.reduce((sum, r) => {
     const total = r.totalDays ?? 0;
     if (r.startDate > today) return sum + total;
     if (r.endDate <= today) return sum;
-    const elapsed = estimateWorkingDays(r.startDate, today, null, holidays);
+    const elapsed = estimateWorkingDays(r.startDate, today, null, holidays, workingDays);
     return sum + Math.max(0, total - elapsed);
   }, 0);
   return Number(Math.max(0, used - upcoming).toFixed(1));

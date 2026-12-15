@@ -1,6 +1,5 @@
 import { formatBalance } from '../../leave/components/leaveDisplay';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Alert,
   Badge,
@@ -30,6 +29,7 @@ import {
 } from '../api/essLeaveApi';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
+import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
 import { LeaveDetailsModal } from '../components/leave/LeaveDetailsModal';
 import { LeaveKpiStrip } from '../components/leave/LeaveKpiStrip';
 import { LeaveLedgerModal } from '../components/leave/LeaveLedgerModal';
@@ -202,7 +202,13 @@ export function EssLeavePage({
 
     return {
       availableBalance,
-      leaveTaken: countLeaveTaken(balances, approved, todayIsoDate(), workspace?.holidays),
+      leaveTaken: countLeaveTaken(
+        balances,
+        approved,
+        todayIsoDate(),
+        workspace?.holidays,
+        workspace?.workingDays,
+      ),
       pendingRequests,
       approvedLeaves: approved.length,
     };
@@ -243,18 +249,7 @@ export function EssLeavePage({
           </div>
 
           <div className="ess-leave-header-actions">
-            <nav className="ess-leave-view-switch" aria-label="Leave views">
-              <Link
-                to="/ess/leave"
-                className="ess-leave-view-link ess-leave-view-link--active"
-                aria-current="page"
-              >
-                My Leave
-              </Link>
-              <Link to="/ess/leave/calendar" className="ess-leave-view-link">
-                Leave Calendar
-              </Link>
-            </nav>
+            <EssLeaveViewSwitch active="my" />
 
             {workspace.cycle?.label && (
               <span className="ess-leave-cycle-pill">{workspace.cycle.label}</span>
@@ -437,7 +432,10 @@ export function EssLeavePage({
               </strong>{' '}
               ({confirmCancelRequest.totalDays} day(s))?
             </span>
-            <span>Your leave balance will be restored automatically.</span>
+            {/* Loss of Pay has no balance to give back. */}
+            {workspace?.balances.some(
+              (b) => b.leaveTypeCode === confirmCancelRequest.leaveTypeCode && b.isTracked,
+            ) && <span>Your leave balance will be restored automatically.</span>}
           </Stack>
         </Modal>
       )}

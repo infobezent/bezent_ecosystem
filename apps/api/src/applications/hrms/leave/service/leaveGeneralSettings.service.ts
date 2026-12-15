@@ -155,6 +155,33 @@ export class LeaveGeneralSettingsService {
     };
   }
 
+  /** Cancels settings changes that are still waiting for their effective date. */
+  async cancelScheduled(
+    tenantId: string,
+    companyId: string,
+    userId: string,
+  ): Promise<{ currentVersionNumber: number }> {
+    const { removed, currentVersionNumber } = await this.repo.cancelScheduledVersions(
+      tenantId,
+      companyId,
+    );
+    for (const version of removed) {
+      await this.audit.logEvent({
+        actorUserId: userId,
+        action: 'leave_general_settings_scheduled_cancelled',
+        targetType: 'leave_general_settings_version',
+        targetId: version.id,
+        tenantId,
+        companyId,
+        metadata: {
+          versionNumber: version.versionNumber,
+          effectiveFrom: new Date(version.effectiveFrom).toISOString(),
+        },
+      });
+    }
+    return { currentVersionNumber };
+  }
+
   /**
    * Retrieves the version history audit trail for a company.
    */

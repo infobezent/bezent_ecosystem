@@ -61,6 +61,8 @@ export interface LeaveWorkspace {
   balancePrecision: BalancePrecision;
   requests: LeaveRequestView[];
   holidays: EmployeeHoliday[];
+  /** Lower-case weekday names the employee works. */
+  workingDays: string[];
   /** No published holiday calendar covers this employee for the current leave year. */
   holidayCalendarMissing: boolean;
   optionalHolidayQuota: number;

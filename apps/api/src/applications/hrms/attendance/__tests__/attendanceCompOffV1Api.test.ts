@@ -13,6 +13,7 @@ import {
   attendanceOvertimeRequests,
   employeeAttendance,
   employees,
+  leaveBalanceTransactions,
   memberships,
   roleAssignments,
   users,
@@ -23,6 +24,8 @@ import {
   signInForTest,
 } from '../../../../platform/__tests__/support/testSession.js';
 import { attendanceCompOffExpiryService } from '../service/attendanceCompOffExpiry.service.js';
+
+import { attendanceCompOffService } from '../service/attendanceCompOff.service.js';
 
 describe.skipIf(!isDatabaseConfigured)(
   'BEZENT HRMS — Comp-Off V1.0 API Acceptance, Lifecycle & Integration Suite',
@@ -37,6 +40,13 @@ describe.skipIf(!isDatabaseConfigured)(
     const reviewerEmpId = 'emp_co_reviewer_001';
     const reviewerUserId = 'usr_co_reviewer_operator';
     const reviewerEmail = 'co.reviewer@bezent-test.example';
+    const compOffLedger = async () =>
+      (
+        await getDb()
+          .select({ days: leaveBalanceTransactions.days })
+          .from(leaveBalanceTransactions)
+          .where(eq(leaveBalanceTransactions.referenceId, testEntitlementId))
+      ).map((r) => Number(r.days));
     // The submission deadline (policy: 60 days) and entitlement expiry are measured
     // against "now", so fixed calendar dates in this suite expire and break CI. Use
     // the most recent Sunday (weekly off) that is at least 7 days ago: always a
@@ -355,7 +365,19 @@ describe.skipIf(!isDatabaseConfigured)(
       );
       expect(handoff.creditDays).toBe(1.0);
       expect(handoff.leaveTypeCode).toBe('comp_off');
-      expect(handoff.status).toBe('acknowledged');
+      expect(handoff.status).toBe('credited');
+      expect(await compOffLedger()).toEqual([1]);
+    });
+
+    it('10b. credits a handoff that was approved before crediting existed, only once', async () => {
+      const own = eq(attendanceCompOffHandoffs.entitlementId, testEntitlementId);
+      await getDb().update(attendanceCompOffHandoffs).set({ status: 'pending_handoff' }).where(own);
+
+      const first = await attendanceCompOffService.creditPendingHandoffs(tenantId, companyId);
+      expect(first.creditedCount).toBeGreaterThanOrEqual(1);
+      const [handoff] = await getDb().select().from(attendanceCompOffHandoffs).where(own);
+      expect(handoff!.status).toBe('credited');
+      expect(await compOffLedger()).toEqual([1]);
     });
 
     it('11. POST /hrms/attendance/comp-off/entitlements/:id/reverse rolls back entitlement and audits reversal', async () => {
@@ -370,6 +392,8 @@ describe.skipIf(!isDatabaseConfigured)(
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.status).toBe('reversed');
+      // The unused day is taken back out of the leave balance.
+      expect((await compOffLedger()).sort()).toEqual([-1, 1]);
     });
 
     it('12. POST /hrms/attendance/comp-off/from-overtime/:settlementId converts OT Comp-Off settlement into Comp-Off entitlement', async () => {

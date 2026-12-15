@@ -26,10 +26,9 @@ import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { LeaveOverview, LeaveOverviewAttention } from '../types/leaveOperations.types';
 import { formatDate, formatRange, initialsOf, sessionLabel } from '../components/leaveDisplay';
 import { LeaveRequestDrawer } from '../components/LeaveRequestDrawer';
+import { todayIsoDate } from '../../ess/components/leave/leaveUtils';
 
 type Option = { id: string; name: string };
-
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 const MIX_PALETTE = ['#6c2bd9', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#8b5cf6'] as const;
 const MIX_BADGE_VARIANTS = ['info', 'success', 'warning', 'danger', 'neutral'] as const;
@@ -164,7 +163,7 @@ export interface LeaveOverviewPageProps {
 
 export function LeaveOverviewPage({ initialData }: LeaveOverviewPageProps = {}) {
   const navigate = useNavigate();
-  const [date, setDate] = useState(initialData?.date ?? todayIso());
+  const [date, setDate] = useState(initialData?.date ?? todayIsoDate());
   const [departmentId, setDepartmentId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [departments, setDepartments] = useState<Option[]>([]);
@@ -255,9 +254,9 @@ export function LeaveOverviewPage({ initialData }: LeaveOverviewPageProps = {}) 
     return { pts, maxCount, peak };
   }, [data, date]);
 
-  const isFiltered = date !== todayIso() || Boolean(departmentId) || Boolean(locationId);
+  const isFiltered = date !== todayIsoDate() || Boolean(departmentId) || Boolean(locationId);
   const resetFilters = () => {
-    setDate(todayIso());
+    setDate(todayIsoDate());
     setDepartmentId('');
     setLocationId('');
   };
@@ -279,7 +278,7 @@ export function LeaveOverviewPage({ initialData }: LeaveOverviewPageProps = {}) 
           }
           actions={
             <Inline gap="sm" align="center" wrap={false}>
-              <LocaleDatePicker value={date} onChange={(d) => setDate(d || todayIso())} />
+              <LocaleDatePicker value={date} onChange={(d) => setDate(d || todayIsoDate())} />
               <div className="bezent-att-filter-pill">
                 <BezentIcon name="organization" size={14} className="bezent-att-filter-icon" />
                 <Select
@@ -919,8 +918,8 @@ export function LeaveOverviewPage({ initialData }: LeaveOverviewPageProps = {}) 
                         </button>
                         <button
                           type="button"
-                          className={`bezent-att-chart-toggle-btn ${date === todayIso() ? 'bezent-att-chart-toggle-btn--active' : ''}`}
-                          onClick={() => setDate(todayIso())}
+                          className={`bezent-att-chart-toggle-btn ${date === todayIsoDate() ? 'bezent-att-chart-toggle-btn--active' : ''}`}
+                          onClick={() => setDate(todayIsoDate())}
                         >
                           Today
                         </button>

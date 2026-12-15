@@ -29,7 +29,6 @@ import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
 import { workflowsApi } from './api/leaveAdminApi';
-import { companyAdminApi } from '../../../company-admin/api/companyAdminApi';
 import { fetchAllEmployees } from '../../leave/api/fetchAllEmployees';
 import type {
   ApprovalLevel,
@@ -101,11 +100,9 @@ export function ApprovalWorkflowTab({
   useEffect(() => {
     if (!canManage) return;
     // Pickers degrade to empty lists when the user cannot read roles or employees.
-    companyAdminApi
-      .getRoles()
-      .then((r) =>
-        setRoles(r.filter((x) => x.status !== 'inactive').map((x) => ({ id: x.id, name: x.name }))),
-      )
+    workflowsApi
+      .roleOptions()
+      .then(setRoles)
       .catch(() => undefined);
     fetchAllEmployees()
       .then((rows) =>

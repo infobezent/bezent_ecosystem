@@ -339,6 +339,7 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
                           <strong>{e.employeeName}</strong>
                           <CardDescription>
                             {e.leaveTypeName} · {e.days} day(s) · {e.basis} pay
+                            {e.trigger === 'exit' ? ' · on exit' : ''}
                           </CardDescription>
                         </Stack>
                         <Badge variant={e.status === 'processed' ? 'success' : 'warning'}>

@@ -25,8 +25,16 @@ export class AttendanceCompOffExpiryService {
       tenantId?: string;
       companyId?: string;
     } = {},
-  ): Promise<{ lapsedCount: number }> {
-    return this.compOffService.lapseExpiredCompOffEntitlements(options.tenantId, options.companyId);
+  ): Promise<{ lapsedCount: number; creditedCount: number }> {
+    const lapsed = await this.compOffService.lapseExpiredCompOffEntitlements(
+      options.tenantId,
+      options.companyId,
+    );
+    const credited = await this.compOffService.creditPendingHandoffs(
+      options.tenantId,
+      options.companyId,
+    );
+    return { ...lapsed, ...credited };
   }
 
   start(intervalMs: number = COMP_OFF_EXPIRY_INTERVAL_MS): void {

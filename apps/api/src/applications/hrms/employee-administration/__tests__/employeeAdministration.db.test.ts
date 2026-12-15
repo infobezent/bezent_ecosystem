@@ -4,7 +4,7 @@ import {
   hrmsTestHeaders,
   removeHrmsTestAccess,
 } from '../../../../platform/__tests__/support/testSession.js';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { createApp } from '../../../../app/server/createApp.js';
 import { getDb, pingDatabase } from '../../../../db/connection.js';
 import {
@@ -15,6 +15,12 @@ import {
   employeeClearanceItems,
   employeeDocuments,
   employees,
+  employeeLeaveBalances,
+  employeeLeaveRequests,
+  leaveAccrualRules,
+  leaveBalanceTransactions,
+  leaveEncashmentHandovers,
+  leaveTypes,
 } from '../../../../db/schema.js';
 import { EmployeeRepository } from '../../employees/repository/employee.repository.js';
 import { EmployeeActionRepository } from '../repository/employeeAction.repository.js';
@@ -25,6 +31,8 @@ import type { CreateEmployeeDto } from '../../employees/types/employee.types.js'
  * against the seeded development company (tenant_demo_01 / comp_demo_01)
  * plus a second company created here to prove cross-company isolation.
  */
+import { LeaveAccrualRepository } from '../../leave/repository/leaveAccrual.repository.js';
+
 describe('HRMS Employee Administration API (MySQL)', () => {
   const app = createApp();
   /** Authenticated HR operator agent: every request passes the real auth + RBAC chain. */
@@ -142,6 +150,10 @@ describe('HRMS Employee Administration API (MySQL)', () => {
       await db
         .delete(employeeDocuments)
         .where(inArray(employeeDocuments.employeeId, createdEmployeeIds));
+      // Separating an employee settles their leave, which creates balance rows.
+      await db
+        .delete(employeeLeaveBalances)
+        .where(inArray(employeeLeaveBalances.employeeId, createdEmployeeIds));
       await db.delete(employees).where(inArray(employees.id, createdEmployeeIds));
     }
     await db.delete(departments).where(eq(departments.id, otherDepartmentId));
@@ -596,6 +608,128 @@ describe('HRMS Employee Administration API (MySQL)', () => {
     });
     expect(after.status).toBe(409);
     expect(after.body.error.code).toBe('EMPLOYEE_SEPARATED');
+  });
+
+  it('covers unserved notice from Annual Leave and hands over encashable days on exit', async () => {
+    const db = getDb();
+    const employee = await createEmployee();
+    const today = new Date().toISOString().slice(0, 10);
+    const year = Number(today.slice(0, 4));
+    const owner = { tenantId, companyId };
+    const paidType = `lvt_exit_${run}`;
+    const [annual] = await db
+      .select({ id: leaveTypes.id })
+      .from(leaveTypes)
+      .where(and(eq(leaveTypes.companyId, companyId), eq(leaveTypes.code, 'AL')));
+    await db.insert(leaveTypes).values({
+      id: paidType,
+      ...owner,
+      name: `Exit Paid ${run}`,
+      code: `X${run}`.slice(0, 20),
+      shortLabel: 'Exit',
+      category: 'paid',
+      isTracked: true,
+      encashmentEnabled: true,
+      effectiveFrom: '2000-01-01',
+    });
+    await db.insert(leaveAccrualRules).values({
+      id: `lacr_exit_${run}`,
+      ...owner,
+      leaveTypeId: paidType,
+      effectiveFrom: '2000-01-01',
+      encashmentEnabled: true,
+      encashmentTrigger: 'exit',
+      minBalanceToRetain: '1.00',
+      maxEncashableDays: '3.00',
+      createdByUserId: 'test',
+    });
+    const balance = (id: string, leaveTypeId: string, totalDays: string) => ({
+      id,
+      ...owner,
+      employeeId: employee.id,
+      leaveTypeId,
+      totalDays,
+      year,
+      cycleStartDate: `${year}-01-01`,
+      cycleEndDate: `${year}-12-31`,
+    });
+    await db
+      .insert(employeeLeaveBalances)
+      .values([
+        balance(`lvb_al_${run}`, annual!.id, '5.00'),
+        balance(`lvb_x_${run}`, paidType, '6.00'),
+      ]);
+
+    const futureStart = `${year}-12-31`;
+    await db.insert(employeeLeaveRequests).values({
+      id: `lvr_exit_${run}`,
+      ...owner,
+      employeeId: employee.id,
+      leaveTypeId: annual!.id,
+      startDate: futureStart,
+      endDate: futureStart,
+      totalDays: '2.00',
+      reason: 'Planned after exit',
+      status: 'pending',
+    });
+
+    try {
+      const res = await createAction({
+        employeeId: employee.id,
+        actionType: 'resignation',
+        reason: 'Leaving immediately',
+        values: { requestDate: today, lastWorkingDate: today },
+      });
+      expect(res.status).toBe(201);
+      await hrms
+        .post(`/api/v1/hrms/employee-actions/${res.body.data.id}/apply`)
+        .send({ version: 1 })
+        .expect(200);
+
+      // Leave booked after the last working day is cancelled and its days given back.
+      const [later] = await db
+        .select({ status: employeeLeaveRequests.status })
+        .from(employeeLeaveRequests)
+        .where(eq(employeeLeaveRequests.id, `lvr_exit_${run}`));
+      expect(later!.status).toBe('cancelled');
+
+      const ledger = await db
+        .select({
+          ref: leaveBalanceTransactions.referenceType,
+          days: leaveBalanceTransactions.days,
+        })
+        .from(leaveBalanceTransactions)
+        .where(eq(leaveBalanceTransactions.referenceId, res.body.data.id));
+      expect(ledger.map((r) => [r.ref, Number(r.days)]).sort()).toEqual([
+        ['employee_exit', 3],
+        ['notice_offset', -5],
+      ]);
+      const [handover] = await db
+        .select()
+        .from(leaveEncashmentHandovers)
+        .where(eq(leaveEncashmentHandovers.employeeId, employee.id));
+      expect([Number(handover!.days), handover!.trigger]).toEqual([3, 'exit']);
+
+      // Year-end must not carry forward or pay what exit settlement held back.
+      const atClose = await new LeaveAccrualRepository().listBalancesForCycle(
+        tenantId,
+        companyId,
+        `${year}-01-01`,
+      );
+      expect(atClose.filter((b) => b.employeeId === employee.id)).toEqual([]);
+    } finally {
+      await db
+        .delete(employeeLeaveRequests)
+        .where(eq(employeeLeaveRequests.employeeId, employee.id));
+      await db
+        .delete(leaveEncashmentHandovers)
+        .where(eq(leaveEncashmentHandovers.employeeId, employee.id));
+      await db
+        .delete(employeeLeaveBalances)
+        .where(eq(employeeLeaveBalances.employeeId, employee.id));
+      await db.delete(leaveAccrualRules).where(eq(leaveAccrualRules.leaveTypeId, paidType));
+      await db.delete(leaveTypes).where(eq(leaveTypes.id, paidType));
+    }
   });
 
   it('applies a termination', async () => {

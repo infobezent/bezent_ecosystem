@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { getDb } from '../../../../db/connection.js';
+import { insertNotifications, type LeaveNotification } from './leave.repository.js';
 import {
   departments,
   employeeLeaveRequests,
@@ -270,6 +271,52 @@ export class LeaveApprovalsRepository {
     return roleRows.some(
       (r) => r.code.toLowerCase().includes('hr') || r.code.toLowerCase().includes('admin'),
     );
+  }
+
+  async listRoleOptions(
+    tenantId: string,
+    companyId: string,
+  ): Promise<Array<{ id: string; name: string }>> {
+    return getDb()
+      .select({ id: roles.id, name: roles.name })
+      .from(roles)
+      .where(
+        and(
+          eq(roles.status, 'active'),
+          or(
+            and(eq(roles.isSystem, true), isNull(roles.companyId)),
+            and(eq(roles.tenantId, tenantId), eq(roles.companyId, companyId)),
+          ),
+        ),
+      )
+      .orderBy(asc(roles.name));
+  }
+
+  /** Employees who administer HR, the backstop when a step has nobody to act on it. */
+  async getHrEmployeeIds(tenantId: string, companyId: string): Promise<string[]> {
+    const rows = await getDb()
+      .select({ id: employees.id, code: roles.code })
+      .from(roleAssignments)
+      .innerJoin(roles, eq(roles.id, roleAssignments.roleId))
+      .innerJoin(employees, eq(employees.userId, roleAssignments.userId))
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          eq(roleAssignments.companyId, companyId),
+          eq(roleAssignments.status, 'active'),
+        ),
+      );
+    const isHr = (code: string) => /(^|[^a-z])hr([^a-z]|$)|admin/i.test(code);
+    return [...new Set(rows.filter((r) => isHr(r.code)).map((r) => r.id))];
+  }
+
+  async notify(
+    tenantId: string,
+    companyId: string,
+    notifications: LeaveNotification[],
+  ): Promise<void> {
+    await getDb().transaction((tx) => insertNotifications(tx, tenantId, companyId, notifications));
   }
 
   // ── Queue ──────────────────────────────────────────────────────────────────

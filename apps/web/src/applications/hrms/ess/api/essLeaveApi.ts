@@ -1,4 +1,5 @@
 import { essRequest } from './essApi';
+import type { TeamCalendar } from '../../leave/types/leaveOperations.types';
 import type { BalancePrecision } from '../../settings/leave/types/settings.types';
 
 /**
@@ -119,6 +120,10 @@ export interface EssLeavePreview {
 }
 
 export const essLeaveApi = {
+  /** Who is out across the signed-in manager's reporting line, for a date range. */
+  getTeamCalendar: (from: string, to: string) =>
+    essRequest<TeamCalendar>(`/leave/team-calendar?from=${from}&to=${to}`),
+
   // Leave
   getLeave: () =>
     essRequest<{
@@ -128,6 +133,7 @@ export const essLeaveApi = {
       balancePrecision?: BalancePrecision;
       requests: EssLeaveRequest[];
       holidays: Array<{ name: string; date: string; dayOfWeek: string; type: string }>;
+      workingDays?: string[];
       holidayCalendarMissing: boolean;
       optionalHolidayQuota: number;
     }>('/leave'),

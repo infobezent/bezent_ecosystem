@@ -30,6 +30,20 @@ export class LeaveGeneralSettingsController {
     }
   };
 
+  cancelScheduled = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const data = await this.service.cancelScheduled(
+        tenantId,
+        companyId,
+        req.user?.id || 'system',
+      );
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getVersionHistory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { tenantId, companyId } = req.companyContext!;

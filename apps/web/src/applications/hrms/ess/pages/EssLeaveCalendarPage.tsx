@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -12,8 +11,9 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { essLeaveApi, type EssLeaveRequest } from '../api/essLeaveApi';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
+import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
 import { LeaveDetailsModal } from '../components/leave/LeaveDetailsModal';
-import { todayIsoDate, type LeaveWorkspace } from '../components/leave/leaveUtils';
+import { todayIsoDate, WEEKDAY_NAMES, type LeaveWorkspace } from '../components/leave/leaveUtils';
 
 export interface EssLeaveCalendarPageProps {
   initialWorkspace?: LeaveWorkspace | null;
@@ -223,18 +223,7 @@ export function EssLeaveCalendarPage({
           </div>
 
           <div className="ess-leave-header-actions">
-            <nav className="ess-leave-view-switch" aria-label="Leave views">
-              <Link to="/ess/leave" className="ess-leave-view-link">
-                My Leave
-              </Link>
-              <Link
-                to="/ess/leave/calendar"
-                className="ess-leave-view-link ess-leave-view-link--active"
-                aria-current="page"
-              >
-                Leave Calendar
-              </Link>
-            </nav>
+            <EssLeaveViewSwitch active="calendar" />
 
             <Button
               variant="primary"
@@ -314,7 +303,15 @@ export function EssLeaveCalendarPage({
             {WEEKDAYS.map((day, idx) => (
               <div
                 key={day}
-                className={`ess-leave-cal-weekday${idx === 0 || idx === 6 ? ' ess-leave-cal-weekday--weekend' : ''}`}
+                className={`ess-leave-cal-weekday${
+                  (
+                    workspace.workingDays?.length
+                      ? !workspace.workingDays.includes(WEEKDAY_NAMES[idx]!)
+                      : idx === 0 || idx === 6
+                  )
+                    ? ' ess-leave-cal-weekday--weekend'
+                    : ''
+                }`}
                 role="columnheader"
               >
                 {day}
@@ -323,7 +320,9 @@ export function EssLeaveCalendarPage({
 
             {calendarDays.map((cell) => {
               const dayOfWeek = cell.date.getDay();
-              const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+              const isWeekend = workspace.workingDays?.length
+                ? !workspace.workingDays.includes(WEEKDAY_NAMES[dayOfWeek]!)
+                : dayOfWeek === 0 || dayOfWeek === 6;
               const dayHolidays = showHoliday ? (holidayMap.get(cell.iso) ?? []) : [];
               const dayLeaves = activeRequests.filter((r) => {
                 if (

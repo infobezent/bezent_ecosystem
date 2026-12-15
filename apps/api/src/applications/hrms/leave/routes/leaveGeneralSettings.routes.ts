@@ -24,6 +24,11 @@ leaveSettingsRouter.post(
   leaveGeneralSettingsController.updateSettings,
 );
 
+leaveSettingsRouter.delete(
+  '/hrms/leave/settings/general/scheduled',
+  leaveGeneralSettingsController.cancelScheduled,
+);
+
 leaveSettingsRouter.get(
   '/hrms/leave/settings/general/versions',
   leaveGeneralSettingsController.getVersionHistory,

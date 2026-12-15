@@ -25,6 +25,7 @@ import {
   type EssLeaveRequest,
 } from '../../api/essLeaveApi';
 import { findOverlappingRequest, formatRangeLabel } from './leaveUtils';
+import { findLeaveSplit, type LeaveSplitPart } from './splitLeave';
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_ATTACHMENT_TYPES = new Set([
@@ -182,6 +183,56 @@ export function ApplyLeaveDrawer({
 
   const unpaidType = balances.find((b) => !b.isTracked && b.leaveTypeCode === 'LOP');
   const usableDays = Math.max(0, (available ?? 0) + (preview?.negativeAllowance ?? 0));
+  // A range over the yearly or per-request limit is refused outright, before any balance check.
+  const refused = Boolean(previewError) && !outsideCycle;
+
+  // When the balance runs short, work out the paid and unpaid parts so both can be sent at once.
+  const [split, setSplit] = useState<LeaveSplitPart[] | null>(null);
+  const unpaidTypeId = unpaidType?.leaveTypeId;
+  const allowHalfDay = Boolean(selectedBalance?.allowHalfDay);
+  useEffect(() => {
+    setSplit(null);
+    const short = exceedsBalance || (refused && tracked);
+    if (!short || !unpaidTypeId || unpaidTypeId === leaveTypeId) return;
+    if (overlappingRequest || effectiveSession || !startDate || !endDate) return;
+    let current = true;
+    findLeaveSplit({
+      leaveTypeId,
+      unpaidTypeId,
+      startDate,
+      endDate,
+      usableDays,
+      allowHalfDay,
+      countDays: async (typeId, from, to, session) =>
+        (
+          await essLeaveApi.previewLeave({
+            leaveTypeId: typeId,
+            startDate: from,
+            endDate: to,
+            session: session ?? null,
+          })
+        ).totalDays,
+    })
+      .then((result) => {
+        if (current) setSplit(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [
+    exceedsBalance,
+    refused,
+    tracked,
+    unpaidTypeId,
+    allowHalfDay,
+    overlappingRequest,
+    effectiveSession,
+    leaveTypeId,
+    startDate,
+    endDate,
+    usableDays,
+  ]);
 
   const handleClose = () => {
     if (submitting) return;
@@ -246,32 +297,83 @@ export function ApplyLeaveDrawer({
     if (file) processSelectedFile(file);
   };
 
+  const requestFor = (
+    typeId: string,
+    from: string,
+    to: string,
+    session: EssHalfDaySession | null = effectiveSession,
+  ) =>
+    essLeaveApi.applyLeave({
+      leaveTypeId: typeId,
+      startDate: from,
+      endDate: to,
+      reason: reason.trim(),
+      session,
+      attachment: attachment
+        ? {
+            fileName: attachment.fileName,
+            mimeType: attachment.mimeType,
+            dataBase64: attachment.dataBase64,
+          }
+        : null,
+    });
+
+  const resetForm = () => {
+    setStartDate('');
+    setEndDate('');
+    setDuration('full');
+    setReason('');
+    setAttachment(null);
+    setAttachmentError(null);
+  };
+
+  const partName = (p: LeaveSplitPart) =>
+    (p.paid ? selectedBalance?.leaveTypeName : unpaidType?.leaveTypeName) ?? 'Leave';
+  const partDates = (p: LeaveSplitPart) =>
+    p.session
+      ? `${formatRangeLabel(p.startDate, p.endDate)}, ${p.session === 'first_half' ? 'first half' : 'second half'}`
+      : formatRangeLabel(p.startDate, p.endDate);
+
+  const handleSplitSubmit = async () => {
+    if (!split || !reason.trim()) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    const sent: LeaveSplitPart[] = [];
+    try {
+      for (const p of split) {
+        await requestFor(p.leaveTypeId, p.startDate, p.endDate, p.session);
+        sent.push(p);
+      }
+      toast.success(`${sent.length} leave requests submitted.`);
+      resetForm();
+      await onSuccess();
+      onClose();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to submit leave request';
+      if (sent.length > 0) {
+        // Some parts are already in; clear the dates so they are not sent twice.
+        setStartDate('');
+        setEndDate('');
+        await onSuccess();
+      }
+      setSubmitError(
+        sent.length > 0
+          ? `Submitted: ${sent.map((p) => `${partName(p)} (${partDates(p)})`).join('; ')}. The rest was not sent: ${message}`
+          : message,
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!canSubmit) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await essLeaveApi.applyLeave({
-        leaveTypeId,
-        startDate,
-        endDate,
-        reason: reason.trim(),
-        session: effectiveSession,
-        attachment: attachment
-          ? {
-              fileName: attachment.fileName,
-              mimeType: attachment.mimeType,
-              dataBase64: attachment.dataBase64,
-            }
-          : null,
-      });
+      await requestFor(leaveTypeId, startDate, endDate);
       toast.success('Leave application submitted successfully.');
-      setStartDate('');
-      setEndDate('');
-      setDuration('full');
-      setReason('');
-      setAttachment(null);
-      setAttachmentError(null);
+      resetForm();
       await onSuccess();
       onClose();
     } catch (err: unknown) {
@@ -280,6 +382,31 @@ export function ApplyLeaveDrawer({
       setSubmitting(false);
     }
   };
+
+  const splitOffer = split && (
+    <Stack gap="sm">
+      <span>You can send this as {split.length} requests:</span>
+      {split.map((p) => (
+        <span key={`${p.leaveTypeId}-${p.startDate}-${p.session ?? 'full'}`}>
+          {formatBalance(p.days, precision)} day(s) of {partName(p)} ({partDates(p)})
+          {p.paid ? '' : ', unpaid and deducted from your salary'}
+        </span>
+      ))}
+      <Inline gap="sm">
+        <Button
+          id="leave-submit-split"
+          variant="primary"
+          size="sm"
+          onClick={handleSplitSubmit}
+          loading={submitting}
+          disabled={!reason.trim()}
+        >
+          Submit as {split.length} requests
+        </Button>
+      </Inline>
+      {!reason.trim() && <span>Add a reason to submit.</span>}
+    </Stack>
+  );
 
   return (
     <Modal
@@ -322,6 +449,7 @@ export function ApplyLeaveDrawer({
         {previewError && !overlappingRequest && (
           <Alert variant="error" title="These dates cannot be requested">
             {previewError}
+            {splitOffer}
           </Alert>
         )}
 
@@ -338,9 +466,11 @@ export function ApplyLeaveDrawer({
             Selected working days ({workingDays}) exceed your available{' '}
             {selectedBalance.leaveTypeName} balance of {formatBalance(available, precision)} day(s).
             {unpaidType &&
+              !split &&
               (usableDays > 0
                 ? ` Request up to ${formatBalance(usableDays, precision)} day(s) as ${selectedBalance.leaveTypeName}, and apply for the rest separately as ${unpaidType.leaveTypeName} (unpaid).`
                 : ` You can apply for these days as ${unpaidType.leaveTypeName} (unpaid).`)}
+            {splitOffer}
           </Alert>
         )}
 

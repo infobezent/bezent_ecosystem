@@ -17,6 +17,7 @@ import {
   type NewEmployeeLeaveRequest,
   type NewLeaveRequestApprovalRecord,
 } from '../../../../db/schema.js';
+import type { ScheduleBreakdownItem } from '../rules/leaveCalendar.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import {
@@ -67,6 +68,8 @@ export interface ReservationInput {
   autoApprove: boolean;
   notifications: LeaveNotification[];
   actorUserId: string;
+  /** Re-checks limits that depend on other requests, once this employee's row is locked. */
+  verifyUnderLock?: (tx: Tx) => Promise<void>;
 }
 
 export type UsageMove = 'confirm' | 'release' | 'reversal';
@@ -232,6 +235,75 @@ export async function moveUsage(
     request.id,
     actorUserId,
   );
+  if (move !== 'confirm') await refundSandwichDays(tx, request, actorUserId);
+}
+
+/**
+ * A later request may carry non-working days only because it adjoined `gone` (sandwich rule).
+ * Once `gone` is withdrawn, rejected or cancelled those days are no longer leave.
+ */
+async function refundSandwichDays(
+  tx: Tx,
+  gone: EmployeeLeaveRequest,
+  actorUserId: string,
+): Promise<void> {
+  const dependants = await tx
+    .select()
+    .from(employeeLeaveRequests)
+    .where(
+      and(
+        eq(employeeLeaveRequests.companyId, gone.companyId),
+        eq(employeeLeaveRequests.employeeId, gone.employeeId),
+        eq(employeeLeaveRequests.leaveTypeId, gone.leaveTypeId),
+        inArray(employeeLeaveRequests.status, ['pending', 'approved', 'cancellation_pending']),
+      ),
+    )
+    .for('update');
+  for (const request of dependants) {
+    const snapshot = request.calculationSnapshot as {
+      scheduleBreakdown?: ScheduleBreakdownItem[];
+    } | null;
+    const linked = snapshot?.scheduleBreakdown?.filter((d) => d.sandwichWith === gone.id) ?? [];
+    if (linked.length === 0) continue;
+    const days = linked.reduce((sum, d) => sum + d.chargedDays, 0).toFixed(2);
+    const pending = request.status === 'pending';
+
+    await tx
+      .update(employeeLeaveRequests)
+      .set({
+        totalDays: sql`${employeeLeaveRequests.totalDays} - ${days}`,
+        calculationSnapshot: {
+          ...snapshot,
+          scheduleBreakdown: snapshot!.scheduleBreakdown!.map((d) =>
+            d.sandwichWith === gone.id
+              ? { ...d, chargedDays: 0, exclusionReasons: ['weekly_off'], sandwichWith: undefined }
+              : d,
+          ),
+        },
+      })
+      .where(eq(employeeLeaveRequests.id, request.id));
+
+    const balance = await lockBalanceForRequest(tx, request);
+    if (!balance) continue;
+    await tx
+      .update(employeeLeaveBalances)
+      .set(
+        pending
+          ? { pendingDays: sql`GREATEST(0, ${employeeLeaveBalances.pendingDays} - ${days})` }
+          : { usedDays: sql`GREATEST(0, ${employeeLeaveBalances.usedDays} - ${days})` },
+      )
+      .where(eq(employeeLeaveBalances.id, balance.id));
+    await insertLedgerEntry(
+      tx,
+      balance,
+      pending ? 'usage_release' : 'usage_reversal',
+      Number(days),
+      'leave_request',
+      request.id,
+      actorUserId,
+      'Sandwich days returned after the adjoining leave was withdrawn',
+    );
+  }
 }
 
 export class LeaveRepository {
@@ -305,11 +377,19 @@ export class LeaveRepository {
       return { workingDays: schedule.workingDays.map(String), source: 'employee_schedule' };
     }
 
+    return {
+      workingDays: await this.getCompanyWorkingDays(tenantId, companyId),
+      source: 'company_default',
+    };
+  }
+
+  /** The working week of the company's default shift, for views that span many employees. */
+  async getCompanyWorkingDays(tenantId: string, companyId: string): Promise<string[]> {
     const roster = await attendanceSettingsRepository
       .getShiftRosterSettings(tenantId, companyId)
       .catch(() => null);
     const shift = roster?.shifts?.[0] ?? DEFAULT_COMPANY_SHIFTS[0]!;
-    return { workingDays: shift.workingDays.map(String), source: 'company_default' };
+    return shift.workingDays.map(String);
   }
 
   async findLockedPeriodOverlapping(
@@ -368,6 +448,7 @@ export class LeaveRepository {
     from: string,
     to: string,
     leaveTypeIds?: string[],
+    tx?: Tx,
   ): Promise<EmployeeLeaveRequest[]> {
     const conditions = [
       eq(employeeLeaveRequests.tenantId, tenantId),
@@ -381,7 +462,7 @@ export class LeaveRepository {
       if (leaveTypeIds.length === 0) return [];
       conditions.push(inArray(employeeLeaveRequests.leaveTypeId, leaveTypeIds));
     }
-    return getDb()
+    return (tx ?? getDb())
       .select()
       .from(employeeLeaveRequests)
       .where(and(...conditions))
@@ -396,8 +477,9 @@ export class LeaveRepository {
     leaveTypeId: string,
     from: string,
     to: string,
+    tx?: Tx,
   ): Promise<EmployeeLeaveRequest[]> {
-    return this.findActiveRequests(tenantId, companyId, employeeId, from, to, [leaveTypeId]);
+    return this.findActiveRequests(tenantId, companyId, employeeId, from, to, [leaveTypeId], tx);
   }
 
   /** Approved/pending leave of other employees in a department overlapping a range. */
@@ -518,6 +600,7 @@ export class LeaveRepository {
         .from(employees)
         .where(eq(employees.id, request.employeeId))
         .for('update');
+      await input.verifyUnderLock?.(tx);
       const [overlap] = await tx
         .select({
           status: employeeLeaveRequests.status,
