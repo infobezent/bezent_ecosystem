@@ -74,6 +74,26 @@ export class AttendanceCompOffService {
     };
   }
 
+  /** Accepts the internal employee id or the employee number (e.g. EMP-0003) shown in HR screens. */
+  private async resolveEmployeeId(
+    tenantId: string,
+    companyId: string,
+    idOrCode: string,
+  ): Promise<string> {
+    const db = getDb();
+    const scope = and(eq(employees.tenantId, tenantId), eq(employees.companyId, companyId));
+    const [byId] = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(scope, eq(employees.id, idOrCode)));
+    if (byId) return byId.id;
+    const [byCode] = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(scope, eq(employees.employeeNumber, idOrCode)));
+    return byCode?.id ?? idOrCode;
+  }
+
   /**
    * Evaluates Comp-Off eligibility for an employee on a given workday.
    */
@@ -246,6 +266,10 @@ export class AttendanceCompOffService {
 
     // 1. Basic validation
     if (!input.employeeId) throw new BadRequestError('Employee ID is required');
+    input = {
+      ...input,
+      employeeId: await this.resolveEmployeeId(tenantId, companyId, input.employeeId),
+    };
     if (!input.workDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.workDate)) {
       throw new BadRequestError('Valid work date (YYYY-MM-DD) is required');
     }

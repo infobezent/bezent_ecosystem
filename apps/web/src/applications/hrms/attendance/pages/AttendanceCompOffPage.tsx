@@ -287,6 +287,7 @@ export function AttendanceCompOffPage() {
   // ── 10. Manual Grant Modal State ───────────────────────────────────────────
   const [grantModalOpen, setGrantModalOpen] = useState(false);
   const [grantEmployeeId, setGrantEmployeeId] = useState('');
+  const [grantWorkDate, setGrantWorkDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [grantDays, setGrantDays] = useState<number>(1.0);
   const [grantValidUntil, setGrantValidUntil] = useState(() => {
     const d = new Date();
@@ -710,11 +711,11 @@ export function AttendanceCompOffPage() {
       setGrantValidationError(null);
       await createCompOffRequest({
         employeeId: grantEmployeeId.trim(),
-        workDate: new Date().toISOString().slice(0, 10),
+        workDate: grantWorkDate,
         requestedCreditDays: grantDays,
         reason: grantReason.trim(),
       });
-      toast.success(`Comp-off granted to employee (${grantEmployeeId.trim()}).`);
+      toast.success(`Comp-off claim submitted for ${grantEmployeeId.trim()}. It needs approval.`);
       setGrantModalOpen(false);
       loadData();
     } catch (err: unknown) {
@@ -1529,6 +1530,15 @@ export function AttendanceCompOffPage() {
                   onChange={(e) => setGrantEmployeeId(e.target.value)}
                 />
               </div>
+            </Stack>
+
+            <Stack gap="xs">
+              <LocaleDatePicker
+                id="grant-work-date"
+                label="Day worked"
+                value={grantWorkDate}
+                onChange={(val) => setGrantWorkDate(val)}
+              />
             </Stack>
 
             <Stack gap="xs">
