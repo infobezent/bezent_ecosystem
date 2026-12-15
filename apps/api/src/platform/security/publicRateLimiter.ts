@@ -50,6 +50,8 @@ export class InMemoryRateLimitStore implements RateLimitStore {
   }
 }
 
+const BUCKET_CLEANUP_BATCH = 5000;
+
 export class DbRateLimitStore implements RateLimitStore {
   readonly name = 'db';
 
@@ -77,12 +79,19 @@ export class DbRateLimitStore implements RateLimitStore {
     return { allowed: true, remaining: Math.max(0, rule.maxRequests - hits) };
   }
 
+  /** Deletes expired buckets in bounded batches so a large backlog never holds long locks. */
   async cleanupExpiredBuckets(nowMs = Date.now()): Promise<number> {
     const db = getDb();
-    const [res] = (await db.execute(
-      sql`DELETE FROM rate_limit_buckets WHERE window_reset_at <= ${new Date(nowMs)}`,
-    )) as unknown as [{ affectedRows?: number }, unknown];
-    return Number(res?.affectedRows ?? 0);
+    const cutoff = new Date(nowMs);
+    let total = 0;
+    for (;;) {
+      const [res] = (await db.execute(
+        sql`DELETE FROM rate_limit_buckets WHERE window_reset_at <= ${cutoff} LIMIT ${sql.raw(String(BUCKET_CLEANUP_BATCH))}`,
+      )) as unknown as [{ affectedRows?: number }, unknown];
+      const deleted = Number(res?.affectedRows ?? 0);
+      total += deleted;
+      if (deleted < BUCKET_CLEANUP_BATCH) return total;
+    }
   }
 
   async reset(): Promise<void> {
@@ -118,6 +127,35 @@ export function getRateLimitStore(): RateLimitStore {
 
 export function setRateLimitStore(store: RateLimitStore | null): void {
   activeStore = store;
+}
+
+let bucketCleanupTimer: NodeJS.Timeout | null = null;
+
+/**
+ * Periodically removes expired rate-limit buckets. Only the DB store persists
+ * buckets; with the in-memory store this is a no-op.
+ */
+export function startRateLimitBucketCleanup(intervalMs = 15 * 60 * 1000): void {
+  if (bucketCleanupTimer) return;
+  bucketCleanupTimer = setInterval(() => {
+    const store = getRateLimitStore();
+    if (store instanceof DbRateLimitStore) {
+      void store.cleanupExpiredBuckets().catch((err) => {
+        console.warn(
+          '[security] rate-limit bucket cleanup failed:',
+          err instanceof Error ? err.message : String(err),
+        );
+      });
+    }
+  }, intervalMs);
+  bucketCleanupTimer.unref();
+}
+
+export function stopRateLimitBucketCleanup(): void {
+  if (bucketCleanupTimer) {
+    clearInterval(bucketCleanupTimer);
+    bucketCleanupTimer = null;
+  }
 }
 
 export const publicRateLimiter = {

@@ -1,7 +1,8 @@
 import { pathToFileURL } from 'node:url';
-import { eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { closePool, getDb } from '../../../../db/connection.js';
 import { companies } from '../../../../db/schema.js';
+import { isDuplicateKeyError } from './candidateNormalization.js';
 
 export function slugifyCompanyName(raw: string): string {
   const base = raw
@@ -46,11 +47,24 @@ export async function backfillCompanySlugs(options: { dryRun?: boolean } = {}): 
     return { dryRun, checked: missing.length, updated: 0, planned };
   }
 
+  // Only fills a slug that is still empty, and skips one another process claimed
+  // meanwhile, so concurrent instances running this at startup cannot collide.
+  let updated = 0;
   for (const item of planned) {
-    await db.update(companies).set({ slug: item.slug }).where(eq(companies.id, item.companyId));
+    try {
+      const [res] = (await db
+        .update(companies)
+        .set({ slug: item.slug })
+        .where(and(eq(companies.id, item.companyId), isNull(companies.slug)))) as unknown as [
+        { affectedRows?: number },
+      ];
+      updated += Number(res?.affectedRows ?? 0);
+    } catch (err) {
+      if (!isDuplicateKeyError(err)) throw err;
+    }
   }
 
-  return { dryRun: false, checked: missing.length, updated: planned.length, planned };
+  return { dryRun: false, checked: missing.length, updated, planned };
 }
 
 const isCli =

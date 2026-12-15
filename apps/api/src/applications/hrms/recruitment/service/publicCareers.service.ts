@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   candidateApplications,
@@ -17,7 +17,9 @@ import {
 import { AppError, NotFoundError, ValidationError } from '../../../../app/errors/AppError.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { getStorageProvider } from '../../../../platform/data/files/fileStorage.js';
+import { resolveFileSigningSecret } from '../../../../platform/data/files/signedFileToken.js';
 import {
+  getCaptchaPublicConfig,
   getCaptchaVerifier,
   isCaptchaConfigured,
 } from '../../../../platform/security/captchaVerifier.js';
@@ -64,6 +66,9 @@ export interface PublicCareersPortalMeta {
   aiProcessingEnabled: boolean;
   consentVersion: string;
   captchaRequired: boolean;
+  /** Widget to render when captchaRequired; null when none is configured. */
+  captchaProvider: 'turnstile' | 'recaptcha' | null;
+  captchaSiteKey: string | null;
 }
 
 export interface PublicApplyReceipt {
@@ -81,11 +86,11 @@ function hashForLog(value: string): string {
 }
 
 function createStagingToken(uploadId: string, sessionNonce: string): string {
-  const secret =
-    process.env.FILE_SIGNING_SECRET || process.env.SESSION_SECRET || 'bezent-public-stage';
+  // Same deployment secret as signed resume URLs (required in production, random per
+  // process in development); the purpose prefix keeps the two token types apart.
   const mac = crypto
-    .createHmac('sha256', secret)
-    .update(`${uploadId}:${sessionNonce}`)
+    .createHmac('sha256', resolveFileSigningSecret())
+    .update(`public-stage:${uploadId}:${sessionNonce}`)
     .digest('hex')
     .slice(0, 32);
   return `${uploadId}.${mac}`;
@@ -162,6 +167,8 @@ export class PublicCareersService {
       aiProcessingEnabled,
       consentVersion: PUBLIC_CONSENT_VERSION,
       captchaRequired: isCaptchaConfigured(),
+      captchaProvider: getCaptchaPublicConfig().provider,
+      captchaSiteKey: getCaptchaPublicConfig().siteKey,
     };
 
     return {
@@ -428,52 +435,7 @@ export class PublicCareersService {
       throw new NotFoundError('Job opening not found');
     }
 
-    // 6. Per-company daily application cap (atomic store gate + DB count fallback)
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const capGate = await getRateLimitStore().consume(`pub:dailyCap:${company.id}:${todayStr}`, {
-      windowMs: 24 * 60 * 60 * 1000,
-      maxRequests: dailyCap,
-    });
-    const dayStart = new Date();
-    dayStart.setUTCHours(0, 0, 0, 0);
-    const [countRow] = await db
-      .select({ cnt: sql<number>`COUNT(*)` })
-      .from(candidateApplications)
-      .where(
-        and(
-          eq(candidateApplications.companyId, company.id),
-          gte(candidateApplications.appliedAt, dayStart),
-        ),
-      );
-    if (!capGate.allowed || Number(countRow?.cnt ?? 0) >= dailyCap) {
-      if (settings && settings.dailyCapNotifiedDate !== todayStr) {
-        await db
-          .update(recruitmentSettings)
-          .set({ dailyCapNotifiedDate: todayStr })
-          .where(eq(recruitmentSettings.id, settings.id));
-        if (jobRow.req.recruiterId) {
-          void db
-            .insert(employeeNotifications)
-            .values({
-              id: generateSurrogateId('notif'),
-              tenantId: company.tenantId,
-              companyId: company.id,
-              employeeId: jobRow.req.recruiterId,
-              type: 'warning',
-              title: 'Public Careers Daily Application Cap Reached',
-              message: `Daily public application cap (${dailyCap}) was reached for ${company.name}.`,
-            })
-            .catch(() => {});
-        }
-      }
-      throw new AppError(
-        'Unable to accept applications right now. Please try again later.',
-        429,
-        'APPLICATION_LIMIT_EXCEEDED',
-      );
-    }
-
-    // 7. Verify & atomically consume single-use, TTL-bound stagingToken
+    // 6. Verify & atomically consume single-use, TTL-bound stagingToken
     let stagedUploadId: string | null = null;
     let consumingLock: string | null = null;
     if (typeof input.stagingToken === 'string' && input.stagingToken.trim()) {
@@ -516,6 +478,68 @@ export class PublicCareersService {
       stagedUploadId = candidateUploadId;
     }
 
+    const releaseStagingLock = async () => {
+      if (!stagedUploadId || !consumingLock) return;
+      await db
+        .execute(
+          sql`UPDATE recruitment_staged_resumes
+              SET attached_candidate_id = NULL
+              WHERE id = ${stagedUploadId}
+                AND attached_candidate_id = ${consumingLock}`,
+        )
+        .catch(() => {});
+    };
+
+    // 7. Per-company daily application cap (atomic store gate + DB count fallback).
+    // Checked last, after every validation, so rejected submissions do not use up slots.
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const capGate = await getRateLimitStore().consume(`pub:dailyCap:${company.id}:${todayStr}`, {
+      windowMs: 24 * 60 * 60 * 1000,
+      maxRequests: dailyCap,
+    });
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    // Only portal applications count: they are the only ones recorded with the
+    // applicant's consent (HR-entered and bulk-uploaded applications have none).
+    const [countRow] = await db
+      .select({ cnt: sql<number>`COUNT(*)` })
+      .from(candidateApplications)
+      .where(
+        and(
+          eq(candidateApplications.companyId, company.id),
+          gte(candidateApplications.appliedAt, dayStart),
+          isNotNull(candidateApplications.consentAcceptedAt),
+        ),
+      );
+    if (!capGate.allowed || Number(countRow?.cnt ?? 0) >= dailyCap) {
+      await releaseStagingLock();
+      if (settings && settings.dailyCapNotifiedDate !== todayStr) {
+        await db
+          .update(recruitmentSettings)
+          .set({ dailyCapNotifiedDate: todayStr })
+          .where(eq(recruitmentSettings.id, settings.id));
+        if (jobRow.req.recruiterId) {
+          void db
+            .insert(employeeNotifications)
+            .values({
+              id: generateSurrogateId('notif'),
+              tenantId: company.tenantId,
+              companyId: company.id,
+              employeeId: jobRow.req.recruiterId,
+              type: 'warning',
+              title: 'Public Careers Daily Application Cap Reached',
+              message: `Daily public application cap (${dailyCap}) was reached for ${company.name}.`,
+            })
+            .catch(() => {});
+        }
+      }
+      throw new AppError(
+        'Unable to accept applications right now. Please try again later.',
+        429,
+        'APPLICATION_LIMIT_EXCEEDED',
+      );
+    }
+
     // 8. Reuse Phase 1 race-safe intake (dedup, unique index, cooldown)
     let intake;
     try {
@@ -539,16 +563,7 @@ export class PublicCareersService {
         { name: 'Public Careers Portal', companyId: company.id },
       );
     } catch (err) {
-      if (stagedUploadId && consumingLock) {
-        await db
-          .execute(
-            sql`UPDATE recruitment_staged_resumes
-                SET attached_candidate_id = NULL
-                WHERE id = ${stagedUploadId}
-                  AND attached_candidate_id = ${consumingLock}`,
-          )
-          .catch(() => {});
-      }
+      await releaseStagingLock();
       throw err;
     }
 

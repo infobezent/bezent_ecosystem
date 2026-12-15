@@ -16,7 +16,8 @@ const DEFAULT_TTL_SECONDS = 90;
 
 let ephemeralDevSecret: string | null = null;
 
-function resolveSigningSecret(): string {
+/** The deployment's file-signing secret. Throws in production when none is configured. */
+export function resolveFileSigningSecret(): string {
   const fromEnv = (
     process.env.FILE_SIGNING_SECRET ||
     process.env.SESSION_SECRET ||
@@ -54,7 +55,7 @@ export function signFileToken(
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url');
   const sig = crypto
-    .createHmac('sha256', resolveSigningSecret())
+    .createHmac('sha256', resolveFileSigningSecret())
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${sig}`;
@@ -67,7 +68,7 @@ export function verifyFileToken(token: string, nowMs = Date.now()): SignedFileTo
   }
   const [encoded, providedSig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', resolveSigningSecret())
+    .createHmac('sha256', resolveFileSigningSecret())
     .update(encoded)
     .digest('base64url');
 

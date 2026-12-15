@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { inflateRawSync } from 'node:zlib';
-import { and, eq, lt, or } from 'drizzle-orm';
+import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import { candidateApplications, candidates, jobRequisitions } from '../../../../db/schema.js';
 import { getStorageProvider } from '../../../../platform/data/files/fileStorage.js';
@@ -17,6 +17,11 @@ import { normalizeEmail, normalizePhone } from './candidateNormalization.js';
 export const PDF_MAX_PAGES = 30;
 export const MAX_EXTRACTED_TEXT_LENGTH = 50_000;
 export const PARSE_JOB_TIMEOUT_MS = 20_000;
+/**
+ * A parse still 'processing' after this long lost its worker (crash or restart);
+ * it goes back to the queue. Far above PARSE_JOB_TIMEOUT_MS so live jobs are never taken.
+ */
+export const STUCK_PARSE_AFTER_MS = 10 * 60 * 1000;
 export const PARSE_WORKER_MAX_OLD_GEN_MB = 256;
 export const MAX_PARSE_CONCURRENCY = 2;
 
@@ -297,9 +302,27 @@ export class ResumeParseWorkerService {
     }
   }
 
+  /**
+   * Returns parses orphaned in 'processing' to the queue, counting the interrupted
+   * attempt so a resume that crashes the worker every time still ends as 'failed'.
+   */
+  async recoverStuckParses(staleAfterMs = STUCK_PARSE_AFTER_MS): Promise<number> {
+    const cutoff = new Date(Date.now() - staleAfterMs);
+    // MySQL applies SET assignments left to right: parse_status reads the old retry_count.
+    const [result] = (await getDb().execute(
+      sql`UPDATE candidates
+          SET parse_status = IF(retry_count + 1 >= max_retries, 'failed', 'pending'),
+              retry_count = retry_count + 1,
+              last_parse_error = 'Parsing was interrupted (worker restart or crash)'
+          WHERE parse_status = 'processing' AND updated_at < ${cutoff}`,
+    )) as unknown as [{ affectedRows?: number }];
+    return Number(result?.affectedRows ?? 0);
+  }
+
   async sweepPendingParses(limit = 5): Promise<number> {
     const { resumeStorageService } = await import('./resumeStorage.service.js');
     await resumeStorageService.sweepStuckPendingScans().catch(() => {});
+    await this.recoverStuckParses().catch(() => {});
 
     const availableSlots = Math.max(0, this.maxConcurrency - this.activeCount);
     if (availableSlots === 0) return 0;
@@ -382,10 +405,20 @@ export class ResumeParseWorkerService {
       return { parseStatus: cand.parseStatus };
     }
 
-    await db
+    // Atomic claim: only one worker (or instance) moves a candidate into processing.
+    const [claim] = (await db
       .update(candidates)
       .set({ parseStatus: 'processing', lastParseError: null })
-      .where(eq(candidates.id, candidateId));
+      .where(
+        and(
+          eq(candidates.id, candidateId),
+          eq(candidates.scanStatus, 'clean'),
+          inArray(candidates.parseStatus, ['pending', 'failed']),
+        ),
+      )) as unknown as [{ affectedRows?: number }];
+    if (!Number(claim?.affectedRows ?? 0)) {
+      return { parseStatus: cand.parseStatus };
+    }
 
     try {
       const storage = getStorageProvider();

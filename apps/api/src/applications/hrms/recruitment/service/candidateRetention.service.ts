@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { and, eq, isNull, max } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, max } from 'drizzle-orm';
 import { closePool, getDb } from '../../../../db/connection.js';
 import {
   candidateApplications,
@@ -34,8 +34,14 @@ export interface RetentionSweepResult {
   tmpFilesDeleted: number;
 }
 
+/** Candidates are scanned in pages of this size so a sweep never loads the whole table. */
+const RETENTION_SCAN_PAGE_SIZE = 500;
+/** First scheduled run after boot; a restart no longer postpones the sweep by a full interval. */
+const RETENTION_FIRST_RUN_DELAY_MS = 60_000;
+
 export class CandidateRetentionService {
   private sweepTimer: NodeJS.Timeout | null = null;
+  private firstRunTimer: NodeJS.Timeout | null = null;
   private lastScheduledRunAt: Date | null = null;
 
   constructor(private readonly audit: AuditService = auditService) {}
@@ -43,18 +49,25 @@ export class CandidateRetentionService {
   start(intervalMs = Number(process.env.RETENTION_SWEEP_INTERVAL_MS || 24 * 60 * 60 * 1000)): void {
     if (this.sweepTimer) return;
     const ms = Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : 24 * 60 * 60 * 1000;
-    this.sweepTimer = setInterval(() => {
+    const run = () => {
       void this.runScheduledSweep().catch((err) => {
         console.error(
           '[retention-sweep] scheduled run failed:',
           err instanceof Error ? err.message : String(err),
         );
       });
-    }, ms);
+    };
+    this.firstRunTimer = setTimeout(run, Math.min(RETENTION_FIRST_RUN_DELAY_MS, ms));
+    this.firstRunTimer.unref();
+    this.sweepTimer = setInterval(run, ms);
     this.sweepTimer.unref();
   }
 
   stop(): void {
+    if (this.firstRunTimer) {
+      clearTimeout(this.firstRunTimer);
+      this.firstRunTimer = null;
+    }
     if (this.sweepTimer) {
       clearInterval(this.sweepTimer);
       this.sweepTimer = null;
@@ -77,10 +90,16 @@ export class CandidateRetentionService {
       tenantId: options.tenantId,
       companyId: options.companyId,
     });
+    // Expired staged uploads (resumes never attached to an application) are removed in
+    // both modes: dry-run only previews candidate anonymization.
+    if (result.dryRun) {
+      const tmpRes = await resumeStorageService.sweepOrphanedTmpResumes();
+      result.tmpFilesDeleted = tmpRes.deletedCount;
+    }
     this.lastScheduledRunAt = new Date();
     // Log counts only — never log PII values
     console.info(
-      `[retention-sweep] mode=${result.dryRun ? 'dry_run' : 'live'} eligible=${result.eligibleCount} anonymized=${result.anonymizedCount} failedFileDeletions=${result.failedFileDeletions} skippedLegalHold=${result.skippedLegalHold} skippedHiredOrActive=${result.skippedHiredOrActive} skippedWithinRetention=${result.skippedWithinRetention}`,
+      `[retention-sweep] mode=${result.dryRun ? 'dry_run' : 'live'} eligible=${result.eligibleCount} anonymized=${result.anonymizedCount} failedFileDeletions=${result.failedFileDeletions} skippedLegalHold=${result.skippedLegalHold} skippedHiredOrActive=${result.skippedHiredOrActive} skippedWithinRetention=${result.skippedWithinRetention} tmpFilesDeleted=${result.tmpFilesDeleted}`,
     );
     return result;
   }
@@ -398,77 +417,98 @@ export class CandidateRetentionService {
     if (options.tenantId) whereConds.push(eq(candidates.tenantId, options.tenantId));
     if (options.companyId) whereConds.push(eq(candidates.companyId, options.companyId));
 
-    const allCandidates = await db
-      .select()
-      .from(candidates)
-      .where(and(...whereConds));
-
     let skippedLegalHold = 0;
     let skippedHiredOrActive = 0;
     let skippedWithinRetention = 0;
     const eligible: Array<{ id: string; tenantId: string; companyId: string }> = [];
+    const retentionMonthsByCompany = new Map<string, number>();
 
-    for (const cand of allCandidates) {
-      if (!cand.companyId) continue;
-      if (cand.legalHold) {
-        skippedLegalHold++;
-        continue;
-      }
-
-      const apps = await db
+    // Keyset pagination by id: bounded memory regardless of table size.
+    let afterId = '';
+    for (;;) {
+      const page = await db
         .select({
-          status: candidateApplications.status,
-          updatedAt: candidateApplications.updatedAt,
+          id: candidates.id,
+          tenantId: candidates.tenantId,
+          companyId: candidates.companyId,
+          legalHold: candidates.legalHold,
+          status: candidates.status,
+          updatedAt: candidates.updatedAt,
         })
-        .from(candidateApplications)
-        .where(
-          and(
-            eq(candidateApplications.candidateId, cand.id),
-            eq(candidateApplications.companyId, cand.companyId),
-          ),
-        );
+        .from(candidates)
+        .where(and(...whereConds, gt(candidates.id, afterId)))
+        .orderBy(asc(candidates.id))
+        .limit(RETENTION_SCAN_PAGE_SIZE);
+      if (page.length === 0) break;
+      afterId = page[page.length - 1]!.id;
 
-      const hasHiredOrActive = apps.some((a) => a.status === 'hired' || a.status === 'active');
-      if (hasHiredOrActive) {
-        skippedHiredOrActive++;
-        continue;
+      for (const cand of page) {
+        if (!cand.companyId) continue;
+        if (cand.legalHold) {
+          skippedLegalHold++;
+          continue;
+        }
+
+        const apps = await db
+          .select({
+            status: candidateApplications.status,
+            updatedAt: candidateApplications.updatedAt,
+          })
+          .from(candidateApplications)
+          .where(
+            and(
+              eq(candidateApplications.candidateId, cand.id),
+              eq(candidateApplications.companyId, cand.companyId),
+            ),
+          );
+
+        const hasHiredOrActive = apps.some((a) => a.status === 'hired' || a.status === 'active');
+        if (hasHiredOrActive) {
+          skippedHiredOrActive++;
+          continue;
+        }
+        if (apps.length === 0 && cand.status !== 'archived') {
+          skippedHiredOrActive++;
+          continue;
+        }
+
+        let retentionMonths = retentionMonthsByCompany.get(cand.companyId);
+        if (retentionMonths === undefined) {
+          const [settingsRow] = await db
+            .select({ months: recruitmentSettings.talentPoolConsentMonths })
+            .from(recruitmentSettings)
+            .where(
+              and(
+                eq(recruitmentSettings.tenantId, cand.tenantId),
+                eq(recruitmentSettings.companyId, cand.companyId),
+              ),
+            )
+            .limit(1);
+          retentionMonths = settingsRow?.months ?? 12;
+          retentionMonthsByCompany.set(cand.companyId, retentionMonths);
+        }
+
+        const [actRow] = await db
+          .select({ lastAct: max(recruitmentActivities.createdAt) })
+          .from(recruitmentActivities)
+          .where(eq(recruitmentActivities.candidateId, cand.id));
+
+        const timestamps: number[] = [new Date(cand.updatedAt).getTime()];
+        for (const a of apps) timestamps.push(new Date(a.updatedAt).getTime());
+        if (actRow?.lastAct) timestamps.push(new Date(actRow.lastAct).getTime());
+
+        const lastActivityMs = Math.max(...timestamps);
+        const cutoff = new Date();
+        cutoff.setMonth(cutoff.getMonth() - retentionMonths);
+
+        if (lastActivityMs > cutoff.getTime()) {
+          skippedWithinRetention++;
+          continue;
+        }
+
+        eligible.push({ id: cand.id, tenantId: cand.tenantId, companyId: cand.companyId });
       }
-      if (apps.length === 0 && cand.status !== 'archived') {
-        skippedHiredOrActive++;
-        continue;
-      }
-
-      const [settingsRow] = await db
-        .select({ months: recruitmentSettings.talentPoolConsentMonths })
-        .from(recruitmentSettings)
-        .where(
-          and(
-            eq(recruitmentSettings.tenantId, cand.tenantId),
-            eq(recruitmentSettings.companyId, cand.companyId),
-          ),
-        )
-        .limit(1);
-      const retentionMonths = settingsRow?.months ?? 12;
-
-      const [actRow] = await db
-        .select({ lastAct: max(recruitmentActivities.createdAt) })
-        .from(recruitmentActivities)
-        .where(eq(recruitmentActivities.candidateId, cand.id));
-
-      const timestamps: number[] = [new Date(cand.updatedAt).getTime()];
-      for (const a of apps) timestamps.push(new Date(a.updatedAt).getTime());
-      if (actRow?.lastAct) timestamps.push(new Date(actRow.lastAct).getTime());
-
-      const lastActivityMs = Math.max(...timestamps);
-      const cutoff = new Date();
-      cutoff.setMonth(cutoff.getMonth() - retentionMonths);
-
-      if (lastActivityMs > cutoff.getTime()) {
-        skippedWithinRetention++;
-        continue;
-      }
-
-      eligible.push({ id: cand.id, tenantId: cand.tenantId, companyId: cand.companyId });
+      if (page.length < RETENTION_SCAN_PAGE_SIZE) break;
     }
 
     const batch = eligible.slice(0, batchLimit);

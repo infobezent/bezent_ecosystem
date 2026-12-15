@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { createApp } from '../../../app/server/createApp.js';
 import { getDb } from '../../../db/connection.js';
 import {
@@ -264,6 +264,80 @@ describe('Phase 2.5 — Isolation, Redaction, Backfill & Atomic Counter (MySQL)'
     expect(res.parseStatus).toBe('failed');
     expect(worker.getActiveParseCount()).toBe(0);
   }, 20_000);
+
+  it('claims each parse atomically and returns parses orphaned in processing to the queue', async () => {
+    const db = getDb();
+    const base = {
+      tenantId,
+      companyId,
+      firstName: 'Claim',
+      lastName: 'Test',
+      resumeStorageKey: `tenants/${tenantId}/companies/${companyId}/recruitment/resumes/claim.pdf`,
+      resumeFileName: 'claim.pdf',
+      resumeMimeType: 'application/pdf',
+      resumeSizeBytes: 10,
+      scanStatus: 'clean' as const,
+      parseStatus: 'processing' as const,
+      maxRetries: 3,
+      status: 'active' as const,
+    };
+    const ids = ['cnd_claim_busy', 'cnd_stuck_retry', 'cnd_stuck_last'];
+    await db.insert(candidates).values([
+      {
+        ...base,
+        id: ids[0]!,
+        candidateNumber: 'CND-CLAIM-1',
+        email: 'claim.busy@example.com',
+        normalizedEmail: 'claim.busy@example.com',
+      },
+      {
+        ...base,
+        id: ids[1]!,
+        candidateNumber: 'CND-CLAIM-2',
+        email: 'stuck.retry@example.com',
+        normalizedEmail: 'stuck.retry@example.com',
+        retryCount: 0,
+      },
+      {
+        ...base,
+        id: ids[2]!,
+        candidateNumber: 'CND-CLAIM-3',
+        email: 'stuck.last@example.com',
+        normalizedEmail: 'stuck.last@example.com',
+        retryCount: 2,
+      },
+    ]);
+
+    const worker = new ResumeParseWorkerService(undefined, 2);
+    // Another worker holds the claim: this one leaves the row untouched
+    const busy = await worker.processCandidateParse(ids[0]!);
+    expect(busy.parseStatus).toBe('processing');
+
+    // Live (recent) processing rows are not recovered; orphaned ones are
+    await db
+      .update(candidates)
+      .set({ updatedAt: new Date(Date.now() - 11 * 60 * 1000) })
+      .where(inArray(candidates.id, [ids[1]!, ids[2]!]));
+    await worker.recoverStuckParses();
+
+    const rows = await db
+      .select({
+        id: candidates.id,
+        parseStatus: candidates.parseStatus,
+        retryCount: candidates.retryCount,
+        lastParseError: candidates.lastParseError,
+      })
+      .from(candidates)
+      .where(inArray(candidates.id, ids));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(byId.get(ids[0]!)?.parseStatus).toBe('processing');
+    expect(byId.get(ids[1]!)).toMatchObject({ parseStatus: 'pending', retryCount: 1 });
+    expect(byId.get(ids[1]!)?.lastParseError).toMatch(/interrupted/);
+    // The interrupted attempt counts: a resume that always kills the worker ends as failed
+    expect(byId.get(ids[2]!)).toMatchObject({ parseStatus: 'failed', retryCount: 3 });
+
+    await db.delete(candidates).where(inArray(candidates.id, ids));
+  });
 
   it('redacts name, email, phone, LinkedIn, address, and DOB/age from Gemini text body while keeping strictLocalOnly zero-call', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
