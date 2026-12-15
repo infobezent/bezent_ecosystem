@@ -8548,8 +8548,8 @@ thead .bezent-attendance-col--sticky-right {
   display: flex;
   flex-wrap: wrap;
   width: 100%;
-  background: #fff;
-  border: 0.8px solid #e9eaf4;
+  background: var(--bg-surface, #fff);
+  border: 0.8px solid var(--border-subtle, #e9eaf4);
   border-radius: var(--radius-sm, 6px);
   overflow: hidden;
 }
@@ -8563,7 +8563,7 @@ thead .bezent-attendance-col--sticky-right {
   padding: 14px 20px;
   background: transparent;
   border: 0;
-  border-left: 0.8px solid #e9eaf4;
+  border-left: 0.8px solid var(--border-subtle, #e9eaf4);
   text-align: left;
   font: inherit;
   color: inherit;

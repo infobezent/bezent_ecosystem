@@ -185,7 +185,7 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
 
             <Toolbar
               left={
-                <Inline gap="sm" align="center" wrap={false}>
+                <Inline gap="sm" align="center" wrap>
                   <SearchInput
                     value={search}
                     placeholder="Search name or ID"

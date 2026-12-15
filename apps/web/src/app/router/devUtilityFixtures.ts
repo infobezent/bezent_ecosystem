@@ -69,39 +69,6 @@ const NOTIFICATIONS: NotificationItem[] = [
   },
 ];
 
-const APPROVALS: ApprovalItem[] = [
-  {
-    id: 'ap1',
-    requester: 'Sample Person One',
-    requestType: 'Sample Request Type A',
-    icon: 'requests',
-    summary: 'Sample summary • 2 items',
-    submitted: '20 min ago',
-    priority: 'Normal',
-    status: 'Pending',
-  },
-  {
-    id: 'ap2',
-    requester: 'Sample Person Two',
-    requestType: 'Sample Request Type B',
-    icon: 'attendance',
-    summary: 'Sample summary • Urgent',
-    submitted: '1 hr ago',
-    priority: 'Urgent',
-    status: 'Pending',
-  },
-  {
-    id: 'ap3',
-    requester: 'Sample Person Three',
-    requestType: 'Sample Request Type C',
-    icon: 'documents',
-    summary: 'Sample summary • Approved',
-    submitted: 'Yesterday',
-    priority: 'Normal',
-    status: 'Approved',
-  },
-];
-
 const TASKS: GlobalTaskItem[] = [
   {
     id: 'tk1',
@@ -240,7 +207,8 @@ export function useDevUtilityData() {
 
   return {
     notifications,
-    approvals: APPROVALS,
+    /** Real approvals arrive through application providers; none are faked here. */
+    approvals: [] as ApprovalItem[],
     tasks,
     events: EVENTS,
     notes,
