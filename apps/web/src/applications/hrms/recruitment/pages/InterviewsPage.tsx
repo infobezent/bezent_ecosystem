@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  Card,
   Inline,
   LoadingState,
   Page,
@@ -472,7 +473,12 @@ export function InterviewsPage({
 
         {/* Collapsible Filter Row when "Filter" button is clicked */}
         {showFilters && (
-          <div id="interviews-filter-panel" role="region" aria-label="Interview filters">
+          <Card
+            id="interviews-filter-panel"
+            role="region"
+            aria-label="Interview filters"
+            padding="md"
+          >
             <Inline align="center" gap="md" wrap>
               <Select
                 value={jobFilter}
@@ -498,7 +504,7 @@ export function InterviewsPage({
                 ]}
               />
             </Inline>
-          </div>
+          </Card>
         )}
 
         {/* 3. Content: Table or Calendar */}

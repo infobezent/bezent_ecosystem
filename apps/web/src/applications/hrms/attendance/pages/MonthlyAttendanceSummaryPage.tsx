@@ -1636,6 +1636,25 @@ export function MonthlyAttendanceSummaryPage() {
 
         {/* 5. Main Table (Grid or Summary) + Right Push Filter Drawer */}
         <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          {isFilterPanelOpen && (
+            <MonthlyAttendanceFilterDrawer
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              appliedFilters={appliedFilters}
+              onApply={handleApplyDrawerFilters}
+              onClearAll={() => {
+                setAppliedFilters(EMPTY_MONTHLY_ATTENDANCE_FILTERS);
+                setPage(1);
+                setSelectedIds(new Set());
+              }}
+              departmentOptions={departmentOptions}
+              shiftOptions={shiftOptions}
+              locationOptions={locationOptions}
+              employeeTypeOptions={customEmploymentTypes}
+              selectedMonth={selectedMonth}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Card padding="none">
@@ -2385,25 +2404,6 @@ export function MonthlyAttendanceSummaryPage() {
               </Card>
             )}
           </div>
-
-          {isFilterPanelOpen && (
-            <MonthlyAttendanceFilterDrawer
-              isOpen={isFilterPanelOpen}
-              onClose={() => setIsFilterPanelOpen(false)}
-              appliedFilters={appliedFilters}
-              onApply={handleApplyDrawerFilters}
-              onClearAll={() => {
-                setAppliedFilters(EMPTY_MONTHLY_ATTENDANCE_FILTERS);
-                setPage(1);
-                setSelectedIds(new Set());
-              }}
-              departmentOptions={departmentOptions}
-              shiftOptions={shiftOptions}
-              locationOptions={locationOptions}
-              employeeTypeOptions={customEmploymentTypes}
-              selectedMonth={selectedMonth}
-            />
-          )}
         </div>
 
         {/* Dedicated Standalone Legend Card (Separated from table card) */}

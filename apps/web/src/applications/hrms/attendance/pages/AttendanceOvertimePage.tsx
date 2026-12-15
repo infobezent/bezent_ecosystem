@@ -936,6 +936,18 @@ export function AttendanceOvertimePage() {
 
         {/* ── 6. Table & Right-Side Filter Push Drawer ── */}
         <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          {isFilterPanelOpen && (
+            <RequestFilterPanel
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              title="Filter Overtime"
+              fields={filterFields}
+              appliedValues={appliedPanelFilters}
+              defaults={OT_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Card variant="default">
@@ -1185,18 +1197,6 @@ export function AttendanceOvertimePage() {
               </Card>
             )}
           </div>
-
-          {isFilterPanelOpen && (
-            <RequestFilterPanel
-              isOpen={isFilterPanelOpen}
-              onClose={() => setIsFilterPanelOpen(false)}
-              title="Filter Overtime"
-              fields={filterFields}
-              appliedValues={appliedPanelFilters}
-              defaults={OT_FILTER_DEFAULTS}
-              onApply={handleApplyPanelFilters}
-            />
-          )}
         </div>
       </Stack>
 

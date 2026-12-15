@@ -271,16 +271,6 @@ export function RecordsPage({
                   </span>
                 )}
               </IconButton>
-
-              <RecordsFilterPanel
-                isOpen={isFilterPanelOpen}
-                onClose={() => setIsFilterPanelOpen(false)}
-                appliedFilters={filters}
-                onApply={(nextFilters) => {
-                  setFilters(nextFilters);
-                }}
-                masters={masters}
-              />
             </div>
 
             {/* Reset Button (Icon-only) */}
@@ -319,6 +309,16 @@ export function RecordsPage({
             </IconButton>
           </Inline>
         }
+      />
+
+      <RecordsFilterPanel
+        isOpen={isFilterPanelOpen}
+        onClose={() => setIsFilterPanelOpen(false)}
+        appliedFilters={filters}
+        onApply={(nextFilters) => {
+          setFilters(nextFilters);
+        }}
+        masters={masters}
       />
 
       {/* 4. Active Filter Chips */}

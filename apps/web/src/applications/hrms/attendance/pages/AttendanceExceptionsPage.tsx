@@ -1029,6 +1029,18 @@ export function AttendanceExceptionsPage() {
 
         {/* ── Exceptions Table & Right-Side Filter Push Drawer ── */}
         <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          {isFilterPanelOpen && (
+            <RequestFilterPanel
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              title="Filter Exceptions"
+              fields={EXCEPTION_FILTER_FIELDS}
+              appliedValues={appliedPanelFilters}
+              defaults={EXCEPTION_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Card padding="none">
@@ -1267,18 +1279,6 @@ export function AttendanceExceptionsPage() {
               </Inline>
             )}
           </div>
-
-          {isFilterPanelOpen && (
-            <RequestFilterPanel
-              isOpen={isFilterPanelOpen}
-              onClose={() => setIsFilterPanelOpen(false)}
-              title="Filter Exceptions"
-              fields={EXCEPTION_FILTER_FIELDS}
-              appliedValues={appliedPanelFilters}
-              defaults={EXCEPTION_FILTER_DEFAULTS}
-              onApply={handleApplyPanelFilters}
-            />
-          )}
         </div>
 
         {/* ── Case Details Drawer (Right-side Modal/Drawer) ── */}

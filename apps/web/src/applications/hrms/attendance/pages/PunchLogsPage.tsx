@@ -787,6 +787,21 @@ export function PunchLogsPage() {
 
         {/* ── 10. Table & Right-Side Filter Push Drawer (Width: 340px) ── */}
         <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          {isFilterPanelOpen && (
+            <PunchLogsFilterDrawer
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              appliedFilters={appliedFilters}
+              onApply={(nextFilters) => {
+                setAppliedFilters(nextFilters);
+                setPage(1);
+              }}
+              departments={departments}
+              workLocations={workLocations}
+              knownDevices={knownDevices}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Card padding="none">
@@ -1044,21 +1059,6 @@ export function PunchLogsPage() {
               </Card>
             )}
           </div>
-
-          {isFilterPanelOpen && (
-            <PunchLogsFilterDrawer
-              isOpen={isFilterPanelOpen}
-              onClose={() => setIsFilterPanelOpen(false)}
-              appliedFilters={appliedFilters}
-              onApply={(nextFilters) => {
-                setAppliedFilters(nextFilters);
-                setPage(1);
-              }}
-              departments={departments}
-              workLocations={workLocations}
-              knownDevices={knownDevices}
-            />
-          )}
         </div>
 
         {/* ── 7. Punch Detail Drawer (Spec Section 7) ── */}

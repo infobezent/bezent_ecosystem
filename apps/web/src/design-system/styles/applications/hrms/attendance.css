@@ -9020,20 +9020,22 @@ thead .bezent-attendance-col--sticky-right {
 }
 
 /* ==========================================================================
-   HRMS Attendance: Right-Side Filter Push-Layout Drawer & Active Filter Bar
+   HRMS Attendance: Push-Down Filter Card & Active Filter Bar
    ========================================================================== */
 
-/* Workspace Push Layout Container (Requirement 1) */
+/* Workspace Stacked Layout Container */
 .bezent-att-workspace-layout {
   display: flex;
-  gap: 16px;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
   width: 100%;
   transition: gap 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .bezent-att-table-container {
   flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -9042,21 +9044,20 @@ thead .bezent-attendance-col--sticky-right {
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Right-Side Filter Drawer (Width: 340px strictly) */
+/* Inline Push-Down Filter Card (Full-width above table) */
 .bezent-att-filter-drawer {
-  flex: 0 0 340px;
-  width: 340px;
-  min-width: 340px;
-  position: sticky;
-  top: 16px;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  position: static;
   background: var(--bg-card, #ffffff);
   border: 1px solid var(--border-default, #e2e8f0);
-  border-radius: var(--radius-sm, 6px);
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08);
+  border-radius: var(--radius-card, 12px);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  max-height: calc(100vh - 120px);
+  overflow: visible;
+  max-height: none;
   z-index: 10;
   animation: bezentDrawerPushIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -9064,11 +9065,11 @@ thead .bezent-attendance-col--sticky-right {
 @keyframes bezentDrawerPushIn {
   from {
     opacity: 0;
-    transform: translateX(12px);
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
@@ -9168,16 +9169,17 @@ thead .bezent-attendance-col--sticky-right {
   color: #f8fafc;
 }
 
-/* Scrollable Body */
+/* Grid Body */
 .bezent-att-filter-drawer__body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  max-height: calc(100vh - 220px);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  overflow: visible;
+  max-height: none;
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 14px;
+  align-items: end;
 }
 
 .bezent-att-filter-drawer__body::-webkit-scrollbar {
@@ -9193,14 +9195,16 @@ thead .bezent-attendance-col--sticky-right {
   border-radius: 999px;
 }
 
-/* Sticky Footer */
+/* Footer */
 .bezent-att-filter-drawer__footer {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 10px 16px;
   border-top: 1px solid var(--border-default, #e2e8f0);
   background: var(--bg-surface, #ffffff);
+  border-radius: 0 0 var(--radius-card, 12px) var(--radius-card, 12px);
   flex-shrink: 0;
 }
 
@@ -9217,10 +9221,11 @@ thead .bezent-attendance-col--sticky-right {
 }
 
 .bezent-att-filter-drawer__apply-btn {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   height: 32px !important;
   font-size: 12px !important;
   font-weight: 600 !important;
+  padding: 0 18px !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
