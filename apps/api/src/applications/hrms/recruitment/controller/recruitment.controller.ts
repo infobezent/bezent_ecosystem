@@ -204,7 +204,12 @@ export class RecruitmentController {
   createCandidate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const ctx = getCompanyContext(req);
-      const result = await this.service.createCandidate(ctx.tenantId, req.body, getActor(req));
+      const result = await this.service.createCandidate(
+        ctx.tenantId,
+        ctx.companyId,
+        req.body,
+        getActor(req),
+      );
       res.status(201).json({ data: result });
     } catch (err) {
       next(err);
@@ -216,6 +221,7 @@ export class RecruitmentController {
       const ctx = getCompanyContext(req);
       const result = await this.service.listCandidates(
         ctx.tenantId,
+        ctx.companyId,
         req.query as Record<string, unknown>,
       );
       res.json({
@@ -241,7 +247,11 @@ export class RecruitmentController {
   getCandidateById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const ctx = getCompanyContext(req);
-      const result = await this.service.getCandidateById(ctx.tenantId, requireParam(req, 'id'));
+      const result = await this.service.getCandidateById(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+      );
       res.json({ data: result });
     } catch (err) {
       next(err);
@@ -465,6 +475,7 @@ export class RecruitmentController {
       const ctx = getCompanyContext(req);
       const result = await this.service.updateCandidate(
         ctx.tenantId,
+        ctx.companyId,
         requireParam(req, 'id'),
         req.body,
         getActor(req),

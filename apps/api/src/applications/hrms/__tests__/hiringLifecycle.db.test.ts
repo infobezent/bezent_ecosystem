@@ -3,12 +3,14 @@ import request from 'supertest';
 import { inArray, eq } from 'drizzle-orm';
 import {
   hrmsTestHeaders,
+  hrmsTestHeadersForUser,
   removeHrmsTestAccess,
   signInForTest,
 } from '../../../platform/__tests__/support/testSession.js';
 import { createApp } from '../../../app/server/createApp.js';
 import { getDb, pingDatabase } from '../../../db/connection.js';
 import {
+  auditLogs,
   candidateApplications,
   candidates,
   companies,
@@ -40,6 +42,8 @@ describe(
     const app = createApp();
     let hrms: ReturnType<typeof request.agent>;
     const run = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    /** ISO date `n` days from today; keeps date rules (expiry, scheduling) from going stale. */
+    const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
     const createdRequisitionIds: string[] = [];
     const createdPostingIds: string[] = [];
@@ -76,6 +80,7 @@ describe(
     let originalStageName: string | null = null;
     let isoCompanyId: string | null = null;
     let isoTenantId: string | null = null;
+    let siblingCompanyId: string | null = null;
 
     beforeAll(async () => {
       hrms = request.agent(app).set(await hrmsTestHeaders());
@@ -160,6 +165,10 @@ describe(
         await db.delete(memberships).where(inArray(memberships.userId, userIds));
         await db.delete(users).where(inArray(users.id, userIds));
       }
+      if (siblingCompanyId) {
+        await removeHrmsTestAccess([siblingCompanyId]);
+        await db.delete(companies).where(eq(companies.id, siblingCompanyId));
+      }
       if (isoCompanyId) {
         await removeHrmsTestAccess([isoCompanyId]);
         await db.delete(companies).where(eq(companies.id, isoCompanyId));
@@ -189,7 +198,7 @@ describe(
         currency: 'INR',
         priority: 'high',
         status: 'open',
-        targetCloseDate: '2027-06-30',
+        targetCloseDate: inDays(180),
       });
       expect(createReq.status, JSON.stringify(createReq.body)).toBe(201);
       reqId = createReq.body.data.id;
@@ -341,7 +350,7 @@ describe(
         applicationId: appId,
         roundName: `Tech Round ${run}`,
         interviewType: 'technical',
-        scheduledDate: '2026-12-20',
+        scheduledDate: inDays(5),
         startTime: '10:00',
         endTime: '11:00',
         panel: [{ interviewerName: 'Lakshmi', interviewerEmail: 'lakshmi@bezent.test' }],
@@ -354,7 +363,7 @@ describe(
         applicationId: appId,
         roundName: `Secondary Cancel Round ${run}`,
         interviewType: 'screening',
-        scheduledDate: '2026-12-21',
+        scheduledDate: inDays(6),
         startTime: '14:00',
         endTime: '14:30',
         panel: [{ interviewerName: 'Arjun' }],
@@ -375,13 +384,13 @@ describe(
       const resched = await hrms
         .post(`/api/v1/hrms/recruitment/interviews/${interviewId}/reschedule`)
         .send({
-          scheduledDate: '2026-12-22',
+          scheduledDate: inDays(7),
           startTime: '11:00',
           endTime: '12:00',
           reason: 'Panel conflict',
         });
       expect(resched.status, JSON.stringify(resched.body)).toBe(200);
-      expect(resched.body.data.scheduledDate).toBe('2026-12-22');
+      expect(resched.body.data.scheduledDate).toBe(inDays(7));
 
       const fb = await hrms
         .post(`/api/v1/hrms/recruitment/interviews/${interviewId}/feedback`)
@@ -404,7 +413,7 @@ describe(
         title: `API Challenge ${run}`,
         type: 'coding_challenge',
         platform: 'GitHub Classroom',
-        dueDate: '2026-12-25',
+        dueDate: inDays(10),
         evaluatorName: 'Arjun',
         maxScore: 100,
       });
@@ -438,8 +447,14 @@ describe(
       expect(grade.body.data.score).toBe(91);
     });
 
-    it('5. Job Offers: create (with UI compensation fields), approve steps, send, accept, and decline', async () => {
+    it('5. Job Offers: separation of duties, approval chain, send, accept (hires), reject -> resubmit, decline', async () => {
       await hrms.put('/api/v1/hrms/recruitment/settings').send({ offerApprovalRequired: true });
+      const approverOne = request
+        .agent(app)
+        .set(await hrmsTestHeadersForUser('offer_approver_one'));
+      const approverTwo = request
+        .agent(app)
+        .set(await hrmsTestHeadersForUser('offer_approver_two'));
 
       const createOff = await hrms.post('/api/v1/hrms/recruitment/offers').send({
         candidateId: candId,
@@ -457,12 +472,13 @@ describe(
           stockOptionsValue: 200000,
           totalCtc: 2800000,
         },
-        expiryDate: '2026-12-30',
-        targetJoiningDate: '2027-01-15',
+        expiryDate: inDays(30),
+        targetJoiningDate: inDays(60),
       });
       expect(createOff.status, JSON.stringify(createOff.body)).toBe(201);
       offerId = createOff.body.data.id;
       createdOfferIds.push(offerId);
+      expect(createOff.body.data.status).toBe('pending_approval');
       expect(createOff.body.data.compensation.hra).toBe(640000);
       expect(createOff.body.data.compensation.equityGrantValue).toBe(200000);
 
@@ -473,17 +489,40 @@ describe(
       const getOff = await hrms.get(`/api/v1/hrms/recruitment/offers/${offerId}`);
       expect(getOff.status).toBe(200);
 
-      const ap1 = await hrms
+      // The creator cannot approve their own offer, and it cannot be sent before approval
+      const selfApprove = await hrms
+        .post(`/api/v1/hrms/recruitment/offers/${offerId}/approve`)
+        .send({ decision: 'approved' });
+      expect(selfApprove.status, JSON.stringify(selfApprove.body)).toBe(403);
+      expect(selfApprove.body.error.code).toBe('OFFER_SELF_APPROVAL');
+
+      const earlySend = await hrms.post(`/api/v1/hrms/recruitment/offers/${offerId}/send`);
+      expect(earlySend.status).toBe(400);
+
+      const ap1 = await approverOne
         .post(`/api/v1/hrms/recruitment/offers/${offerId}/approve`)
         .send({ decision: 'approved', comments: 'HM ok' });
       expect(ap1.status, JSON.stringify(ap1.body)).toBe(200);
       expect(ap1.body.data.status).toBe('pending_approval');
+      expect(ap1.body.data.approvalChain[0].approverUserId).toBe(
+        'usr_hrms_test_offer_approver_one',
+      );
 
-      const ap2 = await hrms
+      // One person cannot clear both steps
+      const ap1Again = await approverOne
+        .post(`/api/v1/hrms/recruitment/offers/${offerId}/approve`)
+        .send({ decision: 'approved' });
+      expect(ap1Again.status).toBe(403);
+      expect(ap1Again.body.error.code).toBe('OFFER_DUPLICATE_APPROVER');
+
+      const ap2 = await approverTwo
         .post(`/api/v1/hrms/recruitment/offers/${offerId}/approve`)
         .send({ decision: 'approved', comments: 'HR ok' });
       expect(ap2.status, JSON.stringify(ap2.body)).toBe(200);
       expect(ap2.body.data.status).toBe('approved');
+
+      const earlyAccept = await hrms.post(`/api/v1/hrms/recruitment/offers/${offerId}/accept`);
+      expect(earlyAccept.status).toBe(400);
 
       const sent = await hrms.post(`/api/v1/hrms/recruitment/offers/${offerId}/send`);
       expect(sent.status, JSON.stringify(sent.body)).toBe(200);
@@ -493,24 +532,72 @@ describe(
       expect(acc.status, JSON.stringify(acc.body)).toBe(200);
       expect(acc.body.data.status).toBe('accepted');
 
-      // Secondary offer -> decline
+      // Acceptance hires the linked application
+      const hiredApp = await hrms.get(`/api/v1/hrms/recruitment/applications/${appId}`);
+      expect(hiredApp.status).toBe(200);
+      expect(hiredApp.body.data.status).toBe('hired');
+      expect(hiredApp.body.data.stage).toBe('hired');
+
+      // Secondary offer: rejected step returns it to draft; it must be resubmitted, not sent
       const off2 = await hrms.post('/api/v1/hrms/recruitment/offers').send({
         candidateId: candSecondaryId,
         jobRequisitionId: reqId,
         jobTitle: `DB Test Offer 2 ${run}`,
         compensation: { basePay: 1000000, totalCtc: 1000000 },
-        expiryDate: '2026-12-30',
-        targetJoiningDate: '2027-01-15',
+        expiryDate: inDays(30),
+        targetJoiningDate: inDays(60),
       });
       expect(off2.status).toBe(201);
       offerSecondaryId = off2.body.data.id;
       createdOfferIds.push(offerSecondaryId);
+
+      const rejectStep = await approverOne
+        .post(`/api/v1/hrms/recruitment/offers/${offerSecondaryId}/approve`)
+        .send({ decision: 'rejected', comments: 'Revise CTC' });
+      expect(rejectStep.status, JSON.stringify(rejectStep.body)).toBe(200);
+      expect(rejectStep.body.data.status).toBe('draft');
+
+      const bypass = await hrms.post(`/api/v1/hrms/recruitment/offers/${offerSecondaryId}/send`);
+      expect(bypass.status).toBe(400);
+      expect(bypass.body.error.code).toBe('OFFER_NOT_APPROVED');
+
+      const resubmit = await hrms.post(
+        `/api/v1/hrms/recruitment/offers/${offerSecondaryId}/submit`,
+      );
+      expect(resubmit.status, JSON.stringify(resubmit.body)).toBe(200);
+      expect(resubmit.body.data.status).toBe('pending_approval');
+
+      for (const approver of [approverOne, approverTwo]) {
+        const res = await approver
+          .post(`/api/v1/hrms/recruitment/offers/${offerSecondaryId}/approve`)
+          .send({ decision: 'approved' });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      }
+      const sent2 = await hrms.post(`/api/v1/hrms/recruitment/offers/${offerSecondaryId}/send`);
+      expect(sent2.status, JSON.stringify(sent2.body)).toBe(200);
 
       const dec = await hrms
         .post(`/api/v1/hrms/recruitment/offers/${offerSecondaryId}/decline`)
         .send({ reason: 'Candidate chose competing offer' });
       expect(dec.status).toBe(200);
       expect(dec.body.data.status).toBe('declined');
+
+      const audit = await getDb()
+        .select({ action: auditLogs.action })
+        .from(auditLogs)
+        .where(inArray(auditLogs.targetId, [offerId, offerSecondaryId]));
+      const actions = audit.map((a) => a.action);
+      expect(actions).toEqual(
+        expect.arrayContaining([
+          'recruitment_offer_created',
+          'recruitment_offer_approved',
+          'recruitment_offer_rejected',
+          'recruitment_offer_submitted',
+          'recruitment_offer_sent',
+          'recruitment_offer_accepted',
+          'recruitment_offer_declined',
+        ]),
+      );
     });
 
     it('6. Talent Pool: create, list, get, touchpoints, consent, and transactional re-engage', async () => {
@@ -542,7 +629,7 @@ describe(
 
       const consent = await hrms
         .patch(`/api/v1/hrms/recruitment/talent-pool/${talentId}/consent`)
-        .send({ consentStatus: 'active_consent', consentExpiryDate: '2027-12-31' });
+        .send({ consentStatus: 'active_consent', consentExpiryDate: inDays(365) });
       expect(consent.status).toBe(200);
 
       const reEng = await hrms
@@ -575,16 +662,18 @@ describe(
     });
 
     it('7. Onboarding Handoff -> Workforce Employee creation -> Overview, Reports, Settings & Stages', async () => {
-      // Move primary application to 'hired' (or selected) before initiating onboarding
+      // The primary application was hired when its offer was accepted (test 5);
+      // a finalized application cannot be moved again.
       const hiredMove = await hrms
         .post(`/api/v1/hrms/recruitment/applications/${appId}/stage`)
         .send({ stage: 'hired', notes: 'Accepted offer' });
-      expect(hiredMove.status, JSON.stringify(hiredMove.body)).toBe(200);
+      expect(hiredMove.status, JSON.stringify(hiredMove.body)).toBe(400);
+      expect(hiredMove.body.error.code).toBe('APPLICATION_FINALIZED');
 
       const init = await hrms
         .post(`/api/v1/hrms/recruitment/applications/${appId}/initiate-onboarding`)
         .send({
-          targetJoiningDate: '2027-01-15',
+          targetJoiningDate: inDays(60),
           departmentId: masters.departments[0]!.id,
           designationId: masters.designations[0]!.id,
           locationId: masters.locations[0]!.id,
@@ -675,7 +764,7 @@ describe(
       const init2 = await hrms
         .post(`/api/v1/hrms/recruitment/applications/${a3.body.data.id}/initiate-onboarding`)
         .send({
-          targetJoiningDate: '2027-02-01',
+          targetJoiningDate: inDays(75),
           departmentId: masters.departments[0]!.id,
           employmentType: 'full_time',
         });
@@ -756,6 +845,24 @@ describe(
         (await isoAgent.get(`/api/v1/hrms/recruitment/onboarding/${onboardingId}`)).status,
       ).toBe(404);
 
+      // A sibling company in the same tenant cannot see or edit this company's candidates
+      siblingCompanyId = `comp_hiring_sib_${run}`.slice(0, 48);
+      const siblingAgent = request
+        .agent(app)
+        .set(await hrmsTestHeaders(siblingCompanyId, 'tenant_demo_01'));
+      expect((await siblingAgent.get(`/api/v1/hrms/recruitment/candidates/${candId}`)).status).toBe(
+        404,
+      );
+      const siblingList = await siblingAgent
+        .get('/api/v1/hrms/recruitment/candidates')
+        .query({ search: run, limit: 100 });
+      expect(siblingList.status).toBe(200);
+      expect(siblingList.body.data.map((c: { id: string }) => c.id)).not.toContain(candId);
+      const siblingEdit = await siblingAgent
+        .patch(`/api/v1/hrms/recruitment/candidates/${candId}`)
+        .send({ location: 'Elsewhere' });
+      expect(siblingEdit.status).toBe(404);
+
       // Settings runtime enforcement: offerApprovalRequired = false skips approval chain
       const disableApp = await hrms
         .put('/api/v1/hrms/recruitment/settings')
@@ -768,8 +875,8 @@ describe(
         jobRequisitionId: reqId,
         jobTitle: `DB Test Direct Offer ${run}`,
         compensation: { basePay: 1100000, totalCtc: 1100000 },
-        expiryDate: '2026-12-30',
-        targetJoiningDate: '2027-01-15',
+        expiryDate: inDays(30),
+        targetJoiningDate: inDays(60),
       });
       expect(directOfferRes.status, JSON.stringify(directOfferRes.body)).toBe(201);
       createdOfferIds.push(directOfferRes.body.data.id);

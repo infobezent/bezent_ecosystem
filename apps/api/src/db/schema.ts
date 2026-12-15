@@ -5879,6 +5879,9 @@ export const recruitmentOffers = mysqlTable(
           status: 'pending' | 'approved' | 'rejected';
           actionDate?: string;
           comments?: string;
+          /** Who actually acted on the step (separation of duties is enforced on it). */
+          approverUserId?: string | null;
+          approverEmail?: string | null;
         }>
       >()
       .notNull(),

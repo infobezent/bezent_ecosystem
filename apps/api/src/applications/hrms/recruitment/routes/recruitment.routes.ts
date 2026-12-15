@@ -333,10 +333,17 @@ recruitmentRouter.post(
   extendedController.createOffer,
 );
 
+// Approving an offer is a separate grant from managing applications (separation of duties).
 recruitmentRouter.post(
   '/hrms/recruitment/offers/:id/approve',
-  requirePermission('hrms.recruitment.applications_manage'),
+  requirePermission('hrms.recruitment.offers_approve'),
   extendedController.approveOffer,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/offers/:id/submit',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.submitOffer,
 );
 
 recruitmentRouter.post(
@@ -455,12 +462,12 @@ recruitmentRouter.get(
 
 recruitmentRouter.put(
   '/hrms/recruitment/settings',
-  requirePermission('hrms.recruitment.requisitions_manage'),
+  requirePermission('hrms.recruitment.settings_manage'),
   extendedController.updateSettings,
 );
 
 recruitmentRouter.patch(
   '/hrms/recruitment/stages/:id',
-  requirePermission('hrms.recruitment.requisitions_manage'),
+  requirePermission('hrms.recruitment.settings_manage'),
   extendedController.updateStage,
 );

@@ -8,12 +8,14 @@ import {
   CardBody,
   Divider,
   EmptyState,
+  FormField,
   Grid,
   Inline,
   Modal,
   Select,
   Stack,
   Tabs,
+  Textarea,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
@@ -37,7 +39,8 @@ export interface CandidateProfileDrawerProps {
   candidate: Candidate | null;
   isOpen: boolean;
   onClose: () => void;
-  onStageChange?: (candidateId: string, newStage: CandidateStage) => void;
+  /** `reason` is required when `newStage` is 'rejected'. */
+  onStageChange?: (candidateId: string, newStage: CandidateStage, reason?: string) => void;
   onHandoffToOnboarding?: (candidate: Candidate) => void;
   onGetResumeLinks?: (candidateId: string) => Promise<SignedResumeLinksResponse>;
   onRescanResume?: (candidateId: string) => Promise<{ scanStatus: string; engine: string }>;
@@ -71,6 +74,7 @@ export function CandidateProfileDrawer({
     initialTab,
   );
   const [targetStage, setTargetStage] = useState<CandidateStage>('interview');
+  const [rejectionReason, setRejectionReason] = useState('');
   const [resumeLoading, setResumeLoading] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
@@ -113,10 +117,11 @@ export function CandidateProfileDrawer({
     { id: 'actions', label: 'Stage Actions' },
   ];
 
+  const needsReason = targetStage === 'rejected';
   const handleAdvanceStage = () => {
-    if (onStageChange) {
-      onStageChange(candidate.id, targetStage);
-    }
+    if (!onStageChange) return;
+    if (needsReason && !rejectionReason.trim()) return;
+    onStageChange(candidate.id, targetStage, needsReason ? rejectionReason.trim() : undefined);
   };
 
   return (
@@ -683,10 +688,24 @@ export function CandidateProfileDrawer({
                         { value: 'rejected', label: 'Rejected' },
                       ]}
                     />
-                    <Button variant="primary" onClick={handleAdvanceStage}>
+                    <Button
+                      variant="primary"
+                      onClick={handleAdvanceStage}
+                      disabled={needsReason && !rejectionReason.trim()}
+                    >
                       Update Stage
                     </Button>
                   </Inline>
+                  {needsReason && (
+                    <FormField label="Rejection reason" required>
+                      <Textarea
+                        rows={2}
+                        maxLength={500}
+                        value={rejectionReason}
+                        onChange={(e) => setRejectionReason(e.target.value)}
+                      />
+                    </FormField>
+                  )}
                 </Stack>
               </CardBody>
             </Card>

@@ -152,7 +152,7 @@ export async function backfillLegacyCandidates(
     }
   }
 
-  if (dryRun || duplicates.length > 0) {
+  if (dryRun) {
     return {
       dryRun,
       applied: false,
@@ -164,6 +164,11 @@ export async function backfillLegacyCandidates(
     };
   }
 
+  // Rows that share a (company, email) with another candidate still get their company
+  // and phone; their normalized email stays empty so the unique index holds. They are
+  // reported in `duplicates` for a person to merge.
+  const duplicateIds = new Set(duplicates.flatMap((d) => d.candidateIds));
+
   let updatedCount = 0;
   await db.transaction(async (tx) => {
     for (const upd of plannedUpdates) {
@@ -171,10 +176,10 @@ export async function backfillLegacyCandidates(
         .update(candidates)
         .set({
           companyId: upd.companyId,
-          normalizedEmail: upd.normalizedEmail,
+          normalizedEmail: duplicateIds.has(upd.candidateId) ? null : upd.normalizedEmail,
           normalizedPhone: upd.normalizedPhone,
         })
-        .where(eq(candidates.id, upd.candidateId));
+        .where(and(eq(candidates.id, upd.candidateId), eq(candidates.tenantId, upd.tenantId)));
       updatedCount++;
     }
   });
@@ -186,7 +191,7 @@ export async function backfillLegacyCandidates(
     updatedCount,
     plannedUpdates,
     unresolvable,
-    duplicates: [],
+    duplicates,
   };
 }
 

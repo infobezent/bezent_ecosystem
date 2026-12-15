@@ -22,6 +22,7 @@ export interface OfferDetailsModalProps {
   onClose: () => void;
   onApprove?: (offerId: string, comments: string) => void;
   onSendOffer?: (offerId: string) => void;
+  onResubmit?: (offerId: string) => void;
   onInitiateHandoff?: (offer: JobOffer) => void;
 }
 
@@ -31,6 +32,7 @@ export function OfferDetailsModal({
   onClose,
   onApprove,
   onSendOffer,
+  onResubmit,
   onInitiateHandoff,
 }: OfferDetailsModalProps) {
   const [activeTab, setActiveTab] = useState<'compensation' | 'approval' | 'document' | 'handoff'>(
@@ -100,6 +102,17 @@ export function OfferDetailsModal({
                 }}
               >
                 Approve Offer
+              </Button>
+            )}
+            {offer.status === 'draft' && onResubmit && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  onResubmit(offer.id);
+                  onClose();
+                }}
+              >
+                Resubmit for Approval
               </Button>
             )}
             {offer.status === 'approved' && onSendOffer && (

@@ -22,7 +22,6 @@ import type {
   UpdateCandidateDto,
   CandidateFilterQuery,
   CreateApplicationDto,
-  ChangeApplicationStageDto,
   RejectApplicationDto,
   WithdrawApplicationDto,
   AssignRecruiterDto,
@@ -56,6 +55,7 @@ import {
   validateCreateCandidate,
   validateUpdateCandidate,
   validateCreateApplication,
+  validateChangeApplicationStage,
   validateScheduleInterview,
   validateRescheduleInterview,
   validateCancelInterview,
@@ -496,13 +496,19 @@ export class RecruitmentService {
 
   async createCandidate(
     tenantId: string,
+    companyId: string,
     input: unknown,
     actor?: RecruitmentActorContext,
   ): Promise<Candidate> {
     const validated = validateCreateCandidate(input);
 
-    // Tenant-scoped duplicate check by email
-    const existing = await this.repo.getCandidateByEmail(tenantId, validated.email);
+    // Company-scoped duplicate check by email
+    const existing =
+      (await this.repo.getCandidateByEmail(tenantId, companyId, validated.email)) ??
+      (await this.repo.getCandidateByCompanyNormalizedEmail(
+        companyId,
+        normalizeEmail(validated.email),
+      ));
     if (existing) {
       throw new ConflictError(
         `Candidate with email '${validated.email}' already exists in this tenant (Candidate Number: ${existing.candidateNumber})`,
@@ -518,7 +524,7 @@ export class RecruitmentService {
         {
           id,
           tenantId,
-          companyId: actor?.companyId ?? null,
+          companyId,
           candidateNumber,
           firstName: validated.firstName,
           lastName: validated.lastName,
@@ -574,8 +580,8 @@ export class RecruitmentService {
     });
   }
 
-  async getCandidateById(tenantId: string, id: string): Promise<Candidate> {
-    const candidate = await this.repo.getCandidateById(tenantId, id);
+  async getCandidateById(tenantId: string, companyId: string, id: string): Promise<Candidate> {
+    const candidate = await this.repo.getCandidateById(tenantId, companyId, id);
     if (!candidate) {
       throw new NotFoundError(`Candidate with ID '${id}' not found`);
     }
@@ -584,9 +590,10 @@ export class RecruitmentService {
 
   async listCandidates(
     tenantId: string,
+    companyId: string,
     query: CandidateFilterQuery,
   ): Promise<PaginatedResult<Candidate>> {
-    return this.repo.listCandidates(tenantId, query);
+    return this.repo.listCandidates(tenantId, companyId, query);
   }
 
   async getAtsHealth(tenantId: string, companyId: string) {
@@ -688,18 +695,24 @@ export class RecruitmentService {
 
   async updateCandidate(
     tenantId: string,
+    companyId: string,
     id: string,
     input: unknown,
     actor?: RecruitmentActorContext,
   ): Promise<Candidate> {
-    const existing = await this.getCandidateById(tenantId, id);
+    const existing = await this.getCandidateById(tenantId, companyId, id);
     const validated = validateUpdateCandidate(input);
 
     if (validated.email && validated.email !== existing.email) {
-      const emailConflict = await this.repo.getCandidateByEmail(tenantId, validated.email);
+      const emailConflict =
+        (await this.repo.getCandidateByEmail(tenantId, companyId, validated.email)) ??
+        (await this.repo.getCandidateByCompanyNormalizedEmail(
+          companyId,
+          normalizeEmail(validated.email),
+        ));
       if (emailConflict && emailConflict.id !== id) {
         throw new ConflictError(
-          `Candidate with email '${validated.email}' already exists in this tenant`,
+          `Candidate with email '${validated.email}' already exists in this company`,
           'DUPLICATE_CANDIDATE',
         );
       }
@@ -708,8 +721,14 @@ export class RecruitmentService {
     const updatePayload: Partial<Candidate> = {};
     if (validated.firstName !== undefined) updatePayload.firstName = validated.firstName;
     if (validated.lastName !== undefined) updatePayload.lastName = validated.lastName;
-    if (validated.email !== undefined) updatePayload.email = validated.email;
-    if (validated.phone !== undefined) updatePayload.phone = validated.phone;
+    if (validated.email !== undefined) {
+      updatePayload.email = validated.email;
+      updatePayload.normalizedEmail = normalizeEmail(validated.email);
+    }
+    if (validated.phone !== undefined) {
+      updatePayload.phone = validated.phone;
+      updatePayload.normalizedPhone = normalizePhone(validated.phone);
+    }
     if (validated.location !== undefined) updatePayload.location = validated.location;
     if (validated.currentCompany !== undefined)
       updatePayload.currentCompany = validated.currentCompany;
@@ -738,7 +757,7 @@ export class RecruitmentService {
     if (validated.status !== undefined) updatePayload.status = validated.status;
 
     return this.repo.transaction(async (tx) => {
-      const updated = await this.repo.updateCandidate(tenantId, id, updatePayload, tx);
+      const updated = await this.repo.updateCandidate(tenantId, companyId, id, updatePayload, tx);
       if (!updated) {
         throw new NotFoundError(`Candidate with ID '${id}' not found`);
       }
@@ -774,8 +793,8 @@ export class RecruitmentService {
   ): Promise<CandidateApplication> {
     const validated = validateCreateApplication(input);
 
-    // Verify candidate exists in this tenant
-    const candidate = await this.getCandidateById(tenantId, validated.candidateId);
+    // Verify candidate exists in this company
+    const candidate = await this.getCandidateById(tenantId, companyId, validated.candidateId);
 
     // Verify requisition exists in this tenant & company
     const req = await this.getRequisitionById(tenantId, companyId, validated.requisitionId);
@@ -1190,7 +1209,7 @@ export class RecruitmentService {
     companyId: string,
     candidateId: string,
   ): Promise<{ candidateId: string; parseStatus: string }> {
-    const cand = await this.getCandidateById(tenantId, candidateId);
+    const cand = await this.getCandidateById(tenantId, companyId, candidateId);
     if (!cand.resumeStorageKey) {
       throw new NotFoundError('No resume on file for this candidate');
     }
@@ -1271,9 +1290,10 @@ export class RecruitmentService {
     tenantId: string,
     companyId: string,
     id: string,
-    input: ChangeApplicationStageDto,
+    body: unknown,
     actor?: RecruitmentActorContext,
   ): Promise<CandidateApplication> {
+    const input = validateChangeApplicationStage(body);
     const app = await this.getApplicationById(tenantId, companyId, id);
 
     // Rule 6: "A rejected or withdrawn application must not silently become active again."
@@ -1284,29 +1304,50 @@ export class RecruitmentService {
       );
     }
 
-    const targetStageCode = input.stage.trim();
-    if (!targetStageCode) {
-      throw new ValidationError('Target stage is required');
-    }
+    const targetStageCode = input.stage;
 
-    const stageRecord = await this.repo.getStageByCode(tenantId, companyId, targetStageCode);
+    // The target must be one of this company's pipeline stages (listStages seeds the
+    // defaults for a company that has none yet).
+    const stageRecord =
+      (await this.repo.getStageByCode(tenantId, companyId, targetStageCode)) ??
+      (await this.repo.listStages(tenantId, companyId)).find((s) => s.code === targetStageCode) ??
+      null;
+    if (!stageRecord) {
+      throw new BadRequestError(`Unknown pipeline stage '${targetStageCode}'`, 'UNKNOWN_STAGE');
+    }
 
     // Determine new status based on stage
     let newStatus: ApplicationStatus = app.status as ApplicationStatus;
     let hiredAt: Date | null = null;
     let rejectedAt: Date | null = null;
     let withdrawnAt: Date | null = null;
+    let rejectionReason: string | undefined;
 
-    if (stageRecord?.stageType === 'terminal_success' || targetStageCode === 'hired') {
+    if (stageRecord.stageType === 'terminal_success') {
+      // An application that has offers is hired by accepting one, never around it.
+      const offerStatuses = await this.repo.listOfferStatusesForApplication(
+        tenantId,
+        companyId,
+        id,
+      );
+      if (offerStatuses.length > 0 && !offerStatuses.includes('accepted')) {
+        throw new ConflictError(
+          'This application has an offer that has not been accepted; record the acceptance on the offer to hire.',
+          'OFFER_NOT_ACCEPTED',
+        );
+      }
       newStatus = 'hired';
       hiredAt = new Date();
-    } else if (stageRecord?.stageType === 'terminal_rejection' || targetStageCode === 'rejected') {
+    } else if (stageRecord.stageType === 'terminal_rejection') {
+      if (!input.reason) {
+        throw new ValidationError('A rejection reason is required', {
+          reason: 'A rejection reason is required',
+        });
+      }
       newStatus = 'rejected';
       rejectedAt = new Date();
-    } else if (
-      stageRecord?.stageType === 'terminal_withdrawal' ||
-      targetStageCode === 'withdrawn'
-    ) {
+      rejectionReason = input.reason;
+    } else if (stageRecord.stageType === 'terminal_withdrawal') {
       newStatus = 'withdrawn';
       withdrawnAt = new Date();
     }
@@ -1320,11 +1361,12 @@ export class RecruitmentService {
         id,
         {
           stage: targetStageCode,
-          currentStageId: stageRecord?.id ?? null,
+          currentStageId: stageRecord.id,
           status: newStatus,
           hiredAt: hiredAt ?? undefined,
           rejectedAt: rejectedAt ?? undefined,
           withdrawnAt: withdrawnAt ?? undefined,
+          rejectionReason,
         },
         tx,
       );
@@ -1340,7 +1382,7 @@ export class RecruitmentService {
           actorUserId: actor?.userId ?? null,
           actorName: actor?.name ?? 'System',
           type: 'stage_change',
-          title: `Stage Changed to ${stageRecord?.name || targetStageCode}`,
+          title: `Stage Changed to ${stageRecord.name || targetStageCode}`,
           content: input.notes || `Application progressed from ${app.stage} to ${targetStageCode}.`,
           metadata: {
             fromStage: app.stage,
