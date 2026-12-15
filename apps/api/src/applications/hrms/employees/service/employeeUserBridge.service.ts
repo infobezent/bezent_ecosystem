@@ -1,5 +1,6 @@
 import { eq, and, sql, or, isNull } from 'drizzle-orm';
 import { getDb, isDatabaseConfigured } from '../../../../db/connection.js';
+import type { DbExecutor } from '../repository/employee.repository.js';
 import { users, memberships, employees } from '../../../../db/schema.js';
 import { hashPassword, generateSurrogateId } from '../../../../platform/auth/security.js';
 
@@ -20,10 +21,11 @@ export async function provisionUserForEmployee(
     lastName?: string | null;
     userId?: string | null;
   },
+  executor?: DbExecutor,
 ): Promise<string | null> {
   if (!isDatabaseConfigured) return null;
 
-  const db = getDb();
+  const db = executor ?? getDb();
   const normalizedEmail = emp.email.trim().toLowerCase();
 
   // 1. Check if a User identity with this email already exists

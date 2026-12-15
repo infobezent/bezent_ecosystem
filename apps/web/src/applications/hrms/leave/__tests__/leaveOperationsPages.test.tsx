@@ -193,9 +193,12 @@ describe('Leave Operations pages (P1)', () => {
     expect(html).toContain('LOP This Month');
   });
 
-  it('Requests register shows status counts, filters and the row with applied-by-HR', () => {
+  it('Requests register shows status counts, anchored filter popover connected to button, and applied-by-HR', () => {
     const html = wrap(<LeaveRequestsPage initialData={list} initialFilterOpen />);
     expect(html).toContain('Leave Requests');
+    expect(html).toContain('bezent-filter-anchor');
+    expect(html).toContain('bezent-filter-panel');
+    expect(html).not.toContain('bezent-att-filter-drawer');
     expect(html).toContain('All statuses');
     expect(html).toContain('Applied by HR only');
     expect(html).toContain('Priya Sharma');

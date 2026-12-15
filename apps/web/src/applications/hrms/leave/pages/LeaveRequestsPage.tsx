@@ -47,6 +47,7 @@ import {
 import { LeaveRequestDrawer } from '../components/LeaveRequestDrawer';
 import { ApplyOnBehalfModal } from '../components/ApplyOnBehalfModal';
 import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
+import { LeaveFilterPopover } from '../components/LeaveFilterPopover';
 
 type Option = { id: string; name: string };
 const PAGE_SIZE = 20;
@@ -202,29 +203,53 @@ export function LeaveRequestsPage({
                 aria-label="Search leave requests"
               />
 
-              <div className="bezent-filter-anchor">
-                <Button
-                  variant={activeFilterCount > 0 || isFilterOpen ? 'secondary' : 'outline'}
-                  size="md"
-                  shape="rounded"
-                  type="button"
-                  className={activeFilterCount > 0 ? 'bezent-btn--filters-active' : ''}
-                  onClick={() => setIsFilterOpen((prev) => !prev)}
-                  aria-label={
-                    activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
-                  }
-                  title={
-                    activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
-                  }
-                >
-                  <BezentIcon name="filter" size={16} />
-                  {activeFilterCount > 0 && (
-                    <span className="bezent-btn__filter-count bezent-btn__filter-count--icon-btn">
-                      {activeFilterCount}
-                    </span>
-                  )}
-                </Button>
-              </div>
+              <LeaveFilterPopover
+                isOpen={isFilterOpen}
+                onOpenChange={setIsFilterOpen}
+                title="Filter Leave Requests"
+                activeCount={activeFilterCount}
+                hasFilters={hasFilters}
+                onReset={clearFilters}
+              >
+                <Select
+                  label="Status"
+                  aria-label="Status"
+                  value={filters.status ?? ''}
+                  onChange={(e) => setFilter({ status: e.target.value as LeaveRequestStatus | '' })}
+                  options={[
+                    { value: '', label: 'All statuses' },
+                    ...(Object.keys(STATUS_LABELS) as LeaveRequestStatus[]).map((s) => ({
+                      value: s,
+                      label: STATUS_LABELS[s],
+                    })),
+                  ]}
+                />
+                <Select
+                  label="Department"
+                  aria-label="Department"
+                  value={filters.departmentId ?? ''}
+                  onChange={(e) => setFilter({ departmentId: e.target.value })}
+                  options={[
+                    { value: '', label: 'All departments' },
+                    ...departments.map((d) => ({ value: d.id, label: d.name })),
+                  ]}
+                />
+                <Select
+                  label="Location"
+                  aria-label="Location"
+                  value={filters.locationId ?? ''}
+                  onChange={(e) => setFilter({ locationId: e.target.value })}
+                  options={[
+                    { value: '', label: 'All locations' },
+                    ...locations.map((l) => ({ value: l.id, label: l.name })),
+                  ]}
+                />
+                <Checkbox
+                  label="Applied by HR only"
+                  checked={!!filters.appliedByHr}
+                  onChange={(e) => setFilter({ appliedByHr: e.target.checked })}
+                />
+              </LeaveFilterPopover>
 
               <Button
                 variant="outline"
@@ -281,207 +306,125 @@ export function LeaveRequestsPage({
           </Alert>
         )}
 
-        <div className={`bezent-att-workspace-layout ${isFilterOpen ? 'is-filter-open' : ''}`}>
-          <div className="bezent-att-table-container">
-            <Card padding="none">
-              {loading && !data ? (
-                <LoadingState label="Loading leave requests..." />
-              ) : !data || data.items.length === 0 ? (
-                <EmptyState
-                  title={hasFilters ? 'No matching requests' : 'No leave requests yet'}
-                  description={
-                    hasFilters
-                      ? 'No leave request matches these filters.'
-                      : 'Requests appear here as employees apply from ESS or HR applies on their behalf.'
-                  }
-                  primaryAction={
-                    hasFilters ? { label: 'Clear Filters', onClick: clearFilters } : undefined
-                  }
-                />
-              ) : (
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>Employee</TableHeaderCell>
-                      <TableHeaderCell>Leave Type</TableHeaderCell>
-                      <TableHeaderCell>Dates</TableHeaderCell>
-                      <TableHeaderCell>Days</TableHeaderCell>
-                      <TableHeaderCell>Applied</TableHeaderCell>
-                      <TableHeaderCell>Status</TableHeaderCell>
-                      <TableHeaderCell>Actions</TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {data.items.map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell>
-                          <Inline gap="sm" align="center">
-                            <Avatar initials={initialsOf(r.employeeName)} size="sm" />
-                            <Stack gap="none">
-                              <strong>{r.employeeName}</strong>
-                              <CardDescription>
-                                {r.employeeNumber}
-                                {r.departmentName ? ` · ${r.departmentName}` : ''}
-                              </CardDescription>
-                            </Stack>
-                          </Inline>
-                        </TableCell>
-                        <TableCell>
-                          <Inline gap="xs" align="center">
-                            <span>{r.leaveTypeName}</span>
-                            <Badge variant="neutral">{r.leaveTypeCode}</Badge>
-                          </Inline>
-                        </TableCell>
-                        <TableCell>
-                          <Stack gap="none">
-                            <span>{formatRange(r.startDate, r.endDate)}</span>
-                            {r.session && (
-                              <CardDescription>{sessionLabel(r.session)}</CardDescription>
-                            )}
-                          </Stack>
-                        </TableCell>
-                        <TableCell>{formatDays(r.totalDays)}</TableCell>
-                        <TableCell>
-                          <Stack gap="none">
-                            <span>{formatDate(r.submittedAt.slice(0, 10))}</span>
-                            {r.appliedOnBehalf && <CardDescription>By HR</CardDescription>}
-                          </Stack>
-                        </TableCell>
-                        <TableCell>
-                          <Stack gap="none">
-                            <span>
-                              <Badge variant={STATUS_VARIANTS[r.status]}>
-                                {STATUS_LABELS[r.status]}
-                              </Badge>
-                            </span>
-                            {(r.status === 'pending' || r.status === 'cancellation_pending') &&
-                              r.currentLevel && (
-                                <CardDescription>Level {r.currentLevel}</CardDescription>
-                              )}
-                          </Stack>
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            type="button"
-                            onClick={() => setOpenRequest(r.id)}
-                          >
-                            View
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </Card>
-
-            {total > PAGE_SIZE && (
-              <Inline justify="between" align="center">
-                <CardDescription>
-                  Showing {firstRow}–{lastRow} of {total}
-                </CardDescription>
-                <Inline gap="sm">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    disabled={page <= 1 || loading}
-                    onClick={() => setPage((p) => p - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    disabled={lastRow >= total || loading}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Next
-                  </Button>
-                </Inline>
-              </Inline>
-            )}
-          </div>
-
-          {isFilterOpen && (
-            <aside className="bezent-att-filter-drawer" aria-label="Filter Leave Requests">
-              <div className="bezent-att-filter-drawer__header">
-                <div className="bezent-att-filter-drawer__title">
-                  <BezentIcon name="filter" size={15} />
-                  <span>Filter Leave Requests</span>
-                </div>
-                <Inline gap="xs" align="center">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    onClick={clearFilters}
-                    disabled={!hasFilters}
-                  >
-                    Reset
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    onClick={() => setIsFilterOpen(false)}
-                    aria-label="Close filters"
-                  >
-                    <BezentIcon name="close" size={15} />
-                  </Button>
-                </Inline>
-              </div>
-
-              <div className="bezent-att-filter-drawer__body">
-                <Stack gap="md">
-                  <Select
-                    label="Status"
-                    aria-label="Status"
-                    value={filters.status ?? ''}
-                    onChange={(e) =>
-                      setFilter({ status: e.target.value as LeaveRequestStatus | '' })
-                    }
-                    options={[
-                      { value: '', label: 'All statuses' },
-                      ...(Object.keys(STATUS_LABELS) as LeaveRequestStatus[]).map((s) => ({
-                        value: s,
-                        label: STATUS_LABELS[s],
-                      })),
-                    ]}
-                  />
-                  <Select
-                    label="Department"
-                    aria-label="Department"
-                    value={filters.departmentId ?? ''}
-                    onChange={(e) => setFilter({ departmentId: e.target.value })}
-                    options={[
-                      { value: '', label: 'All departments' },
-                      ...departments.map((d) => ({ value: d.id, label: d.name })),
-                    ]}
-                  />
-                  <Select
-                    label="Location"
-                    aria-label="Location"
-                    value={filters.locationId ?? ''}
-                    onChange={(e) => setFilter({ locationId: e.target.value })}
-                    options={[
-                      { value: '', label: 'All locations' },
-                      ...locations.map((l) => ({ value: l.id, label: l.name })),
-                    ]}
-                  />
-                  <Checkbox
-                    label="Applied by HR only"
-                    checked={!!filters.appliedByHr}
-                    onChange={(e) => setFilter({ appliedByHr: e.target.checked })}
-                  />
-                </Stack>
-              </div>
-            </aside>
+        <Card padding="none">
+          {loading && !data ? (
+            <LoadingState label="Loading leave requests..." />
+          ) : !data || data.items.length === 0 ? (
+            <EmptyState
+              title={hasFilters ? 'No matching requests' : 'No leave requests yet'}
+              description={
+                hasFilters
+                  ? 'No leave request matches these filters.'
+                  : 'Requests appear here as employees apply from ESS or HR applies on their behalf.'
+              }
+              primaryAction={
+                hasFilters ? { label: 'Clear Filters', onClick: clearFilters } : undefined
+              }
+            />
+          ) : (
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Employee</TableHeaderCell>
+                  <TableHeaderCell>Leave Type</TableHeaderCell>
+                  <TableHeaderCell>Dates</TableHeaderCell>
+                  <TableHeaderCell>Days</TableHeaderCell>
+                  <TableHeaderCell>Applied</TableHeaderCell>
+                  <TableHeaderCell>Status</TableHeaderCell>
+                  <TableHeaderCell>Actions</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.items.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      <Inline gap="sm" align="center">
+                        <Avatar initials={initialsOf(r.employeeName)} size="sm" />
+                        <Stack gap="none">
+                          <strong>{r.employeeName}</strong>
+                          <CardDescription>
+                            {r.employeeNumber}
+                            {r.departmentName ? ` · ${r.departmentName}` : ''}
+                          </CardDescription>
+                        </Stack>
+                      </Inline>
+                    </TableCell>
+                    <TableCell>
+                      <Inline gap="xs" align="center">
+                        <span>{r.leaveTypeName}</span>
+                        <Badge variant="neutral">{r.leaveTypeCode}</Badge>
+                      </Inline>
+                    </TableCell>
+                    <TableCell>
+                      <Stack gap="none">
+                        <span>{formatRange(r.startDate, r.endDate)}</span>
+                        {r.session && <CardDescription>{sessionLabel(r.session)}</CardDescription>}
+                      </Stack>
+                    </TableCell>
+                    <TableCell>{formatDays(r.totalDays)}</TableCell>
+                    <TableCell>
+                      <Stack gap="none">
+                        <span>{formatDate(r.submittedAt.slice(0, 10))}</span>
+                        {r.appliedOnBehalf && <CardDescription>By HR</CardDescription>}
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Stack gap="none">
+                        <span>
+                          <Badge variant={STATUS_VARIANTS[r.status]}>
+                            {STATUS_LABELS[r.status]}
+                          </Badge>
+                        </span>
+                        {(r.status === 'pending' || r.status === 'cancellation_pending') &&
+                          r.currentLevel && (
+                            <CardDescription>Level {r.currentLevel}</CardDescription>
+                          )}
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        onClick={() => setOpenRequest(r.id)}
+                      >
+                        View
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
-        </div>
+        </Card>
+
+        {total > PAGE_SIZE && (
+          <Inline justify="between" align="center">
+            <CardDescription>
+              Showing {firstRow}–{lastRow} of {total}
+            </CardDescription>
+            <Inline gap="sm">
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                disabled={lastRow >= total || loading}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </Inline>
+          </Inline>
+        )}
       </Stack>
 
       <LeaveRequestDrawer
