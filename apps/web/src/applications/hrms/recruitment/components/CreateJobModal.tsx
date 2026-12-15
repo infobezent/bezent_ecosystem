@@ -100,7 +100,6 @@ export function CreateJobModal({
       targetCloseDate,
       salaryMin: parseInt(salaryMin, 10) || undefined,
       salaryMax: parseInt(salaryMax, 10) || undefined,
-      currency: 'INR',
       hiringManager: {
         name: hiringManagerName,
         role: hiringManagerRole,

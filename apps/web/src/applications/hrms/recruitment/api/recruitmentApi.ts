@@ -81,7 +81,7 @@ export interface CreateJobRequisitionDto {
   recruiterId?: string | null;
   recruiterName?: string | null;
   priority?: 'low' | 'medium' | 'high' | 'urgent';
-  status?: 'draft' | 'open' | 'on_hold' | 'closed';
+  status?: 'draft' | 'pending_approval' | 'open' | 'on_hold' | 'closed';
   targetCloseDate?: string | null;
 }
 
