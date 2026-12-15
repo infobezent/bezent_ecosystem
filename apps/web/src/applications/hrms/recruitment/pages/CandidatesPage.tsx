@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Alert,
   Button,
+  Card,
   Inline,
   LoadingState,
   Page,
@@ -362,7 +363,12 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
 
         {/* Collapsible Filter Row when "Filter" button is clicked */}
         {showFilters && (
-          <div id="candidates-filter-panel" role="region" aria-label="Candidate filters">
+          <Card
+            id="candidates-filter-panel"
+            role="region"
+            aria-label="Candidate filters"
+            padding="md"
+          >
             <Inline align="center" gap="md" wrap>
               <Select
                 value={experienceFilter}
@@ -387,7 +393,7 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
                 ]}
               />
             </Inline>
-          </div>
+          </Card>
         )}
 
         {/* 3. Table / Grid Area */}

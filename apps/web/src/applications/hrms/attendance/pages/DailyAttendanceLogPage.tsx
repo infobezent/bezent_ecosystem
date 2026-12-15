@@ -1136,6 +1136,19 @@ export function DailyAttendanceLogPage() {
 
         {/* ── Table & Right-Side Filter Push Drawer (Requirement 1, 7 & 8) ── */}
         <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          {isFilterPanelOpen && (
+            <AttendanceFilterPanel
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              appliedFilters={appliedFilters}
+              onApply={(newFilters) => {
+                updateFiltersAndUrl(newFilters);
+              }}
+              departments={departments}
+              workLocations={workLocations}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Card padding="none">
@@ -1517,20 +1530,6 @@ export function DailyAttendanceLogPage() {
               </Card>
             )}
           </div>
-
-          {/* Right-Side Filter Push Drawer (Width: 340px) */}
-          {isFilterPanelOpen && (
-            <AttendanceFilterPanel
-              isOpen={isFilterPanelOpen}
-              onClose={() => setIsFilterPanelOpen(false)}
-              appliedFilters={appliedFilters}
-              onApply={(newFilters) => {
-                updateFiltersAndUrl(newFilters);
-              }}
-              departments={departments}
-              workLocations={workLocations}
-            />
-          )}
         </div>
 
         {/* ── Advanced Employee Detail Drawer (Phase 6) ── */}

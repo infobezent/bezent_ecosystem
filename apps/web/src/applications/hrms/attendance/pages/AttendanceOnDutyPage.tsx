@@ -1046,6 +1046,19 @@ export function AttendanceOnDutyPage() {
         <div
           className={`bezent-att-workspace-layout ${showAdvancedFilters ? 'is-filter-open' : ''}`}
         >
+          {showAdvancedFilters && (
+            <RequestFilterPanel
+              isOpen={showAdvancedFilters}
+              onClose={() => setShowAdvancedFilters(false)}
+              title="Filter Requests"
+              fields={filterFields}
+              dateRange={OD_SUBMITTED_RANGE}
+              appliedValues={appliedPanelFilters}
+              defaults={OD_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
@@ -1233,19 +1246,6 @@ export function AttendanceOnDutyPage() {
               </Inline>
             )}
           </div>
-
-          {showAdvancedFilters && (
-            <RequestFilterPanel
-              isOpen={showAdvancedFilters}
-              onClose={() => setShowAdvancedFilters(false)}
-              title="Filter Requests"
-              fields={filterFields}
-              dateRange={OD_SUBMITTED_RANGE}
-              appliedValues={appliedPanelFilters}
-              defaults={OD_FILTER_DEFAULTS}
-              onApply={handleApplyPanelFilters}
-            />
-          )}
         </div>
       </Stack>
 

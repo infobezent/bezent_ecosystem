@@ -35,7 +35,7 @@ import type { BalanceRegister } from '../types/leaveOperations.types';
 import { initialsOf } from '../components/leaveDisplay';
 import { BalanceLedgerDrawer } from '../components/BalanceLedgerDrawer';
 import { AdjustBalanceModal } from '../components/AdjustBalanceModal';
-import { LeaveFilterPopover } from '../components/LeaveFilterPopover';
+import { LeaveFilterButton, LeaveFilterCard } from '../components/LeaveFilterCard';
 
 type Option = { id: string; name: string };
 const PAGE_SIZE = 25;
@@ -201,40 +201,12 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
                 aria-label="Search balances"
               />
 
-              <LeaveFilterPopover
+              <LeaveFilterButton
                 isOpen={isFilterOpen}
-                onOpenChange={setIsFilterOpen}
-                title="Filter Leave Balances"
+                onToggle={() => setIsFilterOpen((prev) => !prev)}
                 activeCount={activeFilterCount}
-                hasFilters={hasFilters}
-                onReset={clearFilters}
-              >
-                <Select
-                  label="Department"
-                  aria-label="Department"
-                  value={query.departmentId}
-                  onChange={(e) => update({ departmentId: e.target.value })}
-                  options={[
-                    { value: '', label: 'All departments' },
-                    ...departments.map((d) => ({ value: d.id, label: d.name })),
-                  ]}
-                />
-                <Select
-                  label="Location"
-                  aria-label="Location"
-                  value={query.locationId}
-                  onChange={(e) => update({ locationId: e.target.value })}
-                  options={[
-                    { value: '', label: 'All locations' },
-                    ...locations.map((l) => ({ value: l.id, label: l.name })),
-                  ]}
-                />
-                <Checkbox
-                  label="Negative only"
-                  checked={query.negativeOnly}
-                  onChange={(e) => update({ negativeOnly: e.target.checked })}
-                />
-              </LeaveFilterPopover>
+                controlsId="leave-balances-filter-card"
+              />
 
               <Button
                 variant="outline"
@@ -288,6 +260,46 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
             ) : undefined
           }
         />
+
+        {isFilterOpen && (
+          <LeaveFilterCard
+            id="leave-balances-filter-card"
+            title="Filter Leave Balances"
+            activeCount={activeFilterCount}
+            hasFilters={hasFilters}
+            onReset={clearFilters}
+            onClose={() => setIsFilterOpen(false)}
+            columns={2}
+            footer={
+              <Checkbox
+                label="Negative only"
+                checked={query.negativeOnly}
+                onChange={(e) => update({ negativeOnly: e.target.checked })}
+              />
+            }
+          >
+            <Select
+              label="Department"
+              aria-label="Department"
+              value={query.departmentId}
+              onChange={(e) => update({ departmentId: e.target.value })}
+              options={[
+                { value: '', label: 'All departments' },
+                ...departments.map((d) => ({ value: d.id, label: d.name })),
+              ]}
+            />
+            <Select
+              label="Location"
+              aria-label="Location"
+              value={query.locationId}
+              onChange={(e) => update({ locationId: e.target.value })}
+              options={[
+                { value: '', label: 'All locations' },
+                ...locations.map((l) => ({ value: l.id, label: l.name })),
+              ]}
+            />
+          </LeaveFilterCard>
+        )}
 
         {error && (
           <Alert variant="error" title="Could not load balances">
