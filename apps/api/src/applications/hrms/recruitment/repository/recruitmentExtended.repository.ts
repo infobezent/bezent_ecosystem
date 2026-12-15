@@ -423,6 +423,29 @@ export class RecruitmentExtendedRepository {
       );
   }
 
+  /** Any application (any status) for a candidate + requisition; unique per (candidate, requisition). */
+  async findApplicationForRequisition(
+    tenantId: string,
+    companyId: string,
+    candidateId: string,
+    requisitionId: string,
+    dbOrTx: DbExecutor = getDb(),
+  ) {
+    const rows = await dbOrTx
+      .select({ id: candidateApplications.id, status: candidateApplications.status })
+      .from(candidateApplications)
+      .where(
+        and(
+          eq(candidateApplications.tenantId, tenantId),
+          eq(candidateApplications.companyId, companyId),
+          eq(candidateApplications.candidateId, candidateId),
+          eq(candidateApplications.requisitionId, requisitionId),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
   async findActiveApplication(
     tenantId: string,
     companyId: string,

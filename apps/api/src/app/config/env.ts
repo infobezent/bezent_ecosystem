@@ -81,15 +81,19 @@ export const env = {
   get enableReviewPasswordAuth(): boolean {
     return isReviewPasswordAuthEnabled();
   },
-  /** Trusted proxy configuration for Express (fail-closed to false if unconfigured). */
-  get trustProxy(): boolean | number | string {
+  /** Trusted proxy configuration for Express (fail-closed to false; blind `true` is forbidden). */
+  get trustProxy(): false | number | string {
     return parseTrustProxy(process.env.TRUST_PROXY ?? process.env.BEZENT_TRUST_PROXY);
   },
 };
 
-export function parseTrustProxy(value: string | undefined): boolean | number | string {
+export function parseTrustProxy(value: string | undefined): false | number | string {
   if (!value || value === 'false') return false;
-  if (value === 'true') return true;
+  if (value === 'true') {
+    throw new Error(
+      '[security] TRUST_PROXY=true (blind trust) is forbidden; specify a hop count (e.g. "1") or CIDR list.',
+    );
+  }
   const numeric = Number(value);
   if (!isNaN(numeric) && Number.isInteger(numeric) && numeric > 0) {
     return numeric;

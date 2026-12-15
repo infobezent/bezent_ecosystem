@@ -84,6 +84,60 @@ recruitmentRouter.post(
   controller.createCandidate,
 );
 
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/intake',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.submitCandidateIntake,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/bulk-item',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.submitBulkResumeItem,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/parse/retry',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.retryCandidateParse,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/erase',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.eraseCandidateData,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/legal-hold',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.setCandidateLegalHold,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/retention/sweep',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.runRetentionSweep,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/resumes/upload',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.stageResumeUpload,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/resumes/download',
+  requirePermission('hrms.recruitment.candidates_view'),
+  controller.downloadSignedResume,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/ats-health',
+  requirePermission('hrms.recruitment.candidates_view'),
+  controller.getAtsHealth,
+);
+
 recruitmentRouter.get(
   '/hrms/recruitment/candidates',
   requirePermission('hrms.recruitment.candidates_view'),
@@ -94,6 +148,18 @@ recruitmentRouter.get(
   '/hrms/recruitment/candidates/:id',
   requirePermission('hrms.recruitment.candidates_view'),
   controller.getCandidateById,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/candidates/:id/resume',
+  requirePermission('hrms.recruitment.candidates_view'),
+  controller.getCandidateResumeLinks,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/resume/scan',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.scanCandidateResume,
 );
 
 recruitmentRouter.patch(

@@ -54,6 +54,7 @@ export interface RecruitmentActorContext {
   userId?: string | null;
   email?: string | null;
   name?: string | null;
+  companyId?: string | null;
 }
 
 export interface PaginatedResult<T> {
@@ -205,6 +206,9 @@ export interface CandidateFilterQuery {
   source?: CandidateSource;
   status?: CandidateStatus;
   skill?: string;
+  scanStatus?: 'pending' | 'clean' | 'infected' | 'scan_failed';
+  parseStatus?: 'pending' | 'processing' | 'done' | 'failed' | 'failed_no_text' | 'skipped';
+  needsReview?: boolean | string;
 }
 
 export interface CreateApplicationDto {

@@ -1,5 +1,7 @@
 import { createApp } from './app/server/createApp.js';
 import { assertProductionAuthConfig, env } from './app/config/env.js';
+import { assertProductionMalwareScannerConfigured } from './platform/data/files/malwareScanner.js';
+import { warnIfMemoryRateLimiterInProduction } from './platform/security/publicRateLimiter.js';
 import { closePool, ensureDatabaseConnected, isDatabaseConfigured } from './db/connection.js';
 import { backgroundWorkerRunner } from './platform/workers/backgroundWorker.runner.js';
 import { attendanceAutoLockService } from './applications/hrms/attendance/service/attendanceAutoLock.service.js';
@@ -8,8 +10,12 @@ import { attendanceMissingPunchDetectorService } from './applications/hrms/atten
 import { leavePolicyLifecycleService } from './applications/hrms/leave/service/leavePolicyLifecycle.service.js';
 import { leaveJobsService } from './applications/hrms/leave/service/leaveJobs.service.js';
 import { syncAllUnlinkedEmployees } from './applications/hrms/employees/service/employeeUserBridge.service.js';
+import { resumeParseWorkerService } from './applications/hrms/recruitment/service/resumeParseWorker.service.js';
+import { candidateRetentionService } from './applications/hrms/recruitment/service/candidateRetention.service.js';
 
 assertProductionAuthConfig();
+assertProductionMalwareScannerConfigured();
+warnIfMemoryRateLimiterInProduction();
 
 async function startServer(): Promise<void> {
   if (isDatabaseConfigured) {
@@ -32,6 +38,10 @@ async function startServer(): Promise<void> {
     console.log('[workers] Leave policy lifecycle sweep started');
     leaveJobsService.start();
     console.log('[workers] Leave approval SLA and balance sweeps started');
+    resumeParseWorkerService.start();
+    console.log('[workers] Recruitment resume parse worker started');
+    candidateRetentionService.start();
+    console.log('[workers] Recruitment candidate retention sweep scheduler started');
     try {
       const syncedCount = await syncAllUnlinkedEmployees();
       if (syncedCount > 0) {
@@ -58,6 +68,8 @@ async function startServer(): Promise<void> {
     attendanceMissingPunchDetectorService.stop();
     leavePolicyLifecycleService.stop();
     leaveJobsService.stop();
+    resumeParseWorkerService.stop();
+    candidateRetentionService.stop();
     server.close(async () => {
       await closePool();
       console.log('[bezent-api] shutdown complete');

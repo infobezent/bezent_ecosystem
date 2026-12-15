@@ -1,5 +1,5 @@
 import { getDb } from '../../../../db/connection.js';
-import { AppError, NotFoundError } from '../../../../app/errors/AppError.js';
+import { AppError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { recruitmentRepository } from '../repository/recruitment.repository.js';
 import {
@@ -481,16 +481,53 @@ export class RecruitmentExtendedService {
       }
 
       if (candidateId) {
-        const existingApp = await recruitmentExtendedRepository.findActiveApplication(
+        // One application per (candidate, requisition): a rejected/withdrawn one is
+        // explicitly reopened by this recruiter action instead of inserting a duplicate.
+        const existingApp = await recruitmentExtendedRepository.findApplicationForRequisition(
           tenantId,
           companyId,
           candidateId,
           input.targetJobId,
           tx,
         );
-        if (!existingApp) {
-          const stages = await recruitmentRepository.listStages(tenantId, companyId, tx);
-          const targetStage = stages.find((s) => s.code === input.fastTrackStage) ?? stages[0];
+        const stages = await recruitmentRepository.listStages(tenantId, companyId, tx);
+        const targetStage = stages.find((s) => s.code === input.fastTrackStage) ?? stages[0];
+        if (
+          existingApp &&
+          targetStage &&
+          (existingApp.status === 'rejected' || existingApp.status === 'withdrawn')
+        ) {
+          await recruitmentRepository.updateApplication(
+            tenantId,
+            companyId,
+            existingApp.id,
+            {
+              stage: targetStage.code,
+              currentStageId: targetStage.id,
+              status: 'active',
+              rejectedAt: null,
+              withdrawnAt: null,
+              rejectionReason: null,
+            },
+            tx,
+          );
+          await recruitmentRepository.createActivity(
+            {
+              id: generateSurrogateId('act'),
+              tenantId,
+              companyId,
+              applicationId: existingApp.id,
+              candidateId,
+              actorUserId: actor.userId ?? null,
+              actorName: actor.name ?? 'System',
+              type: 'stage_change',
+              title: 'Re-engaged from Talent Pool',
+              content: `Application reopened from ${existingApp.status} into ${targetStage.name}.`,
+              metadata: { fromStatus: existingApp.status, toStage: targetStage.code },
+            },
+            tx,
+          );
+        } else if (!existingApp) {
           if (targetStage) {
             await recruitmentRepository.createApplication(
               {
@@ -499,6 +536,7 @@ export class RecruitmentExtendedService {
                 companyId,
                 candidateId,
                 requisitionId: input.targetJobId,
+                stage: targetStage.code,
                 currentStageId: targetStage.id,
                 status: 'active',
               },
@@ -981,20 +1019,31 @@ export class RecruitmentExtendedService {
   // Recruitment Settings & Stage Configuration
   // ---------------------------------------------------------------------------
 
-  async getSettings(tenantId: string, companyId: string): Promise<RecruitmentSettingsRow> {
-    const existing = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
-    if (existing) return existing;
-
-    const id = generateSurrogateId('recset');
-    await recruitmentExtendedRepository.insertSettings({
-      id,
-      tenantId,
-      companyId,
-    });
-    const created = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
-    if (!created)
-      throw new AppError('Failed to initialize recruitment settings', 500, 'INTERNAL_ERROR');
-    return created;
+  async getSettings(
+    tenantId: string,
+    companyId: string,
+  ): Promise<RecruitmentSettingsRow & { companySlug?: string | null }> {
+    let row = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
+    if (!row) {
+      const id = generateSurrogateId('recset');
+      await recruitmentExtendedRepository.insertSettings({
+        id,
+        tenantId,
+        companyId,
+      });
+      row = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
+      if (!row) {
+        throw new AppError('Failed to initialize recruitment settings', 500, 'INTERNAL_ERROR');
+      }
+    }
+    const { companies } = await import('../../../../db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const [comp] = await getDb()
+      .select({ slug: companies.slug })
+      .from(companies)
+      .where(eq(companies.id, companyId))
+      .limit(1);
+    return { ...row, companySlug: comp?.slug ?? null };
   }
 
   async updateSettings(
@@ -1002,14 +1051,32 @@ export class RecruitmentExtendedService {
     companyId: string,
     body: unknown,
     actor: RecruitmentActorContext,
-  ): Promise<RecruitmentSettingsRow> {
+  ): Promise<RecruitmentSettingsRow & { companySlug?: string | null }> {
     const input = validateUpdateRecruitmentSettings(body);
     await this.getSettings(tenantId, companyId);
+
+    const { companySlug, ...settingsFields } = input;
+    if (companySlug !== undefined) {
+      const { companies } = await import('../../../../db/schema.js');
+      const { and, eq, ne } = await import('drizzle-orm');
+      const [conflict] = await getDb()
+        .select({ id: companies.id })
+        .from(companies)
+        .where(and(eq(companies.slug, companySlug), ne(companies.id, companyId)))
+        .limit(1);
+      if (conflict) {
+        throw new ConflictError(
+          `Careers slug '${companySlug}' is already in use by another company`,
+          'DUPLICATE_COMPANY_SLUG',
+        );
+      }
+      await getDb().update(companies).set({ slug: companySlug }).where(eq(companies.id, companyId));
+    }
 
     const patch: Record<string, unknown> = {
       updatedByUserId: actor.userId ?? null,
     };
-    for (const [key, val] of Object.entries(input)) {
+    for (const [key, val] of Object.entries(settingsFields)) {
       if (val !== undefined) {
         patch[key] = val;
       }
