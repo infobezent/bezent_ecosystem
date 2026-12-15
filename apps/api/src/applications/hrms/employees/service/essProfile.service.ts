@@ -1,6 +1,7 @@
 import { EssProfileRepository } from '../repository/essProfile.repository.js';
 import { EssAttendanceRepository } from '../../attendance/repository/essAttendance.repository.js';
 import { attendanceRegularizationService } from '../../attendance/service/attendanceRegularization.service.js';
+import { essCompOffService } from '../../attendance/service/essCompOff.service.js';
 import {
   essNotificationRepository,
   type EssNotificationWriter,
@@ -601,8 +602,11 @@ export class EssProfileService {
         employeeId: co.employeeId,
         requestType: 'comp_off',
         subject: `Comp-Off Request for ${co.workDate} (${co.requestNumber})`,
-        status: (isPending ? 'pending' : co.status) as
-          'pending' | 'approved' | 'rejected' | 'cancelled',
+        status: (isPending
+          ? 'pending'
+          : co.status === 'withdrawn' || co.status === 'cancelled'
+            ? 'cancelled'
+            : co.status) as 'pending' | 'approved' | 'rejected' | 'cancelled',
         reviewerNotes: co.reviewNotes ?? null,
         details: {
           requestNumber: co.requestNumber,
@@ -661,7 +665,7 @@ export class EssProfileService {
     return request;
   }
 
-  async cancelRequest(ctx: EmployeeContext, requestId: string) {
+  async cancelRequest(ctx: EmployeeContext, requestId: string, actorUserId?: string) {
     if (requestId.startsWith('reg_')) {
       await attendanceRegularizationService.cancelRequest(
         ctx.tenantId,
@@ -669,6 +673,15 @@ export class EssProfileService {
         requestId,
         'Cancelled by employee via ESS',
         ctx.id,
+      );
+      return { id: requestId, status: 'cancelled' };
+    }
+    if (requestId.startsWith('att_co_req_')) {
+      await essCompOffService.withdraw(
+        ctx,
+        requestId,
+        'Cancelled by employee via ESS',
+        actorUserId ?? ctx.id,
       );
       return { id: requestId, status: 'cancelled' };
     }

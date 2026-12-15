@@ -74,6 +74,26 @@ export class AttendanceCompOffService {
     };
   }
 
+  /** Accepts the internal employee id or the employee number (e.g. EMP-0003) shown in HR screens. */
+  private async resolveEmployeeId(
+    tenantId: string,
+    companyId: string,
+    idOrCode: string,
+  ): Promise<string> {
+    const db = getDb();
+    const scope = and(eq(employees.tenantId, tenantId), eq(employees.companyId, companyId));
+    const [byId] = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(scope, eq(employees.id, idOrCode)));
+    if (byId) return byId.id;
+    const [byCode] = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(scope, eq(employees.employeeNumber, idOrCode)));
+    return byCode?.id ?? idOrCode;
+  }
+
   /**
    * Evaluates Comp-Off eligibility for an employee on a given workday.
    */
@@ -246,6 +266,10 @@ export class AttendanceCompOffService {
 
     // 1. Basic validation
     if (!input.employeeId) throw new BadRequestError('Employee ID is required');
+    input = {
+      ...input,
+      employeeId: await this.resolveEmployeeId(tenantId, companyId, input.employeeId),
+    };
     if (!input.workDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.workDate)) {
       throw new BadRequestError('Valid work date (YYYY-MM-DD) is required');
     }
@@ -383,6 +407,122 @@ export class AttendanceCompOffService {
   }
 
   /**
+   * HR grants comp-off directly: no overtime eligibility check and no approval step, because HR is
+   * the approver. A reason is mandatory and the grant is audited like any other claim, and it
+   * still counts as the claim for that work date so the same day cannot be credited twice.
+   */
+  async grantManually(
+    tenantId: string,
+    companyId: string,
+    input: {
+      employeeId: string;
+      workDate: string;
+      days: number;
+      reason: string;
+      validUntil?: string;
+    },
+    actorUserId: string,
+    actorRole?: string,
+  ): Promise<CompOffRequestItem> {
+    if (!input.employeeId) throw new BadRequestError('Employee ID is required');
+    if (!input.workDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.workDate)) {
+      throw new BadRequestError('Valid work date (YYYY-MM-DD) is required');
+    }
+    if (!input.reason || input.reason.trim().length === 0) {
+      throw new BadRequestError('Reason is required');
+    }
+    if (typeof input.days !== 'number' || !(input.days > 0) || input.days > 10) {
+      throw new BadRequestError('Days to grant must be more than 0 and at most 10');
+    }
+    if (input.validUntil && !/^\d{4}-\d{2}-\d{2}$/.test(input.validUntil)) {
+      throw new BadRequestError('Valid until must be a date (YYYY-MM-DD)');
+    }
+    if (input.validUntil && input.validUntil < input.workDate) {
+      throw new BadRequestError('Valid until cannot be before the work date');
+    }
+
+    const employeeId = await this.resolveEmployeeId(tenantId, companyId, input.employeeId);
+    const existingActive = await this.repo.findActiveRequestForDate(
+      tenantId,
+      companyId,
+      employeeId,
+      input.workDate,
+    );
+    if (existingActive) {
+      throw new ConflictError(
+        `A comp-off claim already exists for ${input.workDate} (Request ${existingActive.requestNumber}). Withdraw or reverse it before granting again.`,
+      );
+    }
+
+    const { context, policy } = await this.getWorkdayContext(
+      tenantId,
+      companyId,
+      employeeId,
+      input.workDate,
+    );
+
+    const requestId = generateSurrogateId('att_co_req_');
+    const requestNumber = await this.repo.generateNextRequestNumber(companyId);
+    await this.repo.createRequest({
+      id: requestId,
+      requestNumber,
+      tenantId,
+      companyId,
+      employeeId,
+      workDate: input.workDate,
+      dayType: context.dayType,
+      sourceRecordType: 'manual_grant',
+      sourceRecordId: null,
+      policyId: policy?.id ?? null,
+      policyVersion: policy?.version ?? 1,
+      scheduledMinutes: context.scheduledMinutes,
+      actualWorkedMinutes: context.actualWorkedMinutes,
+      qualifyingWorkedMinutes: 0,
+      requestedCreditDays: String(input.days),
+      approvedCreditDays: '0.00',
+      sourceIntervals: [],
+      reason: input.reason.trim(),
+      locationOrSite: null,
+      taskOrProject: null,
+      evidenceAttachments: [],
+      status: 'submitted',
+      currentStage: 'pending_manager',
+      assignedTo: null,
+      assignedAt: new Date(),
+      assignedRole: 'hr',
+      submittedAt: new Date(),
+      submittedByUserId: actorUserId,
+      version: 1,
+    });
+
+    await this.repo.logAudit({
+      id: generateSurrogateId('co_aud_'),
+      tenantId,
+      companyId,
+      requestId,
+      action: 'submitted',
+      fromStatus: null,
+      toStatus: 'submitted',
+      performedByUserId: actorUserId,
+      performedByRole: actorRole || 'hr_manager',
+      details: { manualGrant: true, requestedCreditDays: input.days },
+    });
+
+    const created = (await this.repo.getRequestById(tenantId, companyId, requestId))!;
+    await this.approveAndCredit(
+      tenantId,
+      companyId,
+      created,
+      input.days,
+      actorUserId,
+      actorRole || 'hr_manager',
+      `Granted by HR: ${input.reason.trim()}`,
+      input.validUntil,
+    );
+    return (await this.repo.getRequestById(tenantId, companyId, requestId))!;
+  }
+
+  /**
    * Decides (Approve or Reject) a Comp-Off Request
    */
   async decideRequest(
@@ -392,6 +532,7 @@ export class AttendanceCompOffService {
     input: DecideCompOffRequestInput,
     reviewerUserId: string,
     reviewerRole: string,
+    reviewerEmployeeId?: string,
   ): Promise<CompOffRequestItem> {
     const current = await this.repo.getRequestById(tenantId, companyId, requestId);
     if (!current) {
@@ -420,8 +561,12 @@ export class AttendanceCompOffService {
 
     const isHrAdmin =
       reviewerRole === 'hr_manager' || reviewerRole === 'admin' || reviewerRole === 'super_admin';
+    // assignedTo holds the reporting manager's employee id, so a manager is matched by that id.
     const isAssigned =
-      current.assignedTo === reviewerUserId || current.assignedTo === reviewerRole || isHrAdmin;
+      current.assignedTo === reviewerUserId ||
+      current.assignedTo === reviewerRole ||
+      (reviewerEmployeeId !== undefined && current.assignedTo === reviewerEmployeeId) ||
+      isHrAdmin;
 
     if (!isAssigned) {
       throw new ForbiddenError(
@@ -459,116 +604,139 @@ export class AttendanceCompOffService {
       });
     } else {
       // Approved
-      const creditDaysToApprove =
+      await this.approveAndCredit(
+        tenantId,
+        companyId,
+        current,
         typeof input.approvedCreditDays === 'number' && input.approvedCreditDays > 0
           ? input.approvedCreditDays
-          : current.requestedCreditDays;
-
-      // Fetch policy for validity days
-      const policy = current.policyId
-        ? await this.repo.getPolicyById(tenantId, companyId, current.policyId)
-        : null;
-
-      const validityDays = policy?.validityDays || 60;
-      const validFromDate = new Date(`${current.workDate}T00:00:00Z`);
-      const expiresAtDate = new Date(validFromDate.getTime() + validityDays * 24 * 60 * 60 * 1000);
-      const validFrom = current.workDate;
-      const expiresAt = this.formatDate(expiresAtDate);
-      const earnedMinutes = Math.round(creditDaysToApprove * 480);
-
-      // Create Entitlement Record
-      const entitlementId = generateSurrogateId('coe_');
-      await this.repo.createEntitlement({
-        id: entitlementId,
-        tenantId,
-        companyId,
-        requestId,
-        employeeId: current.employeeId,
-        workDate: current.workDate,
-        earnedDays: String(creditDaysToApprove),
-        earnedMinutes,
-        validFrom,
-        expiresAt,
-        status: 'pending_handoff',
-      });
-
-      // Update Request status to approved
-      await this.repo.updateRequest(
-        tenantId,
-        companyId,
-        requestId,
-        {
-          status: 'approved',
-          currentStage: 'completed',
-          approvedCreditDays: String(creditDaysToApprove),
-          reviewedByUserId: reviewerUserId,
-          reviewedAt: new Date(),
-          reviewDecision: 'approved',
-          reviewNotes: input.reviewNotes || 'Approved by reviewer.',
-        },
-        current.version,
+          : current.requestedCreditDays,
+        reviewerUserId,
+        reviewerRole,
+        input.reviewNotes,
       );
-
-      // Create Leave Handoff Contract
-      const idempotencyKey = `co_handoff_${tenantId}_${companyId}_${entitlementId}`;
-      const handoffId = generateSurrogateId('coh_');
-
-      await this.repo.createHandoff({
-        id: handoffId,
-        tenantId,
-        companyId,
-        entitlementId,
-        employeeId: current.employeeId,
-        idempotencyKey,
-        creditDays: String(creditDaysToApprove),
-        creditMinutes: earnedMinutes,
-        leaveTypeCode: 'comp_off',
-        validFrom,
-        validUntil: expiresAt,
-        status: 'pending_handoff',
-        payload: {
-          entitlementId,
-          requestId,
-          employeeId: current.employeeId,
-          creditDays: creditDaysToApprove,
-          creditMinutes: earnedMinutes,
-          workDate: current.workDate,
-          validFrom,
-          expiresAt,
-          policyId: policy?.id,
-          policyVersion: policy?.version,
-        },
-      });
-
-      await this.repo.updateEntitlement(tenantId, companyId, entitlementId, {
-        handoffId,
-      });
-
-      // Execute Leave Handoff
-      await this.executeLeaveHandoff(tenantId, companyId, handoffId);
-
-      await this.repo.logAudit({
-        id: generateSurrogateId('co_aud_'),
-        tenantId,
-        companyId,
-        requestId,
-        action: 'approved',
-        fromStatus: current.status,
-        toStatus: 'approved',
-        performedByUserId: reviewerUserId,
-        performedByRole: reviewerRole,
-        details: {
-          approvedCreditDays: creditDaysToApprove,
-          entitlementId,
-          validFrom,
-          expiresAt,
-          handoffId,
-        },
-      });
     }
 
     const updated = await this.repo.getRequestById(tenantId, companyId, requestId);
     return updated!;
+  }
+
+  /**
+   * Records the entitlement for an approved claim, hands it to Leave and logs the approval.
+   * `expiresAtOverride` lets a manual grant set its own validity instead of the policy's.
+   */
+  private async approveAndCredit(
+    tenantId: string,
+    companyId: string,
+    current: CompOffRequestItem,
+    creditDaysToApprove: number,
+    reviewerUserId: string,
+    reviewerRole: string,
+    reviewNotes?: string,
+    expiresAtOverride?: string,
+  ): Promise<void> {
+    const requestId = current.id;
+    // Fetch policy for validity days
+    const policy = current.policyId
+      ? await this.repo.getPolicyById(tenantId, companyId, current.policyId)
+      : null;
+
+    const validityDays = policy?.validityDays || 60;
+    const validFromDate = new Date(`${current.workDate}T00:00:00Z`);
+    const expiresAtDate = new Date(validFromDate.getTime() + validityDays * 24 * 60 * 60 * 1000);
+    const validFrom = current.workDate;
+    const expiresAt = expiresAtOverride ?? this.formatDate(expiresAtDate);
+    const earnedMinutes = Math.round(creditDaysToApprove * 480);
+
+    // Create Entitlement Record
+    const entitlementId = generateSurrogateId('coe_');
+    await this.repo.createEntitlement({
+      id: entitlementId,
+      tenantId,
+      companyId,
+      requestId,
+      employeeId: current.employeeId,
+      workDate: current.workDate,
+      earnedDays: String(creditDaysToApprove),
+      earnedMinutes,
+      validFrom,
+      expiresAt,
+      status: 'pending_handoff',
+    });
+
+    // Update Request status to approved
+    await this.repo.updateRequest(
+      tenantId,
+      companyId,
+      requestId,
+      {
+        status: 'approved',
+        currentStage: 'completed',
+        approvedCreditDays: String(creditDaysToApprove),
+        reviewedByUserId: reviewerUserId,
+        reviewedAt: new Date(),
+        reviewDecision: 'approved',
+        reviewNotes: reviewNotes || 'Approved by reviewer.',
+      },
+      current.version,
+    );
+
+    // Create Leave Handoff Contract
+    const idempotencyKey = `co_handoff_${tenantId}_${companyId}_${entitlementId}`;
+    const handoffId = generateSurrogateId('coh_');
+
+    await this.repo.createHandoff({
+      id: handoffId,
+      tenantId,
+      companyId,
+      entitlementId,
+      employeeId: current.employeeId,
+      idempotencyKey,
+      creditDays: String(creditDaysToApprove),
+      creditMinutes: earnedMinutes,
+      leaveTypeCode: 'comp_off',
+      validFrom,
+      validUntil: expiresAt,
+      status: 'pending_handoff',
+      payload: {
+        entitlementId,
+        requestId: current.id,
+        employeeId: current.employeeId,
+        creditDays: creditDaysToApprove,
+        creditMinutes: earnedMinutes,
+        workDate: current.workDate,
+        validFrom,
+        expiresAt,
+        policyId: policy?.id,
+        policyVersion: policy?.version,
+      },
+    });
+
+    await this.repo.updateEntitlement(tenantId, companyId, entitlementId, {
+      handoffId,
+    });
+
+    // Execute Leave Handoff
+    await this.executeLeaveHandoff(tenantId, companyId, handoffId);
+
+    await this.repo.logAudit({
+      id: generateSurrogateId('co_aud_'),
+      tenantId,
+      companyId,
+      requestId,
+      action: 'approved',
+      fromStatus: current.status,
+      toStatus: 'approved',
+      performedByUserId: reviewerUserId,
+      performedByRole: reviewerRole,
+      details: {
+        approvedCreditDays: creditDaysToApprove,
+        entitlementId,
+        validFrom,
+        expiresAt,
+        handoffId,
+      },
+    });
   }
 
   /**

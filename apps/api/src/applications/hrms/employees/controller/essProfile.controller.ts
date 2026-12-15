@@ -98,7 +98,11 @@ export class EssProfileController {
 
   cancelRequest = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.cancelRequest(req.employeeContext!, requireRecordId(req));
+      const result = await this.service.cancelRequest(
+        req.employeeContext!,
+        requireRecordId(req),
+        req.user?.id,
+      );
       res.status(200).json({ data: result });
     } catch (err) {
       next(err);
