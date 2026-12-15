@@ -35,7 +35,12 @@ import { LeaveKpiStrip } from '../components/leave/LeaveKpiStrip';
 import { LeaveLedgerModal } from '../components/leave/LeaveLedgerModal';
 import { MyLeaveRequestsSection } from '../components/leave/MyLeaveRequestsSection';
 import { UpcomingLeavesCard } from '../components/leave/UpcomingLeavesCard';
-import { formatRangeLabel, type LeaveWorkspace } from '../components/leave/leaveUtils';
+import {
+  countLeaveTaken,
+  formatRangeLabel,
+  todayIsoDate,
+  type LeaveWorkspace,
+} from '../components/leave/leaveUtils';
 
 export interface EssLeavePageProps {
   initialWorkspace?: LeaveWorkspace | null;
@@ -186,23 +191,21 @@ export function EssLeavePage({
         .toFixed(1),
     );
 
-    const leaveTaken = Number(balances.reduce((sum, b) => sum + (b.usedDays ?? 0), 0).toFixed(1));
-
     const pendingRequests = requests.filter((r) => r.status === 'pending').length;
 
-    const approvedLeaves = Number(
-      requests
-        .filter(
-          (r) =>
-            (r.status === 'approved' || r.status === 'cancellation_pending') &&
-            (!workspace?.cycle ||
-              (r.startDate >= workspace.cycle.start && r.startDate <= workspace.cycle.end)),
-        )
-        .reduce((sum, r) => sum + (r.totalDays ?? 0), 0)
-        .toFixed(1),
+    const approved = requests.filter(
+      (r) =>
+        (r.status === 'approved' || r.status === 'cancellation_pending') &&
+        (!workspace?.cycle ||
+          (r.startDate >= workspace.cycle.start && r.startDate <= workspace.cycle.end)),
     );
 
-    return { availableBalance, leaveTaken, pendingRequests, approvedLeaves };
+    return {
+      availableBalance,
+      leaveTaken: countLeaveTaken(balances, approved, todayIsoDate(), workspace?.holidays),
+      pendingRequests,
+      approvedLeaves: approved.length,
+    };
   }, [workspace]);
 
   if (loading) {
@@ -384,6 +387,7 @@ export function EssLeavePage({
       <ApplyLeaveDrawer
         isOpen={applyOpen}
         onClose={() => setApplyOpen(false)}
+        cycle={workspace.cycle}
         balances={workspace.balances}
         existingRequests={workspace.requests}
         precision={workspace.balancePrecision}

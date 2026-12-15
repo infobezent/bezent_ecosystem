@@ -92,6 +92,27 @@ export function estimateWorkingDays(
 }
 
 /**
+ * Days already taken: the used balance less approved leave that has not happened yet, so
+ * future bookings are not counted as taken.
+ */
+export function countLeaveTaken(
+  balances: Array<{ usedDays?: number | null }>,
+  approved: Array<{ startDate: string; endDate: string; totalDays?: number | null }>,
+  today: string,
+  holidays: Array<{ date: string; type: string }> = [],
+): number {
+  const used = balances.reduce((sum, b) => sum + (b.usedDays ?? 0), 0);
+  const upcoming = approved.reduce((sum, r) => {
+    const total = r.totalDays ?? 0;
+    if (r.startDate > today) return sum + total;
+    if (r.endDate <= today) return sum;
+    const elapsed = estimateWorkingDays(r.startDate, today, null, holidays);
+    return sum + Math.max(0, total - elapsed);
+  }, 0);
+  return Number(Math.max(0, used - upcoming).toFixed(1));
+}
+
+/**
  * Checks whether [startDate, endDate] overlaps any existing pending or approved request.
  */
 export function findOverlappingRequest(

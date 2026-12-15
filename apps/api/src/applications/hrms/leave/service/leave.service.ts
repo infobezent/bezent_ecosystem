@@ -81,6 +81,8 @@ export interface LeavePreview {
   availableDays: number | null;
   negativeAllowance: number;
   documentRequired: boolean;
+  /** Whether these days are paid, so the form can warn before unpaid leave is submitted. */
+  payrollImpact: string;
   warnings: string[];
 }
 
@@ -508,6 +510,7 @@ export class LeaveService {
             : (entitlementTarget ?? 0),
         negativeAllowance,
         documentRequired,
+        payrollImpact: leaveType.payrollImpact,
         warnings,
       };
     }

@@ -474,6 +474,7 @@ export function EssLeaveCalendarPage({
           setApplyOpen(false);
           setPrefillDate(null);
         }}
+        cycle={workspace.cycle}
         balances={workspace.balances}
         precision={workspace.balancePrecision}
         existingRequests={workspace.requests}

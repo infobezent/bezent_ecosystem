@@ -114,6 +114,7 @@ export interface EssLeavePreview {
   availableDays: number | null;
   negativeAllowance: number;
   documentRequired: boolean;
+  payrollImpact?: 'paid' | 'unpaid' | 'partly_paid';
   warnings: string[];
 }
 

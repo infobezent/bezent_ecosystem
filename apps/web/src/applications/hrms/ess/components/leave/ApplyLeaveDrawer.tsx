@@ -49,6 +49,8 @@ export interface ApplyLeaveDrawerProps {
   onSuccess: () => Promise<void> | void;
   initialDate?: string | null;
   precision?: BalancePrecision;
+  /** The leave year the listed balances belong to. */
+  cycle?: { start: string; end: string };
 }
 
 const DURATION_OPTIONS = [
@@ -69,6 +71,7 @@ export function ApplyLeaveDrawer({
   onSuccess,
   initialDate,
   precision,
+  cycle,
 }: ApplyLeaveDrawerProps) {
   const toast = useToast();
   const [leaveTypeId, setLeaveTypeId] = useState(balances[0]?.leaveTypeId ?? '');
@@ -161,6 +164,24 @@ export function ApplyLeaveDrawer({
     !overlappingRequest &&
     !exceedsBalance &&
     Boolean(reason.trim());
+
+  // Listed balances are this leave year's, so they are wrong for dates in another year.
+  const outsideCycle = Boolean(
+    cycle && startDate && (startDate < cycle.start || startDate > cycle.end),
+  );
+  const balanceLabel = (b: EssLeaveBalanceItem) => {
+    const left = !outsideCycle
+      ? b.availableDays
+      : b.leaveTypeId === leaveTypeId
+        ? (preview?.availableDays ?? null)
+        : null;
+    return b.isTracked && left !== null
+      ? `${b.leaveTypeName} (${formatBalance(left, precision)} left)`
+      : b.leaveTypeName;
+  };
+
+  const unpaidType = balances.find((b) => !b.isTracked && b.leaveTypeCode === 'LOP');
+  const usableDays = Math.max(0, (available ?? 0) + (preview?.negativeAllowance ?? 0));
 
   const handleClose = () => {
     if (submitting) return;
@@ -316,6 +337,18 @@ export function ApplyLeaveDrawer({
           <Alert variant="warning" title="Insufficient leave balance">
             Selected working days ({workingDays}) exceed your available{' '}
             {selectedBalance.leaveTypeName} balance of {formatBalance(available, precision)} day(s).
+            {unpaidType &&
+              (usableDays > 0
+                ? ` Request up to ${formatBalance(usableDays, precision)} day(s) as ${selectedBalance.leaveTypeName}, and apply for the rest separately as ${unpaidType.leaveTypeName} (unpaid).`
+                : ` You can apply for these days as ${unpaidType.leaveTypeName} (unpaid).`)}
+          </Alert>
+        )}
+
+        {preview && preview.payrollImpact && preview.payrollImpact !== 'paid' && (
+          <Alert variant="warning" title="This leave affects your salary">
+            {preview.payrollImpact === 'unpaid'
+              ? `These ${workingDays} day(s) are unpaid and will be deducted from your salary.`
+              : `These ${workingDays} day(s) are only partly paid.`}
           </Alert>
         )}
 
@@ -327,10 +360,7 @@ export function ApplyLeaveDrawer({
               onChange={(e) => setLeaveTypeId(e.target.value)}
               options={balances.map((b) => ({
                 value: b.leaveTypeId,
-                label:
-                  b.isTracked && b.availableDays !== null
-                    ? `${b.leaveTypeName} (${formatBalance(b.availableDays, precision)} left)`
-                    : b.leaveTypeName,
+                label: balanceLabel(b),
               }))}
             />
 
