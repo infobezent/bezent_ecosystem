@@ -374,17 +374,6 @@ export function PromotionsPage({
                   </span>
                 )}
               </IconButton>
-
-              <PromotionsFilterPanel
-                isOpen={isFilterPanelOpen}
-                onClose={() => setIsFilterPanelOpen(false)}
-                appliedFilters={appliedFilters}
-                onApply={(newFilters) => {
-                  setAppliedFilters(newFilters);
-                  setPage(1);
-                }}
-                masters={masters}
-              />
             </div>
 
             {/* Reset Button (Icon-only) */}
@@ -472,6 +461,17 @@ export function PromotionsPage({
             </IconButton>
           </Inline>
         }
+      />
+
+      <PromotionsFilterPanel
+        isOpen={isFilterPanelOpen}
+        onClose={() => setIsFilterPanelOpen(false)}
+        appliedFilters={appliedFilters}
+        onApply={(newFilters) => {
+          setAppliedFilters(newFilters);
+          setPage(1);
+        }}
+        masters={masters}
       />
 
       {/* 4. Active Filter Chips */}

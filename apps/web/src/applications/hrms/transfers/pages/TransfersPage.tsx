@@ -395,17 +395,6 @@ export function TransfersPage({
                   </span>
                 )}
               </IconButton>
-
-              <TransfersFilterPanel
-                isOpen={isFilterPanelOpen}
-                onClose={() => setIsFilterPanelOpen(false)}
-                appliedFilters={appliedFilters}
-                onApply={(newFilters) => {
-                  setAppliedFilters(newFilters);
-                  setPage(1);
-                }}
-                masters={masters}
-              />
             </div>
 
             {/* Reset Button (Icon-only) */}
@@ -493,6 +482,17 @@ export function TransfersPage({
             </IconButton>
           </Inline>
         }
+      />
+
+      <TransfersFilterPanel
+        isOpen={isFilterPanelOpen}
+        onClose={() => setIsFilterPanelOpen(false)}
+        appliedFilters={appliedFilters}
+        onApply={(newFilters) => {
+          setAppliedFilters(newFilters);
+          setPage(1);
+        }}
+        masters={masters}
       />
 
       {/* 4. Active Filter Chips */}

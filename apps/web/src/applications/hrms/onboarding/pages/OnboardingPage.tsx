@@ -519,17 +519,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                       </span>
                     )}
                   </IconButton>
-
-                  <OnboardingFilterPanel
-                    isOpen={isFilterPanelOpen}
-                    onClose={() => setIsFilterPanelOpen(false)}
-                    appliedFilters={appliedFilters}
-                    onApply={(newFilters) => {
-                      setAppliedFilters(newFilters);
-                      setPage(1);
-                    }}
-                    masters={masters}
-                  />
                 </div>
 
                 {/* Reset Button (Icon-only) */}
@@ -632,6 +621,17 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                 </IconButton>
               </Inline>
             }
+          />
+
+          <OnboardingFilterPanel
+            isOpen={isFilterPanelOpen}
+            onClose={() => setIsFilterPanelOpen(false)}
+            appliedFilters={appliedFilters}
+            onApply={(newFilters) => {
+              setAppliedFilters(newFilters);
+              setPage(1);
+            }}
+            masters={masters}
           />
 
           {/* Active Filter Chips (rendered below toolbar without pushing down table when empty) */}

@@ -65,17 +65,9 @@ export const TransfersFilterPanel: React.FC<TransfersFilterPanelProps> = ({
       }
     };
 
-    const handleClickOutside = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-
     document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isOpen, onClose]);
 
@@ -103,10 +95,9 @@ export const TransfersFilterPanel: React.FC<TransfersFilterPanelProps> = ({
   return (
     <div
       ref={panelRef}
-      className="bezent-filter-panel"
-      role="dialog"
+      className="bezent-filter-panel bezent-filter-panel--docked"
+      role="region"
       aria-label="Filter Transfers"
-      aria-modal="false"
     >
       {/* 1. Panel Header */}
       <div className="bezent-filter-panel__header">

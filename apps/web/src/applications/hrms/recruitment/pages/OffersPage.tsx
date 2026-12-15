@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Alert,
   Button,
+  Card,
   Inline,
   Page,
   PageHeader,
@@ -297,7 +298,7 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
 
         {/* Collapsible Filter Row */}
         {showFilters && (
-          <div id="offers-filter-panel" role="region" aria-label="Offer filters">
+          <Card id="offers-filter-panel" role="region" aria-label="Offer filters" padding="md">
             <Inline align="center" gap="md" wrap>
               <Select
                 value={deptFilter}
@@ -327,7 +328,7 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
                 </Button>
               )}
             </Inline>
-          </div>
+          </Card>
         )}
 
         {/* 3. Table */}

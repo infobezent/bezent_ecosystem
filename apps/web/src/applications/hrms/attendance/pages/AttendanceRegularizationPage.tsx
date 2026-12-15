@@ -898,6 +898,15 @@ export function AttendanceRegularizationPage() {
         <div
           className={`bezent-att-workspace-layout ${showAdvancedFilters ? 'is-filter-open' : ''}`}
         >
+          {showAdvancedFilters && (
+            <RegularizationFilterPanel
+              isOpen={showAdvancedFilters}
+              onClose={() => setShowAdvancedFilters(false)}
+              appliedFilters={appliedPanelFilters}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Table compact hoverable className="bezent-table--workspace bezent-table--requests">
@@ -1114,15 +1123,6 @@ export function AttendanceRegularizationPage() {
               </Inline>
             </Inline>
           </div>
-
-          {showAdvancedFilters && (
-            <RegularizationFilterPanel
-              isOpen={showAdvancedFilters}
-              onClose={() => setShowAdvancedFilters(false)}
-              appliedFilters={appliedPanelFilters}
-              onApply={handleApplyPanelFilters}
-            />
-          )}
         </div>
       </Stack>
 
