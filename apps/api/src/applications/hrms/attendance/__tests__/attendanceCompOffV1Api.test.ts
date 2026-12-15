@@ -263,6 +263,22 @@ describe.skipIf(!isDatabaseConfigured)(
       );
     });
 
+    it('3b. accepts the employee number (e.g. EMP-CO-001) instead of the internal id', async () => {
+      // Resolving the code to the same employee surfaces the existing claim as a duplicate;
+      // an unresolved code would have come back 404 "employee not found".
+      const res = await request(app)
+        .post('/api/v1/hrms/attendance/comp-off/requests')
+        .set(headers)
+        .send({
+          employeeId: 'EMP-CO-001',
+          workDate: testDate,
+          requestedCreditDays: 1.0,
+          reason: 'Claim filed by employee code',
+        });
+
+      expect(res.status).toBe(409);
+    });
+
     it('4. Rejects request when credit exceeds policy-eligible duration', async () => {
       const res = await request(app)
         .post('/api/v1/hrms/attendance/comp-off/requests')
