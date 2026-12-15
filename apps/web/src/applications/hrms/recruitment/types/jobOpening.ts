@@ -1,4 +1,8 @@
-export type JobStatus = 'open' | 'draft' | 'on_hold' | 'closed';
+export type JobStatus = 'open' | 'draft' | 'pending_approval' | 'on_hold' | 'closed';
+
+/** Lifecycle steps offered on a job opening, by its status. */
+export type JobLifecycleAction =
+  'submit' | 'open' | 'approve' | 'return' | 'publish' | 'unpublish' | 'hold' | 'reopen' | 'close';
 
 export type JobStatusFilter = 'all' | JobStatus;
 

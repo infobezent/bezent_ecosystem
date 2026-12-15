@@ -482,6 +482,13 @@ const BASE_PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   ),
   hrms(
     'recruitment',
+    'requisitions_approve',
+    'Approve job requisitions',
+    'Approve or return requisitions pending approval when the company requires requisition approval.',
+    ['hrms.recruitment.requisitions.approve', 'recruitment.requisitions.approve'],
+  ),
+  hrms(
+    'recruitment',
     'candidates_view',
     'View candidates',
     'Browse and search candidate profiles.',

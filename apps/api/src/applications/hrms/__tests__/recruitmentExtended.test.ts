@@ -7,6 +7,8 @@ import {
   recruitmentExtendedService,
 } from '../recruitment/service/recruitmentExtended.service.js';
 import { recruitmentRepository } from '../recruitment/repository/recruitment.repository.js';
+import { recruitmentOnboardingService } from '../recruitment/service/recruitmentOnboarding.service.js';
+import type { HiringNotificationService } from '../recruitment/service/hiringNotifications.service.js';
 import {
   recruitmentExtendedRepository,
   type OfferWithCandidate,
@@ -328,11 +330,20 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
   ];
 
   let service: RecruitmentExtendedService;
+  const fakeNotifier = {
+    notifyEmployees: vi.fn(),
+    email: vi.fn(),
+  };
 
   beforeEach(() => {
     vi.restoreAllMocks();
     fakeAudit.logEvent.mockReset().mockResolvedValue(undefined);
-    service = new RecruitmentExtendedService(fakeAudit as unknown as AuditService);
+    fakeNotifier.notifyEmployees.mockReset().mockResolvedValue(1);
+    fakeNotifier.email.mockReset().mockResolvedValue(true);
+    service = new RecruitmentExtendedService(
+      fakeAudit as unknown as AuditService,
+      fakeNotifier as unknown as HiringNotificationService,
+    );
   });
 
   afterEach(() => {
@@ -362,7 +373,16 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
       expect(parsed.compensation.equityGrantValue).toBe(100000);
       expect(parsed.compensation.totalCtc).toBe(2800000);
       expect(parsed.department).toBe('General');
-      expect(parsed.currency).toBe('INR');
+      // Unset currency and expiry fall back to the company's hiring settings
+      expect(parsed.currency).toBeUndefined();
+      expect(
+        validateCreateOffer({
+          candidateId: 'cnd_01',
+          jobTitle: 'Senior Engineer',
+          compensation: { basePay: 1600000 },
+          targetJoiningDate: '2026-12-01',
+        }).expiryDate,
+      ).toBeUndefined();
     });
 
     it('rejects invalid offer dates, non-object bodies, and invalid approval decisions', () => {
@@ -457,12 +477,19 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         ValidationError,
       );
 
-      expect(validateUpdateStage({ name: 'Tech Screen', isActive: false })).toEqual({
-        name: 'Tech Screen',
-        orderIndex: undefined,
-        colorToken: undefined,
-        isActive: false,
+      // Older field names map onto the stage columns; stages are never deactivated
+      expect(
+        validateUpdateStage({ name: 'Tech Screen', orderIndex: 3, colorToken: 'info' }),
+      ).toEqual({ name: 'Tech Screen', stageOrder: 3, badgeVariant: 'info' });
+      expect(validateUpdateStage({ stageOrder: 4, badgeVariant: 'success' })).toEqual({
+        name: undefined,
+        stageOrder: 4,
+        badgeVariant: 'success',
       });
+      expect(() => validateUpdateStage({ badgeVariant: 'purple' })).toThrow(ValidationError);
+      expect(() => validateUpdateStage({ name: 'Tech Screen', isActive: false })).toThrow(
+        'Pipeline stages cannot be deactivated',
+      );
     });
   });
 
@@ -479,6 +506,12 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         transaction: async (cb: (tx: never) => Promise<void>) => cb(fakeTx),
       } as unknown as ReturnType<typeof dbConnection.getDb>;
       vi.spyOn(dbConnection, 'getDb').mockReturnValue(fakeDb);
+      vi.spyOn(service, 'getSettings').mockResolvedValue(baseSettings);
+      vi.spyOn(recruitmentRepository, 'syncRequisitionFill').mockResolvedValue({
+        filledCount: 1,
+        openings: 1,
+        autoClosed: true,
+      });
     });
 
     const offerInput = {
@@ -848,6 +881,54 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
       );
     });
 
+    it('links an offer to the active application, defaults expiry and currency from settings', async () => {
+      vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
+      vi.spyOn(recruitmentRepository, 'getRequisitionById').mockResolvedValue({
+        id: sampleRequisition.id,
+      } as never);
+      vi.spyOn(recruitmentRepository, 'getActiveApplication').mockResolvedValue({
+        id: 'app_active',
+        candidateId: sampleCandidate.id,
+        status: 'active',
+      } as never);
+      vi.spyOn(recruitmentRepository, 'getApplicationById').mockResolvedValue({
+        id: 'app_active',
+        candidateId: sampleCandidate.id,
+        status: 'active',
+      } as never);
+      vi.spyOn(recruitmentExtendedRepository, 'countOffers').mockResolvedValue(0);
+      vi.spyOn(service, 'getSettings').mockResolvedValue({
+        ...baseSettings,
+        offerValidityDays: 10,
+        defaultCurrency: 'USD',
+      });
+      const createSpy = vi
+        .spyOn(recruitmentExtendedRepository, 'createOffer')
+        .mockResolvedValue(undefined);
+      vi.spyOn(recruitmentExtendedRepository, 'getOfferById').mockResolvedValue(sampleOffer);
+
+      await service.createOffer(
+        tenantId,
+        companyId,
+        {
+          candidateId: sampleCandidate.id,
+          jobRequisitionId: sampleRequisition.id,
+          jobTitle: 'Staff Backend Engineer',
+          compensation: { basePay: 2200000 },
+          targetJoiningDate: futureDate(60),
+        },
+        actor,
+      );
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          applicationId: 'app_active',
+          currency: 'USD',
+          expiryDate: futureDate(10),
+        }),
+        expect.anything(),
+      );
+    });
+
     it('accepting an offer hires the linked application in the same transaction', async () => {
       vi.spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus').mockResolvedValue(true);
       vi.spyOn(recruitmentExtendedRepository, 'getOfferById')
@@ -856,6 +937,7 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
       vi.spyOn(recruitmentRepository, 'getApplicationById').mockResolvedValue({
         id: 'app_01',
         candidateId: sampleCandidate.id,
+        requisitionId: 'req_01',
         status: 'active',
         stage: 'offer',
       } as never);
@@ -871,9 +953,33 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         .spyOn(recruitmentRepository, 'createActivity')
         .mockResolvedValue(undefined as never);
 
+      const onboarding = vi
+        .spyOn(recruitmentOnboardingService, 'initiateOnboarding')
+        .mockResolvedValue({} as never);
+      vi.spyOn(recruitmentRepository, 'getRequisitionById').mockResolvedValue({
+        id: 'req_01',
+        recruiterId: 'emp_rec_01',
+        hiringManagerId: 'emp_hm_01',
+      } as never);
+
       const accepted = await service.acceptOffer(tenantId, companyId, sampleOffer.id, actor);
 
       expect(accepted.status).toBe('accepted');
+      // The hire counts toward the requisition, and onboarding starts (both on by default)
+      expect(recruitmentRepository.syncRequisitionFill).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        'req_01',
+        true,
+        fakeTx,
+      );
+      expect(onboarding).toHaveBeenCalledWith(tenantId, companyId, 'app_01', {}, actor);
+      expect(fakeNotifier.notifyEmployees).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        ['emp_rec_01', 'emp_hm_01'],
+        expect.objectContaining({ message: expect.stringContaining('accepted') }),
+      );
       expect(appUpdate).toHaveBeenCalledWith(
         tenantId,
         companyId,
@@ -933,6 +1039,10 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
   // 3. Assessments Lifecycle
   // ===========================================================================
   describe('3. Assessments Service Lifecycle', () => {
+    beforeEach(() => {
+      vi.spyOn(service, 'getSettings').mockResolvedValue(baseSettings);
+    });
+
     it('assigns, submits, and grades assessment while rejecting scores > maxScore', async () => {
       vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
       const createSpy = vi
@@ -1246,15 +1356,17 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
 
       await expect(
         service.updateStage(tenantId, companyId, 'stg_applied', { isActive: false }),
-      ).rejects.toThrow('System pipeline stages cannot be deactivated');
+      ).rejects.toThrow('Pipeline stages cannot be deactivated');
 
       await service.updateStage(tenantId, companyId, 'stg_screening', {
         name: 'Initial Screen',
-        isActive: false,
+        stageOrder: 2,
+        badgeVariant: 'warning',
       });
       expect(updateStageSpy).toHaveBeenCalledWith(tenantId, companyId, 'stg_screening', {
         name: 'Initial Screen',
-        isActive: false,
+        stageOrder: 2,
+        badgeVariant: 'warning',
       });
     });
   });

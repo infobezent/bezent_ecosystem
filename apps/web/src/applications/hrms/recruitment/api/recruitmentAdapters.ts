@@ -40,8 +40,9 @@ export function adaptBackendStatusToJobStatus(status: BackendJobRequisition['sta
     case 'open':
       return 'open';
     case 'draft':
-    case 'pending_approval':
       return 'draft';
+    case 'pending_approval':
+      return 'pending_approval';
     case 'on_hold':
       return 'on_hold';
     case 'filled':

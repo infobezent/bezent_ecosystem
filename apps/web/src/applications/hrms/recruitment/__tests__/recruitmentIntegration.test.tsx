@@ -110,7 +110,7 @@ describe('Recruitment Frontend Integration — Phase 3.2', () => {
     it('correctly maps status variants across backend and frontend models', () => {
       expect(adaptBackendStatusToJobStatus('open')).toBe('open');
       expect(adaptBackendStatusToJobStatus('draft')).toBe('draft');
-      expect(adaptBackendStatusToJobStatus('pending_approval')).toBe('draft');
+      expect(adaptBackendStatusToJobStatus('pending_approval')).toBe('pending_approval');
       expect(adaptBackendStatusToJobStatus('on_hold')).toBe('on_hold');
       expect(adaptBackendStatusToJobStatus('closed')).toBe('closed');
       expect(adaptBackendStatusToJobStatus('filled')).toBe('closed');

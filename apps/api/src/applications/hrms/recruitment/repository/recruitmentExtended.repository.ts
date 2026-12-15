@@ -668,7 +668,7 @@ export class RecruitmentExtendedRepository {
     tenantId: string,
     companyId: string,
     stageId: string,
-    patch: { name?: string; orderIndex?: number; colorToken?: string; isActive?: boolean },
+    patch: { name?: string; stageOrder?: number; badgeVariant?: string },
     dbOrTx: DbExecutor = getDb(),
   ): Promise<void> {
     await dbOrTx

@@ -15,7 +15,13 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import type { JobOpening, JobStatus, JobStatusFilter, WorkplaceType } from '../types/jobOpening';
+import type {
+  JobLifecycleAction,
+  JobOpening,
+  JobStatus,
+  JobStatusFilter,
+  WorkplaceType,
+} from '../types/jobOpening';
 import { JobOpeningsMetrics } from '../components/JobOpeningsMetrics';
 import { JobOpeningsTable } from '../components/JobOpeningsTable';
 import { JobDetailsModal } from '../components/JobDetailsModal';
@@ -27,6 +33,12 @@ import {
   createJobRequisition,
   updateJobRequisition,
   closeJobRequisition,
+  decideJobRequisitionApproval,
+  fetchJobPostings,
+  createJobPosting,
+  publishJobPosting,
+  closeJobPosting,
+  adaptBackendStatusToJobStatus,
   adaptRequisitionToJobOpening,
   adaptFrontendToCreateJobDto,
 } from '../api';
@@ -53,6 +65,8 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   const [selectedJob, setSelectedJob] = useState<JobOpening | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [careersLive, setCareersLive] = useState<boolean | null>(null);
+  const [isActionPending, setIsActionPending] = useState(false);
 
   const loadJobOpenings = useCallback(async () => {
     setIsLoading(true);
@@ -103,6 +117,7 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
       all: jobs.length,
       open: jobs.filter((j) => j.status === 'open').length,
       draft: jobs.filter((j) => j.status === 'draft').length,
+      pending_approval: jobs.filter((j) => j.status === 'pending_approval').length,
       on_hold: jobs.filter((j) => j.status === 'on_hold').length,
       closed: jobs.filter((j) => j.status === 'closed').length,
     };
@@ -113,6 +128,7 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
       { id: 'all', label: 'All Jobs', count: counts.all },
       { id: 'open', label: 'Open', count: counts.open },
       { id: 'draft', label: 'Draft', count: counts.draft },
+      { id: 'pending_approval', label: 'Pending Approval', count: counts.pending_approval },
       { id: 'on_hold', label: 'On Hold', count: counts.on_hold },
       { id: 'closed', label: 'Closed', count: counts.closed },
     ],
@@ -156,9 +172,116 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   }, [jobs, statusFilter, departmentFilter, workplaceFilter, searchQuery]);
 
   // Actions
+  const loadCareersState = useCallback(async (jobId: string) => {
+    setCareersLive(null);
+    try {
+      const live = await fetchJobPostings({ requisitionId: jobId, status: 'published', limit: 1 });
+      setCareersLive(live.items.length > 0);
+    } catch {
+      setCareersLive(null);
+    }
+  }, []);
+
   const handleSelectJob = (job: JobOpening) => {
     setSelectedJob(job);
     setIsDetailsOpen(true);
+    if (job.status === 'open') void loadCareersState(job.id);
+  };
+
+  /** Puts the job's careers posting live: publishes a draft one or creates one first. */
+  const publishToCareers = async (job: JobOpening) => {
+    const existing = await fetchJobPostings({ requisitionId: job.id, limit: 20 });
+    const reusable = existing.items.find((p) => p.status === 'draft' || p.status === 'paused');
+    const posting =
+      reusable ??
+      (await createJobPosting({
+        requisitionId: job.id,
+        title: job.title,
+        description: job.description || job.title,
+        location: job.location,
+        workplaceType: job.workplaceType,
+        employmentType: job.employmentType,
+      }));
+    await publishJobPosting(posting.id);
+  };
+
+  const unpublishFromCareers = async (job: JobOpening) => {
+    const live = await fetchJobPostings({ requisitionId: job.id, status: 'published', limit: 20 });
+    for (const posting of live.items) {
+      await closeJobPosting(posting.id);
+    }
+  };
+
+  const handleLifecycleAction = async (job: JobOpening, action: JobLifecycleAction) => {
+    setIsActionPending(true);
+    try {
+      let nextStatus: JobStatus | null = null;
+      let message = '';
+      switch (action) {
+        case 'submit':
+          nextStatus = adaptBackendStatusToJobStatus(
+            (await updateJobRequisition(job.id, { status: 'pending_approval' })).status,
+          );
+          message = `"${job.title}" was submitted for approval.`;
+          break;
+        case 'open':
+        case 'reopen':
+          nextStatus = adaptBackendStatusToJobStatus(
+            (await updateJobRequisition(job.id, { status: 'open' })).status,
+          );
+          message = `"${job.title}" is open.`;
+          break;
+        case 'hold':
+          nextStatus = adaptBackendStatusToJobStatus(
+            (await updateJobRequisition(job.id, { status: 'on_hold' })).status,
+          );
+          message = `"${job.title}" is on hold.`;
+          break;
+        case 'approve':
+        case 'return':
+          nextStatus = adaptBackendStatusToJobStatus(
+            (
+              await decideJobRequisitionApproval(
+                job.id,
+                action === 'approve' ? 'approved' : 'rejected',
+              )
+            ).status,
+          );
+          message =
+            action === 'approve'
+              ? `"${job.title}" was approved and is open.`
+              : `"${job.title}" was returned to draft.`;
+          break;
+        case 'close':
+          await unpublishFromCareers(job);
+          nextStatus = adaptBackendStatusToJobStatus(
+            (await closeJobRequisition(job.id, 'Closed from job openings')).status,
+          );
+          message = `"${job.title}" was closed.`;
+          break;
+        case 'publish':
+          await publishToCareers(job);
+          setCareersLive(true);
+          message = `"${job.title}" is live on the careers page.`;
+          break;
+        case 'unpublish':
+          await unpublishFromCareers(job);
+          setCareersLive(false);
+          message = `"${job.title}" was removed from the careers page.`;
+          break;
+      }
+      if (nextStatus) {
+        const status = nextStatus;
+        setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, status } : j)));
+        setSelectedJob((prev) => (prev && prev.id === job.id ? { ...prev, status } : prev));
+        if (status === 'open') void loadCareersState(job.id);
+      }
+      toast.success(message);
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'The job could not be updated');
+    } finally {
+      setIsActionPending(false);
+    }
   };
 
   const handleStatusChange = async (jobId: string, newStatus: JobStatus) => {
@@ -377,6 +500,9 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
         onNavigateToCandidates={(jobId) => {
           navigate(`/hrms/recruitment/candidates?jobId=${jobId}`);
         }}
+        onLifecycleAction={(job, action) => void handleLifecycleAction(job, action)}
+        careersLive={careersLive}
+        isActionPending={isActionPending}
       />
 
       {/* Create Modal */}

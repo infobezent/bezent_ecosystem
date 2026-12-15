@@ -57,7 +57,7 @@ export function CreateJobModal({
   const [requirementsRaw, setRequirementsRaw] = useState(
     'Bachelor degree in Computer Science or equivalent practical experience.\n3+ years of relevant industry experience in enterprise software.\nExcellent analytical and problem-solving skills.',
   );
-  const [status, setStatus] = useState<JobStatus>('open');
+  const [status, setStatus] = useState<JobStatus>('draft');
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -310,9 +310,9 @@ export function CreateJobModal({
                   value={status}
                   onChange={(e) => setStatus(e.target.value as JobStatus)}
                   options={[
-                    { value: 'open', label: 'Open (Active)' },
                     { value: 'draft', label: 'Draft (Internal Review)' },
-                    { value: 'on_hold', label: 'On Hold' },
+                    { value: 'pending_approval', label: 'Submit for Approval' },
+                    { value: 'open', label: 'Open (when approval is not required)' },
                   ]}
                 />
               </FormField>

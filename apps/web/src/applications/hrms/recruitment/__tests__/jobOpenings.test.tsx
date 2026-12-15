@@ -6,7 +6,7 @@ import { JobOpeningsTable } from '../components/JobOpeningsTable';
 import { JobOpeningsMetrics } from '../components/JobOpeningsMetrics';
 import { JobDetailsModal } from '../components/JobDetailsModal';
 import { CreateJobModal } from '../components/CreateJobModal';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import { INITIAL_JOB_OPENINGS } from './fixtures/mockJobOpenings';
 
 describe('JobOpeningsPage', () => {
   it('renders the Job Openings page header, metrics, tabs, and table', () => {

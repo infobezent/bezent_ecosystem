@@ -6,8 +6,8 @@ import { TalentMetrics } from '../components/TalentMetrics';
 import { TalentTable } from '../components/TalentTable';
 import { TalentProfileModal } from '../components/TalentProfileModal';
 import { ReEngageModal } from '../components/ReEngageModal';
-import { INITIAL_TALENT_PROFILES } from '../data/mockTalentPool';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import { INITIAL_TALENT_PROFILES } from './fixtures/mockTalentPool';
+import { INITIAL_JOB_OPENINGS } from './fixtures/mockJobOpenings';
 
 describe('TalentPoolPage', () => {
   it('renders the Talent Pool page header, metrics, toolbar, and table', () => {

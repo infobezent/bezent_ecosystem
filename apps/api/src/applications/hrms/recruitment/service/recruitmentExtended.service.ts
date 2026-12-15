@@ -9,6 +9,11 @@ import {
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { AuditService, auditService } from '../../../../platform/audit/service/audit.service.js';
 import { isDuplicateKeyError } from './candidateNormalization.js';
+import {
+  HiringNotificationService,
+  hiringNotificationService,
+} from './hiringNotifications.service.js';
+import { recruitmentOnboardingService } from './recruitmentOnboarding.service.js';
 import { recruitmentRepository } from '../repository/recruitment.repository.js';
 import {
   recruitmentExtendedRepository,
@@ -42,6 +47,22 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function addDaysIso(days: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const OFFER_STATUS_LABEL: Partial<Record<RecruitmentOffer['status'], string>> = {
+  pending_approval: 'waiting for approval',
+  approved: 'approved and ready to send',
+  draft: 'returned to draft by an approver',
+  sent: 'sent to the candidate',
+  accepted: 'accepted',
+  declined: 'declined',
+  expired: 'expired',
+};
+
 /**
  * Two sequential approval steps. The labels describe the review each step stands
  * for; who may act is decided by the `hrms.recruitment.offers_approve` permission
@@ -65,7 +86,66 @@ function buildOfferApprovalChain(): RecruitmentOffer['approvalChain'] {
 }
 
 export class RecruitmentExtendedService {
-  constructor(private readonly audit: AuditService = auditService) {}
+  constructor(
+    private readonly audit: AuditService = auditService,
+    private readonly notifier: HiringNotificationService = hiringNotificationService,
+  ) {}
+
+  /**
+   * Offer status notices when the company has them on: in-app to the requisition's
+   * recruiter and hiring manager; the candidate is emailed when the offer is sent.
+   * Never throws: the offer change stands.
+   */
+  private async notifyOfferStatus(
+    tenantId: string,
+    companyId: string,
+    offer: OfferWithCandidate,
+  ): Promise<void> {
+    try {
+      const label = OFFER_STATUS_LABEL[offer.status];
+      if (!label) return;
+      const settings = await this.getSettings(tenantId, companyId);
+      if (!settings.notifyOnOfferStatusChange) return;
+      const requisition = offer.jobRequisitionId
+        ? await recruitmentRepository.getRequisitionById(
+            tenantId,
+            companyId,
+            offer.jobRequisitionId,
+          )
+        : null;
+      await this.notifier.notifyEmployees(
+        tenantId,
+        companyId,
+        [requisition?.recruiterId, requisition?.hiringManagerId],
+        {
+          title: `Offer ${offer.offerNumber}: ${offer.status.replace('_', ' ')}`,
+          message: `The offer for ${offer.candidateName} (${offer.jobTitle}) is ${label}.`,
+          type: offer.status === 'declined' || offer.status === 'expired' ? 'warning' : 'info',
+        },
+      );
+      if (offer.status === 'sent') {
+        await this.notifier.email(
+          offer.candidateEmail,
+          `Your offer for ${offer.jobTitle}`,
+          `Hello ${offer.candidateName},\n\nWe are pleased to offer you the position of ${offer.jobTitle}. Your recruiter will share the offer letter with the full details.\n\nPlease respond by ${offer.expiryDate}.`,
+        );
+      }
+    } catch (err) {
+      const code = (err as { code?: string; name?: string } | null)?.code ?? (err as Error)?.name;
+      console.warn(`[hiring-notify] offer notice skipped (${code ?? 'unknown'})`);
+    }
+  }
+
+  /** Reads the offer back after a change and sends its status notices. */
+  private async offerAfterChange(
+    tenantId: string,
+    companyId: string,
+    id: string,
+  ): Promise<OfferWithCandidate> {
+    const offer = await this.getOfferById(tenantId, companyId, id);
+    await this.notifyOfferStatus(tenantId, companyId, offer);
+    return offer;
+  }
 
   // ---------------------------------------------------------------------------
   // Offers
@@ -105,11 +185,23 @@ export class RecruitmentExtendedService {
       throw new NotFoundError('Candidate not found');
     }
 
-    if (input.applicationId) {
+    // An offer for a requisition belongs to the candidate's active application for it,
+    // so accepting the offer hires that application (and can start onboarding).
+    let applicationId = input.applicationId;
+    if (!applicationId && input.jobRequisitionId) {
+      const active = await recruitmentRepository.getActiveApplication(
+        tenantId,
+        companyId,
+        input.candidateId,
+        input.jobRequisitionId,
+      );
+      applicationId = active?.id;
+    }
+    if (applicationId) {
       const application = await recruitmentRepository.getApplicationById(
         tenantId,
         companyId,
-        input.applicationId,
+        applicationId,
       );
       if (!application || application.candidateId !== input.candidateId) {
         throw new NotFoundError('Application not found for this candidate');
@@ -150,7 +242,7 @@ export class RecruitmentExtendedService {
               tenantId,
               companyId,
               offerNumber,
-              applicationId: input.applicationId ?? null,
+              applicationId: applicationId ?? null,
               candidateId: input.candidateId,
               jobRequisitionId: input.jobRequisitionId ?? null,
               jobTitle: input.jobTitle,
@@ -158,11 +250,11 @@ export class RecruitmentExtendedService {
               designationLevel: input.designationLevel ?? null,
               workLocation: input.workLocation ?? null,
               employmentType: input.employmentType ?? 'full_time',
-              currency: input.currency,
+              currency: input.currency ?? settings.defaultCurrency,
               compensation: input.compensation,
               approvalChain: settings.offerApprovalRequired ? buildOfferApprovalChain() : [],
               status,
-              expiryDate: input.expiryDate,
+              expiryDate: input.expiryDate ?? addDaysIso(settings.offerValidityDays),
               targetJoiningDate: input.targetJoiningDate,
               notes: input.notes ?? null,
               createdBy: actor.userId ?? null,
@@ -193,6 +285,7 @@ export class RecruitmentExtendedService {
 
     const created = await recruitmentExtendedRepository.getOfferById(tenantId, companyId, id);
     if (!created) throw new AppError('Failed to create offer', 500, 'INTERNAL_ERROR');
+    await this.notifyOfferStatus(tenantId, companyId, created);
     return created;
   }
 
@@ -293,7 +386,7 @@ export class RecruitmentExtendedService {
       );
     });
 
-    return this.getOfferById(tenantId, companyId, id);
+    return this.offerAfterChange(tenantId, companyId, id);
   }
 
   /** Puts a draft (e.g. rejected) offer back through a fresh approval chain. */
@@ -344,7 +437,7 @@ export class RecruitmentExtendedService {
       );
     });
 
-    return this.getOfferById(tenantId, companyId, id);
+    return this.offerAfterChange(tenantId, companyId, id);
   }
 
   async sendOffer(
@@ -375,7 +468,7 @@ export class RecruitmentExtendedService {
       },
     );
 
-    return this.getOfferById(tenantId, companyId, id);
+    return this.offerAfterChange(tenantId, companyId, id);
   }
 
   /**
@@ -406,6 +499,9 @@ export class RecruitmentExtendedService {
         'APPLICATION_NOT_ACTIVE',
       );
     }
+
+    const settings = await this.getSettings(tenantId, companyId);
+    const hiresApplication = Boolean(application && application.status === 'active');
 
     await getDb().transaction(async (tx) => {
       const applied = await recruitmentExtendedRepository.updateOfferIfStatus(
@@ -469,14 +565,36 @@ export class RecruitmentExtendedService {
           metadata: {
             offerNumber: offer.offerNumber,
             applicationId: application?.id ?? null,
-            applicationHired: Boolean(application && application.status === 'active'),
+            applicationHired: hiresApplication,
           },
         },
         tx,
       );
+
+      if (application && hiresApplication) {
+        await recruitmentRepository.syncRequisitionFill(
+          tenantId,
+          companyId,
+          application.requisitionId,
+          settings.autoCloseFilledRequisition,
+          tx,
+        );
+      }
     });
 
-    return this.getOfferById(tenantId, companyId, id);
+    // Onboarding starts from the hire; a failure here leaves the acceptance in place
+    // and HR can start the handoff by hand.
+    if (application && hiresApplication && settings.autoCreateOnboardingOnOfferAccept) {
+      await recruitmentOnboardingService
+        .initiateOnboarding(tenantId, companyId, application.id, {}, actor)
+        .catch((err: unknown) => {
+          const code =
+            (err as { code?: string; name?: string } | null)?.code ?? (err as Error)?.name;
+          console.warn(`[recruitment] automatic onboarding on offer accept failed (${code})`);
+        });
+    }
+
+    return this.offerAfterChange(tenantId, companyId, id);
   }
 
   async declineOffer(
@@ -508,7 +626,7 @@ export class RecruitmentExtendedService {
       },
     );
 
-    return this.getOfferById(tenantId, companyId, id);
+    return this.offerAfterChange(tenantId, companyId, id);
   }
 
   private async transitionOffer(
@@ -564,7 +682,9 @@ export class RecruitmentExtendedService {
       actor,
       'recruitment_offer_expired',
       { status: 'expired' },
-    ).catch(() => {});
+    )
+      .then(() => this.offerAfterChange(tenantId, companyId, offer.id))
+      .catch(() => {});
     throw new BadRequestError(
       `Offer ${offer.offerNumber} expired on ${offer.expiryDate}.`,
       'OFFER_EXPIRED',
@@ -625,6 +745,7 @@ export class RecruitmentExtendedService {
       }
     }
 
+    const settings = await this.getSettings(tenantId, companyId);
     const id = generateSurrogateId('asmt');
     const assignedDate = new Date().toISOString().slice(0, 10);
 
@@ -642,7 +763,7 @@ export class RecruitmentExtendedService {
       testLink: input.testLink ?? null,
       instructions: input.instructions ?? null,
       assignedDate,
-      dueDate: input.dueDate,
+      dueDate: input.dueDate ?? addDaysIso(settings.assessmentExpiryDays),
       evaluatorName: input.evaluatorName ?? null,
       evaluatorRole: input.evaluatorRole ?? null,
       maxScore: input.maxScore,
@@ -725,10 +846,18 @@ export class RecruitmentExtendedService {
       );
     }
 
+    // Without an explicit decision the company's pass mark decides.
+    const decision =
+      input.decision ??
+      ((input.score / existing.maxScore) * 100 >=
+      (await this.getSettings(tenantId, companyId)).assessmentPassScorePct
+        ? 'passed'
+        : 'failed');
+
     await recruitmentExtendedRepository.updateAssessment(tenantId, companyId, id, {
       status: 'evaluated',
       score: input.score,
-      decision: input.decision,
+      decision,
       criteriaScores: input.criteriaScores ?? existing.criteriaScores ?? null,
       evaluatorFeedback: input.feedback ?? null,
       evaluatedDate: new Date().toISOString().slice(0, 10),
@@ -742,7 +871,7 @@ export class RecruitmentExtendedService {
       targetId: id,
       tenantId,
       companyId,
-      metadata: { score: input.score, decision: input.decision },
+      metadata: { score: input.score, decision },
     });
 
     return this.getAssessmentById(tenantId, companyId, id);
@@ -1510,21 +1639,10 @@ export class RecruitmentExtendedService {
     if (!target) {
       throw new NotFoundError('Pipeline stage not found');
     }
-    const updatePatch: {
-      name?: string;
-      orderIndex?: number;
-      colorToken?: string;
-      isActive?: boolean;
-    } = {};
+    const updatePatch: { name?: string; stageOrder?: number; badgeVariant?: string } = {};
     if (patch.name !== undefined) updatePatch.name = patch.name;
-    if (patch.orderIndex !== undefined) updatePatch.orderIndex = patch.orderIndex;
-    if (patch.colorToken !== undefined) updatePatch.colorToken = patch.colorToken;
-    if (patch.isActive !== undefined) {
-      if (target.isSystem && !patch.isActive) {
-        throw new AppError('System pipeline stages cannot be deactivated', 400, 'BAD_REQUEST');
-      }
-      updatePatch.isActive = patch.isActive;
-    }
+    if (patch.stageOrder !== undefined) updatePatch.stageOrder = patch.stageOrder;
+    if (patch.badgeVariant !== undefined) updatePatch.badgeVariant = patch.badgeVariant;
     if (Object.keys(updatePatch).length > 0) {
       await recruitmentExtendedRepository.updateStage(tenantId, companyId, stageId, updatePatch);
       await this.audit.logEvent({

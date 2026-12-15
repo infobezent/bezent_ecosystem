@@ -19,6 +19,7 @@ import { resumeParseWorkerService } from './applications/hrms/recruitment/servic
 import { candidateRetentionService } from './applications/hrms/recruitment/service/candidateRetention.service.js';
 import { backfillLegacyCandidates } from './applications/hrms/recruitment/service/backfillLegacyCandidates.js';
 import { backfillCompanySlugs } from './applications/hrms/recruitment/service/backfillCompanySlugs.js';
+import { hiringRemindersService } from './applications/hrms/recruitment/service/hiringReminders.service.js';
 
 assertProductionAuthConfig();
 assertProductionMalwareScannerConfigured();
@@ -52,6 +53,8 @@ async function startServer(): Promise<void> {
     console.log('[workers] Recruitment candidate retention sweep scheduler started');
     startRateLimitBucketCleanup();
     console.log('[workers] Public rate-limit bucket cleanup scheduled');
+    hiringRemindersService.start();
+    console.log('[workers] Hiring reminders scheduled');
     try {
       const syncedCount = await syncAllUnlinkedEmployees();
       if (syncedCount > 0) {
@@ -107,6 +110,7 @@ async function startServer(): Promise<void> {
     resumeParseWorkerService.stop();
     candidateRetentionService.stop();
     stopRateLimitBucketCleanup();
+    hiringRemindersService.stop();
     server.close(async () => {
       await closePool();
       console.log('[bezent-api] shutdown complete');
