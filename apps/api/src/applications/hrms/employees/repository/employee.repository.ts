@@ -553,6 +553,28 @@ export class EmployeeRepository {
       );
   }
 
+  /** Employees on probation whose probation end date has been reached. */
+  async listProbationDue(
+    tenantId: string,
+    companyId: string,
+    today: string,
+  ): Promise<{ id: string; probationEndDate: string }[]> {
+    const rows = await getDb()
+      .select({ id: employees.id, probationEndDate: employees.probationEndDate })
+      .from(employees)
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          eq(employees.employmentStatus, 'probation'),
+          lte(employees.probationEndDate, today),
+        ),
+      );
+    return rows.flatMap((r) =>
+      r.probationEndDate ? [{ id: r.id, probationEndDate: r.probationEndDate }] : [],
+    );
+  }
+
   async delete(tenantId: string, companyId: string, id: string): Promise<boolean> {
     const db = getDb();
 

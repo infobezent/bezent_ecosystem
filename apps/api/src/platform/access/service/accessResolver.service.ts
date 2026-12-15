@@ -63,11 +63,32 @@ export class AccessResolverService {
       );
     }
 
-    // Check tenant-level administrative authority (Phase 1)
-    const isTenantAdmin = await this.tenantAdminRepo.hasActiveTenantAdmin(
-      company.tenantId,
-      user.id,
-    );
+    // Every read below depends only on the validated company, so they run together.
+    // Entitlements are resolved once per application for this request and shared.
+    const entitlementCache = new Map<
+      string,
+      ReturnType<typeof effectiveEntitlementService.resolveEffectiveEntitlements>
+    >();
+    const resolveEntitlement = (appCode: ApplicationCode) => {
+      let pending = entitlementCache.get(appCode);
+      if (!pending) {
+        pending = effectiveEntitlementService.resolveEffectiveEntitlements(
+          company.tenantId,
+          appCode,
+          companyId,
+        );
+        entitlementCache.set(appCode, pending);
+      }
+      return pending;
+    };
+    const [isTenantAdmin, prefetchedRoles, prefetchedModules] = await Promise.all([
+      // Check tenant-level administrative authority (Phase 1)
+      this.tenantAdminRepo.hasActiveTenantAdmin(company.tenantId, user.id),
+      membership
+        ? this.repo.listActiveRolesForUser(user.id, company.tenantId, companyId)
+        : Promise.resolve([]),
+      this.modules.getEnabledModules(company.tenantId, companyId, resolveEntitlement),
+    ]);
 
     if (!membership && !user.isSuperAdmin && !isTenantAdmin) {
       throw new ForbiddenError(
@@ -96,10 +117,8 @@ export class AccessResolverService {
     }
 
     const tenantId = company.tenantId;
-    const heldRoles = membership
-      ? await this.repo.listActiveRolesForUser(user.id, tenantId, companyId)
-      : [];
-    const enabledModules = await this.modules.getEnabledModules(tenantId, companyId);
+    const heldRoles = prefetchedRoles;
+    const enabledModules = prefetchedModules;
 
     const granted = new Set<string>();
     const customRoleIds: string[] = [];
@@ -111,11 +130,12 @@ export class AccessResolverService {
         customRoleIds.push(role.id);
       }
     }
-    const customPermissions = await this.repo.listCustomRolePermissions(
-      tenantId,
-      companyId,
-      customRoleIds,
-    );
+    const [customPermissions, essEmployee] = await Promise.all([
+      this.repo.listCustomRolePermissions(tenantId, companyId, customRoleIds),
+      membership && enabledModules.has('hrms')
+        ? this.repo.findEssEligibleEmployee(user.id, user.email, tenantId, companyId)
+        : Promise.resolve(null),
+    ]);
     // Defence in depth: a stored custom-role permission outside the company
     // scope (platform or self-service) is ignored, never honoured.
     customPermissions
@@ -132,12 +152,7 @@ export class AccessResolverService {
 
     let employeeId: string | null = null;
     if (membership && enabledModules.has('hrms')) {
-      const employee = await this.repo.findEssEligibleEmployee(
-        user.id,
-        user.email,
-        tenantId,
-        companyId,
-      );
+      const employee = essEmployee;
       if (employee) {
         employeeId = employee.id;
         SELF_SERVICE_PERMISSIONS.forEach((p) => granted.add(p));
@@ -155,11 +170,7 @@ export class AccessResolverService {
     const entitlementResolutionFailedApps = new Set<string>();
     for (const appCode of enabledModules) {
       try {
-        const eff = await effectiveEntitlementService.resolveEffectiveEntitlements(
-          tenantId,
-          appCode as ApplicationCode,
-          companyId,
-        );
+        const eff = await resolveEntitlement(appCode as ApplicationCode);
         for (const m of eff.modules) {
           if (!m.isEnabled) {
             disabledApplicationModules.add(`${appCode}:${m.moduleCode}`);

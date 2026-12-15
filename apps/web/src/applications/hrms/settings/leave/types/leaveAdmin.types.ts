@@ -183,4 +183,5 @@ export interface YearEndRun {
   summary: { balances?: number; encashed?: number; carriedForward?: number; lapsed?: number };
   createdByUserId: string;
   createdAt: string;
+  status: 'pending' | 'reviewed' | 'committed';
 }

@@ -5015,6 +5015,8 @@ export const workforceGeneralSettings = mysqlTable(
     allowManualOverride: boolean('allow_manual_override').default(true).notNull(),
     preventIdReuse: boolean('prevent_id_reuse').default(true).notNull(),
     autoProvisionUser: boolean('auto_provision_user').default(true).notNull(),
+    /** Period the counter currently belongs to ('all' | '2026' | 'FY2026'); drives reset_frequency. */
+    counterPeriod: varchar('counter_period', { length: 16 }),
     activationTiming: mysqlEnum('activation_timing', ['instant', 'joining_date', 'manual'])
       .default('instant')
       .notNull(),

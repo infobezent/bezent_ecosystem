@@ -341,6 +341,30 @@ describe('LeaveService — request pipeline', () => {
     ).toBe(true);
   });
 
+  it('previews the days a request would cost without saving it', async () => {
+    repo.getBalancesForCycle = vi.fn().mockResolvedValue([]);
+    const preview = await service.previewLeave('t1', 'c1', 'emp_1', 'usr_1', {
+      leaveTypeId: 'lvt_al',
+      startDate: FRIDAY,
+      endDate: addDays(FRIDAY, 3),
+    } as never);
+    expect(preview).toMatchObject({ totalDays: 2, availableDays: 18, isTracked: true });
+    expect(repo.createRequestWithReservation).not.toHaveBeenCalled();
+  });
+
+  it('lets HR apply a hidden leave type on someone else’s behalf', async () => {
+    typesRepo.findById.mockResolvedValue(leaveType({ visibleToEmployee: false }));
+    await service.applyLeave(
+      't1',
+      'c1',
+      'emp_1',
+      'usr_hr',
+      { leaveTypeId: 'lvt_al', startDate: MONDAY, endDate: TUESDAY, reason: 'On behalf' },
+      { onBehalf: true },
+    );
+    expect(repo.createRequestWithReservation).toHaveBeenCalled();
+  });
+
   it('passes the negative balance allowance to the reservation', async () => {
     typesRepo.findById.mockResolvedValue(
       leaveType({ negativeBalanceEnabled: true, negativeBalanceLimit: '2.00' }),

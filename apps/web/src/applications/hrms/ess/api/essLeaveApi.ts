@@ -1,4 +1,5 @@
 import { essRequest } from './essApi';
+import type { BalancePrecision } from '../../settings/leave/types/settings.types';
 
 /**
  * ESS client of the Leave module: the employee's leave workspace, applications,
@@ -100,9 +101,20 @@ export interface EssLeaveRequest {
   attachmentMimeType?: string | null;
   attachmentSizeBytes?: number | null;
   attachmentUrl?: string | null;
-  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'cancellation_pending';
+  rejectionReason?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What the server would charge for the chosen dates. */
+export interface EssLeavePreview {
+  totalDays: number;
+  isTracked: boolean;
+  availableDays: number | null;
+  negativeAllowance: number;
+  documentRequired: boolean;
+  warnings: string[];
 }
 
 export const essLeaveApi = {
@@ -112,6 +124,7 @@ export const essLeaveApi = {
       policy: { id: string; name: string } | null;
       cycle: { start: string; end: string; label: string };
       balances: EssLeaveBalanceItem[];
+      balancePrecision?: BalancePrecision;
       requests: EssLeaveRequest[];
       holidays: Array<{ name: string; date: string; dayOfWeek: string; type: string }>;
       holidayCalendarMissing: boolean;
@@ -127,6 +140,16 @@ export const essLeaveApi = {
     essRequest<{ status: string }>(`/leave/approvals/${approvalId}/reject`, {
       method: 'POST',
       body: JSON.stringify({ comment }),
+    }),
+  previewLeave: (payload: {
+    leaveTypeId: string;
+    startDate: string;
+    endDate: string;
+    session?: EssHalfDaySession | null;
+  }) =>
+    essRequest<EssLeavePreview>('/leave/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   applyLeave: (payload: {
     leaveTypeId: string;

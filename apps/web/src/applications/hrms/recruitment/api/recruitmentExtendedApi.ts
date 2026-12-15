@@ -136,10 +136,18 @@ export async function createOffer(payload: {
   targetJoiningDate: string;
   notes?: string;
 }): Promise<JobOffer> {
+  const { compensation, ...rest } = payload;
   const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/offers`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...rest,
+      compensation: {
+        ...compensation,
+        hra: compensation.houseRentAllowance,
+        equityGrantValue: compensation.stockOptionsValue ?? 0,
+      },
+    }),
   });
   const data = await handleResponse<BackendOffer>(res, 'Failed to create offer');
   return adaptOffer(data);

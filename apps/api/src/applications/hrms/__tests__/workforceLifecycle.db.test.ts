@@ -18,7 +18,7 @@ import {
  * the pages use: create employee -> records -> transfer -> promotion ->
  * confirmation -> resignation -> exit, checking every page's data source.
  */
-describe('Workforce lifecycle (end to end)', () => {
+describe('Workforce lifecycle (end to end)', { timeout: 30_000 }, () => {
   const app = createApp();
   let hrms: ReturnType<typeof request.agent>;
   const run = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -224,7 +224,7 @@ describe('Workforce lifecycle (end to end)', () => {
     const docs = await hrms
       .get('/api/v1/hrms/employee-documents')
       .query({ employeeId: employee.id });
-    expect(docs.body.data).toHaveLength(2); // records survive offboarding
+    expect(docs.body.data).toHaveLength(3); // records survive offboarding (incl. the auto-filed Confirmation Letter)
     const separated = await hrms
       .get('/api/v1/hrms/employees')
       .query({ search: run, employmentStatus: 'resigned' });

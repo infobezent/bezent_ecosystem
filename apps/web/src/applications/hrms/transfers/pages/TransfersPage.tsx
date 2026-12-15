@@ -11,6 +11,7 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import {
   applyEmployeeAction,
+  approveEmployeeActionRelease,
   cancelEmployeeAction,
   fetchEmployeeActions,
   fetchOrganizationMasters,
@@ -245,6 +246,23 @@ export function TransfersPage({
       toast.error(
         err instanceof Error ? err.message : `Failed to apply transfer for ${action.employeeName}.`,
         'Transfer update failed',
+      );
+    }
+  };
+
+  // Releasing manager sign-off (Workforce Settings → Transfers & Lifecycle)
+  const handleApproveRelease = async (action: EmployeeActionListItem) => {
+    try {
+      await approveEmployeeActionRelease(action.id, action.version);
+      toast.success(
+        `Release approved for ${action.employeeName}. The transfer can now be applied.`,
+        'Transfer updated',
+      );
+      reload();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'The release could not be approved.',
+        'Not completed',
       );
     }
   };
@@ -567,6 +585,7 @@ export function TransfersPage({
           onRetry={reload}
           onOpenAction={(id) => setDetailActionId(id)}
           onApplyAction={handleApplyAction}
+          onApproveRelease={handleApproveRelease}
           onCancelAction={handleCancelAction}
           onOpenEmployee={(id) => navigate(employeeProfilePath(id))}
           onInitiateTransfer={() => setIsNewModalOpen(true)}

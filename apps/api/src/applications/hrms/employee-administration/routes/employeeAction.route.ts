@@ -23,3 +23,7 @@ employeeActionRouter.patch(
 employeeActionRouter.patch('/hrms/employee-actions/:actionId', controller.updateAction);
 employeeActionRouter.post('/hrms/employee-actions/:actionId/cancel', controller.cancelAction);
 employeeActionRouter.post('/hrms/employee-actions/:actionId/apply', controller.applyAction);
+employeeActionRouter.post(
+  '/hrms/employee-actions/:actionId/approve-release',
+  controller.approveRelease,
+);

@@ -1,9 +1,24 @@
-import { eq, and, sql, desc, or, like, inArray, ne, lt, lte, isNull, gte } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  sql,
+  desc,
+  or,
+  like,
+  inArray,
+  notInArray,
+  ne,
+  lt,
+  lte,
+  isNull,
+  gte,
+} from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   companies,
   departments,
   employees,
+  workforceEmploymentTypes,
   leavePolicies,
   leavePolicyEntitlements,
   leaveTypes,
@@ -444,6 +459,30 @@ export class LeavePoliciesRepository {
       );
   }
 
+  /** Workforce Settings → Employment Types: types that are not benefits-eligible get no leave. */
+  async findBenefitIneligibleTypes(
+    tenantId: string,
+    companyId: string,
+  ): Promise<Array<'full_time' | 'part_time' | 'contract' | 'intern'>> {
+    const typeRows = await getDb()
+      .select({ code: workforceEmploymentTypes.code })
+      .from(workforceEmploymentTypes)
+      .where(
+        and(
+          eq(workforceEmploymentTypes.tenantId, tenantId),
+          eq(workforceEmploymentTypes.companyId, companyId),
+          eq(workforceEmploymentTypes.isBenefitsEligible, false),
+        ),
+      );
+    const codeToType: Record<string, 'full_time' | 'part_time' | 'contract' | 'intern'> = {
+      FT: 'full_time',
+      PT: 'part_time',
+      CT: 'contract',
+      IN: 'intern',
+    };
+    return typeRows.flatMap((r) => (codeToType[r.code] ? [codeToType[r.code]!] : []));
+  }
+
   async findEmployeesForResolution(
     tenantId: string,
     companyId: string,
@@ -455,6 +494,7 @@ export class LeavePoliciesRepository {
       employmentType: 'full_time' | 'part_time' | 'contract' | 'intern';
     }>
   > {
+    const excluded = await this.findBenefitIneligibleTypes(tenantId, companyId);
     return getDb()
       .select({
         id: employees.id,
@@ -468,6 +508,7 @@ export class LeavePoliciesRepository {
           eq(employees.tenantId, tenantId),
           eq(employees.companyId, companyId),
           inArray(employees.employmentStatus, ['active', 'probation', 'notice']),
+          excluded.length ? notInArray(employees.employmentType, excluded) : undefined,
         ),
       );
   }

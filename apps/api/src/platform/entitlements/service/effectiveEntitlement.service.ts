@@ -42,7 +42,28 @@ export class EffectiveEntitlementService {
     applicationCode: ApplicationCode,
     companyId?: string | null,
   ): Promise<EffectiveEntitlementResult> {
-    const tenant = await this.tenantRepo.findById(tenantId);
+    // Independent reads run together: one database round trip instead of several.
+    const [
+      tenant,
+      activeSub,
+      overrides,
+      anyTenantSubs,
+      legacyTenantEntitlement,
+      legacyCompanyEntitlement,
+    ] = await Promise.all([
+      this.tenantRepo.findById(tenantId),
+      this.subRepo.findActiveByTenantAndApp(tenantId, applicationCode),
+      this.overrideRepo.listActive(tenantId, applicationCode),
+      this.subRepo.list({ tenantId }),
+      this.moduleRepo.findEntitlement(tenantId, applicationCode as unknown as ModuleCode, null),
+      companyId
+        ? this.moduleRepo.findEntitlement(
+            tenantId,
+            applicationCode as unknown as ModuleCode,
+            companyId,
+          )
+        : Promise.resolve(null),
+    ]);
     if (!tenant) {
       throw new NotFoundError(`Tenant '${tenantId}' not found`);
     }
@@ -59,8 +80,6 @@ export class EffectiveEntitlementService {
     }
 
     // 1. Check Commercial Subscription
-    const activeSub = await this.subRepo.findActiveByTenantAndApp(tenantId, applicationCode);
-    const overrides = await this.overrideRepo.listActive(tenantId, applicationCode);
 
     let planEntitlementsList: Array<{
       moduleCode: string;
@@ -96,18 +115,12 @@ export class EffectiveEntitlementService {
         source = 'override';
       } else {
         // Fallback: Check legacy tenant_modules for backwards compatibility during migration
-        const anyTenantSubs = await this.subRepo.list({ tenantId });
         if (anyTenantSubs.length > 0) {
           // Explicitly migrated commercial tenant: do NOT fall back to legacy access if subscription is inactive/expired/cancelled/scheduled or unpurchased
           isEntitled = false;
           source = 'none';
         } else {
           // Legacy tenant without commercial subscriptions
-          const legacyTenantEntitlement = await this.moduleRepo.findEntitlement(
-            tenantId,
-            applicationCode as unknown as ModuleCode,
-            null,
-          );
           if (legacyTenantEntitlement) {
             if (legacyTenantEntitlement.status === 'enabled') {
               isEntitled = true;
@@ -124,11 +137,6 @@ export class EffectiveEntitlementService {
 
     // If company specified, check if company is within tenant ceiling
     if (companyId) {
-      const legacyCompanyEntitlement = await this.moduleRepo.findEntitlement(
-        tenantId,
-        applicationCode as unknown as ModuleCode,
-        companyId,
-      );
       if (legacyCompanyEntitlement?.status === 'disabled') {
         isEntitled = false;
       }

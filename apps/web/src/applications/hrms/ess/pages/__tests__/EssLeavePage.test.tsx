@@ -330,7 +330,7 @@ describe('EssLeavePage Component — Render & Integration Tests', () => {
     expect(html).toContain('To Date');
     expect(html).toContain('Duration');
     expect(html).toContain('Applied On');
-    expect(html).toContain('Approver');
+    expect(html).not.toContain('Approver');
     expect(html).toContain('3 days');
     expect(html).toContain('Approved');
 

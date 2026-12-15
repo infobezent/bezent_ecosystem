@@ -317,44 +317,91 @@ export class LeaveAccrualService {
         this.policiesRepo.findEmployeesForResolution(c.tenantId, c.companyId),
       ]);
       for (const member of staff) {
-        const picked = selectPolicyForEmployee(candidates, member);
-        if (!picked) continue;
-        const policy = await this.policiesRepo.findById(c.tenantId, c.companyId, picked.id);
-        const employee = await this.leaveRepo.getEmployeeProfile(
-          c.tenantId,
-          c.companyId,
-          member.id,
-        );
-        if (!policy || !employee) continue;
-        for (const ent of policy.entitlements) {
-          if (!ent.isTracked || ent.annualQuota === null) continue;
-          const type = await this.typesRepo.findById(c.tenantId, c.companyId, ent.leaveTypeId);
-          if (!type || !type.isActive) continue;
-          const target = await this.computeTarget(
-            c.tenantId,
-            c.companyId,
-            employee,
-            type,
-            ent.annualQuota,
-            cycle,
-            today,
-          );
-          if (target === null) continue;
-          await this.repo.ensureAndReconcile({
-            tenantId: c.tenantId,
-            companyId: c.companyId,
-            employeeId: employee.id,
-            leaveTypeId: type.id,
-            cycle,
-            target,
-            actorUserId: 'system',
-          });
-          reconciled++;
-        }
+        reconciled += await this.reconcileMember(c, member.id, candidates, member, cycle, today);
       }
       await this.repo.expireCarryForward(today, 'system');
     }
     return { companies: targets.length, reconciled };
+  }
+
+  /** Posts whatever has accrued so far to one employee's balances for a cycle. */
+  async reconcileEmployee(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    cycle: LeaveCycle,
+    asOf: string,
+  ): Promise<void> {
+    const [candidates, staff] = await Promise.all([
+      this.policiesRepo.findPoliciesInForceOn(tenantId, companyId, asOf),
+      this.policiesRepo.findEmployeesForResolution(tenantId, companyId),
+    ]);
+    const member = staff.find((m) => m.id === employeeId);
+    if (!member) return;
+    await this.reconcileMember(
+      { tenantId, companyId },
+      employeeId,
+      candidates,
+      member,
+      cycle,
+      asOf,
+    );
+  }
+
+  private async reconcileMember(
+    c: { tenantId: string; companyId: string },
+    employeeId: string,
+    candidates: Awaited<ReturnType<LeavePoliciesRepository['findPoliciesInForceOn']>>,
+    member: Parameters<typeof selectPolicyForEmployee>[1],
+    cycle: LeaveCycle,
+    asOf: string,
+  ): Promise<number> {
+    const targets = await this.targetsFor(c, employeeId, candidates, member, cycle, asOf);
+    for (const [leaveTypeId, target] of targets) {
+      await this.repo.ensureAndReconcile({
+        tenantId: c.tenantId,
+        companyId: c.companyId,
+        employeeId,
+        leaveTypeId,
+        cycle,
+        target,
+        actorUserId: 'system',
+      });
+    }
+    return targets.size;
+  }
+
+  /** Days accrued by `asOf` for every tracked type in the employee's policy. */
+  private async targetsFor(
+    c: { tenantId: string; companyId: string },
+    employeeId: string,
+    candidates: Awaited<ReturnType<LeavePoliciesRepository['findPoliciesInForceOn']>>,
+    member: Parameters<typeof selectPolicyForEmployee>[1],
+    cycle: LeaveCycle,
+    asOf: string,
+  ): Promise<Map<string, number>> {
+    const targets = new Map<string, number>();
+    const picked = selectPolicyForEmployee(candidates, member);
+    if (!picked) return targets;
+    const policy = await this.policiesRepo.findById(c.tenantId, c.companyId, picked.id);
+    const employee = await this.leaveRepo.getEmployeeProfile(c.tenantId, c.companyId, employeeId);
+    if (!policy || !employee) return targets;
+    for (const ent of policy.entitlements) {
+      if (!ent.isTracked || ent.annualQuota === null) continue;
+      const type = await this.typesRepo.findById(c.tenantId, c.companyId, ent.leaveTypeId);
+      if (!type || !type.isActive) continue;
+      const target = await this.computeTarget(
+        c.tenantId,
+        c.companyId,
+        employee,
+        type,
+        ent.annualQuota,
+        cycle,
+        asOf,
+      );
+      if (target !== null) targets.set(type.id, target);
+    }
+    return targets;
   }
 
   // ── Year-end ───────────────────────────────────────────────────────────────
@@ -389,12 +436,38 @@ export class LeaveAccrualService {
     const balances = await this.repo.listBalancesForCycle(tenantId, companyId, cycle.start);
     const rows: CycleClosePreviewRow[] = [];
     const items: CycleCloseItem[] = [];
+    let resolution:
+      | [
+          Awaited<ReturnType<LeavePoliciesRepository['findPoliciesInForceOn']>>,
+          Awaited<ReturnType<LeavePoliciesRepository['findEmployeesForResolution']>>,
+        ]
+      | null = null;
     for (const b of balances) {
       if (!b.isTracked) continue;
       const rule = await this.ruleFor(b.leaveTypeId, cycle.end);
       const available = Number(b.totalDays) - Number(b.usedDays) - Number(b.pendingDays);
-      // Max accumulation is checked against the next cycle's upfront grant when known.
-      const nextGrant = 0;
+      // Max accumulation counts what the next cycle grants on its first day.
+      let nextGrant = 0;
+      if (rule.maxAccumulationDays !== null) {
+        if (!resolution) {
+          resolution = await Promise.all([
+            this.policiesRepo.findPoliciesInForceOn(tenantId, companyId, nextCycle.start),
+            this.policiesRepo.findEmployeesForResolution(tenantId, companyId),
+          ]);
+        }
+        const member = resolution[1].find((m) => m.id === b.employeeId);
+        if (member) {
+          const targets = await this.targetsFor(
+            { tenantId, companyId },
+            b.employeeId,
+            resolution[0],
+            member,
+            nextCycle,
+            nextCycle.start,
+          );
+          nextGrant = targets.get(b.leaveTypeId) ?? 0;
+        }
+      }
       const result = computeCycleClose(
         {
           carryForwardEnabled: rule.carryForwardEnabled,
@@ -521,6 +594,15 @@ export class LeaveAccrualService {
       if (isDuplicateKeyError(err))
         throw new ConflictError(`Leave year ${preview.cycle.label} is already closed.`);
       throw err;
+    }
+    // The new year's grant has to sit beside the carried days, not wait for the next sweep.
+    if (today >= preview.nextCycle.start) {
+      const carriedTo = new Set(
+        preview.items.filter((i) => i.carryForward > 0).map((i) => i.employeeId),
+      );
+      for (const employeeId of carriedTo) {
+        await this.reconcileEmployee(tenantId, companyId, employeeId, preview.nextCycle, today);
+      }
     }
     await this.audit.logEvent({
       actorUserId: userId,

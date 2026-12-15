@@ -67,7 +67,9 @@ export class EssService {
     const todayStr = new Date().toISOString().slice(0, 10);
     const nextApproved = balances.requests
       ?.filter(
-        (r) => r.status?.toLowerCase() === 'approved' && (r.endDate || r.startDate) >= todayStr,
+        (r) =>
+          ['approved', 'cancellation_pending'].includes(r.status?.toLowerCase() ?? '') &&
+          (r.endDate || r.startDate) >= todayStr,
       )
       .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
     let nextApprovedLeaveLabel = 'No upcoming leave';
@@ -306,6 +308,7 @@ export class EssService {
       monthlyAttendance,
       dailyBriefing,
       leaveBalances: leaveBalanceItems,
+      leaveBalancePrecision: balances.balancePrecision,
       nextApprovedLeave: nextApprovedLeaveLabel,
       pendingRequestsCount,
       assignedTasksCount,

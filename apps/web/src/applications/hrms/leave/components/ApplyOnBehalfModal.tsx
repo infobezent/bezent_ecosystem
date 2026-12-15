@@ -1,3 +1,5 @@
+import type { BalancePrecision } from '../../settings/leave/types/settings.types';
+import { formatBalance } from './leaveDisplay';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -14,7 +16,7 @@ import {
   Stack,
   Textarea,
 } from '../../../../design-system/components';
-import { fetchEmployees } from '../../employees/api/employeesApi';
+import { fetchAllEmployees } from '../api/fetchAllEmployees';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { EmployeeLeaveBalance, LeaveSession } from '../types/leaveOperations.types';
 
@@ -51,6 +53,7 @@ export function ApplyOnBehalfModal({
 }: ApplyOnBehalfModalProps) {
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [balances, setBalances] = useState<EmployeeLeaveBalance[]>([]);
+  const [precision, setPrecision] = useState<BalancePrecision>();
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,10 +63,10 @@ export function ApplyOnBehalfModal({
     setForm(EMPTY_FORM);
     setBalances([]);
     setError(null);
-    fetchEmployees({ pageSize: 200 })
-      .then((res) =>
+    fetchAllEmployees()
+      .then((rows) =>
         setEmployees(
-          res.data.map((e) => ({
+          rows.map((e) => ({
             id: e.id,
             name:
               `${e.firstName} ${e.lastName ?? ''}`.trim() +
@@ -79,7 +82,10 @@ export function ApplyOnBehalfModal({
     setBalances([]);
     leaveOperationsApi
       .employeeWorkspace(form.employeeId)
-      .then((ws) => setBalances(ws.balances))
+      .then((ws) => {
+        setBalances(ws.balances);
+        setPrecision(ws.balancePrecision);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load balances'));
   }, [form.employeeId]);
 
@@ -173,7 +179,9 @@ export function ApplyOnBehalfModal({
               ...balances.map((b) => ({
                 value: b.leaveTypeId,
                 label: `${b.leaveTypeName} (${b.leaveTypeCode}) — ${
-                  b.availableDays === null ? 'Unlimited' : `${b.availableDays} available`
+                  b.availableDays === null
+                    ? 'Unlimited'
+                    : `${formatBalance(b.availableDays, precision)} available`
                 }`,
               })),
             ]}
@@ -187,7 +195,7 @@ export function ApplyOnBehalfModal({
               <CardDescription>
                 {selectedType.availableDays === null
                   ? 'Untracked type — no balance is deducted.'
-                  : `${selectedType.availableDays} day(s) available this cycle.`}
+                  : `${formatBalance(selectedType.availableDays, precision)} day(s) available this cycle.`}
                 {selectedType.allowHalfDay ? ' Half days allowed.' : ''}
               </CardDescription>
             </Inline>

@@ -114,10 +114,18 @@ export class EssAttendanceService {
     if (leaveWorkspace?.requests?.length) {
       const holidaySet = new Set((leaveWorkspace.holidays ?? []).map((h) => h.date));
       for (const req of leaveWorkspace.requests) {
-        if (req.status?.toLowerCase() !== 'approved') continue;
+        if (!['approved', 'cancellation_pending'].includes(req.status?.toLowerCase() ?? ''))
+          continue;
         const start = req.startDate;
         const end = req.endDate || req.startDate;
         if (!start) continue;
+        // Days the leave did not charge (weekly offs, holidays) are not leave days.
+        const snapshot = req.calculationSnapshot as {
+          scheduleBreakdown?: Array<{ date: string; chargedDays: number }>;
+        } | null;
+        const free = new Set(
+          (snapshot?.scheduleBreakdown ?? []).filter((d) => d.chargedDays === 0).map((d) => d.date),
+        );
         const [sy, sm, sd] = start.split('-').map(Number);
         const [ey, em, ed] = end.split('-').map(Number);
         if (!sy || !sm || !sd || !ey || !em || !ed) continue;
@@ -128,6 +136,7 @@ export class EssAttendanceService {
           if (
             dateKey.startsWith(targetMonthPrefix) &&
             !holidaySet.has(dateKey) &&
+            !free.has(dateKey) &&
             !recordsMap.has(dateKey)
           ) {
             const leaveRec: EmployeeAttendance = {

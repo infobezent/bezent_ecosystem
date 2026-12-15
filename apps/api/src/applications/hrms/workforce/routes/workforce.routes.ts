@@ -2,12 +2,26 @@ import { Router } from 'express';
 import { DesignationController } from '../controller/designation.controller.js';
 import { JobLevelController } from '../controller/jobLevel.controller.js';
 import { GradeController } from '../controller/grade.controller.js';
+import { WorkforceOverviewController } from '../controller/workforceOverview.controller.js';
 import { requireAnyPermission } from '../../../../platform/access/middleware/access.middleware.js';
 
 export const workforceRouter = Router();
 const designationController = new DesignationController();
 const jobLevelController = new JobLevelController();
 const gradeController = new GradeController();
+const overviewController = new WorkforceOverviewController();
+
+// Workforce Overview: every section in one request; each section checks its own permission.
+workforceRouter.get(
+  '/hrms/workforce/overview',
+  requireAnyPermission(
+    'hrms.employees.read',
+    'hrms.documents.read',
+    'hrms.onboarding.read',
+    'hrms.recruitment.view',
+  ),
+  overviewController.getOverview,
+);
 
 const viewDesignationPermissions = requireAnyPermission(
   'organization.designations.view',

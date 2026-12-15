@@ -1,3 +1,4 @@
+import { formatBalance } from '../components/leaveDisplay';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
 import {
@@ -140,8 +141,8 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
                     {data.alreadyClosed
                       ? `Closed ${closedRun ? `${formatDateTime(closedRun.createdAt)} by ${closedRun.closedBy}` : ''}. Balances moved to ${data.nextCycle.label}.`
                       : data.canClose
-                        ? `The year has ended. It closes automatically on the next sweep, or close it now.`
-                        : `Closes automatically on ${formatDate(data.autoCloseOn)}. The figures below are a live preview.`}
+                        ? `The year has ended. Review the figures and close it to carry balances forward.`
+                        : `Can be closed from ${formatDate(data.autoCloseOn)}. The figures below are a live preview.`}
                   </CardDescription>
                 </Stack>
                 {data.canClose && canClose && (
@@ -234,8 +235,12 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
               </CardHeader>
               {rows.length === 0 ? (
                 <EmptyState
-                  title="No balances to close"
-                  description="No tracked leave balances exist for this leave year."
+                  title={data.alreadyClosed ? 'Year closed' : 'No balances to close'}
+                  description={
+                    data.alreadyClosed
+                      ? 'The totals above are what was posted when this year was closed.'
+                      : 'No tracked leave balances exist for this leave year.'
+                  }
                 />
               ) : (
                 <Table compact>
@@ -259,7 +264,7 @@ export function LeaveYearEndPage({ initialData }: LeaveYearEndPageProps = {}) {
                           </Stack>
                         </TableCell>
                         <TableCell>{r.leaveTypeName}</TableCell>
-                        <TableCell>{r.available}</TableCell>
+                        <TableCell>{formatBalance(r.available, data.balancePrecision)}</TableCell>
                         <TableCell>
                           {r.carryForward > 0 ? (
                             <Badge variant="success">{r.carryForward}</Badge>

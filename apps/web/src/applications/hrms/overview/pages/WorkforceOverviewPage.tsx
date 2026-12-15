@@ -29,7 +29,7 @@ import raccoonEmployeesImg from '../../../../assets/raccoon_employees.png';
 import { fetchEmployees, type EmployeeRecord } from '../../employees/api/employeesApi';
 import { fetchNewHiresPaginated } from '../../onboarding/api/onboardingApi';
 import { fetchEmployeeActions } from '../../employee-administration/api/employeeAdministrationApi';
-import { fetchJobRequisitions } from '../../recruitment/api/recruitmentApi';
+import { fetchWorkforceOverview } from '../api/workforceOverviewApi';
 import { leaveOperationsApi } from '../../leave/api/leaveOperationsApi';
 import { fetchRegularizationRequests } from '../../attendance/api/attendanceApi';
 import type { RegularizationItem } from '../../attendance/types/attendance.types';
@@ -502,70 +502,41 @@ export function WorkforceOverviewPage({
       effectiveDateTo: dateRange?.to,
     };
 
+    // One request for every workforce section (access is resolved once on the
+    // server); leave and attendance queues keep their own role-scoped endpoints.
     Promise.allSettled([
-      fetchEmployees({ pageSize: 1, ...scope }),
-      fetchEmployees({ employmentStatus: 'active', pageSize: 1, ...scope }),
-      // The onboarding endpoint only accepts pageSize 25/50/100 — 25 is the smallest
-      // valid value. `counts`/`pagination.totalItems` are full-dataset aggregates
-      // regardless of pageSize, so this stays cheap while satisfying validation.
-      fetchNewHiresPaginated({ pageSize: 25, ...scope }),
-      fetchEmployees({ pageSize: 100, ...scope }),
+      fetchWorkforceOverview({
+        departmentId: scope.departmentId,
+        locationId: scope.locationId,
+        effectiveDateFrom: eventScope.effectiveDateFrom,
+        effectiveDateTo: eventScope.effectiveDateTo,
+      }),
       // Pending queues are always "currently pending" — not time-period scoped.
-      fetchEmployeeActions({ status: 'pending', pageSize: 1, ...scope }),
       leaveOperationsApi.requests({ status: 'pending', pageSize: 10, ...scope }),
       fetchRegularizationRequests({ status: 'pending' }),
-      fetchDocuments({ view: 'pending_review', pageSize: 1, departmentId: scope.departmentId }),
-      // Real rows (not just counts) for the Documents Expiring alert drawer.
-      fetchDocuments({ view: 'expiring', pageSize: 10, departmentId: scope.departmentId }),
-      fetchEmployeeActions({ pageSize: 20, ...eventScope }),
-      // Category-filtered, backend-validated max page size (100) — large enough to
-      // return every record at current data volumes. `pagination.totalItems` and
-      // `statusCounts` below are exact aggregates regardless of this cap; only the
-      // per-actionType breakdown computed from `.data` is bounded by it.
-      // Same action-type sets as the Transfers and Promotions pages, so the KPI
-      // numbers match what those pages list.
-      fetchEmployeeActions({ actionTypes: TRANSFER_ACTION_TYPES, pageSize: 100, ...eventScope }),
-      fetchEmployeeActions({ actionTypes: PROMOTION_ACTION_TYPES, pageSize: 100, ...eventScope }),
-      fetchEmployeeActions({ category: 'separation', pageSize: 100, ...eventScope }),
-      fetchEmployeeActions({
-        status: 'pending',
-        actionTypes: TRANSFER_ACTION_TYPES,
-        pageSize: 1,
-        ...scope,
-      }),
-      fetchEmployeeActions({
-        status: 'pending',
-        actionTypes: PROMOTION_ACTION_TYPES,
-        pageSize: 1,
-        ...scope,
-      }),
-      // Exits currently in progress (notice being served): a present-tense queue whose
-      // last working date usually lies after the selected period, so it is fetched unscoped.
-      fetchEmployeeActions({ status: 'pending', category: 'separation', pageSize: 100, ...scope }),
-      // Approved hiring demand: open requisitions (Hiring) define planned headcount.
-      fetchJobRequisitions({ status: 'open', limit: 100, departmentId: scope.departmentId }),
-    ]).then((results) => {
+    ]).then(([overviewRes, leaveRes, attendanceRes]) => {
       if (!active) return;
 
-      const [
-        totalRes,
-        activeRes,
-        newHiresRes,
-        listRes,
-        pendingActionsRes,
-        leaveRes,
-        attendanceRes,
-        docsRes,
-        expiringDocsRes,
-        recentActionsRes,
-        transferActionsRes,
-        promotionActionsRes,
-        separationActionsRes,
-        pendingTransfersRes,
-        pendingPromotionsRes,
-        pendingSeparationsRes,
-        requisitionsRes,
-      ] = results;
+      const failed = <T,>(): PromiseSettledResult<T> => ({
+        status: 'rejected',
+        reason: overviewRes.status === 'rejected' ? overviewRes.reason : null,
+      });
+      const sections = overviewRes.status === 'fulfilled' ? overviewRes.value : null;
+      const totalRes = sections?.total ?? failed();
+      const activeRes = sections?.active ?? failed();
+      const newHiresRes = sections?.newHires ?? failed();
+      const listRes = sections?.list ?? failed();
+      const pendingActionsRes = sections?.pendingActions ?? failed();
+      const docsRes = sections?.pendingDocuments ?? failed();
+      const expiringDocsRes = sections?.expiringDocuments ?? failed();
+      const recentActionsRes = sections?.recentActions ?? failed();
+      const transferActionsRes = sections?.transfers ?? failed();
+      const promotionActionsRes = sections?.promotions ?? failed();
+      const separationActionsRes = sections?.separations ?? failed();
+      const pendingTransfersRes = sections?.pendingTransfers ?? failed();
+      const pendingPromotionsRes = sections?.pendingPromotions ?? failed();
+      const pendingSeparationsRes = sections?.pendingSeparations ?? failed();
+      const requisitionsRes = sections?.requisitions ?? failed();
 
       const totalEmployees =
         totalRes.status === 'fulfilled' ? totalRes.value.pagination.totalItems : 0;

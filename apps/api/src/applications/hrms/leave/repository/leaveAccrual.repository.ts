@@ -321,7 +321,7 @@ export class LeaveAccrualRepository {
           .for('update');
         if (!closing) continue;
 
-        const deduct = item.encash + item.lapse;
+        const deduct = item.encash + item.carryForward + item.lapse;
         if (deduct > 0) {
           await tx
             .update(employeeLeaveBalances)
@@ -363,6 +363,16 @@ export class LeaveAccrualRepository {
           );
         }
         if (item.carryForward > 0) {
+          await insertLedgerEntry(
+            tx,
+            closing,
+            'adjustment',
+            -item.carryForward,
+            'cycle_close',
+            runId,
+            input.actorUserId,
+            'Carried forward to the next leave year',
+          );
           const where = and(
             eq(employeeLeaveBalances.companyId, input.companyId),
             eq(employeeLeaveBalances.employeeId, item.employeeId),
@@ -427,7 +437,10 @@ export class LeaveAccrualRepository {
           .for('update');
         if (!b || Number(b.carriedForwardDays) <= 0) return;
         const available = Number(b.totalDays) - Number(b.usedDays) - Number(b.pendingDays);
-        const lapse = Math.max(0, Math.min(Number(b.carriedForwardDays), available));
+        // Leave taken this cycle draws on the carried days first.
+        const unusedCarry =
+          Number(b.carriedForwardDays) - Number(b.usedDays) - Number(b.pendingDays);
+        const lapse = Math.max(0, Math.min(unusedCarry, available));
         await tx
           .update(employeeLeaveBalances)
           .set({

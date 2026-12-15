@@ -79,12 +79,22 @@ export class LeaveRestrictionsService {
     if (dto?.ruleType !== undefined && dto.ruleType !== current.ruleType) {
       throw new BadRequestError('The rule type cannot change; create a new rule instead.');
     }
-    const fields = await this.validate(tenantId, companyId, {
-      ruleType: current.ruleType,
-      name: dto?.name ?? current.name,
-      config: dto?.config ?? current.config,
-      isActive: dto?.isActive ?? current.isActive,
-    });
+    // Switching a rule off must work even when what it points at is no longer active.
+    const onlySwitchingOff =
+      dto?.isActive === false && dto.config === undefined && dto.name === undefined;
+    const fields = onlySwitchingOff
+      ? {
+          ruleType: current.ruleType,
+          name: current.name,
+          config: current.config,
+          isActive: false,
+        }
+      : await this.validate(tenantId, companyId, {
+          ruleType: current.ruleType,
+          name: dto?.name ?? current.name,
+          config: dto?.config ?? current.config,
+          isActive: dto?.isActive ?? current.isActive,
+        });
     try {
       await this.repo.supersede(current, {
         id: generateSurrogateId('lrr'),

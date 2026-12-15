@@ -72,6 +72,20 @@ export interface EmployeeActionListItem {
   reason: string;
   changes: EmployeeFieldChange[];
   requestDate: string | null;
+  /** Workforce Settings decisions captured with the request. */
+  policy?: {
+    alignedFrom?: string | null;
+    requiresReleaseApproval?: boolean;
+    releaseApprovedAt?: string | null;
+    notice?: {
+      basis: string;
+      requiredDays: number;
+      servedDays: number;
+      shortfallDays: number;
+      buyoutDays: number;
+      leaveOffsetDays: number;
+    } | null;
+  } | null;
   requestedBy: string | null;
   cancellationReason: string | null;
   appliedAt: string | null;
@@ -256,6 +270,17 @@ export async function applyEmployeeAction(
 ): Promise<EmployeeActionDetail> {
   const body = await request<{ data: EmployeeActionDetail }>(
     `/hrms/employee-actions/${encodeURIComponent(id)}/apply`,
+    { method: 'POST', body: JSON.stringify({ version }) },
+  );
+  return body.data;
+}
+
+export async function approveEmployeeActionRelease(
+  id: string,
+  version: number,
+): Promise<EmployeeActionDetail> {
+  const body = await request<{ data: EmployeeActionDetail }>(
+    `/hrms/employee-actions/${encodeURIComponent(id)}/approve-release`,
     { method: 'POST', body: JSON.stringify({ version }) },
   );
   return body.data;

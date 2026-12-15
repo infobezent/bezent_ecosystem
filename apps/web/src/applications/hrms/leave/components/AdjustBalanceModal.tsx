@@ -10,10 +10,13 @@ import {
   Stack,
   Textarea,
 } from '../../../../design-system/components';
+import { fetchAllEmployees } from '../api/fetchAllEmployees';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { CalendarEmployee } from '../types/leaveOperations.types';
 
 export interface AdjustBalanceModalProps {
+  /** A date inside the leave year being adjusted; today's year when omitted. */
+  effectiveDate?: string;
   isOpen: boolean;
   onClose: () => void;
   onAdjusted: (message: string) => void;
@@ -30,7 +33,10 @@ export function AdjustBalanceModal({
   employees,
   leaveTypes,
   employeeId: presetEmployee,
+  effectiveDate,
 }: AdjustBalanceModalProps) {
+  // The page only holds one page of balances, so the picker loads everyone itself.
+  const [everyone, setEveryone] = useState<typeof employees>([]);
   const [employeeId, setEmployeeId] = useState('');
   const [leaveTypeId, setLeaveTypeId] = useState('');
   const [direction, setDirection] = useState<'credit' | 'debit'>('credit');
@@ -48,6 +54,22 @@ export function AdjustBalanceModal({
     setReason('');
     setError(null);
   }, [isOpen, presetEmployee]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetchAllEmployees()
+      .then((rows) =>
+        setEveryone(
+          rows.map((e) => ({
+            id: e.id,
+            name: `${e.firstName} ${e.lastName ?? ''}`.trim(),
+            employeeNumber: e.employeeNumber ?? '',
+          })) as typeof employees,
+        ),
+      )
+      .catch(() => setEveryone([]));
+  }, [isOpen]);
+  const options = everyone.length > 0 ? everyone : employees;
 
   const numericDays = Number(days);
   const valid =
@@ -67,8 +89,9 @@ export function AdjustBalanceModal({
         direction,
         days: numericDays,
         reason: reason.trim(),
+        ...(effectiveDate ? { effectiveDate } : {}),
       });
-      const who = employees.find((e) => e.id === employeeId)?.name ?? 'the employee';
+      const who = options.find((e) => e.id === employeeId)?.name ?? 'the employee';
       const type = leaveTypes.find((t) => t.id === leaveTypeId)?.name ?? 'leave';
       onAdjusted(
         `${direction === 'credit' ? 'Credited' : 'Debited'} ${numericDays} day(s) of ${type} ${direction === 'credit' ? 'to' : 'from'} ${who}.`,
@@ -112,7 +135,7 @@ export function AdjustBalanceModal({
           onChange={(e) => setEmployeeId(e.target.value)}
           options={[
             { value: '', label: 'Select an employee' },
-            ...employees.map((e) => ({ value: e.id, label: `${e.name} (${e.employeeNumber})` })),
+            ...options.map((e) => ({ value: e.id, label: `${e.name} (${e.employeeNumber})` })),
           ]}
         />
         <Select

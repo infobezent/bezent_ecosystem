@@ -668,7 +668,7 @@ export class AttendanceMonthlySummaryRepository {
             eq(employeeLeaveRequests.tenantId, tenantId),
             eq(employeeLeaveRequests.companyId, companyId),
             eq(employeeLeaveRequests.employeeId, employeeId),
-            eq(employeeLeaveRequests.status, 'approved'),
+            inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
             lte(employeeLeaveRequests.startDate, endDate),
             gte(employeeLeaveRequests.endDate, startDate),
           ),

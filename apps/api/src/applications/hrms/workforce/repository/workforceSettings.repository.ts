@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, and, asc, type SQL } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
+  employees,
   workforceGeneralSettings,
   workforceEmploymentTypes,
   workforceProbationPolicies,
@@ -30,6 +31,41 @@ import type {
   UpdateOffboardingPolicyInput,
   CreateClearanceTemplateInput,
 } from '../types/workforceSettings.types.js';
+
+/** Reset-frequency period key for a date ('all' when the counter never resets). */
+export function numberingPeriod(
+  frequency: 'never' | 'calendar_year' | 'financial_year' | null | undefined,
+  now: Date,
+): string {
+  const year = now.getUTCFullYear();
+  if (frequency === 'calendar_year') return String(year);
+  if (frequency === 'financial_year') {
+    // Financial year runs April → March and is named by the year it starts in.
+    return `FY${now.getUTCMonth() >= 3 ? year : year - 1}`;
+  }
+  return 'all';
+}
+
+/**
+ * Counter to continue from. A change of period (new year / financial year) restarts the sequence
+ * at the starting number; adopting a period for the first time never resets.
+ */
+export function counterForPeriod(
+  settings: {
+    currentCounter: number;
+    startingNumber: number;
+    resetFrequency: 'never' | 'calendar_year' | 'financial_year';
+    counterPeriod?: string | null;
+  },
+  now: Date,
+): { counter: number; period: string } {
+  const period = numberingPeriod(settings.resetFrequency, now);
+  const previous = settings.counterPeriod ?? 'all';
+  if (settings.resetFrequency === 'never' || previous === 'all' || previous === period) {
+    return { counter: settings.currentCounter, period };
+  }
+  return { counter: settings.startingNumber - 1, period };
+}
 
 export class WorkforceSettingsRepository {
   private get db() {
@@ -121,7 +157,11 @@ export class WorkforceSettingsRepository {
       settings = await this.seedDefaultGeneralSettings(tenantId, companyId);
     }
 
-    const nextNum = Math.max(settings.currentCounter + 1, settings.startingNumber);
+    const { counter } = counterForPeriod(settings, new Date());
+    let nextNum = Math.max(counter + 1, settings.startingNumber);
+    if (settings.preventIdReuse) {
+      nextNum = await this.firstUnusedNumber(this.db, tenantId, companyId, settings, nextNum);
+    }
     const formattedNum = String(nextNum).padStart(settings.sequenceLength, '0');
     const nextId = `${settings.idPrefix}${formattedNum}${settings.idSuffix || ''}`;
 
@@ -131,6 +171,35 @@ export class WorkforceSettingsRepository {
       sequenceNumber: nextNum,
       suffix: settings.idSuffix,
     };
+  }
+
+  /** Skips numbers already held by an employee so an ID is never issued twice. */
+  private async firstUnusedNumber(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    db: any,
+    tenantId: string,
+    companyId: string,
+    settings: { idPrefix: string; idSuffix: string | null; sequenceLength: number },
+    from: number,
+  ): Promise<number> {
+    let candidate = from;
+    for (let i = 0; i < 1000; i += 1) {
+      const id = `${settings.idPrefix}${String(candidate).padStart(settings.sequenceLength, '0')}${settings.idSuffix || ''}`;
+      const [taken] = await db
+        .select({ id: employees.id })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, tenantId),
+            eq(employees.companyId, companyId),
+            eq(employees.employeeNumber, id),
+          ),
+        )
+        .limit(1);
+      if (!taken) return candidate;
+      candidate += 1;
+    }
+    return candidate;
   }
 
   async getNextSequenceAndIncrement(
@@ -191,12 +260,17 @@ export class WorkforceSettingsRepository {
         );
       }
 
-      const nextNum = Math.max(settings.currentCounter + 1, settings.startingNumber);
+      const { counter, period } = counterForPeriod(settings, new Date());
+      let nextNum = Math.max(counter + 1, settings.startingNumber);
+      if (settings.preventIdReuse) {
+        nextNum = await this.firstUnusedNumber(tx, tenantId, companyId, settings, nextNum);
+      }
 
       await tx
         .update(workforceGeneralSettings)
         .set({
           currentCounter: nextNum,
+          counterPeriod: period,
           updatedAt: new Date(),
         })
         .where(
