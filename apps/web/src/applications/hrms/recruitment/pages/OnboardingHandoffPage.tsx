@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Button,
+  Card,
   Inline,
   Page,
   PageHeader,
@@ -308,7 +309,7 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
 
         {/* Collapsible Filter Row */}
         {showFilters && (
-          <div id="handoff-filter-panel" role="region" aria-label="Handoff filters">
+          <Card id="handoff-filter-panel" role="region" aria-label="Handoff filters" padding="md">
             <Inline align="center" gap="md" wrap>
               <Select
                 value={deptFilter}
@@ -337,7 +338,7 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
                 </Button>
               )}
             </Inline>
-          </div>
+          </Card>
         )}
 
         {/* 3. Table */}

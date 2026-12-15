@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  Card,
   Inline,
   Page,
   PageHeader,
@@ -292,7 +293,12 @@ export function AssessmentsPage({
 
         {/* Collapsible Filter Row */}
         {showFilters && (
-          <div id="assessments-filter-panel" role="region" aria-label="Assessment filters">
+          <Card
+            id="assessments-filter-panel"
+            role="region"
+            aria-label="Assessment filters"
+            padding="md"
+          >
             <Inline align="center" gap="md" wrap>
               <Select
                 value={jobFilter}
@@ -337,7 +343,7 @@ export function AssessmentsPage({
                 </Button>
               )}
             </Inline>
-          </div>
+          </Card>
         )}
 
         {/* 3. Table */}

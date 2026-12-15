@@ -62,7 +62,7 @@ import {
   fetchCompOffOverview,
   fetchCompOffRequests,
   fetchCompOffRequestDetail,
-  createCompOffRequest,
+  grantCompOff,
   decideCompOffRequest,
   fetchCompOffEntitlements,
   reverseCompOffEntitlement,
@@ -287,6 +287,7 @@ export function AttendanceCompOffPage() {
   // ── 10. Manual Grant Modal State ───────────────────────────────────────────
   const [grantModalOpen, setGrantModalOpen] = useState(false);
   const [grantEmployeeId, setGrantEmployeeId] = useState('');
+  const [grantWorkDate, setGrantWorkDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [grantDays, setGrantDays] = useState<number>(1.0);
   const [grantValidUntil, setGrantValidUntil] = useState(() => {
     const d = new Date();
@@ -708,13 +709,14 @@ export function AttendanceCompOffPage() {
     try {
       setGrantSubmitting(true);
       setGrantValidationError(null);
-      await createCompOffRequest({
+      await grantCompOff({
         employeeId: grantEmployeeId.trim(),
-        workDate: new Date().toISOString().slice(0, 10),
-        requestedCreditDays: grantDays,
+        workDate: grantWorkDate,
+        days: grantDays,
         reason: grantReason.trim(),
+        validUntil: grantValidUntil,
       });
-      toast.success(`Comp-off granted to employee (${grantEmployeeId.trim()}).`);
+      toast.success(`${grantDays} day(s) of comp-off added for ${grantEmployeeId.trim()}.`);
       setGrantModalOpen(false);
       loadData();
     } catch (err: unknown) {
@@ -965,6 +967,18 @@ export function AttendanceCompOffPage() {
 
         {/* ── Content Per Tab & Right-Side Filter Push Drawer ── */}
         <div className={`bezent-att-workspace-layout ${isFilterPanelOpen ? 'is-filter-open' : ''}`}>
+          {isFilterPanelOpen && (
+            <RequestFilterPanel
+              isOpen={isFilterPanelOpen}
+              onClose={() => setIsFilterPanelOpen(false)}
+              title="Filter Comp-Off"
+              fields={filterFields}
+              appliedValues={appliedPanelFilters}
+              defaults={CO_FILTER_DEFAULTS}
+              onApply={handleApplyPanelFilters}
+            />
+          )}
+
           <div className="bezent-att-table-container">
             {loading ? (
               <Card variant="default">
@@ -1393,18 +1407,6 @@ export function AttendanceCompOffPage() {
               </Card>
             )}
           </div>
-
-          {isFilterPanelOpen && (
-            <RequestFilterPanel
-              isOpen={isFilterPanelOpen}
-              onClose={() => setIsFilterPanelOpen(false)}
-              title="Filter Comp-Off"
-              fields={filterFields}
-              appliedValues={appliedPanelFilters}
-              defaults={CO_FILTER_DEFAULTS}
-              onApply={handleApplyPanelFilters}
-            />
-          )}
         </div>
       </Stack>
 
@@ -1529,6 +1531,15 @@ export function AttendanceCompOffPage() {
                   onChange={(e) => setGrantEmployeeId(e.target.value)}
                 />
               </div>
+            </Stack>
+
+            <Stack gap="xs">
+              <LocaleDatePicker
+                id="grant-work-date"
+                label="Day worked"
+                value={grantWorkDate}
+                onChange={(val) => setGrantWorkDate(val)}
+              />
             </Stack>
 
             <Stack gap="xs">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  Card,
   Inline,
   Page,
   PageHeader,
@@ -238,7 +239,12 @@ export function TalentPoolPage({ initialTalent, initialJobs }: TalentPoolPagePro
 
         {/* Collapsible Filter Row */}
         {showFilters && (
-          <div id="talent-filter-panel" role="region" aria-label="Talent pool filters">
+          <Card
+            id="talent-filter-panel"
+            role="region"
+            aria-label="Talent pool filters"
+            padding="md"
+          >
             <Inline align="center" gap="md" wrap>
               <Select
                 value={skillFilter}
@@ -267,7 +273,7 @@ export function TalentPoolPage({ initialTalent, initialJobs }: TalentPoolPagePro
                 </Button>
               )}
             </Inline>
-          </div>
+          </Card>
         )}
 
         {/* 3. Table */}

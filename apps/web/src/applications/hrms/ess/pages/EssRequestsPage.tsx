@@ -29,7 +29,11 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { essAttendanceApi } from '../api/essAttendanceApi';
+import {
+  essAttendanceApi,
+  type EssCompOffClaim,
+  type EssCompOffEligibility,
+} from '../api/essAttendanceApi';
 import { essProfileApi, type EssRequest } from '../api/essProfileApi';
 
 const STATUS_FILTER_OPTIONS = [
@@ -53,6 +57,7 @@ const TYPE_FILTER_OPTIONS = [
 
 const NEW_REQUEST_TYPES = [
   { value: 'attendance_regularization', label: 'Attendance Regularization' },
+  { value: 'comp_off', label: 'Comp-Off (worked on a day off)' },
   { value: 'document_request', label: 'Document / Letter Request' },
   { value: 'general_service', label: 'General HR Helpdesk / Service' },
 ];
@@ -81,7 +86,7 @@ export function EssRequestsPage() {
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [requestType, setRequestType] = useState<
-    'attendance_regularization' | 'document_request' | 'general_service'
+    'attendance_regularization' | 'comp_off' | 'document_request' | 'general_service'
   >('attendance_regularization');
   const [documentPreset, setDocumentPreset] = useState('bonafide');
   const [subject, setSubject] = useState('');
@@ -92,6 +97,22 @@ export function EssRequestsPage() {
   const [regCheckIn, setRegCheckIn] = useState('09:00');
   const [regCheckOut, setRegCheckOut] = useState('18:00');
   const [regReason, setRegReason] = useState('');
+
+  // Comp-off claim fields
+  const [coWorkDate, setCoWorkDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [coDays, setCoDays] = useState('1');
+  const [coReason, setCoReason] = useState('');
+  const [coEligibility, setCoEligibility] = useState<EssCompOffEligibility | null>(null);
+  const [coChecking, setCoChecking] = useState(false);
+
+  // Claims waiting on me as a manager
+  const [approvals, setApprovals] = useState<EssCompOffClaim[]>([]);
+  const [decision, setDecision] = useState<{
+    claim: EssCompOffClaim;
+    decision: 'approved' | 'rejected';
+  } | null>(null);
+  const [decisionNotes, setDecisionNotes] = useState('');
+  const [deciding, setDeciding] = useState(false);
 
   // Selected & Cancel
   const [selectedRequest, setSelectedRequest] = useState<EssRequest | null>(null);
@@ -104,6 +125,8 @@ export function EssRequestsPage() {
     try {
       const data = await essProfileApi.getRequests();
       setRequests(data.requests);
+      // Only managers have anything here; for everyone else it is simply empty.
+      setApprovals(await essAttendanceApi.getCompOffApprovals().catch(() => []));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load requests');
     } finally {
@@ -114,6 +137,36 @@ export function EssRequestsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Tell the employee straight away whether the day they pick can earn comp-off.
+  useEffect(() => {
+    if (!createOpen || requestType !== 'comp_off' || !coWorkDate) return;
+    let stale = false;
+    setCoChecking(true);
+    essAttendanceApi
+      .getCompOffEligibility(coWorkDate)
+      .then((result) => {
+        if (stale) return;
+        setCoEligibility(result);
+        if (result.isEligible && Number(coDays) > result.eligibleCreditDays) {
+          setCoDays(String(result.eligibleCreditDays));
+        }
+      })
+      .catch((err: unknown) => {
+        if (stale) return;
+        setCoEligibility({
+          isEligible: false,
+          eligibleCreditDays: 0,
+          reason: err instanceof Error ? err.message : 'Could not check this day',
+        });
+      })
+      .finally(() => {
+        if (!stale) setCoChecking(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [createOpen, requestType, coWorkDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreateRequest = async () => {
     setCreateLoading(true);
@@ -142,6 +195,24 @@ export function EssRequestsPage() {
         return;
       }
 
+      if (requestType === 'comp_off') {
+        if (!coWorkDate || !coReason.trim()) {
+          setCreateError('The day you worked and a reason are required for a comp-off claim.');
+          setCreateLoading(false);
+          return;
+        }
+        await essAttendanceApi.submitCompOff({
+          workDate: coWorkDate,
+          requestedCreditDays: Number(coDays),
+          reason: coReason.trim(),
+        });
+        toast.success('Comp-off claim submitted. Your manager will review it.');
+        setCreateOpen(false);
+        setCoReason('');
+        await load();
+        return;
+      }
+
       const finalSubject =
         subject.trim() ||
         (requestType === 'document_request'
@@ -165,6 +236,29 @@ export function EssRequestsPage() {
       setCreateError(err instanceof Error ? err.message : 'Failed to create request');
     } finally {
       setCreateLoading(false);
+    }
+  };
+
+  const handleDecision = async () => {
+    if (!decision) return;
+    setDeciding(true);
+    try {
+      await essAttendanceApi.decideCompOff(decision.claim.id, {
+        decision: decision.decision,
+        reviewNotes: decisionNotes.trim() || undefined,
+      });
+      toast.success(
+        decision.decision === 'approved'
+          ? `Comp-off approved for ${decision.claim.employeeName}.`
+          : `Comp-off rejected for ${decision.claim.employeeName}.`,
+      );
+      setDecision(null);
+      setDecisionNotes('');
+      await load();
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Could not record the decision');
+    } finally {
+      setDeciding(false);
     }
   };
 
@@ -262,6 +356,58 @@ export function EssRequestsPage() {
           </Card>
         </Grid>
       </Section>
+
+      {/* ── Team comp-off approvals (managers only) ─────────────── */}
+      {approvals.length > 0 && (
+        <Section title="Team Comp-Off Approvals">
+          <Card>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Employee</TableHeaderCell>
+                  <TableHeaderCell>Day worked</TableHeaderCell>
+                  <TableHeaderCell>Days</TableHeaderCell>
+                  <TableHeaderCell>Reason</TableHeaderCell>
+                  <TableHeaderCell>Actions</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {approvals.map((claim) => (
+                  <TableRow key={claim.id}>
+                    <TableCell>
+                      <Stack gap="xs">
+                        <strong>{claim.employeeName}</strong>
+                        <span>{claim.employeeCode}</span>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>{claim.workDate}</TableCell>
+                    <TableCell>{claim.requestedCreditDays}</TableCell>
+                    <TableCell>{claim.reason}</TableCell>
+                    <TableCell>
+                      <Inline gap="sm">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => setDecision({ claim, decision: 'approved' })}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setDecision({ claim, decision: 'rejected' })}
+                        >
+                          Reject
+                        </Button>
+                      </Inline>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+        </Section>
+      )}
 
       {/* ── Requests Table ────────────────────────────────────────── */}
       <Section title="Request Ledger">
@@ -413,7 +559,10 @@ export function EssRequestsPage() {
                 onChange={(e) =>
                   setRequestType(
                     e.target.value as
-                      'attendance_regularization' | 'document_request' | 'general_service',
+                      | 'attendance_regularization'
+                      | 'comp_off'
+                      | 'document_request'
+                      | 'general_service',
                   )
                 }
                 options={NEW_REQUEST_TYPES}
@@ -445,6 +594,45 @@ export function EssRequestsPage() {
                     placeholder="e.g., Biometric device unread, official field duty, unexpected client meeting"
                     value={regReason}
                     onChange={(e) => setRegReason(e.target.value)}
+                  />
+                </>
+              )}
+
+              {requestType === 'comp_off' && (
+                <>
+                  <LocaleDatePicker
+                    label="Day you worked"
+                    value={coWorkDate}
+                    onChange={(val) => setCoWorkDate(val)}
+                  />
+                  {coEligibility && !coChecking && (
+                    <Alert
+                      variant={coEligibility.isEligible ? 'success' : 'warning'}
+                      title={
+                        coEligibility.isEligible
+                          ? `You can claim up to ${coEligibility.eligibleCreditDays} day(s) for this day`
+                          : 'This day is not eligible for comp-off'
+                      }
+                    >
+                      {coEligibility.isEligible
+                        ? 'Your manager approves the claim before the days are added to your balance.'
+                        : (coEligibility.reason ?? 'The comp-off policy is not met for this day.')}
+                    </Alert>
+                  )}
+                  <Select
+                    label="Days to claim"
+                    value={coDays}
+                    onChange={(e) => setCoDays(e.target.value)}
+                    options={[
+                      { value: '0.5', label: 'Half day (0.5)' },
+                      { value: '1', label: 'Full day (1)' },
+                    ]}
+                  />
+                  <Input
+                    label="Reason"
+                    placeholder="e.g., Worked Saturday to support the production release"
+                    value={coReason}
+                    onChange={(e) => setCoReason(e.target.value)}
                   />
                 </>
               )}
@@ -492,6 +680,42 @@ export function EssRequestsPage() {
           </FormSection>
         </Stack>
       </Modal>
+
+      {/* ── Comp-off decision modal ──────────────────────────────── */}
+      {decision && (
+        <Modal
+          isOpen={true}
+          title={decision.decision === 'approved' ? 'Approve comp-off' : 'Reject comp-off'}
+          onClose={() => setDecision(null)}
+          footer={
+            <Inline gap="sm" justify="end">
+              <Button variant="secondary" onClick={() => setDecision(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant={decision.decision === 'approved' ? 'primary' : 'danger'}
+                onClick={handleDecision}
+                loading={deciding}
+                disabled={decision.decision === 'rejected' && !decisionNotes.trim()}
+              >
+                {decision.decision === 'approved' ? 'Approve' : 'Reject'}
+              </Button>
+            </Inline>
+          }
+        >
+          <Stack gap="md">
+            <span>
+              {decision.claim.employeeName} worked on <strong>{decision.claim.workDate}</strong> and
+              is claiming <strong>{decision.claim.requestedCreditDays} day(s)</strong>.
+            </span>
+            <Input
+              label={decision.decision === 'rejected' ? 'Reason (required)' : 'Note (optional)'}
+              value={decisionNotes}
+              onChange={(e) => setDecisionNotes(e.target.value)}
+            />
+          </Stack>
+        </Modal>
+      )}
 
       {/* ── Detail Modal ─────────────────────────────────────────── */}
       {selectedRequest && (
