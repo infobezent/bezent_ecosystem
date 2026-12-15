@@ -173,7 +173,7 @@ export class EmployeeActionController {
         companyId,
         requireActionId(req),
         req.body,
-        UNAUTHENTICATED_ACTOR,
+        resolveActorId(req),
       );
       res.json({ data: approved });
     } catch (err) {
