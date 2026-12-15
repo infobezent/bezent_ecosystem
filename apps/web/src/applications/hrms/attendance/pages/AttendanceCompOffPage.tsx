@@ -62,7 +62,7 @@ import {
   fetchCompOffOverview,
   fetchCompOffRequests,
   fetchCompOffRequestDetail,
-  createCompOffRequest,
+  grantCompOff,
   decideCompOffRequest,
   fetchCompOffEntitlements,
   reverseCompOffEntitlement,
@@ -709,13 +709,14 @@ export function AttendanceCompOffPage() {
     try {
       setGrantSubmitting(true);
       setGrantValidationError(null);
-      await createCompOffRequest({
+      await grantCompOff({
         employeeId: grantEmployeeId.trim(),
         workDate: grantWorkDate,
-        requestedCreditDays: grantDays,
+        days: grantDays,
         reason: grantReason.trim(),
+        validUntil: grantValidUntil,
       });
-      toast.success(`Comp-off claim submitted for ${grantEmployeeId.trim()}. It needs approval.`);
+      toast.success(`${grantDays} day(s) of comp-off added for ${grantEmployeeId.trim()}.`);
       setGrantModalOpen(false);
       loadData();
     } catch (err: unknown) {

@@ -124,6 +124,30 @@ export class AttendanceCompOffController {
     }
   };
 
+  grantCompOff = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const actorUserId = req.user?.id ?? 'usr_anonymous';
+      const actorRole = req.user?.memberships?.[0]?.role ?? 'hr_manager';
+      const data = await this.service.grantManually(
+        tenantId,
+        companyId,
+        {
+          employeeId: req.body.employeeId,
+          workDate: req.body.workDate,
+          days: Number(req.body.days),
+          reason: req.body.reason,
+          validUntil: req.body.validUntil || undefined,
+        },
+        actorUserId,
+        actorRole,
+      );
+      res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getRequestDetail = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { tenantId, companyId } = req.companyContext!;
