@@ -1,6 +1,5 @@
 import { formatBalance } from '../../leave/components/leaveDisplay';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Alert,
   Badge,
@@ -30,12 +29,18 @@ import {
 } from '../api/essLeaveApi';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
+import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
 import { LeaveDetailsModal } from '../components/leave/LeaveDetailsModal';
 import { LeaveKpiStrip } from '../components/leave/LeaveKpiStrip';
 import { LeaveLedgerModal } from '../components/leave/LeaveLedgerModal';
 import { MyLeaveRequestsSection } from '../components/leave/MyLeaveRequestsSection';
 import { UpcomingLeavesCard } from '../components/leave/UpcomingLeavesCard';
-import { formatRangeLabel, type LeaveWorkspace } from '../components/leave/leaveUtils';
+import {
+  countLeaveTaken,
+  formatRangeLabel,
+  todayIsoDate,
+  type LeaveWorkspace,
+} from '../components/leave/leaveUtils';
 
 export interface EssLeavePageProps {
   initialWorkspace?: LeaveWorkspace | null;
@@ -186,23 +191,27 @@ export function EssLeavePage({
         .toFixed(1),
     );
 
-    const leaveTaken = Number(balances.reduce((sum, b) => sum + (b.usedDays ?? 0), 0).toFixed(1));
-
     const pendingRequests = requests.filter((r) => r.status === 'pending').length;
 
-    const approvedLeaves = Number(
-      requests
-        .filter(
-          (r) =>
-            (r.status === 'approved' || r.status === 'cancellation_pending') &&
-            (!workspace?.cycle ||
-              (r.startDate >= workspace.cycle.start && r.startDate <= workspace.cycle.end)),
-        )
-        .reduce((sum, r) => sum + (r.totalDays ?? 0), 0)
-        .toFixed(1),
+    const approved = requests.filter(
+      (r) =>
+        (r.status === 'approved' || r.status === 'cancellation_pending') &&
+        (!workspace?.cycle ||
+          (r.startDate >= workspace.cycle.start && r.startDate <= workspace.cycle.end)),
     );
 
-    return { availableBalance, leaveTaken, pendingRequests, approvedLeaves };
+    return {
+      availableBalance,
+      leaveTaken: countLeaveTaken(
+        balances,
+        approved,
+        todayIsoDate(),
+        workspace?.holidays,
+        workspace?.workingDays,
+      ),
+      pendingRequests,
+      approvedLeaves: approved.length,
+    };
   }, [workspace]);
 
   if (loading) {
@@ -240,18 +249,7 @@ export function EssLeavePage({
           </div>
 
           <div className="ess-leave-header-actions">
-            <nav className="ess-leave-view-switch" aria-label="Leave views">
-              <Link
-                to="/ess/leave"
-                className="ess-leave-view-link ess-leave-view-link--active"
-                aria-current="page"
-              >
-                My Leave
-              </Link>
-              <Link to="/ess/leave/calendar" className="ess-leave-view-link">
-                Leave Calendar
-              </Link>
-            </nav>
+            <EssLeaveViewSwitch active="my" />
 
             {workspace.cycle?.label && (
               <span className="ess-leave-cycle-pill">{workspace.cycle.label}</span>
@@ -384,6 +382,7 @@ export function EssLeavePage({
       <ApplyLeaveDrawer
         isOpen={applyOpen}
         onClose={() => setApplyOpen(false)}
+        cycle={workspace.cycle}
         balances={workspace.balances}
         existingRequests={workspace.requests}
         precision={workspace.balancePrecision}
@@ -433,7 +432,10 @@ export function EssLeavePage({
               </strong>{' '}
               ({confirmCancelRequest.totalDays} day(s))?
             </span>
-            <span>Your leave balance will be restored automatically.</span>
+            {/* Loss of Pay has no balance to give back. */}
+            {workspace?.balances.some(
+              (b) => b.leaveTypeCode === confirmCancelRequest.leaveTypeCode && b.isTracked,
+            ) && <span>Your leave balance will be restored automatically.</span>}
           </Stack>
         </Modal>
       )}

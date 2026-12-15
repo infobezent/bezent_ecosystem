@@ -239,21 +239,25 @@ describe.skipIf(!isDatabaseConfigured)(
 
     // ── Team scope (data-scope, not a permission key) ───────────────────────
     it('daily log: manager sees only direct reports; HR sees the whole company', async () => {
-      const managerRes = await request(app)
-        .get('/api/v1/hrms/attendance/daily-log')
-        .query({ date: '2026-11-01', limit: 100 })
-        .set(managerHeaders);
-      expect(managerRes.status).toBe(200);
-      const managerIds = managerRes.body.data.map((row: { employeeId: string }) => row.employeeId);
+      // The list is paged at 100, so a company with more employees than that needs every page.
+      const idsFor = async (headers: Record<string, string>) => {
+        const ids: string[] = [];
+        for (let page = 1; ; page++) {
+          const res = await request(app)
+            .get('/api/v1/hrms/attendance/daily-log')
+            .query({ date: '2026-11-01', limit: 100, page })
+            .set(headers);
+          expect(res.status).toBe(200);
+          ids.push(...res.body.data.map((row: { employeeId: string }) => row.employeeId));
+          if (res.body.data.length < 100) return ids;
+        }
+      };
+
+      const managerIds = await idsFor(managerHeaders);
       expect(managerIds).toContain(directReportId);
       expect(managerIds).not.toContain(otherEmployeeId);
 
-      const hrRes = await request(app)
-        .get('/api/v1/hrms/attendance/daily-log')
-        .query({ date: '2026-11-01', limit: 100 })
-        .set(hrHeaders);
-      expect(hrRes.status).toBe(200);
-      const hrIds = hrRes.body.data.map((row: { employeeId: string }) => row.employeeId);
+      const hrIds = await idsFor(hrHeaders);
       expect(hrIds).toContain(directReportId);
       expect(hrIds).toContain(otherEmployeeId);
     });

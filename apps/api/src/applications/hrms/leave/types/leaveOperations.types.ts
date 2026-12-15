@@ -102,6 +102,7 @@ export interface LeaveRequestDetail {
 
 /** A request row used by the overview aggregations. */
 export interface OperationsLeaveRow {
+  teamCalendarVisibility?: 'leave_type' | 'generic_leave' | 'none';
   requestId: string;
   employeeId: string;
   employeeName: string;

@@ -31,6 +31,7 @@ import { useToast } from '../../../../platform/toast';
 import {
   fetchLeaveGeneralSettings,
   updateLeaveGeneralSettings,
+  cancelScheduledLeaveSettings,
   fetchLeaveSettingsVersions,
 } from './api/leaveSettingsApi';
 import type {
@@ -102,6 +103,8 @@ export function GeneralSettingsTab({
   const [changeReason, setChangeReason] = useState<string>('');
   const [effectiveFrom, setEffectiveFrom] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
+  const [scheduledFrom, setScheduledFrom] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
   const loadData = async () => {
@@ -113,8 +116,16 @@ export function GeneralSettingsTab({
         fetchLeaveSettingsVersions(),
       ]);
 
-      const s = settingsRes.settings;
+      // While a change is waiting for its date, the form edits that change, not what is in force.
+      const waiting =
+        settingsRes.hasScheduledFutureVersion && settingsRes.latestPublishedVersion
+          ? settingsRes.latestPublishedVersion
+          : null;
+      const s = waiting
+        ? { ...settingsRes.settings, ...waiting.settingsPayload }
+        : settingsRes.settings;
       setServerSettings(s);
+      setScheduledFrom(waiting ? waiting.effectiveFrom : null);
       setActiveVersion(settingsRes.activeVersion);
       setLatestPublished(settingsRes.latestPublishedVersion);
       setHasScheduled(settingsRes.hasScheduledFutureVersion);
@@ -272,10 +283,25 @@ export function GeneralSettingsTab({
     if (hasFormErrors) return;
     setModalError(null);
     setChangeReason('');
-    const now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    setEffectiveFrom(now.toISOString().slice(0, 16));
+    // Editing a waiting change keeps its date unless HR picks another.
+    const start = scheduledFrom ? new Date(scheduledFrom) : new Date();
+    start.setMinutes(start.getMinutes() - start.getTimezoneOffset());
+    setEffectiveFrom(start.toISOString().slice(0, 16));
     setIsModalOpen(true);
+  };
+
+  const handleCancelScheduled = async () => {
+    if (cancelling) return;
+    try {
+      setCancelling(true);
+      await cancelScheduledLeaveSettings();
+      toast.success('Scheduled settings change cancelled.');
+      await loadData();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to cancel the scheduled change');
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const handleConfirmSave = async () => {
@@ -372,7 +398,18 @@ export function GeneralSettingsTab({
         <Alert variant="info">
           Scheduled Version {latestPublished.versionNumber} takes effect on{' '}
           {new Date(latestPublished.effectiveFrom).toLocaleDateString()}. Calculations currently
-          follow Version {activeVersion?.versionNumber ?? 1}.
+          follow Version {activeVersion?.versionNumber ?? 1}. The form below shows the scheduled
+          change; saving replaces it.{' '}
+          <Button
+            id="leave-cancel-scheduled"
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={handleCancelScheduled}
+            loading={cancelling}
+          >
+            Cancel scheduled change
+          </Button>
         </Alert>
       )}
 

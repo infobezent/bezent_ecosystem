@@ -69,6 +69,7 @@ const register: BalanceRegister = {
   leaveTypes: [
     { id: 't1', name: 'Casual Leave', code: 'CL', colorToken: 'info' },
     { id: 't2', name: 'Sick Leave', code: 'SL', colorToken: 'info' },
+    { id: 't3', name: 'Unheld Leave', code: 'UNHELD', colorToken: 'info' },
   ],
   rows: [
     {
@@ -80,6 +81,20 @@ const register: BalanceRegister = {
           used: 7,
           pending: 0,
           available: -1,
+          carriedForward: 0,
+          carryForwardExpiresOn: null,
+        },
+      },
+    },
+    {
+      employee: { ...employee, id: 'e2' },
+      balances: {
+        t2: {
+          balanceId: 'b2',
+          entitled: 12,
+          used: 0,
+          pending: 0,
+          available: 12,
           carriedForward: 0,
           carryForwardExpiresOn: null,
         },
@@ -159,6 +174,8 @@ describe('Leave Operations pages (P2)', () => {
     expect(html).toContain('Leave year 2026');
     expect(html).toMatch(/-1(<!-- -->)? \/ (<!-- -->)?6/);
     expect(html).toContain('No balance yet this leave year');
+    // No one on the page holds a balance for this type, so it gets no column.
+    expect(html).not.toContain('UNHELD');
     expect(html).toContain('Negative Balances');
     expect(html).toContain('>Ledger<');
   });

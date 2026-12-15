@@ -110,6 +110,8 @@ export interface ScheduleBreakdownItem {
   holidayCode: string | null;
   chargedDays: number;
   exclusionReasons: string[];
+  /** Set when charged only because of this adjoining request; refunded if that one falls through. */
+  sandwichWith?: string;
 }
 
 export interface DurationResult {

@@ -138,6 +138,22 @@ function toPerson(row: OperationsLeaveRow): LeaveOverviewPerson {
   };
 }
 
+/** First day after the leave that the employee is due at work (same day after a first half). */
+export function nextWorkingDay(
+  leave: { endDate: string; session: string | null },
+  workingDays: string[],
+  holidays: Set<string>,
+): string {
+  if (leave.session === 'first_half') return leave.endDate;
+  let date = addDays(leave.endDate, 1);
+  for (let i = 0; i < 31; i++) {
+    const offDay = workingDays.length > 0 && !workingDays.includes(weekdayName(date));
+    if (!offDay && !holidays.has(date)) break;
+    date = addDays(date, 1);
+  }
+  return date;
+}
+
 /** Days a request charges inside [from, to], from its sealed per-day breakdown. */
 function chargedDaysWithin(row: OperationsLeaveRow, from: string, to: string): number {
   if (row.breakdown.length === 0) {
@@ -158,6 +174,8 @@ export class LeaveOperationsService {
       | 'cancelPendingRequest'
       | 'cancelApprovedRequest'
       | 'findLockedPeriodOverlapping'
+      | 'getWorkingDays'
+      | 'getCompanyWorkingDays'
     > = leaveRepository,
     private readonly leave: Pick<
       LeaveService,
@@ -257,13 +275,34 @@ export class LeaveOperationsService {
     ]);
 
     // Half-day sessions still count as out; the session is shown alongside.
+    const holidayDates = new Set(
+      (calendar?.holidays ?? []).filter((h) => h.type !== 'optional').map((h) => h.date),
+    );
+    const returnDates = new Map<string, string>();
+    await Promise.all(
+      [...outTodayRows, ...upcomingRows].map(async (r) => {
+        const schedule = await this.leaveRepo.getWorkingDays?.(
+          tenantId,
+          companyId,
+          r.employeeId,
+          r.endDate,
+        );
+        const working = (schedule?.workingDays ?? []).map((d) => d.toLowerCase());
+        returnDates.set(r.requestId, nextWorkingDay(r, working, holidayDates));
+      }),
+    );
+    const person = (r: OperationsLeaveRow) => ({
+      ...toPerson(r),
+      returnsOn: returnDates.get(r.requestId) ?? addDays(r.endDate, 1),
+    });
+
     const outToday = outTodayRows
       .filter((r) => {
         const day = r.breakdown.find((d) => d.date === date);
         return day ? day.chargedDays > 0 : true;
       })
-      .map(toPerson);
-    const upcoming = upcomingRows.filter((r) => r.startDate > date).map(toPerson);
+      .map(person);
+    const upcoming = upcomingRows.filter((r) => r.startDate > date).map(person);
     const weekEnd = addDays(date, 7);
     const upcomingWeek = new Set(
       upcoming.filter((p) => p.startDate <= weekEnd).map((p) => p.employeeId),
@@ -626,6 +665,9 @@ export class LeaveOperationsService {
       this.restrictions.listActive(tenantId, companyId),
     ]);
 
+    const companyDays = (
+      (await this.leaveRepo.getCompanyWorkingDays?.(tenantId, companyId)) ?? []
+    ).map((d) => d.toLowerCase());
     const holidayByDate = new Map<string, { name: string; type: string }>();
     for (const h of [...(startCalendar?.holidays ?? []), ...(endCalendar?.holidays ?? [])]) {
       holidayByDate.set(h.date, { name: h.name, type: h.type });
@@ -669,7 +711,9 @@ export class LeaveOperationsService {
       const weekday = weekdayName(date);
       return {
         date,
-        isWeekend: weekday === 'saturday' || weekday === 'sunday',
+        isWeekend: companyDays.length
+          ? !companyDays.includes(weekday)
+          : weekday === 'saturday' || weekday === 'sunday',
         holiday: holidayByDate.get(date) ?? null,
         out,
         pending: pendingIds.size,
@@ -681,13 +725,26 @@ export class LeaveOperationsService {
       };
     });
 
+    // Outside HR, each leave type decides what colleagues see. Hidden leave still counts above.
+    const visibility = new Map(rows.map((r) => [r.requestId, r.teamCalendarVisibility]));
+    const visible =
+      viewer.scope.kind === 'company'
+        ? entries
+        : entries
+            .filter((e) => visibility.get(e.requestId) !== 'none')
+            .map((e) =>
+              visibility.get(e.requestId) === 'leave_type'
+                ? e
+                : { ...e, leaveTypeName: 'Leave', leaveTypeCode: 'L', colorToken: 'neutral' },
+            );
+
     return {
       from,
       to,
       scope: viewer.scope.kind,
       workforce,
       employees: people.items,
-      entries,
+      entries: visible,
       days,
     };
   }

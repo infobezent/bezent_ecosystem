@@ -119,6 +119,7 @@ export class LeaveOperationsRepository {
         leaveTypeName: leaveTypes.name,
         leaveTypeCode: leaveTypes.code,
         colorToken: leaveTypes.colorToken,
+        teamCalendarVisibility: leaveTypes.teamCalendarVisibility,
         payrollImpact: leaveTypes.payrollImpact,
         startDate: employeeLeaveRequests.startDate,
         endDate: employeeLeaveRequests.endDate,

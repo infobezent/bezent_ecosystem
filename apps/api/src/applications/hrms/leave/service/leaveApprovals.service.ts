@@ -86,6 +86,11 @@ export class LeaveApprovalsService {
     return Promise.all(rows.map((w) => this.toView(w)));
   }
 
+  /** Active roles that can be picked as an approver. */
+  async listRoleOptions(tenantId: string, companyId: string) {
+    return this.repo.listRoleOptions(tenantId, companyId);
+  }
+
   async getWorkflow(tenantId: string, companyId: string, id: string): Promise<WorkflowView> {
     return this.toView(await this.requireWorkflow(tenantId, companyId, id));
   }
@@ -239,13 +244,22 @@ export class LeaveApprovalsService {
         ? ((await this.repo.getEmployeeIdsForRole?.(tenantId, companyId, first.approverRoleId)) ??
           [])
         : [];
+    // Nobody can be reached for this step: tell HR so the request does not sit unseen.
+    const unassigned = first !== undefined && approverIds.length === 0;
+    const recipients = unassigned
+      ? ((await this.repo.getHrEmployeeIds?.(tenantId, companyId)) ?? []).filter(
+          (id) => id !== employee.id,
+        )
+      : approverIds;
     return {
       steps: plan.steps.map((s) => ({ ...s, purpose: 'approval' as const })),
       autoApprove: plan.autoApprove,
-      notifications: approverIds.map((employeeId) => ({
+      notifications: recipients.map((employeeId) => ({
         employeeId,
-        title: 'Leave approval required',
-        message: `A leave request of ${totalDays} day(s) is awaiting your approval.`,
+        title: unassigned ? 'Leave request has no approver' : 'Leave approval required',
+        message: unassigned
+          ? `A leave request of ${totalDays} day(s) has no assigned approver. Please review it in Leave Approvals.`
+          : `A leave request of ${totalDays} day(s) is awaiting your approval.`,
         type: 'action_required' as const,
         link: '/ess/leave',
       })),
@@ -409,6 +423,10 @@ export class LeaveApprovalsService {
       },
       notifications: (o) => this.decisionNotifications(o),
     });
+    // A named next approver is told inside the decision; role or unassigned steps are told here.
+    if (outcome.nextStep && !outcome.nextStep.approverEmployeeId) {
+      await this.alertPending(tenantId, companyId, request.id, false);
+    }
     await this.logAudit(
       actor.userId,
       `leave_request_${decision}`,
@@ -503,10 +521,12 @@ export class LeaveApprovalsService {
           });
           autoApproved++;
         } else if (step.onSlaBreach === 'escalate_to_next') {
-          await this.leaveRepo.escalate(step.id, now, slaDueAtFor);
+          const { escalatedTo } = await this.leaveRepo.escalate(step.id, now, slaDueAtFor);
+          await this.alertPending(step.tenantId, step.companyId, request.id, escalatedTo === null);
           escalated++;
         } else {
           await this.leaveRepo.markSlaBreached(step.id, now);
+          await this.alertPending(step.tenantId, step.companyId, request.id, true);
           notified++;
         }
       } catch (err) {
@@ -518,6 +538,48 @@ export class LeaveApprovalsService {
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
+
+  /**
+   * Tells whoever can act on the pending step. HR is added when the step is overdue, and stands in
+   * when it has no assignee.
+   */
+  async alertPending(
+    tenantId: string,
+    companyId: string,
+    requestId: string,
+    overdue: boolean,
+  ): Promise<void> {
+    try {
+      const step = (await this.repo.getSteps(requestId)).find((s) => s.action === 'pending');
+      if (!step) return;
+      const assignees = step.approverEmployeeId
+        ? [step.approverEmployeeId]
+        : step.approverRoleId
+          ? ((await this.repo.getEmployeeIdsForRole?.(tenantId, companyId, step.approverRoleId)) ??
+            [])
+          : [];
+      const hr =
+        overdue || assignees.length === 0
+          ? ((await this.repo.getHrEmployeeIds?.(tenantId, companyId)) ?? [])
+          : [];
+      await this.repo.notify?.(
+        tenantId,
+        companyId,
+        [...new Set([...assignees, ...hr])].map((employeeId) => ({
+          employeeId,
+          title: overdue ? 'Leave approval overdue' : 'Leave approval required',
+          message: overdue
+            ? 'A leave request has passed its approval time limit and is still pending.'
+            : 'A leave request is awaiting your approval.',
+          type: 'action_required' as const,
+          link: '/ess/leave',
+        })),
+      );
+    } catch (err) {
+      // The decision or escalation already happened; a lost alert must not undo it.
+      console.error('[leave] approval alert failed:', err);
+    }
+  }
 
   private async validate(
     tenantId: string,

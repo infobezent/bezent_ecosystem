@@ -70,6 +70,13 @@ export const essRoutes: RouteObject[] = [
         element: lazyRoute(() => import('../pages/EssLeaveCalendarPage'), 'EssLeaveCalendarPage'),
       },
       {
+        path: 'leave/team',
+        element: lazyRoute(
+          () => import('../pages/EssTeamLeaveCalendarPage'),
+          'EssTeamLeaveCalendarPage',
+        ),
+      },
+      {
         path: 'timesheets',
         element: lazyRoute(() => import('../pages/EssTimesheetsPage'), 'EssTimesheetsPage'),
       },

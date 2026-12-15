@@ -3,6 +3,7 @@ import {
   LeaveRepository,
   leaveRepository,
   type LeaveEmployeeProfile,
+  type ReservationInput,
 } from '../repository/leave.repository.js';
 import { LeaveTypesRepository, leaveTypesRepository } from '../repository/leaveTypes.repository.js';
 import {
@@ -81,12 +82,77 @@ export interface LeavePreview {
   availableDays: number | null;
   negativeAllowance: number;
   documentRequired: boolean;
+  /** Whether these days are paid, so the form can warn before unpaid leave is submitted. */
+  payrollImpact: string;
   warnings: string[];
 }
 
 const reject = (code: string, message: string): never => {
   throw new BadRequestError(message, code);
 };
+
+/**
+ * Sandwich rule across requests: non-working days lying between this leave and an adjoining full-day
+ * leave of the same type are charged to this one, as they would be had both been booked together.
+ */
+export function chargeGapsToNeighbours<
+  T extends {
+    totalDays: number;
+    breakdown: Array<{ date: string; chargedDays: number; exclusionReasons: string[] }>;
+  },
+>(
+  duration: T,
+  neighbours: Array<{ id?: string; startDate: string; endDate: string; session: string | null }>,
+  isNonWorkingDay: (date: string) => boolean,
+): T {
+  const charged = duration.breakdown.filter((d) => d.chargedDays > 0);
+  if (charged.length === 0) return duration;
+  const fullDay = neighbours.filter((n) => !n.session);
+  const extra: T['breakdown'] = [];
+  for (const [edge, step] of [
+    [charged[0]!.date, -1],
+    [charged[charged.length - 1]!.date, 1],
+  ] as const) {
+    const gap: string[] = [];
+    let date = addDays(edge, step);
+    while (gap.length < 31 && isNonWorkingDay(date)) {
+      gap.push(date);
+      date = addDays(date, step);
+    }
+    const adjoining = fullDay.find((n) => (step < 0 ? n.endDate : n.startDate) === date);
+    const joins = adjoining !== undefined;
+    // A neighbour may also end or begin inside the gap, having already been charged for part of it.
+    const open = gap.filter((g) => !fullDay.some((n) => n.startDate <= g && g <= n.endDate));
+    if (!joins && open.length === gap.length) continue;
+    const neighbour =
+      adjoining ?? fullDay.find((n) => gap.some((g) => n.startDate <= g && g <= n.endDate));
+    for (const g of open) {
+      const existing = duration.breakdown.find((d) => d.date === g);
+      if (existing?.chargedDays) continue;
+      extra.push({
+        ...(existing ?? {
+          ...charged[0]!,
+          date: g,
+          isWeeklyOff: true,
+          isHoliday: false,
+          holidayCode: null,
+        }),
+        date: g,
+        chargedDays: 1,
+        exclusionReasons: [],
+        ...(neighbour?.id ? { sandwichWith: neighbour.id } : {}),
+      });
+    }
+  }
+  if (extra.length === 0) return duration;
+  const byDate = new Map(duration.breakdown.map((d) => [d.date, d]));
+  for (const e of extra) byDate.set(e.date, e);
+  return {
+    ...duration,
+    totalDays: duration.totalDays + extra.length,
+    breakdown: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)),
+  };
+}
 
 /** A holiday affects the count unless the type's treatment (or calendar-day counting) counts it. */
 const holidaysExcluded = (
@@ -119,6 +185,7 @@ export class LeaveService {
       | 'resolveWorkflow'
       | 'planForRequest'
       | 'planCancellation'
+      | 'alertPending'
       | 'resolveActor'
       | 'getQueue'
       | 'decide'
@@ -147,15 +214,28 @@ export class LeaveService {
     const settings = await this.effectiveSettings(tenantId, companyId, ctx.defaultGoLive);
     const cycle = leaveCycleFor(ctx.today, settings.leaveYearCycle, settings.customYearStartDate);
 
-    const [policy, balances, requestRows, calendar] = await Promise.all([
+    const [policy, balances, requestRows, calendar, schedule] = await Promise.all([
       this.policies.resolvePolicyForEmployee(tenantId, companyId, employee, ctx.today),
       this.repo.getBalancesForCycle(tenantId, companyId, employeeId, cycle.start),
       this.repo.getRequestsWithTypes(tenantId, companyId, employeeId),
       this.holidays.resolveForEmployee(tenantId, companyId, employee.locationId, ctx.today),
+      this.repo.getWorkingDays(tenantId, companyId, employeeId, ctx.today),
     ]);
 
+    // Comp-off is earned rather than granted by a policy: it shows once days have been credited.
+    const entitlements: Array<{ leaveTypeId: string; annualQuota: string | number | null }> = [
+      ...(policy?.entitlements ?? []),
+    ];
+    for (const b of balances) {
+      if (entitlements.some((e) => e.leaveTypeId === b.leaveTypeId)) continue;
+      const earned = await this.typesRepo.findById(tenantId, companyId, b.leaveTypeId);
+      if (earned?.category === 'compensatory') {
+        entitlements.push({ leaveTypeId: b.leaveTypeId, annualQuota: null });
+      }
+    }
+
     const summaries: LeaveBalanceSummary[] = [];
-    for (const ent of policy?.entitlements ?? []) {
+    for (const ent of entitlements) {
       const type = await this.typesRepo.findById(tenantId, companyId, ent.leaveTypeId);
       if (!type || !type.isActive || (!type.visibleToEmployee && !options.includeHidden)) continue;
       const balance = balances.find((b) => b.leaveTypeId === type.id);
@@ -172,7 +252,7 @@ export class LeaveService {
                 companyId,
                 employee,
                 type,
-                ent.annualQuota,
+                ent.annualQuota as never,
                 cycle,
                 ctx.today,
               )) ?? 0);
@@ -219,6 +299,7 @@ export class LeaveService {
           type: h.type,
         };
       }),
+      workingDays: (schedule?.workingDays ?? []).map((d) => d.toLowerCase()),
       holidayCalendarMissing: !calendar,
       optionalHolidayQuota: calendar?.optionalHolidayQuota ?? 0,
     };
@@ -318,7 +399,8 @@ export class LeaveService {
     if (!policy)
       reject('LEAVE_NO_POLICY', 'No leave policy is assigned to you. Please contact HR.');
     const entitlement = policy!.entitlements.find((e) => e.leaveTypeId === leaveType.id);
-    if (!entitlement) {
+    const isEarned = leaveType.category === 'compensatory';
+    if (!entitlement && !isEarned) {
       reject('LEAVE_TYPE_NOT_IN_POLICY', `${leaveType.name} is not part of your leave policy.`);
     }
 
@@ -400,7 +482,7 @@ export class LeaveService {
     const mandatoryHolidays = new Map(
       (calendar?.holidays ?? []).filter((h) => h.type === 'mandatory').map((h) => [h.date, h.name]),
     );
-    const duration = computeLeaveDuration({
+    let duration = computeLeaveDuration({
       startDate: input.startDate,
       endDate: input.endDate,
       dayCountingMethod: settings.dayCountingMethod,
@@ -424,13 +506,29 @@ export class LeaveService {
       await this.checkOptionalHolidays(tenantId, companyId, employeeId, calendar!, duration, cycle);
     }
 
+    if (leaveType.sandwichRuleEnabled && !input.session) {
+      const nearby = await this.repo.findActiveRequestsOfType(
+        tenantId,
+        companyId,
+        employeeId,
+        leaveType.id,
+        cycle.start,
+        cycle.end,
+      );
+      duration = chargeGapsToNeighbours(
+        duration,
+        nearby,
+        (date) => !workingDays.includes(weekdayName(date)) || mandatoryHolidays.has(date),
+      );
+    }
+
     // 7. Type limits.
     await this.checkTypeLimits(
       tenantId,
       companyId,
       employeeId,
       leaveType,
-      entitlement!.maxPerYearOverride,
+      entitlement?.maxPerYearOverride ?? null,
       input,
       duration,
       cycle,
@@ -475,17 +573,18 @@ export class LeaveService {
     // 10. Entitlement accrued so far (from the start of the request's cycle at the earliest).
     const tracked = leaveType.isTracked && !isOptionalHolidayType;
     const asOf = ctx.today > cycle.start ? ctx.today : cycle.start;
-    const entitlementTarget = tracked
-      ? await this.accrual.computeTarget(
-          tenantId,
-          companyId,
-          employee,
-          leaveType,
-          entitlement!.annualQuota,
-          cycle,
-          asOf,
-        )
-      : null;
+    const entitlementTarget =
+      tracked && entitlement
+        ? await this.accrual.computeTarget(
+            tenantId,
+            companyId,
+            employee,
+            leaveType,
+            entitlement.annualQuota,
+            cycle,
+            asOf,
+          )
+        : null;
 
     const negativeAllowance =
       leaveType.negativeBalanceEnabled && leaveType.negativeBalanceLimit !== null
@@ -508,6 +607,7 @@ export class LeaveService {
             : (entitlementTarget ?? 0),
         negativeAllowance,
         documentRequired,
+        payrollImpact: leaveType.payrollImpact,
         warnings,
       };
     }
@@ -586,6 +686,18 @@ export class LeaveService {
     // 11. Balance check under lock, persist, reserve, route.
     try {
       const created = await this.repo.createRequestWithReservation({
+        verifyUnderLock: (tx) =>
+          this.checkTypeLimits(
+            tenantId,
+            companyId,
+            employeeId,
+            leaveType,
+            entitlement?.maxPerYearOverride ?? null,
+            input,
+            duration,
+            cycle,
+            tx,
+          ),
         request: {
           tenantId,
           companyId,
@@ -679,7 +791,7 @@ export class LeaveService {
       employee,
       new Date(),
     );
-    return this.repo.cancelApprovedRequest(
+    const updated = await this.repo.cancelApprovedRequest(
       tenantId,
       companyId,
       employeeId,
@@ -697,6 +809,10 @@ export class LeaveService {
           ]
         : [],
     );
+    if (step && !step.approverEmployeeId) {
+      await this.approvals.alertPending?.(tenantId, companyId, requestId, false);
+    }
+    return updated;
   }
 
   // ── Approvals (ESS team queue and HR queue share these) ────────────────────
@@ -899,6 +1015,7 @@ export class LeaveService {
     input: Required<ApplyLeaveInput>,
     duration: { totalDays: number; breakdown: Array<{ date: string; chargedDays: number }> },
     cycle: { start: string; end: string },
+    tx?: Parameters<NonNullable<ReservationInput['verifyUnderLock']>>[0],
   ): Promise<void> {
     const days = duration.totalDays;
     const min = Number(type.minPerRequest);
@@ -933,6 +1050,7 @@ export class LeaveService {
       type.id,
       cycle.start,
       cycle.end,
+      tx,
     );
     if (ceiling !== null) {
       const usedInCycle = existing.reduce((sum, r) => sum + Number(r.totalDays), 0);

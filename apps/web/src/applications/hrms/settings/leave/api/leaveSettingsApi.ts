@@ -36,6 +36,14 @@ export async function updateLeaveGeneralSettings(dto: UpdateLeaveGeneralSettings
   }>(res, 'Failed to update leave general settings');
 }
 
+export async function cancelScheduledLeaveSettings(): Promise<void> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/leave/settings/general/scheduled`,
+    { method: 'DELETE' },
+  );
+  await handleResponse<unknown>(res, 'Failed to cancel the scheduled settings change');
+}
+
 export async function fetchLeaveSettingsVersions(): Promise<LeaveGeneralSettingsVersion[]> {
   const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/leave/settings/general/versions`);
   return handleResponse<LeaveGeneralSettingsVersion[]>(

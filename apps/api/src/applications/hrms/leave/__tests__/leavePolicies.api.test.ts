@@ -5,6 +5,7 @@ import { createApp } from '../../../../app/server/createApp.js';
 import { getDb, isDatabaseConfigured } from '../../../../db/connection.js';
 import { departments, leavePolicies } from '../../../../db/schema.js';
 import { hrmsTestHeaders } from '../../../../platform/__tests__/support/testSession.js';
+import { removeLeaveTypes } from '../../../../platform/__tests__/support/leaveTypeCleanup.js';
 
 describe.skipIf(!isDatabaseConfigured)('Leave Policies V1 API Integration Suite', () => {
   const app = createApp();
@@ -49,6 +50,7 @@ describe.skipIf(!isDatabaseConfigured)('Leave Policies V1 API Integration Suite'
     if (createdPolicyIds.length > 0) {
       await getDb().delete(leavePolicies).where(inArray(leavePolicies.id, createdPolicyIds));
     }
+    if (leaveTypeId) await removeLeaveTypes([leaveTypeId]);
   });
 
   const createPolicy = async (body: Record<string, unknown>) => {

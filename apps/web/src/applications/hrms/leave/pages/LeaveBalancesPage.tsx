@@ -146,6 +146,9 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
   };
 
   const m = data?.metrics;
+  // A column nobody on this page has a balance for would only show dashes.
+  const heldTypes = data?.leaveTypes.filter((t) => data.rows.some((r) => r.balances[t.id])) ?? [];
+  const columns = heldTypes.length > 0 ? heldTypes : (data?.leaveTypes ?? []);
   const total = data?.total ?? 0;
   const lastRow = Math.min(page * PAGE_SIZE, total);
 
@@ -308,7 +311,7 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>Employee</TableHeaderCell>
-                  {data.leaveTypes.map((t) => (
+                  {columns.map((t) => (
                     <TableHeaderCell key={t.id} title={t.name}>
                       {t.code}
                     </TableHeaderCell>
@@ -331,7 +334,7 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
                         </Stack>
                       </Inline>
                     </TableCell>
-                    {data.leaveTypes.map((t) => {
+                    {columns.map((t) => {
                       const cell = row.balances[t.id];
                       return (
                         <TableCell

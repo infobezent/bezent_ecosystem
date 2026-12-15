@@ -25,6 +25,7 @@ const settingsGuard = requireReadWrite(
 leaveAdminRouter.use('/hrms/leave/workflows', settingsGuard);
 leaveAdminRouter.get('/hrms/leave/workflows', approvals.listWorkflows);
 leaveAdminRouter.post('/hrms/leave/workflows', approvals.createWorkflow);
+leaveAdminRouter.get('/hrms/leave/workflows/role-options', approvals.listRoleOptions);
 leaveAdminRouter.get('/hrms/leave/workflows/:id', approvals.getWorkflow);
 leaveAdminRouter.put('/hrms/leave/workflows/:id', approvals.updateWorkflow);
 

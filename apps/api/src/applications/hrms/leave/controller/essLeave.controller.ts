@@ -15,6 +15,19 @@ export class EssLeaveController {
     }
   };
 
+  getTeamCalendar = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await this.service.getTeamCalendar(
+        req.employeeContext!,
+        req.query,
+        req.user?.id,
+      );
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getLeaveTransactions = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = await this.service.getLeaveTransactions(req.employeeContext!, req.query);

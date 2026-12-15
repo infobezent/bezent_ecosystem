@@ -12,9 +12,11 @@ import {
   employees,
   hrmsShiftAssignments,
   leaveRequestApprovals,
+  leaveTypes,
   type NewEmployeeAction,
   type NewEmployeeActionHistory,
 } from '../../../../db/schema.js';
+import { NOTICE_OFFSET_LEAVE_CODES } from '../../leave/repository/leaveExit.repository.js';
 import type { DbExecutor } from '../../employees/repository/employee.repository.js';
 import {
   ACTION_TYPE_CATEGORY,
@@ -187,7 +189,7 @@ export class EmployeeActionRepository {
     return Number(row?.total ?? 0);
   }
 
-  /** Unused leave days (total - used - pending) across the employee's current-year balances. */
+  /** Unused Annual Leave (total - used - pending) in the current year, usable against notice. */
   async unusedLeaveDays(tenantId: string, companyId: string, employeeId: string, today: string) {
     const rows = await getDb()
       .select({
@@ -196,8 +198,10 @@ export class EmployeeActionRepository {
         pending: employeeLeaveBalances.pendingDays,
       })
       .from(employeeLeaveBalances)
+      .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveBalances.leaveTypeId))
       .where(
         and(
+          inArray(leaveTypes.code, NOTICE_OFFSET_LEAVE_CODES),
           eq(employeeLeaveBalances.tenantId, tenantId),
           eq(employeeLeaveBalances.companyId, companyId),
           eq(employeeLeaveBalances.employeeId, employeeId),
