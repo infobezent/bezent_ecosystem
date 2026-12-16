@@ -250,6 +250,8 @@ export interface BalanceRegister {
   cycle: { start: string; end: string; label: string };
   balancePrecision: BalancePrecision;
   leaveTypes: Array<{ id: string; name: string; code: string; colorToken: string }>;
+  /** Ids of the types any employee in scope holds this cycle; drives which columns to show. */
+  heldTypeIds: string[];
   rows: BalanceRegisterRow[];
   total: number;
   page: number;

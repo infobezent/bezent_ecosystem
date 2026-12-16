@@ -121,7 +121,7 @@ export function LeaveHolidayCalendarPage({ initialData }: LeaveHolidayCalendarPa
 
         <Toolbar
           left={
-            <Inline gap="sm" align="center" wrap={false}>
+            <Inline gap="sm" align="center" wrap>
               <Select
                 aria-label="Leave year"
                 value={String(shownYear)}
@@ -143,7 +143,7 @@ export function LeaveHolidayCalendarPage({ initialData }: LeaveHolidayCalendarPa
             </Inline>
           }
           right={
-            <Inline gap="sm" align="center" wrap={false}>
+            <Inline gap="sm" align="center" wrap>
               {data?.calendar && (
                 <Badge variant="neutral">
                   {data.calendar.name} · Leave year {data.cycle.label} · Revision{' '}

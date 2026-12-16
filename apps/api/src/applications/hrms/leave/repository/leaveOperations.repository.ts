@@ -625,6 +625,28 @@ export class LeaveOperationsRepository {
       );
   }
 
+  /** Leave types held by at least one employee in scope for the cycle (not just one page). */
+  async listHeldTypeIds(
+    tenantId: string,
+    companyId: string,
+    employeeIds: string[] | null,
+    cycleStart: string,
+  ): Promise<string[]> {
+    if (employeeIds?.length === 0) return [];
+    const rows = await getDb()
+      .selectDistinct({ leaveTypeId: employeeLeaveBalances.leaveTypeId })
+      .from(employeeLeaveBalances)
+      .where(
+        and(
+          eq(employeeLeaveBalances.tenantId, tenantId),
+          eq(employeeLeaveBalances.companyId, companyId),
+          eq(employeeLeaveBalances.cycleStartDate, cycleStart),
+          employeeIds ? inArray(employeeLeaveBalances.employeeId, employeeIds) : undefined,
+        ),
+      );
+    return rows.map((r) => r.leaveTypeId);
+  }
+
   /** Employees in scope holding at least one negative balance in the cycle. */
   async listNegativeBalanceEmployeeIds(
     tenantId: string,

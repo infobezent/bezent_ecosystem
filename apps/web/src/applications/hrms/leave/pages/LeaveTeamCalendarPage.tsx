@@ -159,7 +159,7 @@ export function LeaveTeamCalendarPage({ initialData }: LeaveTeamCalendarPageProp
 
         <Toolbar
           left={
-            <Inline gap="sm" align="center" wrap={false}>
+            <Inline gap="sm" align="center" wrap>
               <Select
                 aria-label="Department"
                 value={departmentId}

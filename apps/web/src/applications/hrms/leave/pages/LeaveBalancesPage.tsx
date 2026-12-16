@@ -146,8 +146,12 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
   };
 
   const m = data?.metrics;
-  // A column nobody on this page has a balance for would only show dashes.
-  const heldTypes = data?.leaveTypes.filter((t) => data.rows.some((r) => r.balances[t.id])) ?? [];
+  // A column nobody holds a balance for would only show dashes. Prefer the server's list of
+  // held types across every page, so a type held by people on later pages still gets a column.
+  const heldTypes =
+    data?.leaveTypes.filter((t) =>
+      data.heldTypeIds ? data.heldTypeIds.includes(t.id) : data.rows.some((r) => r.balances[t.id]),
+    ) ?? [];
   const columns = heldTypes.length > 0 ? heldTypes : (data?.leaveTypes ?? []);
   const total = data?.total ?? 0;
   const lastRow = Math.min(page * PAGE_SIZE, total);
@@ -195,7 +199,7 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
 
         <Toolbar
           left={
-            <Inline gap="sm" align="center" wrap={false}>
+            <Inline gap="sm" align="center" wrap>
               <SearchInput
                 value={search}
                 placeholder="Search name or ID"
@@ -254,7 +258,7 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
           }
           right={
             data ? (
-              <Inline gap="sm" align="center" wrap={false}>
+              <Inline gap="sm" align="center" wrap>
                 <Badge variant="info">Leave year {data.cycle.label}</Badge>
                 <Badge variant="neutral">
                   {total} {total === 1 ? 'Employee' : 'Employees'}

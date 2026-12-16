@@ -386,3 +386,8 @@
 .bezent-modal .bezent-section--card {
   border-radius: var(--radius-sm, 6px) !important;
 }
+
+/* The dialog root is focusable only as a fallback focus target; it needs no ring. */
+.bezent-modal-backdrop:focus {
+  outline: none;
+}
