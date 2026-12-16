@@ -152,6 +152,14 @@ export interface LeaveRequestDetail {
   myPendingApprovalId: string | null;
 }
 
+/** A teammate who is also off during a requested range. */
+export interface TeamMemberOnLeave {
+  employeeName: string;
+  startDate: string;
+  endDate: string;
+  approved: boolean;
+}
+
 export interface ApprovalQueueItem {
   approvalId: string;
   requestId: string;
@@ -171,6 +179,7 @@ export interface ApprovalQueueItem {
   session: LeaveSession | null;
   reason: string;
   submittedAt: string;
+  teamOnLeave?: TeamMemberOnLeave[];
 }
 
 export interface ApprovalStats {

@@ -65,6 +65,7 @@ export interface EssLeaveTransactionsResponse {
 
 /** A leave approval step assigned to the signed-in employee. */
 export interface EssLeaveApprovalItem {
+  teamOnLeave?: import('../../leave/types/leaveOperations.types').TeamMemberOnLeave[];
   approvalId: string;
   requestId: string;
   level: number;
