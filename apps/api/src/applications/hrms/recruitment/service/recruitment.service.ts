@@ -6,6 +6,11 @@ import { AuditService, auditService } from '../../../../platform/audit/service/a
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { isDuplicateKeyError, normalizeEmail, normalizePhone } from './candidateNormalization.js';
 import { resumeStorageService } from './resumeStorage.service.js';
+import { recruitmentExtendedService } from './recruitmentExtended.service.js';
+import {
+  HiringNotificationService,
+  hiringNotificationService,
+} from './hiringNotifications.service.js';
 import {
   NotFoundError,
   ValidationError,
@@ -47,6 +52,7 @@ import type {
   RecruitmentStage,
   RecruitmentActivity,
   RecruitmentInterview,
+  RecruitmentSettingsRow,
 } from '../../../../db/schema.js';
 import {
   validateCreateJobRequisition,
@@ -60,13 +66,79 @@ import {
   validateRescheduleInterview,
   validateCancelInterview,
   validateRecordInterviewFeedback,
+  validateRequisitionDecision,
 } from '../validation/recruitment.schema.js';
+
+/** Reads a company's hiring settings (the defaults row is created on first use). */
+export interface HiringSettingsReader {
+  get(tenantId: string, companyId: string): Promise<RecruitmentSettingsRow>;
+}
+
+const defaultHiringSettingsReader: HiringSettingsReader = {
+  get: (tenantId, companyId) => recruitmentExtendedService.getSettings(tenantId, companyId),
+};
+
+/** Statuses in which a requisition is in front of approvers or live. */
+const REQUISITION_LIVE_STATUSES = new Set(['pending_approval', 'open', 'on_hold']);
+/** A requisition reopening from these was approved before. */
+const REQUISITION_APPROVED_BEFORE = new Set(['open', 'on_hold', 'filled']);
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function addMinutesToTime(hhmm: string, minutes: number): string | null {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
+  const total = h * 60 + m + minutes;
+  if (total >= 24 * 60) return null;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 
 export class RecruitmentService {
   constructor(
     private readonly repo: RecruitmentRepository = recruitmentRepository,
     private readonly audit: AuditService = auditService,
+    private readonly settings: HiringSettingsReader = defaultHiringSettingsReader,
+    private readonly notifier: HiringNotificationService = hiringNotificationService,
   ) {}
+
+  /**
+   * Hiring-settings rules for a requisition entering a status: opening needs approval
+   * when the company requires it (unless it was approved before), and a salary band
+   * is required before approval or opening when the company requires one.
+   */
+  private assertRequisitionPolicy(
+    settings: RecruitmentSettingsRow,
+    next: { status: string; salaryMin: unknown; salaryMax: unknown },
+    previousStatus: string | null,
+    approving = false,
+  ): void {
+    if (
+      !approving &&
+      settings.requisitionApprovalRequired &&
+      next.status === 'open' &&
+      !(previousStatus && REQUISITION_APPROVED_BEFORE.has(previousStatus))
+    ) {
+      throw new BadRequestError(
+        'Requisitions need approval before they open: submit it for approval and have an approver approve it.',
+        'REQUISITION_APPROVAL_REQUIRED',
+      );
+    }
+    const missing = (v: unknown) => v === null || v === undefined || v === '';
+    if (
+      settings.requireSalaryBandOnRequisition &&
+      REQUISITION_LIVE_STATUSES.has(next.status) &&
+      (missing(next.salaryMin) || missing(next.salaryMax))
+    ) {
+      throw new ValidationError(
+        'A salary band (minimum and maximum) is required before a requisition goes for approval or opens',
+        {
+          salaryMin: 'A salary band is required',
+          salaryMax: 'A salary band is required',
+        },
+      );
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Job Requisitions
@@ -114,8 +186,24 @@ export class RecruitmentService {
       }
     }
 
+    const settings = await this.settings.get(tenantId, companyId);
+    this.assertRequisitionPolicy(
+      settings,
+      {
+        status: validated.status ?? 'draft',
+        salaryMin: validated.salaryMin,
+        salaryMax: validated.salaryMax,
+      },
+      null,
+    );
+    const currency = validated.currency ?? settings.defaultCurrency;
+
     const id = generateSurrogateId('req');
-    const requisitionNumber = await this.repo.getNextRequisitionNumber(tenantId, companyId);
+    const requisitionNumber = await this.repo.getNextRequisitionNumber(
+      tenantId,
+      companyId,
+      settings.requisitionCodePrefix,
+    );
 
     return this.repo.transaction(async (tx) => {
       const created = await this.repo.createRequisition(
@@ -141,7 +229,7 @@ export class RecruitmentService {
           experienceMax: validated.experienceMax,
           salaryMin: validated.salaryMin !== null ? String(validated.salaryMin) : null,
           salaryMax: validated.salaryMax !== null ? String(validated.salaryMax) : null,
-          currency: validated.currency,
+          currency,
           hiringManagerId: validated.hiringManagerId,
           recruiterId: validated.recruiterId,
           priority: validated.priority,
@@ -274,6 +362,22 @@ export class RecruitmentService {
     if (validated.targetCloseDate !== undefined)
       updatePayload.targetCloseDate = validated.targetCloseDate;
 
+    const statusChanged =
+      updatePayload.status !== undefined && updatePayload.status !== existing.status;
+    const salaryChanged = validated.salaryMin !== undefined || validated.salaryMax !== undefined;
+    if (statusChanged || salaryChanged) {
+      const settings = await this.settings.get(tenantId, companyId);
+      this.assertRequisitionPolicy(
+        settings,
+        {
+          status: updatePayload.status ?? existing.status,
+          salaryMin: 'salaryMin' in updatePayload ? updatePayload.salaryMin : existing.salaryMin,
+          salaryMax: 'salaryMax' in updatePayload ? updatePayload.salaryMax : existing.salaryMax,
+        },
+        statusChanged ? existing.status : 'open',
+      );
+    }
+
     return this.repo.transaction(async (tx) => {
       const updated = await this.repo.updateRequisition(tenantId, companyId, id, updatePayload, tx);
       if (!updated) {
@@ -298,6 +402,66 @@ export class RecruitmentService {
         tx,
       );
 
+      return updated;
+    });
+  }
+
+  /** An approver's decision on a requisition pending approval: approved opens it, rejected returns it to draft. */
+  async decideRequisitionApproval(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    body: unknown,
+    actor?: RecruitmentActorContext,
+  ): Promise<JobRequisition> {
+    const { decision, comments } = validateRequisitionDecision(body);
+    const existing = await this.getRequisitionById(tenantId, companyId, id);
+    if (existing.status !== 'pending_approval') {
+      throw new BadRequestError(
+        'Only a requisition pending approval can be approved or rejected',
+        'REQUISITION_NOT_PENDING_APPROVAL',
+      );
+    }
+    const nextStatus = decision === 'approved' ? 'open' : 'draft';
+    if (nextStatus === 'open') {
+      const settings = await this.settings.get(tenantId, companyId);
+      this.assertRequisitionPolicy(
+        settings,
+        { status: 'open', salaryMin: existing.salaryMin, salaryMax: existing.salaryMax },
+        existing.status,
+        true,
+      );
+    }
+
+    return this.repo.transaction(async (tx) => {
+      const updated = await this.repo.updateRequisition(
+        tenantId,
+        companyId,
+        id,
+        { status: nextStatus },
+        tx,
+      );
+      if (!updated) {
+        throw new NotFoundError(`Job requisition with ID '${id}' not found`);
+      }
+      await this.audit.logEvent(
+        {
+          actorUserId: actor?.userId ?? null,
+          actorEmail: actor?.email ?? null,
+          action:
+            decision === 'approved' ? 'requisition_approved' : 'requisition_approval_rejected',
+          targetType: 'job_requisition',
+          targetId: id,
+          tenantId,
+          companyId,
+          metadata: {
+            requisitionNumber: existing.requisitionNumber,
+            decision,
+            comments: comments ?? null,
+          },
+        },
+        tx,
+      );
       return updated;
     });
   }
@@ -396,9 +560,11 @@ export class RecruitmentService {
     const req = await this.getRequisitionById(tenantId, companyId, posting.requisitionId);
 
     // Rule 9: "A job posting cannot be published without a valid requisition."
-    if (req.status === 'closed' || req.status === 'cancelled') {
+    // Only an open (approved, not yet filled) requisition takes applications.
+    if (req.status !== 'open') {
       throw new BadRequestError(
-        'Cannot publish a job posting for a closed or inactive requisition',
+        `Cannot publish a job posting while its requisition is '${req.status}'; the requisition must be open.`,
+        'REQUISITION_NOT_OPEN',
       );
     }
 
@@ -1305,6 +1471,7 @@ export class RecruitmentService {
     }
 
     const targetStageCode = input.stage;
+    const settings = await this.settings.get(tenantId, companyId);
 
     // The target must be one of this company's pipeline stages (listStages seeds the
     // defaults for a company that has none yet).
@@ -1339,7 +1506,7 @@ export class RecruitmentService {
       newStatus = 'hired';
       hiredAt = new Date();
     } else if (stageRecord.stageType === 'terminal_rejection') {
-      if (!input.reason) {
+      if (!input.reason && settings.requireRejectionReason) {
         throw new ValidationError('A rejection reason is required', {
           reason: 'A rejection reason is required',
         });
@@ -1350,6 +1517,26 @@ export class RecruitmentService {
     } else if (stageRecord.stageType === 'terminal_withdrawal') {
       newStatus = 'withdrawn';
       withdrawnAt = new Date();
+    }
+
+    // Moving a candidate on (not out) waits for feedback on interviews already held.
+    if (
+      settings.requireScorecardBeforeMove &&
+      newStatus !== 'rejected' &&
+      newStatus !== 'withdrawn'
+    ) {
+      const awaiting = await this.repo.countInterviewsAwaitingFeedback(
+        tenantId,
+        companyId,
+        id,
+        todayIso(),
+      );
+      if (awaiting > 0) {
+        throw new ConflictError(
+          `Submit feedback for ${awaiting} completed interview(s) before moving this candidate.`,
+          'SCORECARD_REQUIRED',
+        );
+      }
     }
 
     const activityId = generateSurrogateId('act');
@@ -1412,6 +1599,16 @@ export class RecruitmentService {
         tx,
       );
 
+      if (newStatus === 'hired') {
+        await this.repo.syncRequisitionFill(
+          tenantId,
+          companyId,
+          app.requisitionId,
+          settings.autoCloseFilledRequisition,
+          tx,
+        );
+      }
+
       return updated!;
     });
   }
@@ -1432,8 +1629,12 @@ export class RecruitmentService {
       throw new BadRequestError(`Cannot reject a ${app.status} application`);
     }
 
-    if (!input.reason || !input.reason.trim()) {
-      throw new ValidationError('Rejection reason is required');
+    const reason = input.reason?.trim() || null;
+    const settings = await this.settings.get(tenantId, companyId);
+    if (!reason && settings.requireRejectionReason) {
+      throw new ValidationError('Rejection reason is required', {
+        reason: 'A rejection reason is required',
+      });
     }
 
     const stageRecord = await this.repo.getStageByCode(tenantId, companyId, 'rejected');
@@ -1448,7 +1649,7 @@ export class RecruitmentService {
           stage: 'rejected',
           currentStageId: stageRecord?.id ?? null,
           status: 'rejected',
-          rejectionReason: input.reason.trim(),
+          rejectionReason: reason,
           rejectedAt: new Date(),
         },
         tx,
@@ -1465,9 +1666,9 @@ export class RecruitmentService {
           actorName: actor?.name ?? 'System',
           type: 'rejection',
           title: 'Application Rejected',
-          content: input.reason.trim(),
+          content: reason ?? 'Application rejected',
           metadata: {
-            reason: input.reason.trim(),
+            reason,
             notes: input.notes,
           },
         },
@@ -1484,7 +1685,7 @@ export class RecruitmentService {
           tenantId,
           companyId,
           metadata: {
-            reason: input.reason.trim(),
+            reason,
           },
         },
         tx,
@@ -1720,14 +1921,23 @@ export class RecruitmentService {
     }
 
     // Calculate duration in minutes from startTime and endTime
+    const settings = await this.settings.get(tenantId, companyId);
+    const endTime =
+      validated.endTime ??
+      addMinutesToTime(validated.startTime, settings.defaultInterviewDurationMins);
+    if (!endTime) {
+      throw new ValidationError('The interview would run past midnight; give an end time', {
+        endTime: 'End time is required for this start time',
+      });
+    }
     const [startH = 0, startM = 0] = validated.startTime.split(':').map(Number);
-    const [endH = 0, endM = 0] = validated.endTime.split(':').map(Number);
+    const [endH = 0, endM = 0] = endTime.split(':').map(Number);
     const durationMinutes = endH * 60 + endM - (startH * 60 + startM);
 
     const interviewId = generateSurrogateId('int');
     const activityId = generateSurrogateId('act');
 
-    return this.repo.transaction(async (tx) => {
+    const scheduled = await this.repo.transaction(async (tx) => {
       const created = await this.repo.createInterview(
         {
           id: interviewId,
@@ -1739,7 +1949,7 @@ export class RecruitmentService {
           interviewType: validated.interviewType,
           scheduledDate: validated.scheduledDate,
           startTime: validated.startTime,
-          endTime: validated.endTime,
+          endTime,
           durationMinutes: durationMinutes > 0 ? durationMinutes : 60,
           timezone: validated.timezone,
           locationOrLink: validated.locationOrLink,
@@ -1762,13 +1972,13 @@ export class RecruitmentService {
           actorName: actor?.name ?? 'System',
           type: 'interview_scheduled',
           title: `Interview Scheduled: ${validated.roundName}`,
-          content: `${validated.interviewType} interview on ${validated.scheduledDate} from ${validated.startTime} to ${validated.endTime}.`,
+          content: `${validated.interviewType} interview on ${validated.scheduledDate} from ${validated.startTime} to ${endTime}.`,
           metadata: {
             interviewId,
             roundName: validated.roundName,
             scheduledDate: validated.scheduledDate,
             startTime: validated.startTime,
-            endTime: validated.endTime,
+            endTime,
           },
         },
         tx,
@@ -1795,6 +2005,75 @@ export class RecruitmentService {
 
       return created;
     });
+
+    await this.notifyInterview(tenantId, companyId, scheduled, validated.panel, 'scheduled');
+    return scheduled;
+  }
+
+  /**
+   * Interview notices when the company has them on: in-app to the panel and the
+   * requisition's recruiter and hiring manager, email to the candidate and to
+   * interviewers with an address. Never throws: the interview change stands.
+   */
+  private async notifyInterview(
+    tenantId: string,
+    companyId: string,
+    interview: RecruitmentInterview,
+    panel: Array<{ employeeId?: string | null; interviewerEmail?: string | null }>,
+    kind: 'scheduled' | 'rescheduled' | 'cancelled',
+  ): Promise<void> {
+    try {
+      const settings = await this.settings.get(tenantId, companyId);
+      if (!settings.notifyOnInterviewScheduled) return;
+      const app = await this.repo.getApplicationById(tenantId, companyId, interview.applicationId);
+      const [candidate, requisition] = await Promise.all([
+        this.repo.getCandidateById(tenantId, companyId, interview.candidateId),
+        app ? this.repo.getRequisitionById(tenantId, companyId, app.requisitionId) : null,
+      ]);
+      const jobTitle = requisition?.jobTitle ?? 'the role';
+      const candidateName = candidate
+        ? `${candidate.firstName} ${candidate.lastName ?? ''}`.trim()
+        : 'a candidate';
+      const when = `${interview.scheduledDate} ${interview.startTime}-${interview.endTime}${
+        interview.timezone ? ` (${interview.timezone})` : ''
+      }`;
+      const where = interview.locationOrLink ? `\nWhere: ${interview.locationOrLink}` : '';
+      const cancelled = kind === 'cancelled';
+
+      await this.notifier.notifyEmployees(
+        tenantId,
+        companyId,
+        [...panel.map((p) => p.employeeId), requisition?.recruiterId, requisition?.hiringManagerId],
+        {
+          title: `Interview ${kind}`,
+          message: cancelled
+            ? `${interview.roundName} with ${candidateName} for ${jobTitle} on ${interview.scheduledDate} was cancelled.`
+            : `${interview.roundName} with ${candidateName} for ${jobTitle}: ${when}.`,
+          type: cancelled ? 'warning' : 'info',
+        },
+      );
+
+      const greeting = `Hello ${candidate?.firstName ?? ''},`.replace(' ,', ',');
+      await this.notifier.email(
+        candidate?.email,
+        `Interview ${kind}: ${jobTitle}`,
+        cancelled
+          ? `${greeting}\n\nYour ${interview.roundName} interview for ${jobTitle} on ${interview.scheduledDate} has been cancelled. Our recruiting team will contact you about next steps.`
+          : `${greeting}\n\nYour ${interview.roundName} interview for ${jobTitle} has been ${kind}.\n\nWhen: ${when}${where}\n\nIf you cannot attend, please let your recruiter know.`,
+      );
+      for (const member of panel) {
+        await this.notifier.email(
+          member.interviewerEmail,
+          `Interview ${kind}: ${candidateName} - ${jobTitle}`,
+          cancelled
+            ? `The ${interview.roundName} interview with ${candidateName} for ${jobTitle} on ${interview.scheduledDate} was cancelled.`
+            : `${interview.roundName} with ${candidateName} for ${jobTitle}\nWhen: ${when}${where}`,
+        );
+      }
+    } catch (err) {
+      const code = (err as { code?: string; name?: string } | null)?.code ?? (err as Error)?.name;
+      console.warn(`[hiring-notify] interview notice skipped (${code ?? 'unknown'})`);
+    }
   }
 
   async rescheduleInterview(
@@ -1817,7 +2096,7 @@ export class RecruitmentService {
 
     const activityId = generateSurrogateId('act');
 
-    return this.repo.transaction(async (tx) => {
+    const rescheduled = await this.repo.transaction(async (tx) => {
       const updated = await this.repo.updateInterview(
         tenantId,
         companyId,
@@ -1877,6 +2156,15 @@ export class RecruitmentService {
 
       return updated!;
     });
+
+    await this.notifyInterview(
+      tenantId,
+      companyId,
+      rescheduled,
+      interview.panel ?? [],
+      'rescheduled',
+    );
+    return rescheduled;
   }
 
   async cancelInterview(
@@ -1897,7 +2185,7 @@ export class RecruitmentService {
     const validated = validateCancelInterview(input);
     const activityId = generateSurrogateId('act');
 
-    return this.repo.transaction(async (tx) => {
+    const cancelled = await this.repo.transaction(async (tx) => {
       const updated = await this.repo.updateInterview(
         tenantId,
         companyId,
@@ -1947,6 +2235,9 @@ export class RecruitmentService {
 
       return updated!;
     });
+
+    await this.notifyInterview(tenantId, companyId, cancelled, interview.panel ?? [], 'cancelled');
+    return cancelled;
   }
 
   async recordInterviewFeedback(

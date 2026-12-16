@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AddCandidateModal } from '../components/AddCandidateModal';
 import { CandidateProfileDrawer } from '../components/CandidateProfileDrawer';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import { INITIAL_JOB_OPENINGS } from './fixtures/mockJobOpenings';
 import type { Candidate } from '../types/candidate';
 
 const sampleJobs = INITIAL_JOB_OPENINGS.slice(0, 1);

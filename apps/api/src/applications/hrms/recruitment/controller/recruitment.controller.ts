@@ -116,6 +116,26 @@ export class RecruitmentController {
     }
   };
 
+  decideRequisitionApproval = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const result = await this.service.decideRequisitionApproval(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        req.body,
+        getActor(req),
+      );
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // Job Postings
   // ---------------------------------------------------------------------------

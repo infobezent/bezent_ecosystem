@@ -13,7 +13,46 @@ import {
   Tabs,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
-import type { JobOpening } from '../types/jobOpening';
+import type { JobLifecycleAction, JobOpening } from '../types/jobOpening';
+
+/** The lifecycle steps a job in this status can take, in display order. */
+export function lifecycleActionsFor(
+  job: JobOpening,
+  careersLive: boolean | null,
+): Array<{
+  action: JobLifecycleAction;
+  label: string;
+  variant: 'primary' | 'secondary' | 'danger';
+}> {
+  switch (job.status) {
+    case 'draft':
+      return [
+        { action: 'submit', label: 'Submit for Approval', variant: 'primary' },
+        { action: 'open', label: 'Open Now', variant: 'secondary' },
+        { action: 'close', label: 'Cancel Job', variant: 'danger' },
+      ];
+    case 'pending_approval':
+      return [
+        { action: 'approve', label: 'Approve & Open', variant: 'primary' },
+        { action: 'return', label: 'Return to Draft', variant: 'secondary' },
+      ];
+    case 'open':
+      return [
+        careersLive
+          ? { action: 'unpublish', label: 'Remove from Careers Page', variant: 'secondary' }
+          : { action: 'publish', label: 'Publish to Careers Page', variant: 'primary' },
+        { action: 'hold', label: 'Put On Hold', variant: 'secondary' },
+        { action: 'close', label: 'Close Job', variant: 'danger' },
+      ];
+    case 'on_hold':
+      return [
+        { action: 'reopen', label: 'Reopen', variant: 'primary' },
+        { action: 'close', label: 'Close Job', variant: 'danger' },
+      ];
+    default:
+      return [];
+  }
+}
 import { formatStatusBadge, formatWorkplace } from './JobOpeningsTable';
 
 export interface JobDetailsModalProps {
@@ -21,6 +60,11 @@ export interface JobDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigateToCandidates?: (jobId: string) => void;
+  /** Runs a lifecycle step (approval, careers page, hold, close); omitted = read-only. */
+  onLifecycleAction?: (job: JobOpening, action: JobLifecycleAction) => void;
+  /** Whether the job has a live careers posting; null while unknown. */
+  careersLive?: boolean | null;
+  isActionPending?: boolean;
 }
 
 export function JobDetailsModal({
@@ -28,6 +72,9 @@ export function JobDetailsModal({
   isOpen,
   onClose,
   onNavigateToCandidates,
+  onLifecycleAction,
+  careersLive = null,
+  isActionPending = false,
 }: JobDetailsModalProps) {
   const [activeTab, setActiveTab] = useState<'details' | 'team' | 'requirements' | 'pipeline'>(
     'details',
@@ -75,6 +122,17 @@ export function JobDetailsModal({
             Target closing date: {job.targetCloseDate}
           </span>
           <Inline gap="sm">
+            {onLifecycleAction &&
+              lifecycleActionsFor(job, careersLive).map((item) => (
+                <Button
+                  key={item.action}
+                  variant={item.variant}
+                  disabled={isActionPending}
+                  onClick={() => onLifecycleAction(job, item.action)}
+                >
+                  {item.label}
+                </Button>
+              ))}
             {onNavigateToCandidates && (
               <Button
                 variant="primary"

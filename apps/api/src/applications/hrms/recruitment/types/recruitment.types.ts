@@ -227,7 +227,7 @@ export interface ChangeApplicationStageDto {
 }
 
 export interface RejectApplicationDto {
-  reason: string;
+  reason?: string;
   notes?: string;
 }
 
@@ -267,7 +267,7 @@ export interface ScheduleInterviewDto {
   interviewType?: InterviewType;
   scheduledDate: string; // YYYY-MM-DD
   startTime: string; // HH:MM
-  endTime: string; // HH:MM
+  endTime?: string; // HH:MM; default: start + the company's default interview duration
   timezone?: string;
   locationOrLink?: string | null;
   panel: InterviewPanelMemberInput[];

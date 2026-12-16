@@ -81,7 +81,7 @@ export interface CreateJobRequisitionDto {
   recruiterId?: string | null;
   recruiterName?: string | null;
   priority?: 'low' | 'medium' | 'high' | 'urgent';
-  status?: 'draft' | 'open' | 'on_hold' | 'closed';
+  status?: 'draft' | 'pending_approval' | 'open' | 'on_hold' | 'closed';
   targetCloseDate?: string | null;
 }
 
@@ -445,6 +445,20 @@ export async function closeJobRequisition(
     body: JSON.stringify({ reason: reason || 'Requisition closed' }),
   });
   return handleResponse<BackendJobRequisition>(res, 'Failed to close job requisition');
+}
+
+/** An approver's decision on a requisition pending approval (approved opens it). */
+export async function decideJobRequisitionApproval(
+  id: string,
+  decision: 'approved' | 'rejected',
+  comments?: string,
+): Promise<BackendJobRequisition> {
+  const res = await authorizedFetch(`${API_BASE}/requisitions/${encodeURIComponent(id)}/approval`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision, comments }),
+  });
+  return handleResponse<BackendJobRequisition>(res, 'Failed to record the approval decision');
 }
 
 // Job Postings

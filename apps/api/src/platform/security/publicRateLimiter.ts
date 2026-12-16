@@ -129,6 +129,26 @@ export function setRateLimitStore(store: RateLimitStore | null): void {
   activeStore = store;
 }
 
+/**
+ * Claims a one-time key (for example "this reminder was sent") in the bucket table,
+ * shared by every API instance. Returns true only for the first claimant until the
+ * key expires; expired keys are removed by the bucket cleanup.
+ */
+export async function claimOnce(key: string, ttlMs: number, nowMs = Date.now()): Promise<boolean> {
+  const db = getDb();
+  const bucketKey = key.slice(0, 255);
+  // An expired claim no longer counts.
+  await db.execute(
+    sql`DELETE FROM rate_limit_buckets WHERE bucket_key = ${bucketKey} AND window_reset_at <= ${new Date(nowMs)}`,
+  );
+  // INSERT IGNORE reports 0 affected rows when the key is already held.
+  const [res] = (await db.execute(
+    sql`INSERT IGNORE INTO rate_limit_buckets (bucket_key, hits, window_reset_at)
+        VALUES (${bucketKey}, 1, ${new Date(nowMs + ttlMs)})`,
+  )) as unknown as [{ affectedRows?: number }, unknown];
+  return Number(res?.affectedRows ?? 0) === 1;
+}
+
 let bucketCleanupTimer: NodeJS.Timeout | null = null;
 
 /**

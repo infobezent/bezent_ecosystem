@@ -1,4 +1,4 @@
-import type { JobOpening } from '../types/jobOpening';
+import type { JobOpening } from '../../types/jobOpening';
 
 export const INITIAL_JOB_OPENINGS: JobOpening[] = [
   {

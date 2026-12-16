@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { HiringPipelinePage } from '../pages/HiringPipelinePage';
-import { INITIAL_CANDIDATES } from '../data/mockCandidates';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import { INITIAL_CANDIDATES } from './fixtures/mockCandidates';
+import { INITIAL_JOB_OPENINGS } from './fixtures/mockJobOpenings';
 
 describe('HiringPipelinePage', () => {
   it('renders the Hiring Pipeline page header, conversion metrics, and candidate list', () => {

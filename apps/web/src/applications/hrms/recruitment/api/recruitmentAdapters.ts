@@ -40,8 +40,9 @@ export function adaptBackendStatusToJobStatus(status: BackendJobRequisition['sta
     case 'open':
       return 'open';
     case 'draft':
-    case 'pending_approval':
       return 'draft';
+    case 'pending_approval':
+      return 'pending_approval';
     case 'on_hold':
       return 'on_hold';
     case 'filled':
@@ -152,7 +153,8 @@ export function adaptFrontendToCreateJobDto(input: CreateJobInput): CreateJobReq
     targetCloseDate: input.targetCloseDate || null,
     salaryMin: input.salaryMin ? Number(input.salaryMin) : null,
     salaryMax: input.salaryMax ? Number(input.salaryMax) : null,
-    currency: input.currency || 'INR',
+    // Left unset so the company's default hiring currency applies.
+    currency: input.currency || undefined,
     hiringManagerName: input.hiringManagerName.trim(),
     recruiterName: input.recruiterName.trim(),
     skills,

@@ -6,8 +6,8 @@ import { CandidatesTable } from '../components/CandidatesTable';
 import { CandidateMetrics } from '../components/CandidateMetrics';
 import { CandidateProfileDrawer } from '../components/CandidateProfileDrawer';
 import { AddCandidateModal } from '../components/AddCandidateModal';
-import { INITIAL_CANDIDATES } from '../data/mockCandidates';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import { INITIAL_CANDIDATES } from './fixtures/mockCandidates';
+import { INITIAL_JOB_OPENINGS } from './fixtures/mockJobOpenings';
 
 describe('CandidatesPage', () => {
   it('renders the Candidates page header, metrics, tabs, and table', () => {

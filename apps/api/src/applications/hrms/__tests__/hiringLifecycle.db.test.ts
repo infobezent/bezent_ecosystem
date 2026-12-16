@@ -14,6 +14,7 @@ import {
   candidateApplications,
   candidates,
   companies,
+  emailOutbox,
   employeeLeaveBalances,
   employees,
   jobPostings,
@@ -197,12 +198,13 @@ describe(
         salaryMax: 2600000,
         currency: 'INR',
         priority: 'high',
-        status: 'open',
+        status: 'pending_approval',
         targetCloseDate: inDays(180),
       });
       expect(createReq.status, JSON.stringify(createReq.body)).toBe(201);
       reqId = createReq.body.data.id;
       createdRequisitionIds.push(reqId);
+      expect(createReq.body.data.status).toBe('pending_approval');
 
       const listReq = await hrms
         .get('/api/v1/hrms/recruitment/requisitions')
@@ -220,6 +222,13 @@ describe(
       expect(updReq.status).toBe(200);
       expect(updReq.body.data.openings).toBe(3);
 
+      // Approval is required by default: nothing opens or goes live without it
+      const openDirect = await hrms
+        .patch(`/api/v1/hrms/recruitment/requisitions/${reqId}`)
+        .send({ status: 'open' });
+      expect(openDirect.status).toBe(400);
+      expect(openDirect.body.error.code).toBe('REQUISITION_APPROVAL_REQUIRED');
+
       const createPost = await hrms.post('/api/v1/hrms/recruitment/postings').send({
         requisitionId: reqId,
         title: `DB Test Posting ${run}`,
@@ -231,6 +240,22 @@ describe(
       expect(createPost.status, JSON.stringify(createPost.body)).toBe(201);
       postingId = createPost.body.data.id;
       createdPostingIds.push(postingId);
+
+      const earlyPublish = await hrms.post(
+        `/api/v1/hrms/recruitment/postings/${postingId}/publish`,
+      );
+      expect(earlyPublish.status).toBe(400);
+      expect(earlyPublish.body.error.code).toBe('REQUISITION_NOT_OPEN');
+
+      const approveReq = await hrms
+        .post(`/api/v1/hrms/recruitment/requisitions/${reqId}/approval`)
+        .send({ decision: 'approved', comments: 'Budget confirmed' });
+      expect(approveReq.status, JSON.stringify(approveReq.body)).toBe(200);
+      expect(approveReq.body.data.status).toBe('open');
+      const approvedAgain = await hrms
+        .post(`/api/v1/hrms/recruitment/requisitions/${reqId}/approval`)
+        .send({ decision: 'approved' });
+      expect(approvedAgain.body.error.code).toBe('REQUISITION_NOT_PENDING_APPROVAL');
 
       const pubPost = await hrms.post(`/api/v1/hrms/recruitment/postings/${postingId}/publish`);
       expect(pubPost.status, JSON.stringify(pubPost.body)).toBe(200);
@@ -537,6 +562,22 @@ describe(
       expect(hiredApp.status).toBe(200);
       expect(hiredApp.body.data.status).toBe('hired');
       expect(hiredApp.body.data.stage).toBe('hired');
+
+      // The hire counts toward the requisition (3 openings: it stays open)
+      const [reqAfterHire] = await getDb()
+        .select({ filledCount: jobRequisitions.filledCount, status: jobRequisitions.status })
+        .from(jobRequisitions)
+        .where(eq(jobRequisitions.id, reqId));
+      expect(reqAfterHire).toMatchObject({ filledCount: 1, status: 'open' });
+
+      // Sending the offer emailed the candidate (dev outbox transport)
+      const offerMail = await getDb()
+        .select({ subject: emailOutbox.subject })
+        .from(emailOutbox)
+        .where(eq(emailOutbox.recipient, sent.body.data.candidateEmail));
+      expect(offerMail.map((m) => m.subject)).toContain(
+        `Your offer for ${sent.body.data.jobTitle}`,
+      );
 
       // Secondary offer: rejected step returns it to draft; it must be resubmitted, not sent
       const off2 = await hrms.post('/api/v1/hrms/recruitment/offers').send({

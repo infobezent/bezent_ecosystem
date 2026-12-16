@@ -80,7 +80,7 @@ export interface CreateOfferInput {
   designationLevel?: string;
   workLocation?: string;
   employmentType?: string;
-  currency: string;
+  currency?: string;
   compensation: {
     basePay: number;
     hra?: number;
@@ -90,7 +90,7 @@ export interface CreateOfferInput {
     equityGrantValue?: number;
     totalCtc: number;
   };
-  expiryDate: string;
+  expiryDate?: string;
   targetJoiningDate: string;
   notes?: string;
 }
@@ -100,8 +100,12 @@ export function validateCreateOffer(body: unknown): CreateOfferInput {
   const candidateId = requireNonEmptyString(r.candidateId, 'candidateId');
   const jobTitle = requireNonEmptyString(r.jobTitle, 'jobTitle');
   const department = optionalString(r.department) ?? 'General';
-  const currency = optionalString(r.currency) ?? 'INR';
-  const expiryDate = requireDateString(r.expiryDate, 'expiryDate');
+  // Unset currency/expiry: the company's hiring settings supply the defaults.
+  const currency = optionalString(r.currency);
+  const expiryDate =
+    r.expiryDate === undefined || r.expiryDate === null || r.expiryDate === ''
+      ? undefined
+      : requireDateString(r.expiryDate, 'expiryDate');
   const targetJoiningDate = requireDateString(r.targetJoiningDate, 'targetJoiningDate');
 
   const compRaw = asRecord(r.compensation, 'compensation');
@@ -175,7 +179,7 @@ export interface CreateAssessmentInput {
   platform: string;
   testLink?: string;
   instructions?: string;
-  dueDate: string;
+  dueDate?: string;
   evaluatorName?: string;
   evaluatorRole?: string;
   maxScore: number;
@@ -190,7 +194,11 @@ export function validateCreateAssessment(body: unknown): CreateAssessmentInput {
     throw new ValidationError(`Invalid assessment type: ${type}`);
   }
   const platform = requireNonEmptyString(r.platform, 'platform');
-  const dueDate = requireDateString(r.dueDate, 'dueDate');
+  // Unset: due after the company's assessment expiry days.
+  const dueDate =
+    r.dueDate === undefined || r.dueDate === null || r.dueDate === ''
+      ? undefined
+      : requireDateString(r.dueDate, 'dueDate');
   const maxScore =
     r.maxScore !== undefined ? requireNonNegativeNumber(r.maxScore, 'maxScore') : 100;
 
@@ -223,7 +231,7 @@ export function validateSubmitAssessment(body: unknown): {
 
 export function validateGradeAssessment(body: unknown): {
   score: number;
-  decision: (typeof ASSESSMENT_DECISIONS)[number];
+  decision?: (typeof ASSESSMENT_DECISIONS)[number];
   feedback?: string;
   criteriaScores?: Array<{
     id: string;
@@ -235,11 +243,12 @@ export function validateGradeAssessment(body: unknown): {
 } {
   const r = asRecord(body);
   const score = requireNonNegativeNumber(r.score, 'score');
-  const decision = requireNonEmptyString(
-    r.decision,
-    'decision',
-  ) as (typeof ASSESSMENT_DECISIONS)[number];
-  if (!ASSESSMENT_DECISIONS.includes(decision)) {
+  // Optional: without one, the company's pass mark decides passed/failed.
+  const decision =
+    r.decision === undefined || r.decision === null || r.decision === ''
+      ? undefined
+      : (requireNonEmptyString(r.decision, 'decision') as (typeof ASSESSMENT_DECISIONS)[number]);
+  if (decision !== undefined && !ASSESSMENT_DECISIONS.includes(decision)) {
     throw new ValidationError(`Invalid decision: ${decision}`);
   }
 
@@ -557,17 +566,40 @@ export function validateUpdateRecruitmentSettings(body: unknown): UpdateRecruitm
   };
 }
 
+const STAGE_BADGE_VARIANTS = ['neutral', 'success', 'warning', 'danger', 'info'] as const;
+export type StageBadgeVariant = (typeof STAGE_BADGE_VARIANTS)[number];
+
+/**
+ * Pipeline stage edits: display name, board position and badge colour. Stages are
+ * never deactivated (applications reference them), so isActive is refused.
+ * orderIndex/colorToken are accepted as older names for stageOrder/badgeVariant.
+ */
 export function validateUpdateStage(body: unknown): {
   name?: string;
-  orderIndex?: number;
-  colorToken?: string;
-  isActive?: boolean;
+  stageOrder?: number;
+  badgeVariant?: StageBadgeVariant;
 } {
   const r = asRecord(body);
+  if (r.isActive !== undefined) {
+    throw new ValidationError('Pipeline stages cannot be deactivated.', {
+      isActive: 'Pipeline stages cannot be deactivated',
+    });
+  }
+  const name = optionalString(r.name);
+  if (name !== undefined && (name.length === 0 || name.length > 100)) {
+    throw new ValidationError('Stage name must be 1-100 characters.', {
+      name: 'Stage name must be 1-100 characters',
+    });
+  }
+  const badge = optionalString(r.badgeVariant ?? r.colorToken);
+  if (badge !== undefined && !(STAGE_BADGE_VARIANTS as readonly string[]).includes(badge)) {
+    throw new ValidationError(`badgeVariant must be one of: ${STAGE_BADGE_VARIANTS.join(', ')}.`, {
+      badgeVariant: `Must be one of: ${STAGE_BADGE_VARIANTS.join(', ')}`,
+    });
+  }
   return {
-    name: optionalString(r.name),
-    orderIndex: optionalIntRange(r.orderIndex, 'orderIndex', 0, 100),
-    colorToken: optionalString(r.colorToken),
-    isActive: optionalBool(r.isActive, 'isActive'),
+    name,
+    stageOrder: optionalIntRange(r.stageOrder ?? r.orderIndex, 'stageOrder', 0, 100),
+    badgeVariant: badge as StageBadgeVariant | undefined,
   };
 }
