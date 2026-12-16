@@ -64,6 +64,19 @@ export interface EssLeaveTransactionsResponse {
 }
 
 /** A leave approval step assigned to the signed-in employee. */
+export interface EssLeaveForecast {
+  date: string;
+  cycleEnd: string;
+  lines: Array<{
+    leaveTypeId: string;
+    leaveTypeName: string;
+    leaveTypeCode: string;
+    availableToday: number;
+    accruing: number;
+    projected: number;
+  }>;
+}
+
 export interface EssLeaveApprovalItem {
   approvalId: string;
   requestId: string;
@@ -137,6 +150,7 @@ export const essLeaveApi = {
       holidayCalendarMissing: boolean;
       optionalHolidayQuota: number;
     }>('/leave'),
+  getForecast: (date: string) => essRequest<EssLeaveForecast>(`/leave/forecast?date=${date}`),
   getLeaveApprovals: () => essRequest<EssLeaveApprovalItem[]>('/leave/approvals'),
   approveLeave: (approvalId: string, comment?: string) =>
     essRequest<{ status: string }>(`/leave/approvals/${approvalId}/approve`, {

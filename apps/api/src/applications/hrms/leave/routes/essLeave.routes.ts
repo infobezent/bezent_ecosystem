@@ -9,6 +9,7 @@ import { essLeaveController } from '../controller/essLeave.controller.js';
 export const essLeaveRouter = Router();
 
 essLeaveRouter.get('/leave', essLeaveController.getLeaveWorkspace);
+essLeaveRouter.get('/leave/forecast', essLeaveController.getForecast);
 essLeaveRouter.get('/leave/team-calendar', essLeaveController.getTeamCalendar);
 essLeaveRouter.get('/leave/transactions', essLeaveController.getLeaveTransactions);
 essLeaveRouter.post('/leave/preview', essLeaveController.previewLeave);

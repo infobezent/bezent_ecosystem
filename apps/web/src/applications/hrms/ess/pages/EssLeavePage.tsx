@@ -27,6 +27,7 @@ import {
   type EssLeaveRequest,
   type EssLeaveTransactionItem,
 } from '../api/essLeaveApi';
+import { LeaveForecastCard } from '../components/leave/LeaveForecastCard';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
 import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
@@ -292,6 +293,8 @@ export function EssLeavePage({
           pendingRequests={kpis.pendingRequests}
           approvedLeaves={kpis.approvedLeaves}
         />
+
+        <LeaveForecastCard cycleEnd={workspace.cycle?.end} />
 
         {/* ── Team Approvals (Conditional for Approvers) ── */}
         {approvals.length > 0 && (
