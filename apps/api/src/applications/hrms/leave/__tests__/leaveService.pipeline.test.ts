@@ -290,6 +290,14 @@ describe('LeaveService — request pipeline', () => {
     await expect(apply()).rejects.toMatchObject({ code: 'LEAVE_GENDER_INELIGIBLE' });
   });
 
+  it.each(['resigned', 'terminated', 'suspended', 'pending_activation'])(
+    'refuses leave for an employee whose status is %s, even when applied on their behalf',
+    async (status) => {
+      repo.getEmployeeProfile!.mockResolvedValueOnce({ ...employee, employmentStatus: status });
+      await expect(apply()).rejects.toMatchObject({ code: 'LEAVE_EMPLOYEE_INELIGIBLE' });
+    },
+  );
+
   it('enforces type limits: minimum, maximum, consecutive days', async () => {
     typesRepo.findById.mockResolvedValue(leaveType({ minPerRequest: '1.00' }));
     await expect(apply({ endDate: MONDAY, session: 'first_half' })).rejects.toMatchObject({
