@@ -148,11 +148,19 @@ export function LocaleDatePicker({
         setOpenMenu(null);
       }
     }
+    function handleEscape(e: globalThis.KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        setOpenMenu(null);
+      }
+    }
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleEscape);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
     };
   }, [isOpen, openMenu]);
 

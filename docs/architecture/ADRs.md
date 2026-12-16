@@ -732,6 +732,33 @@ adds it merges after review by the other owners.
 
 **Approval:** Approved by maintainer on 2026-12-15 with the conditions above.
 
+<a id="adr-027"></a>
+
+### ADR-027 — jsdom for component tests that need a DOM
+
+**Context:** Web tests render with `renderToStaticMarkup`, which cannot run
+effects, move focus or dispatch events. Keyboard behaviour of shared
+primitives (the Modal focus trap, focus restore, Escape handling) could only be
+checked by hand in a browser.
+
+**Decision:** Add `jsdom` as a development dependency of `apps/web`. It is
+opt-in per file with `// @vitest-environment jsdom`; every other test keeps
+the default Node environment. Tests drive components with `react-dom/client`
+and `act`, so no testing library is added.
+
+**Alternatives considered:**
+
+- _Playwright end-to-end suite:_ covers real layout and whole flows, but needs
+  browsers, a running API and a seeded database in CI. Still open as its own
+  decision.
+- _happy-dom:_ faster, but less complete than jsdom.
+
+**Consequences:** jsdom has no layout engine, so tests must stub measurements
+such as `getClientRects`, and visual behaviour (wrapping, themes) still needs
+a browser check.
+
+**Approval:** approved by the user on 2026-12-16 per Article 4.
+
 ## Recording a new ADR
 
 Adding ADR-017 and beyond follows the process defined in
