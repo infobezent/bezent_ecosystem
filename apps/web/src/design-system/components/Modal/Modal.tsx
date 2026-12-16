@@ -59,13 +59,13 @@ export function Modal({
     function trapTab(e: KeyboardEvent) {
       if (e.key !== 'Tab' || !root) return;
       const items = focusableWithin(root);
-      if (items.length === 0) {
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) {
         e.preventDefault();
         root.focus();
         return;
       }
-      const first = items[0];
-      const last = items[items.length - 1];
       const active = document.activeElement;
       if (!root.contains(active)) {
         e.preventDefault();
