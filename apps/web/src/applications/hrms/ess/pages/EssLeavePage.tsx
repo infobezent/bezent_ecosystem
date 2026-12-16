@@ -27,6 +27,7 @@ import {
   type EssLeaveRequest,
   type EssLeaveTransactionItem,
 } from '../api/essLeaveApi';
+import { LongWeekendCard } from '../components/leave/LongWeekendCard';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
 import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
@@ -291,6 +292,12 @@ export function EssLeavePage({
           leaveTaken={kpis.leaveTaken}
           pendingRequests={kpis.pendingRequests}
           approvedLeaves={kpis.approvedLeaves}
+        />
+
+        <LongWeekendCard
+          holidays={workspace.holidays}
+          workingDays={workspace.workingDays}
+          cycleEnd={workspace.cycle?.end}
         />
 
         {/* ── Team Approvals (Conditional for Approvers) ── */}
