@@ -27,6 +27,7 @@ import {
   type EssLeaveRequest,
   type EssLeaveTransactionItem,
 } from '../api/essLeaveApi';
+import { buildIcs } from '../components/leave/leaveIcs';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
 import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
@@ -239,6 +240,31 @@ export function EssLeavePage({
     );
   }
 
+  const downloadCalendar = () => {
+    const events = [
+      ...workspace.requests
+        .filter((r) => r.status === 'approved' || r.status === 'cancellation_pending')
+        .map((r) => ({
+          uid: r.id,
+          title: `${r.leaveTypeName} (leave)`,
+          startDate: r.startDate,
+          endDate: r.endDate,
+        })),
+      ...workspace.holidays.map((h) => ({
+        uid: `holiday-${h.date}`,
+        title: h.name,
+        startDate: h.date,
+        endDate: h.date,
+      })),
+    ];
+    const url = URL.createObjectURL(new Blob([buildIcs(events)], { type: 'text/calendar' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'my-leave.ics';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <Page>
       <div className="ess-leave-page">
@@ -263,6 +289,9 @@ export function EssLeavePage({
             >
               <BezentIcon name="plus" size={16} />
               Apply Leave
+            </Button>
+            <Button variant="secondary" onClick={downloadCalendar}>
+              Add to calendar
             </Button>
           </div>
         </header>
