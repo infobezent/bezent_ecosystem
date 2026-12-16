@@ -482,6 +482,13 @@ const BASE_PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   ),
   hrms(
     'recruitment',
+    'requisitions_approve',
+    'Approve job requisitions',
+    'Approve or return requisitions pending approval when the company requires requisition approval.',
+    ['hrms.recruitment.requisitions.approve', 'recruitment.requisitions.approve'],
+  ),
+  hrms(
+    'recruitment',
     'candidates_view',
     'View candidates',
     'Browse and search candidate profiles.',
@@ -526,6 +533,13 @@ const BASE_PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     'Manage recruitment settings',
     'Configure recruitment stages and pipelines.',
     ['hrms.recruitment.settings.manage', 'recruitment.settings.manage'],
+  ),
+  hrms(
+    'recruitment',
+    'offers_approve',
+    'Approve job offers',
+    'Review offers in the approval chain. Creators cannot approve their own offers, and one person approves at most one step.',
+    ['hrms.recruitment.offers.approve', 'recruitment.offers.approve'],
   ),
   hrms(
     'recruitment',

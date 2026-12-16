@@ -2918,7 +2918,10 @@
 .bezent-filter-panel--docked {
   position: static;
   width: 100%;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  max-width: 100%;
+  margin-bottom: var(--space-4, 16px);
+  border-radius: var(--radius-card, 12px);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
   border: 1px solid var(--border-default, #e2e8f0);
 }
 
@@ -2927,8 +2930,25 @@
 }
 
 .bezent-filter-panel--docked .bezent-filter-panel__body-compact {
-  max-height: calc(100vh - 220px);
-  overflow-y: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+.bezent-filter-panel--docked .bezent-filter-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+.bezent-filter-panel--docked .bezent-filter-form-group--full {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .bezent-filter-panel--docked .bezent-filter-form-group--full {
+    grid-column: span 1;
+  }
 }
 
 [data-theme='dark'] .bezent-filter-panel--docked {

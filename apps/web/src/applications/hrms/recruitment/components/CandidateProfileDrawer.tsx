@@ -1,28 +1,59 @@
 import { useState } from 'react';
 import {
+  Alert,
   Avatar,
   Badge,
   Button,
   Card,
   CardBody,
   Divider,
+  EmptyState,
+  FormField,
   Grid,
   Inline,
   Modal,
   Select,
   Stack,
   Tabs,
+  Textarea,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import {
+  eraseCandidateData,
+  getCandidateResumeLinks,
+  rescanCandidateResume,
+  retryCandidateParse,
+  setCandidateLegalHold,
+  type SignedResumeLinksResponse,
+} from '../api/recruitmentApi';
 import type { Candidate, CandidateStage } from '../types/candidate';
 import { formatSourceLabel, formatStageBadge } from './CandidatesTable';
+
+function formatBytes(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return 'File on record';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export interface CandidateProfileDrawerProps {
   candidate: Candidate | null;
   isOpen: boolean;
   onClose: () => void;
-  onStageChange?: (candidateId: string, newStage: CandidateStage) => void;
+  /** `reason` is required when `newStage` is 'rejected'. */
+  onStageChange?: (candidateId: string, newStage: CandidateStage, reason?: string) => void;
   onHandoffToOnboarding?: (candidate: Candidate) => void;
+  onGetResumeLinks?: (candidateId: string) => Promise<SignedResumeLinksResponse>;
+  onRescanResume?: (candidateId: string) => Promise<{ scanStatus: string; engine: string }>;
+  onRetryParse?: (candidateId: string) => Promise<{ candidateId: string; parseStatus: string }>;
+  onToggleLegalHold?: (
+    candidateId: string,
+    legalHold: boolean,
+  ) => Promise<{ candidateId: string; legalHold: boolean }>;
+  onEraseCandidateData?: (
+    candidateId: string,
+  ) => Promise<{ anonymized: boolean; candidateId: string; anonymizedAt: string }>;
+  onCandidateMutated?: () => void;
+  initialTab?: 'profile' | 'resume' | 'history' | 'actions';
 }
 
 export function CandidateProfileDrawer({
@@ -31,13 +62,47 @@ export function CandidateProfileDrawer({
   onClose,
   onStageChange,
   onHandoffToOnboarding,
+  onGetResumeLinks = getCandidateResumeLinks,
+  onRescanResume = rescanCandidateResume,
+  onRetryParse = retryCandidateParse,
+  onToggleLegalHold = setCandidateLegalHold,
+  onEraseCandidateData = eraseCandidateData,
+  onCandidateMutated,
+  initialTab = 'profile',
 }: CandidateProfileDrawerProps) {
   const [activeTab, setActiveTab] = useState<'profile' | 'resume' | 'history' | 'actions'>(
-    'profile',
+    initialTab,
   );
   const [targetStage, setTargetStage] = useState<CandidateStage>('interview');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [resumeLoading, setResumeLoading] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [privacyError, setPrivacyError] = useState<string | null>(null);
+  const [confirmingErase, setConfirmingErase] = useState(false);
+  const [localLegalHold, setLocalLegalHold] = useState<boolean | null>(null);
+  const [localAnonymizedAt, setLocalAnonymizedAt] = useState<string | null>(null);
 
   if (!candidate) return null;
+
+  const hasResume = Boolean(candidate.resumeFileName || candidate.resumeStorageKey);
+  const scanStatus = candidate.scanStatus ?? (candidate.resumeStorageKey ? 'pending' : 'clean');
+  const isResumeDownloadable = hasResume && scanStatus === 'clean';
+
+  const handleOpenResume = async (mode: 'download' | 'inline') => {
+    try {
+      setResumeLoading(true);
+      setResumeError(null);
+      const links = await onGetResumeLinks(candidate.id);
+      const targetUrl = mode === 'inline' ? links.inlineUrl : links.downloadUrl;
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setResumeError(err instanceof Error ? err.message : 'Unable to open resume');
+    } finally {
+      setResumeLoading(false);
+    }
+  };
 
   const initials = candidate.fullName
     .split(' ')
@@ -52,10 +117,11 @@ export function CandidateProfileDrawer({
     { id: 'actions', label: 'Stage Actions' },
   ];
 
+  const needsReason = targetStage === 'rejected';
   const handleAdvanceStage = () => {
-    if (onStageChange) {
-      onStageChange(candidate.id, targetStage);
-    }
+    if (!onStageChange) return;
+    if (needsReason && !rejectionReason.trim()) return;
+    onStageChange(candidate.id, targetStage, needsReason ? rejectionReason.trim() : undefined);
   };
 
   return (
@@ -262,30 +328,219 @@ export function CandidateProfileDrawer({
         {activeTab === 'resume' && (
           <Stack gap="md">
             {/* Resume File Banner */}
-            <Card variant="tint-blue" padding="md">
-              <CardBody>
-                <Inline justify="between" align="center">
-                  <Inline align="center" gap="sm">
-                    <BezentIcon name="documents" size="action" color="#0d9488" />
-                    <Stack gap="none">
-                      <span className="bezent-font-semibold bezent-text-sm">
-                        {candidate.resumeFileName}
-                      </span>
-                      <span className="bezent-text-xs bezent-text-secondary">
-                        PDF Document • 2.4 MB • Uploaded on {candidate.appliedDate}
-                      </span>
-                    </Stack>
+            {!hasResume ? (
+              <EmptyState
+                title="No resume on file"
+                description="This candidate profile does not have an uploaded resume yet."
+              />
+            ) : (
+              <Card variant="tint-blue" padding="md">
+                <CardBody>
+                  <Stack gap="sm">
+                    <Inline justify="between" align="center">
+                      <Inline align="center" gap="sm">
+                        <BezentIcon name="documents" size="action" color="#0d9488" />
+                        <Stack gap="none">
+                          <Inline gap="xs" align="center">
+                            <span className="bezent-font-semibold bezent-text-sm">
+                              {candidate.resumeFileName ?? 'Resume'}
+                            </span>
+                            <Badge
+                              variant={
+                                scanStatus === 'clean'
+                                  ? 'success'
+                                  : scanStatus === 'infected'
+                                    ? 'danger'
+                                    : 'warning'
+                              }
+                              size="sm"
+                            >
+                              {scanStatus === 'clean'
+                                ? 'Verified Clean'
+                                : scanStatus === 'infected'
+                                  ? 'Quarantined'
+                                  : scanStatus === 'scan_failed'
+                                    ? 'Scan Failed'
+                                    : 'Pending Scan'}
+                            </Badge>
+                          </Inline>
+                          <span className="bezent-text-xs bezent-text-secondary">
+                            {formatBytes(candidate.resumeSizeBytes)} • Uploaded on{' '}
+                            {candidate.appliedDate}
+                          </span>
+                        </Stack>
+                      </Inline>
+                      <Inline gap="xs">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!isResumeDownloadable || resumeLoading}
+                          onClick={() => void handleOpenResume('inline')}
+                        >
+                          View Resume
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={!isResumeDownloadable || resumeLoading}
+                          onClick={() => void handleOpenResume('download')}
+                        >
+                          Download
+                        </Button>
+                      </Inline>
+                    </Inline>
+                    {!isResumeDownloadable && (
+                      <Alert variant={scanStatus === 'infected' ? 'danger' : 'warning'}>
+                        <Inline justify="between" align="center">
+                          <span>
+                            {scanStatus === 'infected'
+                              ? 'This file was quarantined by malware scanning and cannot be downloaded.'
+                              : 'Resume download is blocked until malware scanning marks the file clean.'}
+                          </span>
+                          {(scanStatus === 'scan_failed' || scanStatus === 'pending') && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={resumeLoading}
+                              onClick={() => {
+                                setResumeLoading(true);
+                                void onRescanResume(candidate.id)
+                                  .then((r) => setActionNotice(`Re-scan status: ${r.scanStatus}`))
+                                  .catch((err) =>
+                                    setResumeError(
+                                      err instanceof Error ? err.message : 'Re-scan failed',
+                                    ),
+                                  )
+                                  .finally(() => setResumeLoading(false));
+                              }}
+                            >
+                              Re-scan
+                            </Button>
+                          )}
+                        </Inline>
+                      </Alert>
+                    )}
+                    {resumeError && <Alert variant="danger">{resumeError}</Alert>}
+                    {actionNotice && <Alert variant="info">{actionNotice}</Alert>}
+                  </Stack>
+                </CardBody>
+              </Card>
+            )}
+
+            {/* ATS Parse Failure / Manual-Entry Fallback */}
+            {(candidate.parseStatus === 'failed' || candidate.parseStatus === 'failed_no_text') && (
+              <Alert variant="warning" title="Resume parsing did not complete">
+                <Stack gap="xs">
+                  <span>
+                    {candidate.parseStatus === 'failed_no_text'
+                      ? 'No extractable text was found (scanned/image-only PDF). Please enter or verify candidate skills and experience manually.'
+                      : candidate.lastParseError ||
+                        'Resume parsing failed after retries. Please enter or verify candidate details manually.'}
+                  </span>
+                  <Inline gap="xs">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        void onRetryParse(candidate.id)
+                          .then(() => setActionNotice('Parse retry queued.'))
+                          .catch((err) =>
+                            setResumeError(
+                              err instanceof Error ? err.message : 'Parse retry failed',
+                            ),
+                          );
+                      }}
+                    >
+                      Retry Parse
+                    </Button>
                   </Inline>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => alert(`Opening resume: ${candidate.resumeFileName}`)}
-                  >
-                    View Resume
-                  </Button>
-                </Inline>
-              </CardBody>
-            </Card>
+                </Stack>
+              </Alert>
+            )}
+
+            {/* Advisory ATS Score & Extracted Insights */}
+            {(typeof candidate.jdMatchScore === 'number' || candidate.parsedResumeData) && (
+              <Card variant="flat" padding="md">
+                <CardBody>
+                  <Stack gap="sm">
+                    <Inline justify="between" align="center">
+                      <Inline gap="xs" align="center">
+                        <h4 className="bezent-font-semibold bezent-text-sm">ATS Match Insights</h4>
+                        <Badge variant="info" size="sm">
+                          Advisory Only
+                        </Badge>
+                      </Inline>
+                      <Inline gap="xs" align="center">
+                        {candidate.scoreSource && (
+                          <Badge variant="neutral" size="sm">
+                            Source: {candidate.scoreSource === 'gemini' ? 'Gemini' : 'Local'}
+                          </Badge>
+                        )}
+                        {typeof candidate.jdMatchScore === 'number' && (
+                          <Badge
+                            variant={candidate.jdMatchScore >= 75 ? 'success' : 'info'}
+                            size="sm"
+                          >
+                            {candidate.jdMatchScore}% Match
+                          </Badge>
+                        )}
+                      </Inline>
+                    </Inline>
+
+                    {candidate.parsedResumeData?.experienceYears != null && (
+                      <span className="bezent-text-xs bezent-text-secondary">
+                        Extracted Experience: {candidate.parsedResumeData.experienceYears} years
+                        {candidate.parsedResumeData.summary
+                          ? ` • ${candidate.parsedResumeData.summary}`
+                          : ''}
+                      </span>
+                    )}
+
+                    {candidate.parsedResumeData?.skills &&
+                      candidate.parsedResumeData.skills.length > 0 && (
+                        <Stack gap="xs">
+                          <span className="bezent-text-xs bezent-font-semibold">
+                            Extracted Skills
+                          </span>
+                          <Inline gap="xs" wrap>
+                            {candidate.parsedResumeData.skills.map((s) => (
+                              <Badge key={s} variant="neutral" size="sm">
+                                {s}
+                              </Badge>
+                            ))}
+                          </Inline>
+                        </Stack>
+                      )}
+
+                    {candidate.matchedSkills && candidate.matchedSkills.length > 0 && (
+                      <Stack gap="xs">
+                        <span className="bezent-text-xs bezent-font-semibold">Matched Skills</span>
+                        <Inline gap="xs" wrap>
+                          {candidate.matchedSkills.map((s) => (
+                            <Badge key={s} variant="success" size="sm">
+                              {s}
+                            </Badge>
+                          ))}
+                        </Inline>
+                      </Stack>
+                    )}
+
+                    {candidate.missingSkills && candidate.missingSkills.length > 0 && (
+                      <Stack gap="xs">
+                        <span className="bezent-text-xs bezent-font-semibold">Missing Skills</span>
+                        <Inline gap="xs" wrap>
+                          {candidate.missingSkills.map((s) => (
+                            <Badge key={s} variant="warning" size="sm">
+                              {s}
+                            </Badge>
+                          ))}
+                        </Inline>
+                      </Stack>
+                    )}
+                  </Stack>
+                </CardBody>
+              </Card>
+            )}
 
             <Divider />
 
@@ -433,10 +688,24 @@ export function CandidateProfileDrawer({
                         { value: 'rejected', label: 'Rejected' },
                       ]}
                     />
-                    <Button variant="primary" onClick={handleAdvanceStage}>
+                    <Button
+                      variant="primary"
+                      onClick={handleAdvanceStage}
+                      disabled={needsReason && !rejectionReason.trim()}
+                    >
                       Update Stage
                     </Button>
                   </Inline>
+                  {needsReason && (
+                    <FormField label="Rejection reason" required>
+                      <Textarea
+                        rows={2}
+                        maxLength={500}
+                        value={rejectionReason}
+                        onChange={(e) => setRejectionReason(e.target.value)}
+                      />
+                    </FormField>
+                  )}
                 </Stack>
               </CardBody>
             </Card>
@@ -468,6 +737,130 @@ export function CandidateProfileDrawer({
                 </CardBody>
               </Card>
             )}
+
+            <Card variant="flat" padding="md">
+              <CardBody>
+                <Stack gap="sm">
+                  <Inline justify="between" align="center">
+                    <span className="bezent-font-semibold bezent-text-sm">
+                      Privacy, Legal Hold &amp; Data Erasure
+                    </span>
+                    <Badge
+                      variant={(localLegalHold ?? candidate.legalHold) ? 'warning' : 'neutral'}
+                      size="sm"
+                    >
+                      {(localLegalHold ?? candidate.legalHold)
+                        ? 'Legal Hold Active'
+                        : 'No Legal Hold'}
+                    </Badge>
+                  </Inline>
+                  <p className="bezent-text-xs bezent-text-secondary">
+                    Place a candidate under legal hold to exempt them from automated retention
+                    sweeps and manual erasure, or erase their PII on request.
+                  </p>
+
+                  {privacyError && <Alert variant="danger">{privacyError}</Alert>}
+                  {actionNotice && <Alert variant="info">{actionNotice}</Alert>}
+
+                  <Inline gap="sm" align="center">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={privacyBusy}
+                      onClick={() => {
+                        const nextHold = !(localLegalHold ?? candidate.legalHold);
+                        setPrivacyBusy(true);
+                        setPrivacyError(null);
+                        void onToggleLegalHold(candidate.id, nextHold)
+                          .then((res) => {
+                            setLocalLegalHold(res.legalHold);
+                            setActionNotice(
+                              res.legalHold ? 'Legal hold enabled.' : 'Legal hold removed.',
+                            );
+                            onCandidateMutated?.();
+                          })
+                          .catch((err) =>
+                            setPrivacyError(
+                              err instanceof Error ? err.message : 'Failed to update legal hold',
+                            ),
+                          )
+                          .finally(() => setPrivacyBusy(false));
+                      }}
+                    >
+                      {(localLegalHold ?? candidate.legalHold)
+                        ? 'Remove Legal Hold'
+                        : 'Enable Legal Hold'}
+                    </Button>
+
+                    {!(localAnonymizedAt ?? candidate.anonymizedAt) && !confirmingErase && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={privacyBusy || Boolean(localLegalHold ?? candidate.legalHold)}
+                        onClick={() => setConfirmingErase(true)}
+                      >
+                        Erase candidate data
+                      </Button>
+                    )}
+                  </Inline>
+
+                  {(localLegalHold ?? candidate.legalHold) && (
+                    <Alert variant="warning">
+                      Candidate is under legal hold. Remove legal hold before erasing data.
+                    </Alert>
+                  )}
+
+                  {(localAnonymizedAt ?? candidate.anonymizedAt) && (
+                    <Alert variant="info">Candidate PII has been anonymized.</Alert>
+                  )}
+
+                  {confirmingErase && !(localLegalHold ?? candidate.legalHold) && (
+                    <Alert variant="danger" title="Confirm Permanent Erasure">
+                      <Stack gap="xs">
+                        <span>
+                          This permanently anonymizes name, email, phone, resume file, parsed ATS
+                          data, and notes. This cannot be undone.
+                        </span>
+                        <Inline gap="xs">
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={privacyBusy}
+                            onClick={() => {
+                              setPrivacyBusy(true);
+                              setPrivacyError(null);
+                              void onEraseCandidateData(candidate.id)
+                                .then((res) => {
+                                  setLocalAnonymizedAt(res.anonymizedAt);
+                                  setConfirmingErase(false);
+                                  setActionNotice('Candidate data erased.');
+                                  onCandidateMutated?.();
+                                })
+                                .catch((err) =>
+                                  setPrivacyError(
+                                    err instanceof Error ? err.message : 'Failed to erase data',
+                                  ),
+                                )
+                                .finally(() => setPrivacyBusy(false));
+                            }}
+                          >
+                            Confirm Erase
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={privacyBusy}
+                            onClick={() => setConfirmingErase(false)}
+                          >
+                            Cancel
+                          </Button>
+                        </Inline>
+                      </Stack>
+                    </Alert>
+                  )}
+                </Stack>
+              </CardBody>
+            </Card>
           </Stack>
         )}
       </Stack>

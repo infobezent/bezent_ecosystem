@@ -201,7 +201,8 @@ export function validateCreateJobRequisition(input: unknown): CreateJobRequisiti
       input.salaryMin !== undefined && input.salaryMin !== null ? Number(input.salaryMin) : null,
     salaryMax:
       input.salaryMax !== undefined && input.salaryMax !== null ? Number(input.salaryMax) : null,
-    currency: input.currency ? String(input.currency).trim().toUpperCase() : 'INR',
+    // Unset: the company's default currency (hiring settings) applies.
+    currency: input.currency ? String(input.currency).trim().toUpperCase() : undefined,
     hiringManagerId: input.hiringManagerId ? String(input.hiringManagerId).trim() : null,
     recruiterId: input.recruiterId ? String(input.recruiterId).trim() : null,
     priority: (input.priority as RequisitionPriority) ?? 'medium',
@@ -604,12 +605,14 @@ export function validateScheduleInterview(input: unknown): ScheduleInterviewDto 
     errors.startTime = 'Start time is required and must be in HH:MM format';
   }
 
+  // End time is optional: without it the company's default interview duration applies.
   if (
-    !input.endTime ||
-    typeof input.endTime !== 'string' ||
-    !TIME_REGEX.test(input.endTime.trim())
+    input.endTime !== undefined &&
+    input.endTime !== null &&
+    input.endTime !== '' &&
+    (typeof input.endTime !== 'string' || !TIME_REGEX.test(input.endTime.trim()))
   ) {
-    errors.endTime = 'End time is required and must be in HH:MM format';
+    errors.endTime = 'End time must be in HH:MM format';
   }
 
   if (
@@ -651,7 +654,7 @@ export function validateScheduleInterview(input: unknown): ScheduleInterviewDto 
     interviewType: (input.interviewType as InterviewType) ?? 'technical',
     scheduledDate: String(input.scheduledDate).trim(),
     startTime: String(input.startTime).trim(),
-    endTime: String(input.endTime).trim(),
+    endTime: input.endTime ? String(input.endTime).trim() : undefined,
     timezone: input.timezone ? String(input.timezone).trim() : 'Asia/Kolkata',
     locationOrLink: input.locationOrLink ? String(input.locationOrLink).trim() : null,
     panel: (input.panel as Array<Record<string, unknown>>).map((p) => ({
@@ -724,6 +727,36 @@ export function validateRescheduleInterview(input: unknown): RescheduleInterview
   };
 }
 
+export function validateChangeApplicationStage(input: unknown): ChangeApplicationStageDto {
+  if (!isObject(input)) {
+    throw new ValidationError('Invalid payload: expected an object');
+  }
+  const errors: Record<string, string> = {};
+  if (typeof input.stage !== 'string' || !input.stage.trim()) {
+    errors.stage = 'Target stage is required';
+  } else if (input.stage.trim().length > 64) {
+    errors.stage = 'Stage code is too long';
+  }
+  if (input.notes !== undefined && input.notes !== null && typeof input.notes !== 'string') {
+    errors.notes = 'Notes must be text';
+  } else if (typeof input.notes === 'string' && input.notes.length > 5000) {
+    errors.notes = 'Notes must be 5000 characters or fewer';
+  }
+  if (input.reason !== undefined && input.reason !== null && typeof input.reason !== 'string') {
+    errors.reason = 'Reason must be text';
+  } else if (typeof input.reason === 'string' && input.reason.trim().length > 500) {
+    errors.reason = 'Reason must be 500 characters or fewer';
+  }
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Validation failed', errors);
+  }
+  const notes =
+    typeof input.notes === 'string' && input.notes.trim() ? input.notes.trim() : undefined;
+  const reason =
+    typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : undefined;
+  return { stage: String(input.stage).trim(), notes, reason };
+}
+
 export function validateCancelInterview(input: unknown): CancelInterviewDto {
   if (!isObject(input)) {
     throw new ValidationError('Invalid payload: expected an object');
@@ -772,4 +805,29 @@ export function validateRecordInterviewFeedback(input: unknown): RecordInterview
     score: input.score !== undefined && input.score !== null ? Number(input.score) : undefined,
     notes: String(input.notes).trim(),
   };
+}
+
+export interface RequisitionApprovalDecision {
+  decision: 'approved' | 'rejected';
+  comments?: string;
+}
+
+export function validateRequisitionDecision(input: unknown): RequisitionApprovalDecision {
+  if (!isObject(input)) {
+    throw new ValidationError('Invalid payload: expected an object');
+  }
+  if (input.decision !== 'approved' && input.decision !== 'rejected') {
+    throw new ValidationError("decision must be 'approved' or 'rejected'", {
+      decision: "decision must be 'approved' or 'rejected'",
+    });
+  }
+  if (input.comments !== undefined && input.comments !== null) {
+    if (typeof input.comments !== 'string' || input.comments.length > 1000) {
+      throw new ValidationError('comments must be a string of at most 1000 characters', {
+        comments: 'At most 1000 characters',
+      });
+    }
+  }
+  const comments = typeof input.comments === 'string' ? input.comments.trim() : '';
+  return { decision: input.decision, comments: comments || undefined };
 }

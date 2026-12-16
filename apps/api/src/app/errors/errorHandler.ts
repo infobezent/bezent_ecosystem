@@ -80,6 +80,21 @@ export function errorHandler(
     return;
   }
 
+  // Body-parser rejections (oversized or malformed request bodies) are client errors.
+  const parserType = (err as { type?: unknown } | null)?.type;
+  if (parserType === 'entity.too.large') {
+    res.status(413).json({
+      error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' },
+    });
+    return;
+  }
+  if (parserType === 'entity.parse.failed') {
+    res.status(400).json({
+      error: { code: 'INVALID_JSON', message: 'Request body is not valid JSON' },
+    });
+    return;
+  }
+
   const isAppError = err instanceof AppError;
   const statusCode = isAppError ? err.statusCode : 500;
   const code = isAppError ? err.code : 'INTERNAL_ERROR';

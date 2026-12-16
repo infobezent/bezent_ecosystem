@@ -47,7 +47,7 @@ import {
 import { LeaveRequestDrawer } from '../components/LeaveRequestDrawer';
 import { ApplyOnBehalfModal } from '../components/ApplyOnBehalfModal';
 import { LeaveSectionTabs } from '../components/LeaveSectionTabs';
-import { LeaveFilterPopover } from '../components/LeaveFilterPopover';
+import { LeaveFilterButton, LeaveFilterCard } from '../components/LeaveFilterCard';
 
 type Option = { id: string; name: string };
 const PAGE_SIZE = 20;
@@ -203,53 +203,12 @@ export function LeaveRequestsPage({
                 aria-label="Search leave requests"
               />
 
-              <LeaveFilterPopover
+              <LeaveFilterButton
                 isOpen={isFilterOpen}
-                onOpenChange={setIsFilterOpen}
-                title="Filter Leave Requests"
+                onToggle={() => setIsFilterOpen((prev) => !prev)}
                 activeCount={activeFilterCount}
-                hasFilters={hasFilters}
-                onReset={clearFilters}
-              >
-                <Select
-                  label="Status"
-                  aria-label="Status"
-                  value={filters.status ?? ''}
-                  onChange={(e) => setFilter({ status: e.target.value as LeaveRequestStatus | '' })}
-                  options={[
-                    { value: '', label: 'All statuses' },
-                    ...(Object.keys(STATUS_LABELS) as LeaveRequestStatus[]).map((s) => ({
-                      value: s,
-                      label: STATUS_LABELS[s],
-                    })),
-                  ]}
-                />
-                <Select
-                  label="Department"
-                  aria-label="Department"
-                  value={filters.departmentId ?? ''}
-                  onChange={(e) => setFilter({ departmentId: e.target.value })}
-                  options={[
-                    { value: '', label: 'All departments' },
-                    ...departments.map((d) => ({ value: d.id, label: d.name })),
-                  ]}
-                />
-                <Select
-                  label="Location"
-                  aria-label="Location"
-                  value={filters.locationId ?? ''}
-                  onChange={(e) => setFilter({ locationId: e.target.value })}
-                  options={[
-                    { value: '', label: 'All locations' },
-                    ...locations.map((l) => ({ value: l.id, label: l.name })),
-                  ]}
-                />
-                <Checkbox
-                  label="Applied by HR only"
-                  checked={!!filters.appliedByHr}
-                  onChange={(e) => setFilter({ appliedByHr: e.target.checked })}
-                />
-              </LeaveFilterPopover>
+                controlsId="leave-requests-filter-card"
+              />
 
               <Button
                 variant="outline"
@@ -299,6 +258,59 @@ export function LeaveRequestsPage({
             ) : undefined
           }
         />
+
+        {isFilterOpen && (
+          <LeaveFilterCard
+            id="leave-requests-filter-card"
+            title="Filter Leave Requests"
+            activeCount={activeFilterCount}
+            hasFilters={hasFilters}
+            onReset={clearFilters}
+            onClose={() => setIsFilterOpen(false)}
+            columns={3}
+            footer={
+              <Checkbox
+                label="Applied by HR only"
+                checked={!!filters.appliedByHr}
+                onChange={(e) => setFilter({ appliedByHr: e.target.checked })}
+              />
+            }
+          >
+            <Select
+              label="Status"
+              aria-label="Status"
+              value={filters.status ?? ''}
+              onChange={(e) => setFilter({ status: e.target.value as LeaveRequestStatus | '' })}
+              options={[
+                { value: '', label: 'All statuses' },
+                ...(Object.keys(STATUS_LABELS) as LeaveRequestStatus[]).map((s) => ({
+                  value: s,
+                  label: STATUS_LABELS[s],
+                })),
+              ]}
+            />
+            <Select
+              label="Department"
+              aria-label="Department"
+              value={filters.departmentId ?? ''}
+              onChange={(e) => setFilter({ departmentId: e.target.value })}
+              options={[
+                { value: '', label: 'All departments' },
+                ...departments.map((d) => ({ value: d.id, label: d.name })),
+              ]}
+            />
+            <Select
+              label="Location"
+              aria-label="Location"
+              value={filters.locationId ?? ''}
+              onChange={(e) => setFilter({ locationId: e.target.value })}
+              options={[
+                { value: '', label: 'All locations' },
+                ...locations.map((l) => ({ value: l.id, label: l.name })),
+              ]}
+            />
+          </LeaveFilterCard>
+        )}
 
         {error && (
           <Alert variant="error" title="Could not load leave requests">

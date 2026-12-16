@@ -11,7 +11,7 @@ import {
   INITIAL_RECRUITER_WORKLOAD,
   INITIAL_SOURCE_EFFECTIVENESS,
   INITIAL_STAGE_FUNNEL,
-} from '../data/mockReports';
+} from './fixtures/mockReports';
 
 describe('HiringReportsPage', () => {
   it('renders the Hiring Reports page header, KPIs, and analysis sections', () => {

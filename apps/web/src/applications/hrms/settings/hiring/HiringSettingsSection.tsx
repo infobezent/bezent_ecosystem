@@ -31,6 +31,7 @@ import {
   type RecruitmentSettings,
   type RecruitmentStageConfig,
 } from '../../recruitment/api/recruitmentExtendedApi';
+import { fetchAtsHealth, type AtsHealthResponse } from '../../recruitment/api/recruitmentApi';
 import { SettingsRow } from '../attendance/components/SettingsRow';
 
 export type HiringCategoryId =
@@ -41,7 +42,8 @@ export type HiringCategoryId =
   | 'assessments'
   | 'offers'
   | 'talent_pool'
-  | 'handoff';
+  | 'handoff'
+  | 'ats_health';
 
 const DEFAULT_CATEGORY: HiringCategoryId = 'general';
 
@@ -75,6 +77,10 @@ export const HIRING_SETTINGS_GROUPS: SettingsRailGroup[] = [
     label: 'Handoff',
     items: [{ id: 'handoff', label: 'Handoff & Notifications' }],
   },
+  {
+    label: 'ATS & Portals',
+    items: [{ id: 'ats_health', label: 'ATS & Portal Health' }],
+  },
 ];
 
 const HIRING_TABS: TabItem[] = [
@@ -86,9 +92,18 @@ const HIRING_TABS: TabItem[] = [
   { id: 'offers', label: 'Offers' },
   { id: 'talent_pool', label: 'Talent Pool' },
   { id: 'handoff', label: 'Handoff & Alerts' },
+  { id: 'ats_health', label: 'ATS & Portal Health' },
 ];
 
 const ALL_CATEGORY_IDS = new Set<string>(HIRING_TABS.map((t) => t.id));
+
+const STAGE_BADGE_OPTIONS = [
+  { value: 'neutral', label: 'Grey' },
+  { value: 'info', label: 'Blue' },
+  { value: 'success', label: 'Green' },
+  { value: 'warning', label: 'Amber' },
+  { value: 'danger', label: 'Red' },
+];
 
 function normalizeCategoryId(tab: string | null | undefined): HiringCategoryId {
   if (tab && ALL_CATEGORY_IDS.has(tab)) return tab as HiringCategoryId;
@@ -121,6 +136,7 @@ export function HiringSettingsSection({
   );
   const [settings, setSettings] = useState<RecruitmentSettings | null>(null);
   const [stages, setStages] = useState<RecruitmentStageConfig[]>([]);
+  const [atsHealth, setAtsHealth] = useState<AtsHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,9 +148,14 @@ export function HiringSettingsSection({
     setLoading(true);
     setError(null);
     try {
-      const [s, st] = await Promise.all([fetchRecruitmentSettings(), fetchHiringStageConfigs()]);
+      const [s, st, health] = await Promise.all([
+        fetchRecruitmentSettings(),
+        fetchHiringStageConfigs(),
+        fetchAtsHealth().catch(() => null),
+      ]);
       setSettings(s);
       setStages(st);
+      setAtsHealth(health);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load hiring settings.');
     } finally {
@@ -177,13 +198,15 @@ export function HiringSettingsSection({
     }
   };
 
-  const handleToggleStage = async (stage: RecruitmentStageConfig, isActive: boolean) => {
+  const handleStageBadge = async (stage: RecruitmentStageConfig, badgeVariant: string) => {
     setError(null);
     setSuccessMsg(null);
     try {
-      const updated = await updateRecruitmentStage(stage.id, { isActive });
+      const updated = await updateRecruitmentStage(stage.id, {
+        badgeVariant: badgeVariant as RecruitmentStageConfig['badgeVariant'],
+      });
       setStages(updated);
-      setSuccessMsg(`Stage "${stage.name}" ${isActive ? 'activated' : 'deactivated'}.`);
+      setSuccessMsg(`Stage "${stage.name}" colour updated.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update stage.');
     }
@@ -256,7 +279,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Duplicate Candidate Window (Days)"
-                  info="Prevent duplicate applications from the same email or phone within this window."
+                  info="Not applied yet: a candidate email is always unique per company, and re-applications follow the reapplication cooldown."
                   control={
                     <Input
                       type="number"
@@ -296,6 +319,38 @@ export function HiringSettingsSection({
                     <Switch
                       checked={settings.publicCareersEnabled}
                       onChange={(e) => updateField('publicCareersEnabled', e.target.checked)}
+                    />
+                  }
+                />
+                <SettingsRow
+                  label="Public Careers URL Slug"
+                  info="Unique company slug used in /careers/:companySlug."
+                  control={
+                    <Input
+                      value={settings.companySlug ?? ''}
+                      onChange={(e) => updateField('companySlug', e.target.value)}
+                      placeholder="e.g. acme-corp"
+                      aria-label="Public Careers URL Slug"
+                    />
+                  }
+                />
+                <SettingsRow
+                  label="Daily Public Application Cap"
+                  info={
+                    settings.dailyCapNotifiedDate === new Date().toISOString().slice(0, 10)
+                      ? 'Daily cap was reached today; HR has been notified.'
+                      : 'Maximum public applications accepted per day.'
+                  }
+                  control={
+                    <Input
+                      type="number"
+                      min={1}
+                      max={5000}
+                      value={String(settings.publicDailyApplicationCap ?? 100)}
+                      onChange={(e) =>
+                        updateField('publicDailyApplicationCap', Number(e.target.value) || 100)
+                      }
+                      aria-label="Daily Public Application Cap"
                     />
                   }
                 />
@@ -371,14 +426,14 @@ export function HiringSettingsSection({
                       <TableHeaderCell>Stage Name</TableHeaderCell>
                       <TableHeaderCell>Code</TableHeaderCell>
                       <TableHeaderCell>Type</TableHeaderCell>
-                      <TableHeaderCell>Status</TableHeaderCell>
+                      <TableHeaderCell>Colour</TableHeaderCell>
                       <TableHeaderCell align="right">Actions</TableHeaderCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {stages.map((st) => (
                       <TableRow key={st.id}>
-                        <TableCell>{st.orderIndex}</TableCell>
+                        <TableCell>{st.stageOrder}</TableCell>
                         <TableCell>
                           {editingStageId === st.id ? (
                             <Inline gap="xs" align="center">
@@ -414,11 +469,17 @@ export function HiringSettingsSection({
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Switch
-                            checked={st.isActive}
-                            disabled={st.isSystem}
-                            onChange={(e) => void handleToggleStage(st, e.target.checked)}
-                          />
+                          <Inline gap="xs" align="center">
+                            <Badge variant={st.badgeVariant} size="sm">
+                              {st.name}
+                            </Badge>
+                            <Select
+                              aria-label={`Colour for ${st.name}`}
+                              value={st.badgeVariant}
+                              onChange={(e) => void handleStageBadge(st, e.target.value)}
+                              options={STAGE_BADGE_OPTIONS}
+                            />
+                          </Inline>
                         </TableCell>
                         <TableCell align="right">
                           <Button
@@ -533,7 +594,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Default Interview Mode"
-                  info="Pre-selected interview channel in the scheduler."
+                  info="Not applied yet: interviews do not record a channel; use the location or link field."
                   control={
                     <Select
                       value={settings.defaultInterviewMode}
@@ -553,7 +614,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Blind Feedback"
-                  info="Hide other interviewers' ratings until the panelist submits their own scorecard."
+                  info="Not applied yet: each interview holds one combined scorecard."
                   control={
                     <Switch
                       checked={settings.blindFeedbackEnabled}
@@ -673,7 +734,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Require Candidate E-Signature"
-                  info="Mandate digital acceptance signature before an offer transitions to Accepted."
+                  info="Not applied yet: there is no e-signature integration; HR records the candidate's acceptance."
                   control={
                     <Switch
                       checked={settings.offerEsignRequired}
@@ -751,7 +812,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Auto-Suggest Silver Medalists"
-                  info="Suggest adding final-round runners-up to the Talent Pool automatically."
+                  info="Not applied yet: add runners-up to the Talent Pool from their profile."
                   control={
                     <Switch
                       checked={settings.autoSuggestSilverMedalists}
@@ -827,6 +888,92 @@ export function HiringSettingsSection({
                 />
                 {renderSaveFooter()}
               </Stack>
+            </CardBody>
+          </Card>
+        );
+
+      case 'ats_health':
+        return (
+          <Card variant="flat" padding="lg">
+            <CardHeader>
+              <Inline justify="between" align="center">
+                <CardTitle>ATS Pipeline, Malware Scanner &amp; Portal Health</CardTitle>
+                <Button variant="outline" size="sm" onClick={() => void loadData()}>
+                  Refresh Health
+                </Button>
+              </Inline>
+            </CardHeader>
+            <CardBody>
+              {!atsHealth ? (
+                <Alert variant="info">
+                  ATS health metrics are currently unavailable. Save settings or refresh to retry.
+                </Alert>
+              ) : (
+                <Stack gap="lg">
+                  <SettingsRow
+                    label="Malware Scanner Engine"
+                    info="Production requires ClamAV; dev-noop is blocked when NODE_ENV=production."
+                    control={
+                      <Badge variant={atsHealth.scannerEngine === 'clamav' ? 'success' : 'warning'}>
+                        {atsHealth.scannerEngine}
+                      </Badge>
+                    }
+                  />
+                  <SettingsRow
+                    label="Resume Scan Queue"
+                    info="Counts across all uploaded resumes in this company."
+                    control={
+                      <Inline gap="xs" wrap>
+                        <Badge variant="success">Clean: {atsHealth.scanCounts.clean}</Badge>
+                        <Badge variant="warning">Pending: {atsHealth.scanCounts.pending}</Badge>
+                        <Badge variant="danger">Failed: {atsHealth.scanCounts.scan_failed}</Badge>
+                        <Badge variant="danger">Infected: {atsHealth.scanCounts.infected}</Badge>
+                      </Inline>
+                    }
+                  />
+                  <SettingsRow
+                    label="Resume Parse Worker"
+                    info={`Isolated worker pool (${atsHealth.parseWorker.activeCount}/${atsHealth.parseWorker.maxConcurrency} active).`}
+                    control={
+                      <Inline gap="xs" wrap>
+                        <Badge variant="success">Done: {atsHealth.parseCounts.done}</Badge>
+                        <Badge variant="info">Pending: {atsHealth.parseCounts.pending}</Badge>
+                        <Badge variant="warning">
+                          No Text: {atsHealth.parseCounts.failed_no_text}
+                        </Badge>
+                        <Badge variant="danger">Failed: {atsHealth.parseCounts.failed}</Badge>
+                        <Badge variant="warning">Needs Review: {atsHealth.needsReviewCount}</Badge>
+                      </Inline>
+                    }
+                  />
+                  <SettingsRow
+                    label="ATS Scoring Mode"
+                    info="Configured in standalone Settings → AI Settings. Scores remain advisory only."
+                    control={
+                      <Badge
+                        variant={
+                          atsHealth.aiMode.enabled && !atsHealth.aiMode.strictLocalOnly
+                            ? 'info'
+                            : 'neutral'
+                        }
+                      >
+                        {atsHealth.aiMode.enabled && !atsHealth.aiMode.strictLocalOnly
+                          ? 'Gemini Assisted (Redacted)'
+                          : 'Local Deterministic Only'}
+                      </Badge>
+                    }
+                  />
+                  <SettingsRow
+                    label="DPDP Retention Sweep Scheduler"
+                    info="Automated daily retention check (dry-run unless RETENTION_SWEEP_LIVE=true)."
+                    control={
+                      <Badge variant={atsHealth.retentionScheduler.running ? 'success' : 'neutral'}>
+                        {atsHealth.retentionScheduler.running ? 'Scheduled (Active)' : 'Idle'}
+                      </Badge>
+                    }
+                  />
+                </Stack>
+              )}
             </CardBody>
           </Card>
         );

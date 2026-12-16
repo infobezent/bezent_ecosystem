@@ -4,7 +4,7 @@ import type {
   RecruiterWorkloadItem,
   SourceEffectivenessItem,
   StageConversionStep,
-} from '../types/report';
+} from '../../types/report';
 
 export const INITIAL_HIRING_KPIS: HiringKpiSummary = {
   avgTimeToHireDays: 28,

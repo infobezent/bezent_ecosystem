@@ -25,6 +25,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run test --workspace=apps/api --if-present && npm run test --workspace=apps/web --if-present",
+    "test:abuse": "npm exec --workspace=apps/api -- vitest run --config vitest.abuse.config.ts",
     "db:start": "node scripts/ensure-mysql.mjs",
     "db:generate": "npm run db:generate --workspace=apps/api",
     "db:migrate": "npm run db:migrate --workspace=apps/api",

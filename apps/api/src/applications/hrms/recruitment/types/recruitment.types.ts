@@ -54,6 +54,7 @@ export interface RecruitmentActorContext {
   userId?: string | null;
   email?: string | null;
   name?: string | null;
+  companyId?: string | null;
 }
 
 export interface PaginatedResult<T> {
@@ -205,6 +206,9 @@ export interface CandidateFilterQuery {
   source?: CandidateSource;
   status?: CandidateStatus;
   skill?: string;
+  scanStatus?: 'pending' | 'clean' | 'infected' | 'scan_failed';
+  parseStatus?: 'pending' | 'processing' | 'done' | 'failed' | 'failed_no_text' | 'skipped';
+  needsReview?: boolean | string;
 }
 
 export interface CreateApplicationDto {
@@ -218,10 +222,12 @@ export interface CreateApplicationDto {
 export interface ChangeApplicationStageDto {
   stage: string;
   notes?: string;
+  /** Required when the target stage is a rejection stage. */
+  reason?: string;
 }
 
 export interface RejectApplicationDto {
-  reason: string;
+  reason?: string;
   notes?: string;
 }
 
@@ -261,7 +267,7 @@ export interface ScheduleInterviewDto {
   interviewType?: InterviewType;
   scheduledDate: string; // YYYY-MM-DD
   startTime: string; // HH:MM
-  endTime: string; // HH:MM
+  endTime?: string; // HH:MM; default: start + the company's default interview duration
   timezone?: string;
   locationOrLink?: string | null;
   panel: InterviewPanelMemberInput[];

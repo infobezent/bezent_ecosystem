@@ -56,6 +56,12 @@ export function formatStatusBadge(status: JobStatus) {
           Draft
         </Badge>
       );
+    case 'pending_approval':
+      return (
+        <Badge variant="info" showDot>
+          Pending Approval
+        </Badge>
+      );
     case 'on_hold':
       return (
         <Badge variant="warning" showDot>

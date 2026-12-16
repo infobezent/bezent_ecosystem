@@ -8,9 +8,9 @@ import { InterviewCalendarView } from '../components/InterviewCalendarView';
 import { ScorecardModal } from '../components/ScorecardModal';
 import { ScheduleInterviewModal } from '../components/ScheduleInterviewModal';
 import { RescheduleCancelModal } from '../components/RescheduleCancelModal';
-import { INITIAL_INTERVIEWS } from '../data/mockInterviews';
-import { INITIAL_CANDIDATES } from '../data/mockCandidates';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
+import { INITIAL_INTERVIEWS } from './fixtures/mockInterviews';
+import { INITIAL_CANDIDATES } from './fixtures/mockCandidates';
+import { INITIAL_JOB_OPENINGS } from './fixtures/mockJobOpenings';
 
 describe('InterviewsPage', () => {
   it('renders the Interviews page header, metrics, tabs, and table', () => {

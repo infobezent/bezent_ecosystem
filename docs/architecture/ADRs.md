@@ -707,7 +707,34 @@ adds it merges after review by the other owners.
 
 <a id="adr-026"></a>
 
-### ADR-026 — jsdom for component tests that need a DOM
+### ADR-026 — PDF text extraction dependency (`pdfjs-dist`) for Hiring ATS Resume Parsing (Approved)
+
+**Status:** Approved (2026-12-15).
+
+**Context:** BEZENT's Hiring ATS Phase 2 requires reliable server-side text extraction from candidate PDF resumes across compressed streams, font encodings, and multi-page layouts. The lightweight zlib stream literal scanner used for HR policy documents is insufficient for arbitrary candidate resumes.
+
+**Decision:** Introduce `pdfjs-dist` (legacy Node build, exact pinned version `>= 4.2.67` with CVE-2024-4367 fix, no caret range) in `apps/api` for Phase 2 asynchronous resume text extraction inside `platform/workers`, paired with pure-Node `node:zlib` ZIP-XML (`w:t` text only) extraction for DOCX reusing Phase 1 zip-bounds checks.
+
+**Mandatory Conditions:**
+
+1. **PDF (`pdfjs-dist`):** Use `pdfjs-dist` legacy Node build, exact pinned version `>= 4.2.67`, no caret range. Set `isEvalSupported: false`. Enforce max pages (`30`), max extracted text length, and per-job timeout. Run **only inside the background worker**, never in the API request path.
+2. **DOCX:** Keep pure-Node `node:zlib` ZIP-XML extraction (`w:t` text only), reusing Phase 1 zip-bounds checks. Do **not** add `mammoth`.
+3. **No `pdf-parse`:** Do **not** install `pdf-parse`.
+4. **OCR Deferred:** Scanned/image-only PDFs without embedded text transition to `parseStatus = 'failed_no_text'` with a manual-entry fallback; OCR is deferred to a later phase.
+
+**Alternatives considered:**
+
+- _Custom pure-Node PDF parser:_ brittle on ToUnicode CMap tables and compressed object streams.
+- _`pdf-parse` / `mammoth`:_ explicitly excluded in favor of pinned `pdfjs-dist` and pure-Node ZIP-XML.
+- _External SaaS resume parser:_ violates BEZENT's `strictLocalOnly` default (ADR-022) and adds external vendor lock-in.
+
+**Consequences:** Adds exact-pinned `pdfjs-dist` to `apps/api/package.json`. Phase 2 worker enforces `isEvalSupported: false`, 30-page cap, text cap, and per-job timeout.
+
+**Approval:** Approved by maintainer on 2026-12-15 with the conditions above.
+
+<a id="adr-027"></a>
+
+### ADR-027 — jsdom for component tests that need a DOM
 
 **Context:** Web tests render with `renderToStaticMarkup`, which cannot run
 effects, move focus or dispatch events. Keyboard behaviour of shared

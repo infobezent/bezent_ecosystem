@@ -6,11 +6,13 @@ import {
   Card,
   CardBody,
   Divider,
+  FormField,
   Grid,
   Inline,
   Modal,
   Stack,
   Tabs,
+  Textarea,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { JobOffer } from '../types/offer';
@@ -22,7 +24,11 @@ export interface OfferDetailsModalProps {
   onClose: () => void;
   onApprove?: (offerId: string, comments: string) => void;
   onSendOffer?: (offerId: string) => void;
+  onResubmit?: (offerId: string) => void;
   onInitiateHandoff?: (offer: JobOffer) => void;
+  /** Records the candidate's answer to a sent offer. */
+  onRecordAcceptance?: (offerId: string) => void;
+  onRecordDecline?: (offerId: string, reason?: string) => void;
 }
 
 export function OfferDetailsModal({
@@ -31,11 +37,16 @@ export function OfferDetailsModal({
   onClose,
   onApprove,
   onSendOffer,
+  onResubmit,
   onInitiateHandoff,
+  onRecordAcceptance,
+  onRecordDecline,
 }: OfferDetailsModalProps) {
   const [activeTab, setActiveTab] = useState<'compensation' | 'approval' | 'document' | 'handoff'>(
     'compensation',
   );
+  const [isDeclining, setIsDeclining] = useState(false);
+  const [declineReason, setDeclineReason] = useState('');
 
   if (!offer) return null;
 
@@ -102,6 +113,17 @@ export function OfferDetailsModal({
                 Approve Offer
               </Button>
             )}
+            {offer.status === 'draft' && onResubmit && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  onResubmit(offer.id);
+                  onClose();
+                }}
+              >
+                Resubmit for Approval
+              </Button>
+            )}
             {offer.status === 'approved' && onSendOffer && (
               <Button
                 variant="primary"
@@ -111,6 +133,22 @@ export function OfferDetailsModal({
                 }}
               >
                 Send Formal Letter
+              </Button>
+            )}
+            {offer.status === 'sent' && onRecordDecline && !isDeclining && (
+              <Button variant="secondary" onClick={() => setIsDeclining(true)}>
+                Record Decline
+              </Button>
+            )}
+            {offer.status === 'sent' && onRecordAcceptance && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  onRecordAcceptance(offer.id);
+                  onClose();
+                }}
+              >
+                Record Acceptance
               </Button>
             )}
             {offer.status === 'accepted' && onInitiateHandoff && (
@@ -129,6 +167,38 @@ export function OfferDetailsModal({
       }
     >
       <Stack gap="lg">
+        {isDeclining && onRecordDecline && (
+          <Card>
+            <CardBody>
+              <Stack gap="sm">
+                <FormField label="Why did the candidate decline? (optional)">
+                  <Textarea
+                    value={declineReason}
+                    onChange={(e) => setDeclineReason(e.target.value)}
+                    rows={2}
+                    maxLength={500}
+                  />
+                </FormField>
+                <Inline gap="sm" justify="end">
+                  <Button variant="secondary" onClick={() => setIsDeclining(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      onRecordDecline(offer.id, declineReason.trim() || undefined);
+                      setIsDeclining(false);
+                      setDeclineReason('');
+                      onClose();
+                    }}
+                  >
+                    Confirm Decline
+                  </Button>
+                </Inline>
+              </Stack>
+            </CardBody>
+          </Card>
+        )}
         {/* Navigation Tabs */}
         <Tabs
           items={tabItems}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Alert,
+  Badge,
   Button,
   FormGrid,
   FormField,
@@ -12,8 +13,24 @@ import {
   Textarea,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { stageResumeUpload, type StagedResumeUploadResponse } from '../api/recruitmentApi';
 import type { Candidate, CandidateSource } from '../types/candidate';
 import type { JobOpening } from '../types/jobOpening';
+
+const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Failed to read selected file'));
+    reader.readAsDataURL(file);
+  });
+}
 
 export interface AddCandidateModalProps {
   isOpen: boolean;
@@ -21,6 +38,14 @@ export interface AddCandidateModalProps {
   onAddCandidate: (candidate: Candidate) => void;
   jobs: JobOpening[];
   existingCount: number;
+  onUploadResume?: (fileName: string, contentBase64: string) => Promise<StagedResumeUploadResponse>;
+  initialParsedData?: {
+    email?: string | null;
+    phone?: string | null;
+    experienceYears?: number | null;
+    skills?: string[];
+    summary?: string | null;
+  } | null;
 }
 
 export function AddCandidateModal({
@@ -29,6 +54,8 @@ export function AddCandidateModal({
   onAddCandidate,
   jobs,
   existingCount,
+  onUploadResume = stageResumeUpload,
+  initialParsedData = null,
 }: AddCandidateModalProps) {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -47,9 +74,60 @@ export function AddCandidateModal({
   const [summary, setSummary] = useState(
     'Strong professional looking to contribute to scalable cloud enterprise platforms.',
   );
+  const [stagedResume, setStagedResume] = useState<StagedResumeUploadResponse | null>(null);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [parsedPreview] = useState<{
+    email?: string | null;
+    phone?: string | null;
+    experienceYears?: number | null;
+    skills?: string[];
+    summary?: string | null;
+  } | null>(initialParsedData);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const handleAutoFillFromResume = () => {
+    if (!parsedPreview) return;
+    if (parsedPreview.email) setEmail(parsedPreview.email);
+    if (parsedPreview.phone) setPhone(parsedPreview.phone);
+    if (parsedPreview.experienceYears != null) {
+      setTotalExperienceYears(String(parsedPreview.experienceYears));
+    }
+    if (parsedPreview.skills && parsedPreview.skills.length > 0) {
+      setSkillsRaw(parsedPreview.skills.join(', '));
+    }
+    if (parsedPreview.summary) setSummary(parsedPreview.summary);
+  };
+
+  const handleResumeFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setResumeError(null);
+
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.pdf') && !lower.endsWith('.docx')) {
+      setResumeError('Only .pdf and .docx resume files are allowed.');
+      return;
+    }
+    if (file.size > MAX_RESUME_BYTES) {
+      setResumeError('Resume file exceeds the 5 MB maximum size limit.');
+      return;
+    }
+
+    try {
+      setUploadingResume(true);
+      const base64 = await readFileAsBase64(file);
+      const staged = await onUploadResume(file.name, base64);
+      setStagedResume(staged);
+    } catch (err) {
+      setStagedResume(null);
+      setResumeError(err instanceof Error ? err.message : 'Failed to upload resume.');
+    } finally {
+      setUploadingResume(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,7 +172,12 @@ export function AddCandidateModal({
       currentStage: 'applied',
       rating: 4.0,
       appliedDate: new Date().toISOString().slice(0, 10),
-      resumeFileName: `${fullName.trim().replace(/\s+/g, '_')}_Resume.pdf`,
+      resumeFileName: stagedResume?.fileName ?? null,
+      resumeStorageKey: stagedResume?.storageKey ?? null,
+      resumeMimeType: stagedResume?.mimeType ?? null,
+      resumeSizeBytes: stagedResume?.sizeBytes ?? null,
+      scanStatus: stagedResume?.scanStatus ?? 'pending',
+      stagedResumeUploadId: stagedResume?.uploadId ?? null,
       summary: summary.trim(),
       noticePeriodDays: parseInt(noticePeriodDays, 10) || 30,
       expectedCtcLpa: parseFloat(expectedCtcLpa) || undefined,
@@ -317,6 +400,52 @@ export function AddCandidateModal({
 
             <FormField label="Candidate Pitch / Summary">
               <Textarea rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} />
+            </FormField>
+
+            <FormField label="Resume (PDF or DOCX, max 5 MB)">
+              <Stack gap="xs">
+                <Input
+                  type="file"
+                  accept=".pdf,.docx"
+                  onChange={(e) => void handleResumeFileChange(e)}
+                  disabled={uploadingResume}
+                  aria-label="Upload Resume File"
+                />
+                {uploadingResume && (
+                  <Inline gap="xs" align="center">
+                    <Badge variant="info" size="sm">
+                      Uploading resume…
+                    </Badge>
+                  </Inline>
+                )}
+                {resumeError && (
+                  <Alert variant="error" title="Resume upload failed">
+                    {resumeError}
+                  </Alert>
+                )}
+                {stagedResume && !uploadingResume && (
+                  <Inline gap="xs" align="center">
+                    <Badge variant="success" size="sm">
+                      Uploaded: {stagedResume.fileName}
+                    </Badge>
+                    <Badge variant="neutral" size="sm">
+                      Scan: {stagedResume.scanStatus}
+                    </Badge>
+                  </Inline>
+                )}
+                {parsedPreview && (
+                  <Inline gap="xs" align="center">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleAutoFillFromResume}
+                    >
+                      Auto-fill from Resume
+                    </Button>
+                  </Inline>
+                )}
+              </Stack>
             </FormField>
           </Stack>
         </Stack>

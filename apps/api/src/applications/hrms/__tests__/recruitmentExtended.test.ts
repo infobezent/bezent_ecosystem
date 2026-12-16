@@ -7,6 +7,8 @@ import {
   recruitmentExtendedService,
 } from '../recruitment/service/recruitmentExtended.service.js';
 import { recruitmentRepository } from '../recruitment/repository/recruitment.repository.js';
+import { recruitmentOnboardingService } from '../recruitment/service/recruitmentOnboarding.service.js';
+import type { HiringNotificationService } from '../recruitment/service/hiringNotifications.service.js';
 import {
   recruitmentExtendedRepository,
   type OfferWithCandidate,
@@ -28,7 +30,13 @@ import {
 } from '../recruitment/validation/recruitmentExtended.schema.js';
 import { recruitmentRouter } from '../recruitment/routes/recruitment.routes.js';
 import { errorHandler } from '../../../app/errors/errorHandler.js';
-import { AppError, NotFoundError, ValidationError } from '../../../app/errors/AppError.js';
+import {
+  AppError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../../../app/errors/AppError.js';
+import type { AuditService } from '../../../platform/audit/service/audit.service.js';
 import type {
   Candidate,
   CandidateApplication,
@@ -42,6 +50,10 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
   const tenantId = 'tenant_hire_01';
   const companyId = 'comp_hire_01';
   const actor = { userId: 'usr_hr_01', email: 'hr@bezent.test', name: 'hr' };
+  /** ISO date `days` from today, so offer expiry checks never go stale. */
+  const futureDate = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const fakeAudit = { logEvent: vi.fn().mockResolvedValue(undefined) };
 
   const baseSettings: RecruitmentSettingsRow = {
     id: 'recset_01',
@@ -52,6 +64,8 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
     duplicateWindowDays: 90,
     defaultCurrency: 'INR',
     publicCareersEnabled: true,
+    publicDailyApplicationCap: 100,
+    dailyCapNotifiedDate: null,
     stageInactivityDays: 7,
     requireScorecardBeforeMove: false,
     requireRejectionReason: true,
@@ -105,7 +119,25 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
     referredBy: 'emp_01',
     resumeUrl: null,
     resumeFileName: null,
+    companyId: null,
+    normalizedEmail: 'meera.nair@example.com',
+    normalizedPhone: '+919900112233',
+    resumeStorageKey: null,
+    resumeMimeType: null,
+    resumeSizeBytes: null,
+    resumeUploadedAt: null,
+    scanStatus: 'pending',
+    scanRetryCount: 0,
+    parseStatus: 'pending',
+    retryCount: 0,
+    maxRetries: 3,
+    lastParseError: null,
+    parsedAt: null,
+    parsedResumeData: null,
+    needsReview: false,
     summary: 'Systems engineer.',
+    legalHold: false,
+    anonymizedAt: null,
     status: 'active',
     createdAt: new Date('2026-02-01T00:00:00Z'),
     updatedAt: new Date('2026-02-01T00:00:00Z'),
@@ -135,6 +167,7 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
     salaryMin: '3000000',
     salaryMax: '4200000',
     currency: 'INR',
+    isCompensationPublic: false,
     hiringManagerId: 'emp_hm_01',
     recruiterId: 'emp_rec_01',
     priority: 'high',
@@ -182,8 +215,8 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
     ],
     status: 'pending_approval',
     offeredDate: null,
-    expiryDate: '2026-12-30',
-    targetJoiningDate: '2027-01-15',
+    expiryDate: futureDate(30),
+    targetJoiningDate: futureDate(60),
     acceptedDate: null,
     declinedReason: null,
     notes: 'Priority hire',
@@ -297,10 +330,20 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
   ];
 
   let service: RecruitmentExtendedService;
+  const fakeNotifier = {
+    notifyEmployees: vi.fn(),
+    email: vi.fn(),
+  };
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    service = new RecruitmentExtendedService();
+    fakeAudit.logEvent.mockReset().mockResolvedValue(undefined);
+    fakeNotifier.notifyEmployees.mockReset().mockResolvedValue(1);
+    fakeNotifier.email.mockReset().mockResolvedValue(true);
+    service = new RecruitmentExtendedService(
+      fakeAudit as unknown as AuditService,
+      fakeNotifier as unknown as HiringNotificationService,
+    );
   });
 
   afterEach(() => {
@@ -330,7 +373,16 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
       expect(parsed.compensation.equityGrantValue).toBe(100000);
       expect(parsed.compensation.totalCtc).toBe(2800000);
       expect(parsed.department).toBe('General');
-      expect(parsed.currency).toBe('INR');
+      // Unset currency and expiry fall back to the company's hiring settings
+      expect(parsed.currency).toBeUndefined();
+      expect(
+        validateCreateOffer({
+          candidateId: 'cnd_01',
+          jobTitle: 'Senior Engineer',
+          compensation: { basePay: 1600000 },
+          targetJoiningDate: '2026-12-01',
+        }).expiryDate,
+      ).toBeUndefined();
     });
 
     it('rejects invalid offer dates, non-object bodies, and invalid approval decisions', () => {
@@ -425,12 +477,19 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         ValidationError,
       );
 
-      expect(validateUpdateStage({ name: 'Tech Screen', isActive: false })).toEqual({
-        name: 'Tech Screen',
-        orderIndex: undefined,
-        colorToken: undefined,
-        isActive: false,
+      // Older field names map onto the stage columns; stages are never deactivated
+      expect(
+        validateUpdateStage({ name: 'Tech Screen', orderIndex: 3, colorToken: 'info' }),
+      ).toEqual({ name: 'Tech Screen', stageOrder: 3, badgeVariant: 'info' });
+      expect(validateUpdateStage({ stageOrder: 4, badgeVariant: 'success' })).toEqual({
+        name: undefined,
+        stageOrder: 4,
+        badgeVariant: 'success',
       });
+      expect(() => validateUpdateStage({ badgeVariant: 'purple' })).toThrow(ValidationError);
+      expect(() => validateUpdateStage({ name: 'Tech Screen', isActive: false })).toThrow(
+        'Pipeline stages cannot be deactivated',
+      );
     });
   });
 
@@ -438,43 +497,74 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
   // 2. Offers Service Lifecycle
   // ===========================================================================
   describe('2. Offers Service Lifecycle', () => {
+    const fakeTx = {} as never;
+    const approverOne = { userId: 'usr_mgr_01', email: 'mgr@bezent.test', name: 'mgr' };
+    const approverTwo = { userId: 'usr_dir_01', email: 'dir@bezent.test', name: 'dir' };
+
+    beforeEach(() => {
+      const fakeDb = {
+        transaction: async (cb: (tx: never) => Promise<void>) => cb(fakeTx),
+      } as unknown as ReturnType<typeof dbConnection.getDb>;
+      vi.spyOn(dbConnection, 'getDb').mockReturnValue(fakeDb);
+      vi.spyOn(service, 'getSettings').mockResolvedValue(baseSettings);
+      vi.spyOn(recruitmentRepository, 'syncRequisitionFill').mockResolvedValue({
+        filledCount: 1,
+        openings: 1,
+        autoClosed: true,
+      });
+    });
+
+    const offerInput = {
+      candidateId: sampleCandidate.id,
+      jobTitle: 'Staff Backend Engineer',
+      department: 'Engineering',
+      compensation: { basePay: 2200000, totalCtc: 4000000 },
+      expiryDate: futureDate(30),
+      targetJoiningDate: futureDate(60),
+    };
+
     it('creates offer with 2-step approval chain when offerApprovalRequired=true', async () => {
       vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
       vi.spyOn(recruitmentExtendedRepository, 'countOffers').mockResolvedValue(4);
-      vi.spyOn(recruitmentExtendedRepository, 'getSettings').mockResolvedValue(baseSettings);
+      vi.spyOn(service, 'getSettings').mockResolvedValue(baseSettings);
       const createSpy = vi
         .spyOn(recruitmentExtendedRepository, 'createOffer')
         .mockResolvedValue(undefined);
       vi.spyOn(recruitmentExtendedRepository, 'getOfferById').mockResolvedValue(sampleOffer);
 
-      const created = await service.createOffer(
-        tenantId,
-        companyId,
-        {
-          candidateId: sampleCandidate.id,
-          jobTitle: 'Staff Backend Engineer',
-          department: 'Engineering',
-          compensation: { basePay: 2200000, totalCtc: 4000000 },
-          expiryDate: '2026-12-30',
-          targetJoiningDate: '2027-01-15',
-        },
-        actor,
-      );
+      const created = await service.createOffer(tenantId, companyId, offerInput, actor);
 
       expect(created.id).toBe(sampleOffer.id);
+      expect(recruitmentRepository.getCandidateById).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleCandidate.id,
+      );
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           offerNumber: `OFF-${new Date().getFullYear()}-005`,
           status: 'pending_approval',
-          approvalChain: expect.arrayContaining([expect.objectContaining({ status: 'pending' })]),
+          createdBy: actor.userId,
+          approvalChain: [
+            expect.objectContaining({ status: 'pending' }),
+            expect.objectContaining({ status: 'pending' }),
+          ],
         }),
+        fakeTx,
+      );
+      expect(fakeAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'recruitment_offer_created',
+          targetId: expect.any(String),
+        }),
+        fakeTx,
       );
     });
 
     it('creates offer directly as approved when offerApprovalRequired=false', async () => {
       vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
       vi.spyOn(recruitmentExtendedRepository, 'countOffers').mockResolvedValue(0);
-      vi.spyOn(recruitmentExtendedRepository, 'getSettings').mockResolvedValue({
+      vi.spyOn(service, 'getSettings').mockResolvedValue({
         ...baseSettings,
         offerCodePrefix: 'JOB-',
         offerApprovalRequired: false,
@@ -488,18 +578,7 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         approvalChain: [],
       });
 
-      await service.createOffer(
-        tenantId,
-        companyId,
-        {
-          candidateId: sampleCandidate.id,
-          jobTitle: 'Staff Backend Engineer',
-          compensation: { basePay: 2200000 },
-          expiryDate: '2026-12-30',
-          targetJoiningDate: '2027-01-15',
-        },
-        actor,
-      );
+      await service.createOffer(tenantId, companyId, offerInput, actor);
 
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -507,119 +586,452 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
           status: 'approved',
           approvalChain: [],
         }),
+        fakeTx,
       );
+    });
+
+    it('retries the offer number when a concurrent create claimed it', async () => {
+      vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
+      vi.spyOn(recruitmentExtendedRepository, 'countOffers').mockResolvedValue(4);
+      vi.spyOn(service, 'getSettings').mockResolvedValue(baseSettings);
+      const createSpy = vi
+        .spyOn(recruitmentExtendedRepository, 'createOffer')
+        .mockRejectedValueOnce(
+          Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' }),
+        )
+        .mockResolvedValueOnce(undefined);
+      vi.spyOn(recruitmentExtendedRepository, 'getOfferById').mockResolvedValue(sampleOffer);
+
+      await service.createOffer(tenantId, companyId, offerInput, actor);
+
+      expect(createSpy).toHaveBeenCalledTimes(2);
+      expect(createSpy.mock.calls[1]?.[0]).toMatchObject({
+        offerNumber: `OFF-${new Date().getFullYear()}-006`,
+      });
     });
 
     it('throws NotFoundError when creating offer for unknown candidate', async () => {
       vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(null);
 
       await expect(
-        service.createOffer(
-          tenantId,
-          companyId,
-          {
-            candidateId: 'missing',
-            jobTitle: 'Engineer',
-            compensation: { basePay: 1000000 },
-            expiryDate: '2026-12-30',
-            targetJoiningDate: '2027-01-15',
-          },
-          actor,
-        ),
+        service.createOffer(tenantId, companyId, { ...offerInput, candidateId: 'missing' }, actor),
       ).rejects.toThrow(NotFoundError);
     });
 
-    it('progresses multi-step approval chain, marks approved on final step, and reverts to draft on reject', async () => {
-      const updateSpy = vi
-        .spyOn(recruitmentExtendedRepository, 'updateOffer')
-        .mockResolvedValue(undefined);
+    it('rejects an application that belongs to another candidate or is no longer active', async () => {
+      vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
+      const appSpy = vi.spyOn(recruitmentRepository, 'getApplicationById');
+
+      appSpy.mockResolvedValueOnce({
+        id: 'app_x',
+        candidateId: 'cnd_other',
+        status: 'active',
+      } as never);
+      await expect(
+        service.createOffer(tenantId, companyId, { ...offerInput, applicationId: 'app_x' }, actor),
+      ).rejects.toThrow(NotFoundError);
+
+      appSpy.mockResolvedValueOnce({
+        id: 'app_y',
+        candidateId: sampleCandidate.id,
+        status: 'rejected',
+      } as never);
+      await expect(
+        service.createOffer(tenantId, companyId, { ...offerInput, applicationId: 'app_y' }, actor),
+      ).rejects.toMatchObject({ code: 'APPLICATION_NOT_ACTIVE' });
+    });
+
+    it('records each approver, approves on the final step, and returns to draft on rejection', async () => {
+      const casSpy = vi
+        .spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus')
+        .mockResolvedValue(true);
+      const stepOneDone = {
+        ...sampleOffer,
+        approvalChain: [
+          {
+            ...sampleOffer.approvalChain[0]!,
+            status: 'approved' as const,
+            approverUserId: approverOne.userId,
+          },
+          { ...sampleOffer.approvalChain[1]! },
+        ],
+      };
       vi.spyOn(recruitmentExtendedRepository, 'getOfferById')
         .mockResolvedValueOnce(sampleOffer)
-        .mockResolvedValueOnce({ ...sampleOffer, status: 'pending_approval' })
-        .mockResolvedValueOnce({
-          ...sampleOffer,
-          approvalChain: [
-            { ...sampleOffer.approvalChain[0]!, status: 'approved' },
-            { ...sampleOffer.approvalChain[1]!, status: 'pending' },
-          ],
-        })
-        .mockResolvedValueOnce({ ...sampleOffer, status: 'approved' })
+        .mockResolvedValueOnce(sampleOffer)
+        .mockResolvedValueOnce(stepOneDone)
+        .mockResolvedValueOnce({ ...stepOneDone, status: 'approved' })
         .mockResolvedValueOnce(sampleOffer)
         .mockResolvedValueOnce({ ...sampleOffer, status: 'draft' });
 
-      // Step 1 approved -> still pending_approval
       await service.approveOffer(
         tenantId,
         companyId,
         sampleOffer.id,
         { decision: 'approved', comments: 'LGTM' },
-        actor,
+        approverOne,
       );
-      expect(updateSpy).toHaveBeenNthCalledWith(
+      expect(casSpy).toHaveBeenNthCalledWith(
         1,
         tenantId,
         companyId,
         sampleOffer.id,
-        expect.objectContaining({ status: 'pending_approval' }),
+        'pending_approval',
+        expect.objectContaining({
+          status: 'pending_approval',
+          approvalChain: [
+            expect.objectContaining({ status: 'approved', approverUserId: approverOne.userId }),
+            expect.objectContaining({ status: 'pending' }),
+          ],
+        }),
+        fakeTx,
       );
 
-      // Step 2 approved -> transitions to approved
       await service.approveOffer(
         tenantId,
         companyId,
         sampleOffer.id,
         { decision: 'approved' },
-        actor,
+        approverTwo,
       );
-      expect(updateSpy).toHaveBeenNthCalledWith(
+      expect(casSpy).toHaveBeenNthCalledWith(
         2,
         tenantId,
         companyId,
         sampleOffer.id,
+        'pending_approval',
         expect.objectContaining({ status: 'approved' }),
+        fakeTx,
       );
 
-      // Rejected -> transitions back to draft
       await service.approveOffer(
         tenantId,
         companyId,
         sampleOffer.id,
         { decision: 'rejected', comments: 'Revise CTC' },
-        actor,
+        approverOne,
       );
-      expect(updateSpy).toHaveBeenNthCalledWith(
+      expect(casSpy).toHaveBeenNthCalledWith(
         3,
         tenantId,
         companyId,
         sampleOffer.id,
+        'pending_approval',
         expect.objectContaining({ status: 'draft' }),
+        fakeTx,
+      );
+      expect(fakeAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'recruitment_offer_rejected' }),
+        fakeTx,
       );
     });
 
-    it('enforces valid state guards on sendOffer and acceptOffer', async () => {
+    it('enforces separation of duties on approval', async () => {
+      const casSpy = vi.spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus');
+      const getSpy = vi.spyOn(recruitmentExtendedRepository, 'getOfferById');
+
+      // The creator (actor) cannot approve their own offer
+      getSpy.mockResolvedValueOnce(sampleOffer);
+      await expect(
+        service.approveOffer(tenantId, companyId, sampleOffer.id, { decision: 'approved' }, actor),
+      ).rejects.toMatchObject({ code: 'OFFER_SELF_APPROVAL' });
+
+      // One person cannot clear two steps
+      getSpy.mockResolvedValueOnce({
+        ...sampleOffer,
+        approvalChain: [
+          {
+            ...sampleOffer.approvalChain[0]!,
+            status: 'approved',
+            approverUserId: approverOne.userId,
+          },
+          { ...sampleOffer.approvalChain[1]! },
+        ],
+      });
+      await expect(
+        service.approveOffer(
+          tenantId,
+          companyId,
+          sampleOffer.id,
+          { decision: 'approved' },
+          approverOne,
+        ),
+      ).rejects.toMatchObject({ code: 'OFFER_DUPLICATE_APPROVER' });
+
+      // An anonymous caller cannot approve
+      await expect(
+        service.approveOffer(tenantId, companyId, sampleOffer.id, { decision: 'approved' }, {}),
+      ).rejects.toMatchObject({ code: 'APPROVER_REQUIRED' });
+
+      // A draft offer is not awaiting approval
+      getSpy.mockResolvedValueOnce({ ...sampleOffer, status: 'draft' });
+      await expect(
+        service.approveOffer(
+          tenantId,
+          companyId,
+          sampleOffer.id,
+          { decision: 'approved' },
+          approverOne,
+        ),
+      ).rejects.toMatchObject({ code: 'OFFER_NOT_PENDING_APPROVAL' });
+
+      expect(casSpy).not.toHaveBeenCalled();
+    });
+
+    it('reports a conflict when another request moved the offer first', async () => {
       vi.spyOn(recruitmentExtendedRepository, 'getOfferById').mockResolvedValue(sampleOffer);
+      vi.spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus').mockResolvedValue(false);
 
-      await expect(service.sendOffer(tenantId, companyId, sampleOffer.id, actor)).rejects.toThrow(
-        AppError,
-      );
-      await expect(service.acceptOffer(tenantId, companyId, sampleOffer.id, actor)).rejects.toThrow(
-        AppError,
-      );
+      await expect(
+        service.approveOffer(
+          tenantId,
+          companyId,
+          sampleOffer.id,
+          { decision: 'approved' },
+          approverOne,
+        ),
+      ).rejects.toThrow(ConflictError);
+      expect(fakeAudit.logEvent).not.toHaveBeenCalled();
+    });
 
+    it('resubmits a draft offer through a fresh approval chain', async () => {
+      vi.spyOn(service, 'getSettings').mockResolvedValue(baseSettings);
+      const casSpy = vi
+        .spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus')
+        .mockResolvedValue(true);
       vi.spyOn(recruitmentExtendedRepository, 'getOfferById')
-        .mockResolvedValueOnce({ ...sampleOffer, status: 'approved' })
-        .mockResolvedValueOnce({ ...sampleOffer, status: 'sent' })
-        .mockResolvedValueOnce({ ...sampleOffer, status: 'sent' })
-        .mockResolvedValueOnce({ ...sampleOffer, status: 'accepted' });
-      const updateSpy = vi
-        .spyOn(recruitmentExtendedRepository, 'updateOffer')
-        .mockResolvedValue(undefined);
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'draft' })
+        .mockResolvedValueOnce(sampleOffer)
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'approved' });
 
+      await service.submitOfferForApproval(tenantId, companyId, sampleOffer.id, actor);
+      expect(casSpy).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleOffer.id,
+        'draft',
+        expect.objectContaining({
+          status: 'pending_approval',
+          approvalChain: [
+            expect.objectContaining({ status: 'pending' }),
+            expect.objectContaining({ status: 'pending' }),
+          ],
+        }),
+        fakeTx,
+      );
+
+      await expect(
+        service.submitOfferForApproval(tenantId, companyId, sampleOffer.id, actor),
+      ).rejects.toMatchObject({ code: 'OFFER_NOT_DRAFT' });
+    });
+
+    it('only sends approved offers and only accepts or declines sent ones', async () => {
+      const casSpy = vi
+        .spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus')
+        .mockResolvedValue(true);
+      const getSpy = vi.spyOn(recruitmentExtendedRepository, 'getOfferById');
+
+      // A rejected (draft) offer can no longer be sent around the approval chain
+      getSpy.mockResolvedValueOnce({ ...sampleOffer, status: 'draft' });
+      await expect(
+        service.sendOffer(tenantId, companyId, sampleOffer.id, actor),
+      ).rejects.toMatchObject({ code: 'OFFER_NOT_APPROVED' });
+
+      getSpy.mockResolvedValueOnce({ ...sampleOffer, status: 'approved' });
+      await expect(
+        service.acceptOffer(tenantId, companyId, sampleOffer.id, actor),
+      ).rejects.toMatchObject({ code: 'OFFER_NOT_SENT' });
+
+      getSpy.mockResolvedValueOnce({ ...sampleOffer, status: 'accepted' });
+      await expect(
+        service.declineOffer(tenantId, companyId, sampleOffer.id, {}, actor),
+      ).rejects.toMatchObject({ code: 'OFFER_NOT_SENT' });
+
+      getSpy
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'approved' })
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'sent' });
       const sent = await service.sendOffer(tenantId, companyId, sampleOffer.id, actor);
       expect(sent.status).toBe('sent');
+      expect(casSpy).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleOffer.id,
+        'approved',
+        expect.objectContaining({ status: 'sent' }),
+        fakeTx,
+      );
+
+      getSpy
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'sent' })
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'declined' });
+      await service.declineOffer(
+        tenantId,
+        companyId,
+        sampleOffer.id,
+        { reason: 'Counter offer' },
+        actor,
+      );
+      expect(casSpy).toHaveBeenLastCalledWith(
+        tenantId,
+        companyId,
+        sampleOffer.id,
+        'sent',
+        expect.objectContaining({ status: 'declined', declinedReason: 'Counter offer' }),
+        fakeTx,
+      );
+    });
+
+    it('links an offer to the active application, defaults expiry and currency from settings', async () => {
+      vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
+      vi.spyOn(recruitmentRepository, 'getRequisitionById').mockResolvedValue({
+        id: sampleRequisition.id,
+      } as never);
+      vi.spyOn(recruitmentRepository, 'getActiveApplication').mockResolvedValue({
+        id: 'app_active',
+        candidateId: sampleCandidate.id,
+        status: 'active',
+      } as never);
+      vi.spyOn(recruitmentRepository, 'getApplicationById').mockResolvedValue({
+        id: 'app_active',
+        candidateId: sampleCandidate.id,
+        status: 'active',
+      } as never);
+      vi.spyOn(recruitmentExtendedRepository, 'countOffers').mockResolvedValue(0);
+      vi.spyOn(service, 'getSettings').mockResolvedValue({
+        ...baseSettings,
+        offerValidityDays: 10,
+        defaultCurrency: 'USD',
+      });
+      const createSpy = vi
+        .spyOn(recruitmentExtendedRepository, 'createOffer')
+        .mockResolvedValue(undefined);
+      vi.spyOn(recruitmentExtendedRepository, 'getOfferById').mockResolvedValue(sampleOffer);
+
+      await service.createOffer(
+        tenantId,
+        companyId,
+        {
+          candidateId: sampleCandidate.id,
+          jobRequisitionId: sampleRequisition.id,
+          jobTitle: 'Staff Backend Engineer',
+          compensation: { basePay: 2200000 },
+          targetJoiningDate: futureDate(60),
+        },
+        actor,
+      );
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          applicationId: 'app_active',
+          currency: 'USD',
+          expiryDate: futureDate(10),
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('accepting an offer hires the linked application in the same transaction', async () => {
+      vi.spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus').mockResolvedValue(true);
+      vi.spyOn(recruitmentExtendedRepository, 'getOfferById')
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'sent' })
+        .mockResolvedValueOnce({ ...sampleOffer, status: 'accepted' });
+      vi.spyOn(recruitmentRepository, 'getApplicationById').mockResolvedValue({
+        id: 'app_01',
+        candidateId: sampleCandidate.id,
+        requisitionId: 'req_01',
+        status: 'active',
+        stage: 'offer',
+      } as never);
+      vi.spyOn(recruitmentRepository, 'getStageByCode').mockResolvedValue({
+        ...sampleStages[0]!,
+        id: 'stg_hired',
+        code: 'hired',
+      });
+      const appUpdate = vi
+        .spyOn(recruitmentRepository, 'updateApplication')
+        .mockResolvedValue(null as never);
+      const activity = vi
+        .spyOn(recruitmentRepository, 'createActivity')
+        .mockResolvedValue(undefined as never);
+
+      const onboarding = vi
+        .spyOn(recruitmentOnboardingService, 'initiateOnboarding')
+        .mockResolvedValue({} as never);
+      vi.spyOn(recruitmentRepository, 'getRequisitionById').mockResolvedValue({
+        id: 'req_01',
+        recruiterId: 'emp_rec_01',
+        hiringManagerId: 'emp_hm_01',
+      } as never);
+
       const accepted = await service.acceptOffer(tenantId, companyId, sampleOffer.id, actor);
+
       expect(accepted.status).toBe('accepted');
-      expect(updateSpy).toHaveBeenCalledTimes(2);
+      // The hire counts toward the requisition, and onboarding starts (both on by default)
+      expect(recruitmentRepository.syncRequisitionFill).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        'req_01',
+        true,
+        fakeTx,
+      );
+      expect(onboarding).toHaveBeenCalledWith(tenantId, companyId, 'app_01', {}, actor);
+      expect(fakeNotifier.notifyEmployees).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        ['emp_rec_01', 'emp_hm_01'],
+        expect.objectContaining({ message: expect.stringContaining('accepted') }),
+      );
+      expect(appUpdate).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        'app_01',
+        expect.objectContaining({ stage: 'hired', status: 'hired', hiredAt: expect.any(Date) }),
+        fakeTx,
+      );
+      expect(activity).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'stage_change', applicationId: 'app_01' }),
+        fakeTx,
+      );
+    });
+
+    it('refuses to accept when the linked application was rejected', async () => {
+      const casSpy = vi.spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus');
+      vi.spyOn(recruitmentExtendedRepository, 'getOfferById').mockResolvedValue({
+        ...sampleOffer,
+        status: 'sent',
+      });
+      vi.spyOn(recruitmentRepository, 'getApplicationById').mockResolvedValue({
+        id: 'app_01',
+        candidateId: sampleCandidate.id,
+        status: 'rejected',
+      } as never);
+
+      await expect(
+        service.acceptOffer(tenantId, companyId, sampleOffer.id, actor),
+      ).rejects.toMatchObject({ code: 'APPLICATION_NOT_ACTIVE' });
+      expect(casSpy).not.toHaveBeenCalled();
+    });
+
+    it('marks a past-expiry offer expired instead of sending it', async () => {
+      const casSpy = vi
+        .spyOn(recruitmentExtendedRepository, 'updateOfferIfStatus')
+        .mockResolvedValue(true);
+      vi.spyOn(recruitmentExtendedRepository, 'getOfferById').mockResolvedValue({
+        ...sampleOffer,
+        status: 'approved',
+        expiryDate: futureDate(-1),
+      });
+
+      await expect(
+        service.sendOffer(tenantId, companyId, sampleOffer.id, actor),
+      ).rejects.toMatchObject({ code: 'OFFER_EXPIRED' });
+      expect(casSpy).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleOffer.id,
+        'approved',
+        expect.objectContaining({ status: 'expired' }),
+        fakeTx,
+      );
     });
   });
 
@@ -627,6 +1039,10 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
   // 3. Assessments Lifecycle
   // ===========================================================================
   describe('3. Assessments Service Lifecycle', () => {
+    beforeEach(() => {
+      vi.spyOn(service, 'getSettings').mockResolvedValue(baseSettings);
+    });
+
     it('assigns, submits, and grades assessment while rejecting scores > maxScore', async () => {
       vi.spyOn(recruitmentRepository, 'getCandidateById').mockResolvedValue(sampleCandidate);
       const createSpy = vi
@@ -719,7 +1135,9 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         .spyOn(recruitmentExtendedRepository, 'updateTalentProfile')
         .mockResolvedValue(undefined);
       vi.spyOn(recruitmentRepository, 'getCandidateByEmail').mockResolvedValue(sampleCandidate);
-      vi.spyOn(recruitmentExtendedRepository, 'findActiveApplication').mockResolvedValue(null);
+      vi.spyOn(recruitmentExtendedRepository, 'findApplicationForRequisition').mockResolvedValue(
+        null,
+      );
       vi.spyOn(recruitmentRepository, 'listStages').mockResolvedValue(sampleStages);
       const fakeApp: CandidateApplication = {
         id: 'app_reengaged',
@@ -739,6 +1157,16 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         withdrawnAt: null,
         withdrawalReason: null,
         hiredAt: null,
+        cooldownFlagged: false,
+        cooldownFlagReason: null,
+        jdMatchScore: null,
+        matchedSkills: null,
+        missingSkills: null,
+        matchReasons: null,
+        scoreSource: null,
+        consentAcceptedAt: null,
+        consentVersion: null,
+        aiConsentAccepted: false,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -847,6 +1275,16 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
         withdrawnAt: null,
         withdrawalReason: null,
         hiredAt: new Date(),
+        cooldownFlagged: false,
+        cooldownFlagReason: null,
+        jdMatchScore: null,
+        matchedSkills: null,
+        missingSkills: null,
+        matchReasons: null,
+        scoreSource: null,
+        consentAcceptedAt: null,
+        consentVersion: null,
+        aiConsentAccepted: false,
         createdAt: oldDate,
         updatedAt: oldDate,
       };
@@ -918,15 +1356,17 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
 
       await expect(
         service.updateStage(tenantId, companyId, 'stg_applied', { isActive: false }),
-      ).rejects.toThrow('System pipeline stages cannot be deactivated');
+      ).rejects.toThrow('Pipeline stages cannot be deactivated');
 
       await service.updateStage(tenantId, companyId, 'stg_screening', {
         name: 'Initial Screen',
-        isActive: false,
+        stageOrder: 2,
+        badgeVariant: 'warning',
       });
       expect(updateStageSpy).toHaveBeenCalledWith(tenantId, companyId, 'stg_screening', {
         name: 'Initial Screen',
-        isActive: false,
+        stageOrder: 2,
+        badgeVariant: 'warning',
       });
     });
   });
@@ -1035,10 +1475,43 @@ describe('BEZENT HRMS — Hiring Extended Backend Suite (Offers, Assessments, Ta
       const settingsRes = await request(app).get('/api/v1/hrms/recruitment/settings');
       expect(settingsRes.status).toBe(200);
 
-      const stageRes = await request(app)
+      // Pipeline and settings changes need the settings grant, not requisition management
+      const stageDenied = await request(app)
+        .patch('/api/v1/hrms/recruitment/stages/stg_screening')
+        .send({ name: 'Phone Screen' });
+      expect(stageDenied.status).toBe(403);
+
+      const settingsApp = buildApp(['hrms.recruitment.settings_manage']);
+      const stageRes = await request(settingsApp)
         .patch('/api/v1/hrms/recruitment/stages/stg_screening')
         .send({ name: 'Phone Screen' });
       expect(stageRes.status).toBe(200);
+    });
+
+    it('requires the offers_approve grant to approve, and applications_manage to resubmit', async () => {
+      vi.spyOn(recruitmentExtendedService, 'approveOffer').mockResolvedValue({
+        ...sampleOffer,
+        status: 'approved',
+      });
+      vi.spyOn(recruitmentExtendedService, 'submitOfferForApproval').mockResolvedValue(sampleOffer);
+
+      const managerApp = buildApp(['hrms.recruitment.applications_manage']);
+      const denied = await request(managerApp)
+        .post(`/api/v1/hrms/recruitment/offers/${sampleOffer.id}/approve`)
+        .send({ decision: 'approved' });
+      expect(denied.status).toBe(403);
+
+      const resubmit = await request(managerApp).post(
+        `/api/v1/hrms/recruitment/offers/${sampleOffer.id}/submit`,
+      );
+      expect(resubmit.status).toBe(200);
+
+      const approverApp = buildApp(['hrms.recruitment.offers_approve']);
+      const approved = await request(approverApp)
+        .post(`/api/v1/hrms/recruitment/offers/${sampleOffer.id}/approve`)
+        .send({ decision: 'approved' });
+      expect(approved.status).toBe(200);
+      expect(approved.body.data.status).toBe('approved');
     });
 
     it('rejects unauthorized roles with 403 and missing company context with 400', async () => {

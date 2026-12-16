@@ -49,7 +49,7 @@ export class RecruitmentOnboardingService {
     candidateId: string,
     applicationId?: string,
   ): Promise<DuplicateConflictCheck> {
-    const candidate = await this.repo.getCandidateById(tenantId, candidateId);
+    const candidate = await this.repo.getCandidateById(tenantId, companyId, candidateId);
     if (!candidate) {
       return {
         hasConflict: false,
@@ -192,7 +192,7 @@ export class RecruitmentOnboardingService {
     }
 
     // 4. Fetch candidate and requisition for defaulting
-    const candidate = await this.repo.getCandidateById(tenantId, app.candidateId);
+    const candidate = await this.repo.getCandidateById(tenantId, companyId, app.candidateId);
     if (!candidate) {
       throw new NotFoundError(`Candidate '${app.candidateId}' not found`);
     }
@@ -274,7 +274,7 @@ export class RecruitmentOnboardingService {
       throw new NotFoundError(`Onboarding record '${id}' not found`);
     }
 
-    const candidate = await this.repo.getCandidateById(tenantId, onboarding.candidateId);
+    const candidate = await this.repo.getCandidateById(tenantId, companyId, onboarding.candidateId);
     if (!candidate) {
       throw new NotFoundError(`Candidate '${onboarding.candidateId}' not found`);
     }
@@ -537,7 +537,12 @@ export class RecruitmentOnboardingService {
       }
 
       // 3. Fetch Candidate and Application inside transaction
-      const candidate = await this.repo.getCandidateById(tenantId, onboarding.candidateId, tx);
+      const candidate = await this.repo.getCandidateById(
+        tenantId,
+        companyId,
+        onboarding.candidateId,
+        tx,
+      );
       if (!candidate) {
         throw new NotFoundError(`Candidate '${onboarding.candidateId}' not found`);
       }

@@ -40,8 +40,9 @@ export function adaptBackendStatusToJobStatus(status: BackendJobRequisition['sta
     case 'open':
       return 'open';
     case 'draft':
-    case 'pending_approval':
       return 'draft';
+    case 'pending_approval':
+      return 'pending_approval';
     case 'on_hold':
       return 'on_hold';
     case 'filled':
@@ -152,7 +153,8 @@ export function adaptFrontendToCreateJobDto(input: CreateJobInput): CreateJobReq
     targetCloseDate: input.targetCloseDate || null,
     salaryMin: input.salaryMin ? Number(input.salaryMin) : null,
     salaryMax: input.salaryMax ? Number(input.salaryMax) : null,
-    currency: input.currency || 'INR',
+    // Left unset so the company's default hiring currency applies.
+    currency: input.currency || undefined,
     hiringManagerName: input.hiringManagerName.trim(),
     recruiterName: input.recruiterName.trim(),
     skills,
@@ -244,7 +246,17 @@ export function adaptCandidateToFrontend(
         : cand.createdAt
           ? cand.createdAt.split('T')[0]
           : '2026-10-01') || '2026-10-01',
-    resumeFileName: cand.resumeFileName || `${cand.firstName}_Resume.pdf`,
+    resumeFileName: cand.resumeFileName ?? null,
+    resumeStorageKey: cand.resumeStorageKey ?? null,
+    resumeMimeType: cand.resumeMimeType ?? null,
+    resumeSizeBytes: cand.resumeSizeBytes ?? null,
+    scanStatus: cand.scanStatus ?? 'pending',
+    parseStatus: cand.parseStatus ?? 'pending',
+    lastParseError: cand.lastParseError ?? null,
+    needsReview: cand.needsReview ?? false,
+    parsedResumeData: cand.parsedResumeData ?? null,
+    legalHold: cand.legalHold ?? false,
+    anonymizedAt: cand.anonymizedAt ?? null,
     summary:
       cand.summary ||
       'Strong professional looking to contribute to scalable cloud enterprise platforms.',

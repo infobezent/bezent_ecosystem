@@ -15,6 +15,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  TableSkeleton,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { Candidate, CandidateSource, CandidateStage } from '../types/candidate';
@@ -35,6 +36,7 @@ export interface CandidatesTableProps {
   onSelectCandidate: (candidate: Candidate) => void;
   onStageChange?: (candidateId: string, stage: CandidateStage) => void;
   viewMode?: 'list' | 'grid';
+  loading?: boolean;
 }
 
 export function formatSourceLabel(source: CandidateSource): string {
@@ -119,6 +121,7 @@ export function CandidatesTable({
   candidates,
   onSelectCandidate,
   viewMode = 'list',
+  loading = false,
 }: CandidatesTableProps) {
   const [sortField, setSortField] = useState<CandidateSortField>('candidateNumber');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
@@ -174,7 +177,7 @@ export function CandidatesTable({
     return list;
   }, [candidates, sortField, sortDirection]);
 
-  if (candidates.length === 0) {
+  if (!loading && candidates.length === 0) {
     return (
       <EmptyState
         title="No candidates found"
@@ -485,76 +488,124 @@ export function CandidatesTable({
             </button>
           </TableHeaderCell>
 
+          <TableHeaderCell>ATS (Advisory)</TableHeaderCell>
+
           <TableHeaderCell>Actions</TableHeaderCell>
         </TableRow>
       </TableHead>
-      <TableBody>
-        {sortedCandidates.map((cand) => {
-          const initials = cand.fullName
-            .split(' ')
-            .map((n) => n[0])
-            .join('')
-            .slice(0, 2);
+      {loading ? (
+        <TableSkeleton rows={8} columns={10} label="Loading candidates…" />
+      ) : (
+        <TableBody>
+          {sortedCandidates.map((cand) => {
+            const initials = cand.fullName
+              .split(' ')
+              .map((n) => n[0])
+              .join('')
+              .slice(0, 2);
 
-          return (
-            <TableRow key={cand.id} onClick={() => onSelectCandidate(cand)}>
-              {/* 1. Candidate ID */}
-              <TableCell>
-                <span className="bezent-table-meta-dim font-mono">#{cand.candidateNumber}</span>
-              </TableCell>
+            return (
+              <TableRow key={cand.id} onClick={() => onSelectCandidate(cand)}>
+                {/* 1. Candidate ID */}
+                <TableCell>
+                  <span className="bezent-table-meta-dim font-mono">#{cand.candidateNumber}</span>
+                </TableCell>
 
-              {/* 2. Candidate: Avatar + Full Name */}
-              <TableCell>
-                <Inline align="center" gap="sm">
-                  <Avatar initials={initials} size="sm" color="blue" />
-                  <span className="bezent-table-meta-title">{cand.fullName}</span>
-                </Inline>
-              </TableCell>
+                {/* 2. Candidate: Avatar + Full Name */}
+                <TableCell>
+                  <Inline align="center" gap="sm">
+                    <Avatar initials={initials} size="sm" color="blue" />
+                    <span className="bezent-table-meta-title">{cand.fullName}</span>
+                  </Inline>
+                </TableCell>
 
-              {/* 3. Applied Role: Title */}
-              <TableCell>
-                <span className="bezent-table-meta-title">{cand.appliedJobTitle}</span>
-              </TableCell>
+                {/* 3. Applied Role: Title */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">{cand.appliedJobTitle}</span>
+                </TableCell>
 
-              {/* 4. Experience: Total */}
-              <TableCell>
-                <span className="bezent-table-meta-title">{cand.totalExperienceYears} yrs</span>
-              </TableCell>
+                {/* 4. Experience: Total */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">{cand.totalExperienceYears} yrs</span>
+                </TableCell>
 
-              {/* 5. Current Location: City only */}
-              <TableCell>
-                <span className="bezent-table-meta-title">
-                  {(cand.location.split(',')[0] ?? cand.location).trim()}
-                </span>
-              </TableCell>
+                {/* 5. Current Location: City only */}
+                <TableCell>
+                  <span className="bezent-table-meta-title">
+                    {(cand.location.split(',')[0] ?? cand.location).trim()}
+                  </span>
+                </TableCell>
 
-              {/* 6. Stage: Soft Colored Status Pill */}
-              <TableCell>{formatCandidateStatusPill(cand.currentStage)}</TableCell>
+                {/* 6. Stage: Soft Colored Status Pill */}
+                <TableCell>{formatCandidateStatusPill(cand.currentStage)}</TableCell>
 
-              {/* 7. Applied Date */}
-              <TableCell>
-                <span className="bezent-table-meta-dim">{cand.appliedDate}</span>
-              </TableCell>
+                {/* 7. Applied Date */}
+                <TableCell>
+                  <span className="bezent-table-meta-dim">{cand.appliedDate}</span>
+                </TableCell>
 
-              {/* 8. Actions: Ellipsis Action Button */}
-              <TableCell>
-                <button
-                  type="button"
-                  className="bezent-table-action-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectCandidate(cand);
-                  }}
-                  title="View Candidate Profile"
-                  aria-label="View Candidate Profile"
-                >
-                  <BezentIcon name="view" size={16} />
-                </button>
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
+                {/* 8. Advisory ATS Score & Parse Status (Fixed-size badges, zero layout shift) */}
+                <TableCell>
+                  <Inline gap="xs" align="center">
+                    {typeof cand.jdMatchScore === 'number' ? (
+                      <Badge
+                        variant={
+                          cand.jdMatchScore >= 75
+                            ? 'success'
+                            : cand.jdMatchScore >= 50
+                              ? 'info'
+                              : 'neutral'
+                        }
+                        size="sm"
+                      >
+                        {cand.jdMatchScore}% Advisory
+                      </Badge>
+                    ) : (
+                      <Badge variant="neutral" size="sm">
+                        —
+                      </Badge>
+                    )}
+                    {cand.parseStatus && cand.parseStatus !== 'done' && (
+                      <Badge
+                        variant={
+                          cand.parseStatus === 'failed' || cand.parseStatus === 'failed_no_text'
+                            ? 'warning'
+                            : 'neutral'
+                        }
+                        size="sm"
+                      >
+                        {cand.parseStatus === 'failed_no_text'
+                          ? 'No Text'
+                          : cand.parseStatus === 'failed'
+                            ? 'Parse Failed'
+                            : cand.parseStatus === 'processing'
+                              ? 'Parsing…'
+                              : 'Pending'}
+                      </Badge>
+                    )}
+                  </Inline>
+                </TableCell>
+
+                {/* 9. Actions: Ellipsis Action Button */}
+                <TableCell>
+                  <button
+                    type="button"
+                    className="bezent-table-action-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectCandidate(cand);
+                    }}
+                    title="View Candidate Profile"
+                    aria-label="View Candidate Profile"
+                  >
+                    <BezentIcon name="view" size={16} />
+                  </button>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      )}
     </Table>
   );
 }

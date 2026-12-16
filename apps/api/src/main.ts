@@ -1,5 +1,12 @@
 import { createApp } from './app/server/createApp.js';
 import { assertProductionAuthConfig, env } from './app/config/env.js';
+import { assertProductionMalwareScannerConfigured } from './platform/data/files/malwareScanner.js';
+import {
+  startRateLimitBucketCleanup,
+  stopRateLimitBucketCleanup,
+  warnIfMemoryRateLimiterInProduction,
+} from './platform/security/publicRateLimiter.js';
+import { assertProductionCaptchaConfigured } from './platform/security/captchaVerifier.js';
 import { closePool, ensureDatabaseConnected, isDatabaseConfigured } from './db/connection.js';
 import { backgroundWorkerRunner } from './platform/workers/backgroundWorker.runner.js';
 import { attendanceAutoLockService } from './applications/hrms/attendance/service/attendanceAutoLock.service.js';
@@ -8,8 +15,16 @@ import { attendanceMissingPunchDetectorService } from './applications/hrms/atten
 import { leavePolicyLifecycleService } from './applications/hrms/leave/service/leavePolicyLifecycle.service.js';
 import { leaveJobsService } from './applications/hrms/leave/service/leaveJobs.service.js';
 import { syncAllUnlinkedEmployees } from './applications/hrms/employees/service/employeeUserBridge.service.js';
+import { resumeParseWorkerService } from './applications/hrms/recruitment/service/resumeParseWorker.service.js';
+import { candidateRetentionService } from './applications/hrms/recruitment/service/candidateRetention.service.js';
+import { backfillLegacyCandidates } from './applications/hrms/recruitment/service/backfillLegacyCandidates.js';
+import { backfillCompanySlugs } from './applications/hrms/recruitment/service/backfillCompanySlugs.js';
+import { hiringRemindersService } from './applications/hrms/recruitment/service/hiringReminders.service.js';
 
 assertProductionAuthConfig();
+assertProductionMalwareScannerConfigured();
+assertProductionCaptchaConfigured();
+warnIfMemoryRateLimiterInProduction();
 
 async function startServer(): Promise<void> {
   if (isDatabaseConfigured) {
@@ -32,6 +47,14 @@ async function startServer(): Promise<void> {
     console.log('[workers] Leave policy lifecycle sweep started');
     leaveJobsService.start();
     console.log('[workers] Leave approval SLA and balance sweeps started');
+    resumeParseWorkerService.start();
+    console.log('[workers] Recruitment resume parse worker started');
+    candidateRetentionService.start();
+    console.log('[workers] Recruitment candidate retention sweep scheduler started');
+    startRateLimitBucketCleanup();
+    console.log('[workers] Public rate-limit bucket cleanup scheduled');
+    hiringRemindersService.start();
+    console.log('[workers] Hiring reminders scheduled');
     try {
       const syncedCount = await syncAllUnlinkedEmployees();
       if (syncedCount > 0) {
@@ -41,6 +64,32 @@ async function startServer(): Promise<void> {
       }
     } catch (err) {
       console.warn('[auth] Employee user sync on startup skipped/failed:', err);
+    }
+    // Candidate reads are company scoped; legacy rows without a company would be
+    // invisible until they are assigned one. Logs counts only, never candidate data.
+    try {
+      const res = await backfillLegacyCandidates({ dryRun: false });
+      if (res.updatedCount > 0 || res.unresolvable.length > 0 || res.duplicates.length > 0) {
+        console.log(
+          `[recruitment] Legacy candidate backfill: updated=${res.updatedCount} unresolvable=${res.unresolvable.length} duplicateGroups=${res.duplicates.length}`,
+        );
+      }
+    } catch (err) {
+      // Query errors carry bound parameters (emails); log the error class only.
+      const code = (err as { code?: string; name?: string } | null)?.code ?? (err as Error)?.name;
+      console.warn(
+        `[recruitment] Legacy candidate backfill on startup failed (${code ?? 'unknown'})`,
+      );
+    }
+    // Public careers URLs are keyed by company slug; give companies without one a slug.
+    try {
+      const slugs = await backfillCompanySlugs({ dryRun: false });
+      if (slugs.updated > 0) {
+        console.log(`[recruitment] Assigned careers slugs to ${slugs.updated} companies`);
+      }
+    } catch (err) {
+      const code = (err as { code?: string; name?: string } | null)?.code ?? (err as Error)?.name;
+      console.warn(`[recruitment] Company slug backfill on startup failed (${code ?? 'unknown'})`);
     }
   }
 
@@ -58,6 +107,10 @@ async function startServer(): Promise<void> {
     attendanceMissingPunchDetectorService.stop();
     leavePolicyLifecycleService.stop();
     leaveJobsService.stop();
+    resumeParseWorkerService.stop();
+    candidateRetentionService.stop();
+    stopRateLimitBucketCleanup();
+    hiringRemindersService.stop();
     server.close(async () => {
       await closePool();
       console.log('[bezent-api] shutdown complete');

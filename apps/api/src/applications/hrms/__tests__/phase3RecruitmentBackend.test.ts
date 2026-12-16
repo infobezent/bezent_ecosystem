@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { RecruitmentService } from '../recruitment/service/recruitment.service.js';
+import {
+  RecruitmentService,
+  type HiringSettingsReader,
+} from '../recruitment/service/recruitment.service.js';
+import type { HiringNotificationService } from '../recruitment/service/hiringNotifications.service.js';
+import type { RecruitmentSettingsRow } from '../../../db/schema.js';
 import type { RecruitmentRepository } from '../recruitment/repository/recruitment.repository.js';
 import { AuditService } from '../../../platform/audit/service/audit.service.js';
 import type { AuditRepository } from '../../../platform/audit/repository/audit.repository.js';
@@ -27,6 +32,49 @@ import type {
   CandidateApplicationDetail,
 } from '../recruitment/types/recruitment.types.js';
 
+/** A company's hiring settings as the schema defaults create them. */
+const DEFAULT_HIRING_SETTINGS: RecruitmentSettingsRow = {
+  id: 'recset_test',
+  tenantId: 'tenant_demo_01',
+  companyId: 'comp_demo_01',
+  requisitionCodePrefix: 'REQ-',
+  requisitionSlaDays: 30,
+  duplicateWindowDays: 90,
+  defaultCurrency: 'INR',
+  publicCareersEnabled: true,
+  publicDailyApplicationCap: 100,
+  dailyCapNotifiedDate: null,
+  stageInactivityDays: 7,
+  requireScorecardBeforeMove: false,
+  requireRejectionReason: true,
+  requisitionApprovalRequired: true,
+  requireSalaryBandOnRequisition: false,
+  autoCloseFilledRequisition: true,
+  interviewFeedbackSlaHours: 24,
+  defaultInterviewDurationMins: 45,
+  defaultInterviewMode: 'video',
+  blindFeedbackEnabled: true,
+  assessmentExpiryDays: 7,
+  assessmentPassScorePct: 70,
+  assessmentAutoReminder: true,
+  offerCodePrefix: 'OFR-',
+  offerValidityDays: 7,
+  offerApprovalRequired: true,
+  offerEsignRequired: true,
+  talentPoolConsentMonths: 12,
+  consentRenewalReminderDays: 30,
+  reapplicationCooldownDays: 90,
+  autoSuggestSilverMedalists: true,
+  autoCreateOnboardingOnOfferAccept: true,
+  notifyOnNewApplication: true,
+  notifyOnInterviewScheduled: true,
+  notifyOnFeedbackOverdue: true,
+  notifyOnOfferStatusChange: true,
+  updatedByUserId: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
 describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () => {
   const tenantId = 'tenant_rec_01';
   const companyId = 'comp_rec_01';
@@ -37,6 +85,8 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
   let mockAuditRepo: Partial<AuditRepository>;
   let auditService: AuditService;
   let service: RecruitmentService;
+  let hiringSettings: RecruitmentSettingsRow;
+  let notifier: { notifyEmployees: ReturnType<typeof vi.fn>; email: ReturnType<typeof vi.fn> };
 
   const sampleRequisition: JobRequisition = {
     id: 'req_001',
@@ -62,6 +112,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
     salaryMin: '2500000.00',
     salaryMax: '3500000.00',
     currency: 'INR',
+    isCompensationPublic: false,
     hiringManagerId: 'emp_hm_01',
     recruiterId: 'emp_rec_01',
     priority: 'high',
@@ -97,7 +148,25 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
     referredBy: null,
     resumeUrl: 'https://storage.bezent.com/resumes/cnd_001.pdf',
     resumeFileName: 'arya_stark_resume.pdf',
+    companyId,
+    normalizedEmail: 'arya.stark@winterfell.org',
+    normalizedPhone: '+919876543210',
+    resumeStorageKey: null,
+    resumeMimeType: null,
+    resumeSizeBytes: null,
+    resumeUploadedAt: null,
+    scanStatus: 'pending',
+    scanRetryCount: 0,
+    parseStatus: 'pending',
+    retryCount: 0,
+    maxRetries: 3,
+    lastParseError: null,
+    parsedAt: null,
+    parsedResumeData: null,
+    needsReview: false,
     summary: 'Experienced full stack developer.',
+    legalHold: false,
+    anonymizedAt: null,
     status: 'active',
     createdAt: new Date('2026-01-02T00:00:00Z'),
     updatedAt: new Date('2026-01-02T00:00:00Z'),
@@ -121,6 +190,16 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
     withdrawnAt: null,
     withdrawalReason: null,
     hiredAt: null,
+    cooldownFlagged: false,
+    cooldownFlagReason: null,
+    jdMatchScore: null,
+    matchedSkills: null,
+    missingSkills: null,
+    matchReasons: null,
+    scoreSource: null,
+    consentAcceptedAt: null,
+    consentVersion: null,
+    aiConsentAccepted: false,
     createdAt: new Date('2026-01-03T00:00:00Z'),
     updatedAt: new Date('2026-01-03T00:00:00Z'),
     candidate: sampleCandidate,
@@ -179,6 +258,10 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
     mockRepo = {
       transaction: vi.fn().mockImplementation((fn: any) => fn()),
       getNextRequisitionNumber: vi.fn().mockResolvedValue('REQ-2026-0002'),
+      countInterviewsAwaitingFeedback: vi.fn().mockResolvedValue(0),
+      syncRequisitionFill: vi
+        .fn()
+        .mockResolvedValue({ filledCount: 1, openings: 2, autoClosed: false }),
       createRequisition: vi.fn().mockImplementation((data) =>
         Promise.resolve({
           ...sampleRequisition,
@@ -264,23 +347,24 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
           updatedAt: new Date(),
         }),
       ),
-      getCandidateById: vi.fn().mockImplementation((t, id) => {
-        if (t === tenantId && id === sampleCandidate.id) {
+      getCandidateById: vi.fn().mockImplementation((t, c, id) => {
+        if (t === tenantId && c === companyId && id === sampleCandidate.id) {
           return Promise.resolve({ ...sampleCandidate });
         }
         return Promise.resolve(null);
       }),
-      getCandidateByEmail: vi.fn().mockImplementation((t, email) => {
-        if (t === tenantId && email === sampleCandidate.email) {
+      getCandidateByEmail: vi.fn().mockImplementation((t, c, email) => {
+        if (t === tenantId && c === companyId && email === sampleCandidate.email) {
           return Promise.resolve({ ...sampleCandidate });
         }
         return Promise.resolve(null);
       }),
+      getCandidateByCompanyNormalizedEmail: vi.fn().mockResolvedValue(null),
       listCandidates: vi.fn().mockResolvedValue({
         items: [sampleCandidate],
         pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
       }),
-      updateCandidate: vi.fn().mockImplementation((_t, _id, data) =>
+      updateCandidate: vi.fn().mockImplementation((_t, _c, _id, data) =>
         Promise.resolve({
           ...sampleCandidate,
           ...data,
@@ -313,6 +397,8 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
         items: [sampleApplication],
         pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
       }),
+      listStages: vi.fn().mockResolvedValue([]),
+      listOfferStatusesForApplication: vi.fn().mockResolvedValue([]),
       getStageByCode: vi.fn().mockImplementation((_t, _c, code) => {
         if (code === 'applied') {
           return Promise.resolve({
@@ -413,7 +499,17 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
       getRequisitionsByIds: vi.fn().mockResolvedValue([sampleRequisition]),
     };
 
-    service = new RecruitmentService(mockRepo as RecruitmentRepository, auditService);
+    hiringSettings = { ...DEFAULT_HIRING_SETTINGS };
+    notifier = {
+      notifyEmployees: vi.fn().mockResolvedValue(1),
+      email: vi.fn().mockResolvedValue(true),
+    };
+    service = new RecruitmentService(
+      mockRepo as RecruitmentRepository,
+      auditService,
+      { get: () => Promise.resolve(hiringSettings) } satisfies HiringSettingsReader,
+      notifier as unknown as HiringNotificationService,
+    );
   });
 
   // ===========================================================================
@@ -438,7 +534,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
 
     it('1.3 validates required fields for candidate profile', async () => {
       await expect(
-        service.createCandidate(tenantId, { firstName: '', email: 'invalid-email' }),
+        service.createCandidate(tenantId, companyId, { firstName: '', email: 'invalid-email' }),
       ).rejects.toThrow(ValidationError);
     });
 
@@ -473,10 +569,30 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
   // 2. Tenant and Company Isolation
   // ===========================================================================
   describe('2. Tenant and Company Isolation', () => {
-    it('2.1 blocks cross-tenant access to candidate profiles', async () => {
-      await expect(service.getCandidateById(otherTenantId, sampleCandidate.id)).rejects.toThrow(
-        NotFoundError,
+    it('2.1 blocks cross-tenant and cross-company access to candidate profiles', async () => {
+      await expect(
+        service.getCandidateById(otherTenantId, companyId, sampleCandidate.id),
+      ).rejects.toThrow(NotFoundError);
+
+      await expect(
+        service.getCandidateById(tenantId, otherCompanyId, sampleCandidate.id),
+      ).rejects.toThrow(NotFoundError);
+    });
+
+    it('2.1b creates candidates in the active company, not the actor default', async () => {
+      await service.createCandidate(
+        tenantId,
+        otherCompanyId,
+        {
+          firstName: 'Sansa',
+          lastName: 'Stark',
+          email: 'sansa@winterfell.org',
+          phone: '+919800000001',
+        },
+        { userId: 'usr_1', companyId },
       );
+      const [created] = vi.mocked(mockRepo.createCandidate!).mock.calls.at(-1) ?? [];
+      expect(created).toMatchObject({ companyId: otherCompanyId });
     });
 
     it('2.2 blocks cross-tenant and cross-company access to job requisitions', async () => {
@@ -591,7 +707,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
   describe('4. Candidate Lifecycle', () => {
     it('4.1 creates candidate and generates candidate number', async () => {
       const recordSpy = vi.spyOn(mockAuditRepo, 'record');
-      const candidate = await service.createCandidate(tenantId, {
+      const candidate = await service.createCandidate(tenantId, companyId, {
         firstName: 'Bran',
         lastName: 'Stark',
         email: 'bran.stark@winterfell.org',
@@ -612,7 +728,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
 
     it('4.2 blocks duplicate candidate email in the same tenant', async () => {
       await expect(
-        service.createCandidate(tenantId, {
+        service.createCandidate(tenantId, companyId, {
           firstName: 'Duplicate',
           lastName: 'Arya',
           email: sampleCandidate.email,
@@ -621,7 +737,12 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
     });
 
     it('4.3 allows candidate search and pagination', async () => {
-      const result = await service.listCandidates(tenantId, { search: 'Arya', page: 1, limit: 10 });
+      const result = await service.listCandidates(tenantId, companyId, {
+        search: 'Arya',
+        page: 1,
+        limit: 10,
+      });
+      expect(mockRepo.listCandidates).toHaveBeenCalledWith(tenantId, companyId, expect.anything());
       expect(result.items).toHaveLength(1);
       expect(result.pagination.total).toBe(1);
     });
@@ -707,6 +828,63 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
           status: 'hired',
           hiredAt: expect.any(Date),
         }),
+        undefined,
+      );
+    });
+
+    it('5.4b refuses to hire around an offer that has not been accepted', async () => {
+      mockRepo.listOfferStatusesForApplication = vi.fn().mockResolvedValue(['sent']);
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'hired',
+        }),
+      ).rejects.toMatchObject({ code: 'OFFER_NOT_ACCEPTED' });
+
+      mockRepo.listOfferStatusesForApplication = vi
+        .fn()
+        .mockResolvedValue(['declined', 'accepted']);
+      await service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+        stage: 'hired',
+      });
+      expect(mockRepo.updateApplication).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleApplication.id,
+        expect.objectContaining({ status: 'hired' }),
+        undefined,
+      );
+    });
+
+    it('5.4c validates the stage payload and rejects unknown stage codes', async () => {
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {}),
+      ).rejects.toThrow(ValidationError);
+
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'not_a_stage',
+        }),
+      ).rejects.toMatchObject({ code: 'UNKNOWN_STAGE' });
+      expect(mockRepo.listStages).toHaveBeenCalledWith(tenantId, companyId);
+      expect(mockRepo.updateApplication).not.toHaveBeenCalled();
+    });
+
+    it('5.4d requires a reason to move an application to a rejection stage', async () => {
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'rejected',
+        }),
+      ).rejects.toThrow(ValidationError);
+
+      await service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+        stage: 'rejected',
+        reason: 'Role closed',
+      });
+      expect(mockRepo.updateApplication).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleApplication.id,
+        expect.objectContaining({ status: 'rejected', rejectionReason: 'Role closed' }),
         undefined,
       );
     });
@@ -1057,6 +1235,235 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  // ===========================================================================
+  // 10. Hiring settings enforcement
+  // ===========================================================================
+  describe('10. Hiring settings enforcement', () => {
+    it('10.1 requisitions open only through approval when the company requires it', async () => {
+      await expect(
+        service.createRequisition(tenantId, companyId, {
+          jobTitle: 'Staff Engineer',
+          status: 'open',
+        }),
+      ).rejects.toMatchObject({ code: 'REQUISITION_APPROVAL_REQUIRED' });
+
+      // Draft -> open is refused; on_hold -> open (approved before) is allowed
+      vi.mocked(mockRepo.getRequisitionById!).mockResolvedValueOnce({
+        ...sampleRequisition,
+        status: 'draft',
+      } as never);
+      await expect(
+        service.updateRequisition(tenantId, companyId, sampleRequisition.id, { status: 'open' }),
+      ).rejects.toMatchObject({ code: 'REQUISITION_APPROVAL_REQUIRED' });
+      vi.mocked(mockRepo.getRequisitionById!).mockResolvedValueOnce({
+        ...sampleRequisition,
+        status: 'on_hold',
+      } as never);
+      await expect(
+        service.updateRequisition(tenantId, companyId, sampleRequisition.id, { status: 'open' }),
+      ).resolves.toMatchObject({ status: 'open' });
+
+      // With approval off, a requisition can open directly
+      hiringSettings.requisitionApprovalRequired = false;
+      await expect(
+        service.createRequisition(tenantId, companyId, {
+          jobTitle: 'Staff Engineer',
+          status: 'open',
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('10.2 an approver opens or returns a pending requisition, and only a pending one', async () => {
+      const recordSpy = vi.spyOn(mockAuditRepo, 'record');
+      vi.mocked(mockRepo.getRequisitionById!).mockResolvedValueOnce({
+        ...sampleRequisition,
+        status: 'pending_approval',
+      } as never);
+      const approved = await service.decideRequisitionApproval(
+        tenantId,
+        companyId,
+        sampleRequisition.id,
+        { decision: 'approved', comments: 'Budgeted' },
+        { userId: 'usr_approver', email: 'approver@example.com' },
+      );
+      expect(approved.status).toBe('open');
+      expect(recordSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'requisition_approved', targetId: sampleRequisition.id }),
+        undefined,
+      );
+
+      vi.mocked(mockRepo.getRequisitionById!).mockResolvedValueOnce({
+        ...sampleRequisition,
+        status: 'pending_approval',
+      } as never);
+      const returned = await service.decideRequisitionApproval(
+        tenantId,
+        companyId,
+        sampleRequisition.id,
+        { decision: 'rejected' },
+      );
+      expect(returned.status).toBe('draft');
+
+      await expect(
+        service.decideRequisitionApproval(tenantId, companyId, sampleRequisition.id, {
+          decision: 'approved',
+        }),
+      ).rejects.toMatchObject({ code: 'REQUISITION_NOT_PENDING_APPROVAL' });
+      await expect(
+        service.decideRequisitionApproval(tenantId, companyId, sampleRequisition.id, {
+          decision: 'maybe',
+        }),
+      ).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    it('10.3 numbering prefix, default currency and salary band come from settings', async () => {
+      hiringSettings.requisitionCodePrefix = 'HC-';
+      hiringSettings.defaultCurrency = 'USD';
+      await service.createRequisition(tenantId, companyId, { jobTitle: 'Staff Engineer' });
+      expect(mockRepo.getNextRequisitionNumber).toHaveBeenCalledWith(tenantId, companyId, 'HC-');
+      expect(mockRepo.createRequisition).toHaveBeenCalledWith(
+        expect.objectContaining({ currency: 'USD' }),
+        undefined,
+      );
+
+      hiringSettings.requireSalaryBandOnRequisition = true;
+      // A draft may be saved without a band; submitting it for approval may not
+      await expect(
+        service.createRequisition(tenantId, companyId, { jobTitle: 'Staff Engineer' }),
+      ).resolves.toBeDefined();
+      await expect(
+        service.createRequisition(tenantId, companyId, {
+          jobTitle: 'Staff Engineer',
+          status: 'pending_approval',
+        }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      await expect(
+        service.updateRequisition(tenantId, companyId, sampleRequisition.id, { salaryMax: null }),
+      ).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    it('10.4 a job posting publishes only while its requisition is open', async () => {
+      vi.mocked(mockRepo.getRequisitionById!).mockResolvedValueOnce({
+        ...sampleRequisition,
+        status: 'pending_approval',
+      } as never);
+      await expect(service.publishJobPosting(tenantId, companyId, 'pst_001')).rejects.toMatchObject(
+        { code: 'REQUISITION_NOT_OPEN' },
+      );
+    });
+
+    it('10.5 rejection reasons are required only when the company requires them', async () => {
+      await expect(
+        service.rejectApplication(tenantId, companyId, sampleApplication.id, { reason: '  ' }),
+      ).rejects.toBeInstanceOf(ValidationError);
+
+      hiringSettings.requireRejectionReason = false;
+      const rejected = await service.rejectApplication(
+        tenantId,
+        companyId,
+        sampleApplication.id,
+        {},
+      );
+      expect(rejected.status).toBe('rejected');
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'rejected',
+        }),
+      ).resolves.toMatchObject({ status: 'rejected' });
+    });
+
+    it('10.6 with scorecards required, a candidate moves on only after interview feedback', async () => {
+      hiringSettings.requireScorecardBeforeMove = true;
+      vi.mocked(mockRepo.countInterviewsAwaitingFeedback!).mockResolvedValueOnce(2);
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'interview',
+        }),
+      ).rejects.toMatchObject({ code: 'SCORECARD_REQUIRED' });
+
+      // Rejection is never held back by missing feedback
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'rejected',
+          reason: 'Not a fit',
+        }),
+      ).resolves.toMatchObject({ status: 'rejected' });
+    });
+
+    it('10.7 a hire recounts the requisition with the auto-close setting', async () => {
+      hiringSettings.autoCloseFilledRequisition = false;
+      await service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+        stage: 'hired',
+      });
+      expect(mockRepo.syncRequisitionFill).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleApplication.requisitionId,
+        false,
+        undefined,
+      );
+    });
+
+    it('10.8 interviews default their length and notify panel, recruiter and candidate', async () => {
+      hiringSettings.defaultInterviewDurationMins = 30;
+      const interview = await service.scheduleInterview(tenantId, companyId, {
+        applicationId: sampleApplication.id,
+        roundName: 'Technical Round',
+        scheduledDate: '2026-03-15',
+        startTime: '10:00',
+        panel: [
+          {
+            employeeId: 'emp_int_01',
+            interviewerName: 'Jon Snow',
+            interviewerEmail: 'jon.snow@winterfell.org',
+          },
+        ],
+      });
+      expect(interview.endTime).toBe('10:30');
+      expect(interview.durationMinutes).toBe(30);
+      expect(notifier.notifyEmployees).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        ['emp_int_01', 'emp_rec_01', 'emp_hm_01'],
+        expect.objectContaining({ title: 'Interview scheduled' }),
+      );
+      expect(notifier.email).toHaveBeenCalledWith(
+        'arya.stark@winterfell.org',
+        expect.stringContaining('Interview scheduled'),
+        expect.stringContaining('10:00-10:30'),
+      );
+      expect(notifier.email).toHaveBeenCalledWith(
+        'jon.snow@winterfell.org',
+        expect.any(String),
+        expect.any(String),
+      );
+
+      // Past midnight needs an explicit end time; notices can be switched off
+      await expect(
+        service.scheduleInterview(tenantId, companyId, {
+          applicationId: sampleApplication.id,
+          roundName: 'Late Round',
+          scheduledDate: '2026-03-15',
+          startTime: '23:50',
+          panel: [{ interviewerName: 'Jon Snow' }],
+        }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      notifier.email.mockClear();
+      notifier.notifyEmployees.mockClear();
+      hiringSettings.notifyOnInterviewScheduled = false;
+      await service.scheduleInterview(tenantId, companyId, {
+        applicationId: sampleApplication.id,
+        roundName: 'Quiet Round',
+        scheduledDate: '2026-03-16',
+        startTime: '09:00',
+        endTime: '09:45',
+        panel: [{ interviewerName: 'Jon Snow', interviewerEmail: 'jon.snow@winterfell.org' }],
+      });
+      expect(notifier.email).not.toHaveBeenCalled();
+      expect(notifier.notifyEmployees).not.toHaveBeenCalled();
     });
   });
 });

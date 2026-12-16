@@ -5,10 +5,13 @@ import {
   candidates,
   candidateApplications,
   recruitmentStages,
+  recruitmentOffers,
   recruitmentActivities,
   recruitmentInterviews,
   recruitmentInterviewInterviewers,
   recruitmentOnboardings,
+  recruitmentSettings,
+  recruitmentCandidateCounters,
   departments,
   designations,
   locations,
@@ -22,6 +25,7 @@ import {
   type CandidateApplication,
   type NewCandidateApplication,
   type RecruitmentStage,
+  type RecruitmentOffer,
   type NewRecruitmentStage,
   type RecruitmentActivity,
   type NewRecruitmentActivity,
@@ -33,7 +37,7 @@ import {
   type NewRecruitmentOnboarding,
   type Employee,
 } from '../../../../db/schema.js';
-import { eq, and, desc, asc, like, or, count, inArray, type SQL } from 'drizzle-orm';
+import { eq, and, desc, asc, like, or, count, inArray, sql, type SQL } from 'drizzle-orm';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import type {
   RequisitionFilterQuery,
@@ -50,6 +54,12 @@ import type { OnboardingFilterQuery } from '../types/onboarding.types.js';
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type DbExecutor = Db | Tx;
+
+export interface RequisitionFillResult {
+  filledCount: number;
+  openings: number;
+  autoClosed: boolean;
+}
 
 export const DEFAULT_PIPELINE_STAGES: Array<{
   code: string;
@@ -233,6 +243,7 @@ export class RecruitmentRepository {
   async getNextRequisitionNumber(
     tenantId: string,
     companyId: string,
+    prefix = 'REQ-',
     executor: DbExecutor = getDb(),
   ): Promise<string> {
     const [row] = await executor
@@ -241,7 +252,7 @@ export class RecruitmentRepository {
       .where(and(eq(jobRequisitions.tenantId, tenantId), eq(jobRequisitions.companyId, companyId)));
     const nextSeq = (row?.count ?? 0) + 1;
     const year = new Date().getFullYear();
-    return `REQ-${year}-${String(nextSeq).padStart(4, '0')}`;
+    return `${prefix}${year}-${String(nextSeq).padStart(4, '0')}`;
   }
 
   async createRequisition(
@@ -497,18 +508,50 @@ export class RecruitmentRepository {
   // Candidates
   // ---------------------------------------------------------------------------
 
-  async getNextCandidateNumber(tenantId: string, executor: DbExecutor = getDb()): Promise<string> {
-    const [row] = await executor
-      .select({ count: count() })
-      .from(candidates)
-      .where(eq(candidates.tenantId, tenantId));
-    const nextSeq = (row?.count ?? 0) + 1;
-    return `CND-${String(nextSeq).padStart(5, '0')}`;
+  async getNextCandidateNumber(tenantId: string, executor?: DbExecutor): Promise<string> {
+    const runAtomic = async (tx: DbExecutor): Promise<string> => {
+      const [existing] = await tx
+        .select({ lastNumber: recruitmentCandidateCounters.lastNumber })
+        .from(recruitmentCandidateCounters)
+        .where(eq(recruitmentCandidateCounters.tenantId, tenantId))
+        .limit(1);
+
+      let initialValue = 1;
+      if (!existing) {
+        const [maxRows] = (await tx.execute(
+          sql`SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(candidate_number, '-', -1) AS UNSIGNED)), 0) AS max_num
+              FROM candidates
+              WHERE tenant_id = ${tenantId}`,
+        )) as unknown as [Array<{ max_num: number | string }>, unknown];
+        initialValue = Number(maxRows?.[0]?.max_num ?? 0) + 1;
+      }
+
+      // Single-statement atomic upsert + LAST_INSERT_ID(expr) avoids InnoDB gap-lock deadlocks
+      await tx.execute(
+        sql`INSERT INTO recruitment_candidate_counters (tenant_id, last_number)
+            VALUES (${tenantId}, LAST_INSERT_ID(${initialValue}))
+            ON DUPLICATE KEY UPDATE last_number = LAST_INSERT_ID(last_number + 1)`,
+      );
+      const [rows] = (await tx.execute(sql`SELECT LAST_INSERT_ID() AS next_num`)) as unknown as [
+        Array<{ next_num: number | string }>,
+        unknown,
+      ];
+      const nextSeq = Number(rows?.[0]?.next_num ?? 1);
+      return `CND-${String(nextSeq).padStart(5, '0')}`;
+    };
+
+    if (executor) {
+      return runAtomic(executor);
+    }
+    return getDb().transaction(async (tx) => runAtomic(tx));
   }
 
   async createCandidate(data: NewCandidate, executor: DbExecutor = getDb()): Promise<Candidate> {
+    if (!data.companyId) {
+      throw new Error('Candidates must belong to a company');
+    }
     await executor.insert(candidates).values(data);
-    const created = await this.getCandidateById(data.tenantId, data.id, executor);
+    const created = await this.getCandidateById(data.tenantId, data.companyId, data.id, executor);
     if (!created) {
       throw new Error(`Failed to retrieve newly created candidate ${data.id}`);
     }
@@ -517,19 +560,27 @@ export class RecruitmentRepository {
 
   async getCandidateById(
     tenantId: string,
+    companyId: string,
     id: string,
     executor: DbExecutor = getDb(),
   ): Promise<Candidate | null> {
     const [row] = await executor
       .select()
       .from(candidates)
-      .where(and(eq(candidates.id, id), eq(candidates.tenantId, tenantId)))
+      .where(
+        and(
+          eq(candidates.id, id),
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+        ),
+      )
       .limit(1);
     return row ?? null;
   }
 
   async getCandidateByEmail(
     tenantId: string,
+    companyId: string,
     email: string,
     executor: DbExecutor = getDb(),
   ): Promise<Candidate | null> {
@@ -537,7 +588,26 @@ export class RecruitmentRepository {
       .select()
       .from(candidates)
       .where(
-        and(eq(candidates.tenantId, tenantId), eq(candidates.email, email.toLowerCase().trim())),
+        and(
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+          eq(candidates.email, email.toLowerCase().trim()),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  async getCandidateByCompanyNormalizedEmail(
+    companyId: string,
+    normalizedEmail: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<Candidate | null> {
+    const [row] = await executor
+      .select()
+      .from(candidates)
+      .where(
+        and(eq(candidates.companyId, companyId), eq(candidates.normalizedEmail, normalizedEmail)),
       )
       .limit(1);
     return row ?? null;
@@ -545,20 +615,37 @@ export class RecruitmentRepository {
 
   async listCandidates(
     tenantId: string,
+    companyId: string,
     params: CandidateFilterQuery,
     executor: DbExecutor = getDb(),
   ): Promise<PaginatedResult<Candidate>> {
     const page = Math.max(1, Number(params.page) || 1);
-    const limit = Math.max(1, Math.min(100, Number(params.limit) || 20));
+    const limit = Math.max(1, Math.min(1000, Number(params.limit) || 20));
     const offset = (page - 1) * limit;
 
-    const conditions: SQL[] = [eq(candidates.tenantId, tenantId)];
+    const conditions: SQL[] = [
+      eq(candidates.tenantId, tenantId),
+      eq(candidates.companyId, companyId),
+    ];
 
     if (params.status) {
       conditions.push(eq(candidates.status, params.status));
     }
     if (params.source) {
       conditions.push(eq(candidates.source, params.source));
+    }
+    if (params.scanStatus) {
+      conditions.push(eq(candidates.scanStatus, params.scanStatus));
+    }
+    if (params.parseStatus) {
+      conditions.push(eq(candidates.parseStatus, params.parseStatus));
+    }
+    if (params.needsReview === true || params.needsReview === 'true') {
+      conditions.push(eq(candidates.needsReview, true));
+    }
+    if (params.skill && params.skill.trim()) {
+      const skillPattern = `%${params.skill.trim().toLowerCase()}%`;
+      conditions.push(sql`LOWER(CAST(${candidates.skills} AS CHAR)) LIKE ${skillPattern}`);
     }
     if (params.search) {
       conditions.push(
@@ -601,6 +688,7 @@ export class RecruitmentRepository {
 
   async updateCandidate(
     tenantId: string,
+    companyId: string,
     id: string,
     data: Partial<NewCandidate>,
     executor: DbExecutor = getDb(),
@@ -608,8 +696,14 @@ export class RecruitmentRepository {
     await executor
       .update(candidates)
       .set(data)
-      .where(and(eq(candidates.id, id), eq(candidates.tenantId, tenantId)));
-    return this.getCandidateById(tenantId, id, executor);
+      .where(
+        and(
+          eq(candidates.id, id),
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+        ),
+      );
+    return this.getCandidateById(tenantId, companyId, id, executor);
   }
 
   // ---------------------------------------------------------------------------
@@ -711,6 +805,81 @@ export class RecruitmentRepository {
       )
       .limit(1);
     return row ?? null;
+  }
+
+  async getApplicationByCandidateAndRequisition(
+    tenantId: string,
+    companyId: string,
+    candidateId: string,
+    requisitionId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<CandidateApplication | null> {
+    const [row] = await executor
+      .select()
+      .from(candidateApplications)
+      .where(
+        and(
+          eq(candidateApplications.tenantId, tenantId),
+          eq(candidateApplications.companyId, companyId),
+          eq(candidateApplications.candidateId, candidateId),
+          eq(candidateApplications.requisitionId, requisitionId),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  async getLatestApplicationByCandidate(
+    tenantId: string,
+    companyId: string,
+    candidateId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<CandidateApplication | null> {
+    const [row] = await executor
+      .select()
+      .from(candidateApplications)
+      .where(
+        and(
+          eq(candidateApplications.tenantId, tenantId),
+          eq(candidateApplications.companyId, companyId),
+          eq(candidateApplications.candidateId, candidateId),
+        ),
+      )
+      .orderBy(desc(candidateApplications.appliedAt))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async flagApplicationCooldown(
+    applicationId: string,
+    reason: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<void> {
+    await executor
+      .update(candidateApplications)
+      .set({
+        cooldownFlagged: true,
+        cooldownFlagReason: reason,
+      })
+      .where(eq(candidateApplications.id, applicationId));
+  }
+
+  async getRecruitmentCooldownDays(
+    tenantId: string,
+    companyId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<number> {
+    const [row] = await executor
+      .select({ reapplicationCooldownDays: recruitmentSettings.reapplicationCooldownDays })
+      .from(recruitmentSettings)
+      .where(
+        and(
+          eq(recruitmentSettings.tenantId, tenantId),
+          eq(recruitmentSettings.companyId, companyId),
+        ),
+      )
+      .limit(1);
+    return row?.reapplicationCooldownDays ?? 90;
   }
 
   async listApplications(
@@ -842,6 +1011,139 @@ export class RecruitmentRepository {
         and(eq(recruitmentStages.tenantId, tenantId), eq(recruitmentStages.companyId, companyId)),
       )
       .orderBy(asc(recruitmentStages.stageOrder));
+  }
+
+  /**
+   * Interviews of an application that have taken place (completed, or dated before
+   * today) and still have no feedback: the scorecard gate on stage moves.
+   */
+  async countInterviewsAwaitingFeedback(
+    tenantId: string,
+    companyId: string,
+    applicationId: string,
+    todayIso: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<number> {
+    const [row] = await executor
+      .select({ n: count() })
+      .from(recruitmentInterviews)
+      .where(
+        and(
+          eq(recruitmentInterviews.tenantId, tenantId),
+          eq(recruitmentInterviews.companyId, companyId),
+          eq(recruitmentInterviews.applicationId, applicationId),
+          eq(recruitmentInterviews.feedbackStatus, 'pending'),
+          or(
+            eq(recruitmentInterviews.status, 'completed'),
+            and(
+              inArray(recruitmentInterviews.status, ['scheduled', 'in_progress', 'rescheduled']),
+              sql`${recruitmentInterviews.scheduledDate} < ${todayIso}`,
+            ),
+          ),
+        ),
+      );
+    return Number(row?.n ?? 0);
+  }
+
+  /**
+   * Recounts a requisition's hires after one is recorded. With auto-close on, a
+   * requisition whose openings are all filled becomes 'filled' and its live job
+   * postings close, so the public careers page stops taking applications for it.
+   */
+  async syncRequisitionFill(
+    tenantId: string,
+    companyId: string,
+    requisitionId: string,
+    autoClose: boolean,
+    executor: DbExecutor = getDb(),
+  ): Promise<RequisitionFillResult | null> {
+    const [req] = await executor
+      .select({
+        openings: jobRequisitions.openings,
+        status: jobRequisitions.status,
+      })
+      .from(jobRequisitions)
+      .where(
+        and(
+          eq(jobRequisitions.tenantId, tenantId),
+          eq(jobRequisitions.companyId, companyId),
+          eq(jobRequisitions.id, requisitionId),
+        ),
+      )
+      .limit(1);
+    if (!req) return null;
+
+    const [hired] = await executor
+      .select({ n: count() })
+      .from(candidateApplications)
+      .where(
+        and(
+          eq(candidateApplications.tenantId, tenantId),
+          eq(candidateApplications.companyId, companyId),
+          eq(candidateApplications.requisitionId, requisitionId),
+          eq(candidateApplications.status, 'hired'),
+        ),
+      );
+    const filledCount = Number(hired?.n ?? 0);
+    const shouldClose =
+      autoClose &&
+      filledCount >= req.openings &&
+      (req.status === 'open' || req.status === 'on_hold');
+
+    const scope = and(
+      eq(jobRequisitions.tenantId, tenantId),
+      eq(jobRequisitions.companyId, companyId),
+      eq(jobRequisitions.id, requisitionId),
+    );
+    await executor
+      .update(jobRequisitions)
+      .set(
+        shouldClose
+          ? {
+              filledCount,
+              status: 'filled',
+              closedAt: new Date(),
+              closedReason: 'All openings filled',
+            }
+          : { filledCount },
+      )
+      .where(scope);
+
+    if (shouldClose) {
+      await executor
+        .update(jobPostings)
+        .set({ status: 'closed' })
+        .where(
+          and(
+            eq(jobPostings.tenantId, tenantId),
+            eq(jobPostings.companyId, companyId),
+            eq(jobPostings.requisitionId, requisitionId),
+            inArray(jobPostings.status, ['published', 'paused']),
+          ),
+        );
+    }
+
+    return { filledCount, openings: req.openings, autoClosed: shouldClose };
+  }
+
+  /** Statuses of every offer raised against an application (hire guard). */
+  async listOfferStatusesForApplication(
+    tenantId: string,
+    companyId: string,
+    applicationId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<Array<RecruitmentOffer['status']>> {
+    const rows = await executor
+      .select({ status: recruitmentOffers.status })
+      .from(recruitmentOffers)
+      .where(
+        and(
+          eq(recruitmentOffers.tenantId, tenantId),
+          eq(recruitmentOffers.companyId, companyId),
+          eq(recruitmentOffers.applicationId, applicationId),
+        ),
+      );
+    return rows.map((r) => r.status);
   }
 
   async getStageByCode(

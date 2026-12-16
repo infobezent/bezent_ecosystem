@@ -556,17 +556,6 @@ export function EmployeeDirectoryPage() {
                   </span>
                 )}
               </IconButton>
-
-              <EmployeeFilterPanel
-                isOpen={isFilterPanelOpen}
-                onClose={() => setIsFilterPanelOpen(false)}
-                appliedFilters={appliedFilters}
-                onApply={(newFilters) => {
-                  setAppliedFilters(newFilters);
-                  setPage(1);
-                }}
-                masters={masters}
-              />
             </div>
 
             {/* Reset Button (Icon-only) */}
@@ -668,6 +657,17 @@ export function EmployeeDirectoryPage() {
             </IconButton>
           </Inline>
         }
+      />
+
+      <EmployeeFilterPanel
+        isOpen={isFilterPanelOpen}
+        onClose={() => setIsFilterPanelOpen(false)}
+        appliedFilters={appliedFilters}
+        onApply={(newFilters) => {
+          setAppliedFilters(newFilters);
+          setPage(1);
+        }}
+        masters={masters}
       />
 
       {/* Active Filter Chips (rendered below toolbar without pushing down table when empty) */}

@@ -35,6 +35,7 @@ interface BackendOffer {
   id: string;
   offerNumber: string;
   candidateId: string;
+  applicationId?: string | null;
   candidateName: string;
   candidateEmail: string;
   candidateNumber?: string;
@@ -74,6 +75,7 @@ function adaptOffer(b: BackendOffer): JobOffer {
     id: b.id,
     offerNumber: b.offerNumber,
     candidateId: b.candidateId,
+    applicationId: b.applicationId ?? undefined,
     candidateName: b.candidateName || 'Candidate',
     candidateEmail: b.candidateEmail || '',
     candidateNumber: b.candidateNumber || b.offerNumber,
@@ -167,6 +169,16 @@ export async function approveOffer(
     },
   );
   const data = await handleResponse<BackendOffer>(res, 'Failed to review offer');
+  return adaptOffer(data);
+}
+
+/** Puts a draft (returned) offer back through a fresh approval chain. */
+export async function submitOfferForApproval(offerId: string): Promise<JobOffer> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/recruitment/offers/${offerId}/submit`,
+    { method: 'POST' },
+  );
+  const data = await handleResponse<BackendOffer>(res, 'Failed to resubmit offer');
   return adaptOffer(data);
 }
 
@@ -595,6 +607,9 @@ export interface RecruitmentSettings {
   duplicateWindowDays: number;
   defaultCurrency: string;
   publicCareersEnabled: boolean;
+  publicDailyApplicationCap?: number;
+  dailyCapNotifiedDate?: string | null;
+  companySlug?: string | null;
   stageInactivityDays: number;
   requireScorecardBeforeMove: boolean;
   requireRejectionReason: boolean;
@@ -628,11 +643,12 @@ export interface RecruitmentStageConfig {
   code: string;
   name: string;
   stageType: string;
-  orderIndex: number;
-  colorToken: string;
+  stageOrder: number;
+  badgeVariant: StageBadgeVariant;
   isSystem: boolean;
-  isActive: boolean;
 }
+
+export type StageBadgeVariant = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
 
 export async function fetchRecruitmentSettings(): Promise<RecruitmentSettings> {
   const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/settings`);
@@ -657,7 +673,7 @@ export async function fetchHiringStageConfigs(): Promise<RecruitmentStageConfig[
 
 export async function updateRecruitmentStage(
   stageId: string,
-  payload: { name?: string; orderIndex?: number; colorToken?: string; isActive?: boolean },
+  payload: { name?: string; stageOrder?: number; badgeVariant?: StageBadgeVariant },
 ): Promise<RecruitmentStageConfig[]> {
   const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/stages/${stageId}`, {
     method: 'PATCH',
