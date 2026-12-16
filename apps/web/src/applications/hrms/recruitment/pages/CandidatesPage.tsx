@@ -251,11 +251,14 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
   ) => {
     const candidate = candidates.find((c) => c.id === candidateId);
     const appId = candidate?.applicationHistory?.[0]?.id;
+    if (!appId) {
+      // The stage lives on an application; without one nothing can be saved.
+      toast.danger('This candidate has no job application to move. Add them to a job first.');
+      return;
+    }
 
     try {
-      if (appId) {
-        await changeApplicationStage(appId, newStage, undefined, reason);
-      }
+      await changeApplicationStage(appId, newStage, undefined, reason);
       setCandidates((prev) =>
         prev.map((c) => (c.id === candidateId ? { ...c, currentStage: newStage } : c)),
       );

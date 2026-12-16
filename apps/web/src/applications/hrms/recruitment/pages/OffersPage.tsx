@@ -20,6 +20,9 @@ import {
   approveOffer,
   sendOffer,
   submitOfferForApproval,
+  acceptOffer,
+  declineOffer,
+  initiateOnboarding,
   fetchCandidates,
   adaptCandidateToFrontend,
 } from '../api';
@@ -176,7 +179,36 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
     }
   };
 
-  const handleInitiateHandoff = (offer: JobOffer) => {
+  const handleRecordAcceptance = async (offerId: string) => {
+    try {
+      const updated = await acceptOffer(offerId);
+      setOffers((prev) => prev.map((o) => (o.id === offerId ? updated : o)));
+      toast.success(`Offer ${updated.offerNumber} was accepted; the candidate is hired.`);
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to record the acceptance');
+    }
+  };
+
+  const handleRecordDecline = async (offerId: string, reason?: string) => {
+    try {
+      const updated = await declineOffer(offerId, reason);
+      setOffers((prev) => prev.map((o) => (o.id === offerId ? updated : o)));
+      toast.success(`Offer ${updated.offerNumber} was recorded as declined.`);
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to record the decline');
+    }
+  };
+
+  const handleInitiateHandoff = async (offer: JobOffer) => {
+    // Starting onboarding is idempotent: an existing handoff is returned as is.
+    if (offer.applicationId) {
+      try {
+        await initiateOnboarding(offer.applicationId);
+      } catch (err: unknown) {
+        toast.danger(err instanceof Error ? err.message : 'Failed to start onboarding');
+        return;
+      }
+    }
     navigate(
       `/hrms/recruitment/onboarding-handoff?candidateId=${offer.candidateId}&offerId=${offer.id}&jobId=${offer.jobId}`,
     );
@@ -339,7 +371,7 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
           onApproveOffer={handleApproveClick}
           onSendOffer={(o) => void handleSendOffer(o.id)}
           onResubmitOffer={(o) => void handleResubmitOffer(o.id)}
-          onInitiateHandoff={handleInitiateHandoff}
+          onInitiateHandoff={(o) => void handleInitiateHandoff(o)}
         />
       </Stack>
 
@@ -354,7 +386,9 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
         onApprove={(id, comments) => handleConfirmApproval(id, 'approved', comments)}
         onSendOffer={handleSendOffer}
         onResubmit={(id) => void handleResubmitOffer(id)}
-        onInitiateHandoff={handleInitiateHandoff}
+        onInitiateHandoff={(o) => void handleInitiateHandoff(o)}
+        onRecordAcceptance={(id) => void handleRecordAcceptance(id)}
+        onRecordDecline={(id, reason) => void handleRecordDecline(id, reason)}
       />
 
       {/* Approve Modal */}

@@ -29,6 +29,7 @@ import {
 } from '../../../platform/data/files/malwareScanner.js';
 import {
   DevNoOpCaptchaVerifier,
+  assertProductionCaptchaConfigured,
   getCaptchaVerifier,
   setCaptchaVerifier,
 } from '../../../platform/security/captchaVerifier.js';
@@ -312,12 +313,43 @@ describe('Phase 3 — Public Careers Portal, Abuse Protection & Consent (MySQL)'
     expect(() => getCaptchaVerifier()).toThrow(/CAPTCHA_PROVIDER/i);
     expect(() => setCaptchaVerifier(new DevNoOpCaptchaVerifier())).toThrow(/blocked/i);
 
+    // The no-op escape hatch is ignored on a production deployment, honoured on UAT
+    process.env.CAPTCHA_ALLOW_DEV_NOOP = 'true';
+    process.env.BEZENT_DEPLOYMENT_ENV = 'production';
+    expect(() => getCaptchaVerifier()).toThrow(/CAPTCHA_PROVIDER/i);
+    expect(() => assertProductionCaptchaConfigured()).toThrow(/CAPTCHA_SITE_KEY/);
+    process.env.BEZENT_DEPLOYMENT_ENV = 'uat';
+    expect(getCaptchaVerifier().name).toBe('dev-noop-captcha');
+    expect(() => assertProductionCaptchaConfigured()).not.toThrow();
+    delete process.env.CAPTCHA_ALLOW_DEV_NOOP;
+    delete process.env.BEZENT_DEPLOYMENT_ENV;
+
+    // Startup assertion requires provider, secret and the widget's site key
+    process.env.CAPTCHA_PROVIDER = 'turnstile';
+    process.env.CAPTCHA_SECRET_KEY = 'secret';
+    expect(() => assertProductionCaptchaConfigured()).toThrow(/CAPTCHA_SITE_KEY/);
+    process.env.CAPTCHA_SITE_KEY = 'site-key-public';
+    expect(() => assertProductionCaptchaConfigured()).not.toThrow();
+    delete process.env.CAPTCHA_PROVIDER;
+    delete process.env.CAPTCHA_SECRET_KEY;
+    delete process.env.CAPTCHA_SITE_KEY;
+
     // Restore test env
     process.env.NODE_ENV = 'test';
 
-    // 2. CAPTCHA required when configured
+    // 2. CAPTCHA required when configured; the portal tells the browser which widget to render
     process.env.CAPTCHA_PROVIDER = 'turnstile';
     process.env.CAPTCHA_SECRET_KEY = 'secret';
+    process.env.CAPTCHA_SITE_KEY = 'site-key-public';
+    const portalRes = await request(app).get(`/api/v1/public/careers/${companySlug}/jobs`);
+    expect(portalRes.status).toBe(200);
+    expect(portalRes.body.data.portal).toMatchObject({
+      captchaRequired: true,
+      captchaProvider: 'turnstile',
+      captchaSiteKey: 'site-key-public',
+    });
+    expect(JSON.stringify(portalRes.body)).not.toContain('"secret"');
+    delete process.env.CAPTCHA_SITE_KEY;
     const noCaptchaRes = await request(app)
       .post(`/api/v1/public/careers/${companySlug}/jobs/${postOpenId}/apply`)
       .send({
@@ -351,6 +383,18 @@ describe('Phase 3 — Public Careers Portal, Abuse Protection & Consent (MySQL)'
         sessionNonce: 'nonce_12345678',
       });
     expect(oversized.status).toBe(400);
+
+    // A request body over the public 8mb limit is refused by the public parser (413),
+    // not accepted under the API-wide 10mb limit.
+    const overLimitBody = await request(app)
+      .post(`/api/v1/public/careers/${companySlug}/resumes/upload`)
+      .send({
+        fileName: 'huge.pdf',
+        contentBase64: 'A'.repeat(9 * 1024 * 1024),
+        sessionNonce: 'nonce_12345678',
+      });
+    expect(overLimitBody.status).toBe(413);
+    expect(overLimitBody.body.error.code).toBe('PAYLOAD_TOO_LARGE');
 
     // 4. Infected EICAR file via public upload -> quarantined, flagged for HR, applicant gets generic 202
     const eicarPdf = Buffer.from(
@@ -406,6 +450,19 @@ describe('Phase 3 — Public Careers Portal, Abuse Protection & Consent (MySQL)'
       });
     expect(capHit.status).toBe(429);
     expect(capHit.body.error.code).toBe('APPLICATION_LIMIT_EXCEEDED');
+
+    // Invalid submissions are rejected on their merits before the cap is consulted
+    const invalidAtCap = await request(app)
+      .post(`/api/v1/public/careers/${companySlug}/jobs/${postOpenId}/apply`)
+      .send({
+        firstName: 'Cap',
+        lastName: 'Invalid',
+        email: 'capinvalid@example.com',
+        consentAccepted: true,
+        stagingToken: 'stg_forged.0000000000000000',
+        sessionNonce: 'nonce_12345678',
+      });
+    expect(invalidAtCap.status).toBe(400);
 
     // 6. Per-email rate limit (5 per hour)
     await getDb()

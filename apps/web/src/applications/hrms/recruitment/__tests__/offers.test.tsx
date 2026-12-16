@@ -7,8 +7,8 @@ import { OffersTable } from '../components/OffersTable';
 import { OfferDetailsModal } from '../components/OfferDetailsModal';
 import { CreateOfferModal } from '../components/CreateOfferModal';
 import { ApproveOfferModal } from '../components/ApproveOfferModal';
-import { INITIAL_OFFERS } from '../data/mockOffers';
-import { INITIAL_CANDIDATES } from '../data/mockCandidates';
+import { INITIAL_OFFERS } from './fixtures/mockOffers';
+import { INITIAL_CANDIDATES } from './fixtures/mockCandidates';
 
 describe('OffersPage', () => {
   it('renders the Job Offers page header, metrics, toolbar, and table', () => {

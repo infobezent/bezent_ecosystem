@@ -97,8 +97,17 @@ export function createApp(options?: AppOptions): Express {
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.raw({ type: ['image/*', 'application/octet-stream'], limit: '10mb' }));
+  // The public careers router mounts its own, smaller body limit; the global parsers
+  // must not read those bodies first, or the 10mb limit would apply to the public API.
+  const PUBLIC_CAREERS_PREFIX = '/api/v1/public/careers';
+  const jsonBody = express.json({ limit: '10mb' });
+  const rawBody = express.raw({ type: ['image/*', 'application/octet-stream'], limit: '10mb' });
+  app.use((req, res, next) =>
+    req.path.startsWith(PUBLIC_CAREERS_PREFIX) ? next() : jsonBody(req, res, next),
+  );
+  app.use((req, res, next) =>
+    req.path.startsWith(PUBLIC_CAREERS_PREFIX) ? next() : rawBody(req, res, next),
+  );
 
   // Request correlation ID + structured request logging
   app.use((req, res, next) => {

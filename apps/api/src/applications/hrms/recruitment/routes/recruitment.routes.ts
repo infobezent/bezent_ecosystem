@@ -42,6 +42,12 @@ recruitmentRouter.post(
   controller.closeRequisition,
 );
 
+recruitmentRouter.post(
+  '/hrms/recruitment/requisitions/:id/approval',
+  requirePermission('hrms.recruitment.requisitions_approve'),
+  controller.decideRequisitionApproval,
+);
+
 // -----------------------------------------------------------------------------
 // Job Postings
 // -----------------------------------------------------------------------------

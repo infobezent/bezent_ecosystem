@@ -1,4 +1,4 @@
-import type { InterviewSchedule } from '../types/interview';
+import type { InterviewSchedule } from '../../types/interview';
 
 export const INITIAL_INTERVIEWS: InterviewSchedule[] = [
   {

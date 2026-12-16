@@ -1,4 +1,4 @@
-import type { OnboardingHandoffItem } from '../types/handoff';
+import type { OnboardingHandoffItem } from '../../types/handoff';
 
 export const INITIAL_HANDOFFS: OnboardingHandoffItem[] = [
   {

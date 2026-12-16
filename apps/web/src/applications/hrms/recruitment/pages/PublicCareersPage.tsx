@@ -35,6 +35,7 @@ import {
   type PublicJobsListResponse,
   type PublicStageResumeResponse,
 } from '../api/publicCareersApi';
+import { CaptchaWidget } from '../components/CaptchaWidget';
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
@@ -116,6 +117,7 @@ export function PublicCareersPage({
   const [coverNote, setCoverNote] = useState('');
   const [honeypot, setHoneypot] = useState('');
   const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [aiConsentAccepted, setAiConsentAccepted] = useState(false);
 
@@ -239,6 +241,11 @@ export function PublicCareersPage({
       setReceipt(res);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to submit application.');
+      // CAPTCHA tokens are single use; issue a fresh challenge for the retry.
+      if (portal?.captchaRequired) {
+        setCaptchaToken('');
+        setCaptchaResetSignal((n) => n + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -504,15 +511,20 @@ export function PublicCareersPage({
                       </Card>
 
                       {portal?.captchaRequired && (
-                        <FormField label="Verification (CAPTCHA)" required>
-                          <div data-testid="captcha-widget">
-                            <Input
-                              value={captchaToken}
-                              onChange={(e) => setCaptchaToken(e.target.value)}
-                              placeholder="Enter verification token"
-                              aria-label="CAPTCHA verification token"
+                        <FormField label="Verification" required>
+                          {portal.captchaProvider && portal.captchaSiteKey ? (
+                            <CaptchaWidget
+                              provider={portal.captchaProvider}
+                              siteKey={portal.captchaSiteKey}
+                              onToken={(token) => setCaptchaToken(token ?? '')}
+                              resetSignal={captchaResetSignal}
                             />
-                          </div>
+                          ) : (
+                            <Alert variant="warning">
+                              Applications are temporarily unavailable on this portal. Please try
+                              again later.
+                            </Alert>
+                          )}
                         </FormField>
                       )}
 

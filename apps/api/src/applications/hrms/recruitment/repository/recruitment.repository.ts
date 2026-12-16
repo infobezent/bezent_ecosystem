@@ -55,6 +55,12 @@ type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type DbExecutor = Db | Tx;
 
+export interface RequisitionFillResult {
+  filledCount: number;
+  openings: number;
+  autoClosed: boolean;
+}
+
 export const DEFAULT_PIPELINE_STAGES: Array<{
   code: string;
   name: string;
@@ -237,6 +243,7 @@ export class RecruitmentRepository {
   async getNextRequisitionNumber(
     tenantId: string,
     companyId: string,
+    prefix = 'REQ-',
     executor: DbExecutor = getDb(),
   ): Promise<string> {
     const [row] = await executor
@@ -245,7 +252,7 @@ export class RecruitmentRepository {
       .where(and(eq(jobRequisitions.tenantId, tenantId), eq(jobRequisitions.companyId, companyId)));
     const nextSeq = (row?.count ?? 0) + 1;
     const year = new Date().getFullYear();
-    return `REQ-${year}-${String(nextSeq).padStart(4, '0')}`;
+    return `${prefix}${year}-${String(nextSeq).padStart(4, '0')}`;
   }
 
   async createRequisition(
@@ -1004,6 +1011,119 @@ export class RecruitmentRepository {
         and(eq(recruitmentStages.tenantId, tenantId), eq(recruitmentStages.companyId, companyId)),
       )
       .orderBy(asc(recruitmentStages.stageOrder));
+  }
+
+  /**
+   * Interviews of an application that have taken place (completed, or dated before
+   * today) and still have no feedback: the scorecard gate on stage moves.
+   */
+  async countInterviewsAwaitingFeedback(
+    tenantId: string,
+    companyId: string,
+    applicationId: string,
+    todayIso: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<number> {
+    const [row] = await executor
+      .select({ n: count() })
+      .from(recruitmentInterviews)
+      .where(
+        and(
+          eq(recruitmentInterviews.tenantId, tenantId),
+          eq(recruitmentInterviews.companyId, companyId),
+          eq(recruitmentInterviews.applicationId, applicationId),
+          eq(recruitmentInterviews.feedbackStatus, 'pending'),
+          or(
+            eq(recruitmentInterviews.status, 'completed'),
+            and(
+              inArray(recruitmentInterviews.status, ['scheduled', 'in_progress', 'rescheduled']),
+              sql`${recruitmentInterviews.scheduledDate} < ${todayIso}`,
+            ),
+          ),
+        ),
+      );
+    return Number(row?.n ?? 0);
+  }
+
+  /**
+   * Recounts a requisition's hires after one is recorded. With auto-close on, a
+   * requisition whose openings are all filled becomes 'filled' and its live job
+   * postings close, so the public careers page stops taking applications for it.
+   */
+  async syncRequisitionFill(
+    tenantId: string,
+    companyId: string,
+    requisitionId: string,
+    autoClose: boolean,
+    executor: DbExecutor = getDb(),
+  ): Promise<RequisitionFillResult | null> {
+    const [req] = await executor
+      .select({
+        openings: jobRequisitions.openings,
+        status: jobRequisitions.status,
+      })
+      .from(jobRequisitions)
+      .where(
+        and(
+          eq(jobRequisitions.tenantId, tenantId),
+          eq(jobRequisitions.companyId, companyId),
+          eq(jobRequisitions.id, requisitionId),
+        ),
+      )
+      .limit(1);
+    if (!req) return null;
+
+    const [hired] = await executor
+      .select({ n: count() })
+      .from(candidateApplications)
+      .where(
+        and(
+          eq(candidateApplications.tenantId, tenantId),
+          eq(candidateApplications.companyId, companyId),
+          eq(candidateApplications.requisitionId, requisitionId),
+          eq(candidateApplications.status, 'hired'),
+        ),
+      );
+    const filledCount = Number(hired?.n ?? 0);
+    const shouldClose =
+      autoClose &&
+      filledCount >= req.openings &&
+      (req.status === 'open' || req.status === 'on_hold');
+
+    const scope = and(
+      eq(jobRequisitions.tenantId, tenantId),
+      eq(jobRequisitions.companyId, companyId),
+      eq(jobRequisitions.id, requisitionId),
+    );
+    await executor
+      .update(jobRequisitions)
+      .set(
+        shouldClose
+          ? {
+              filledCount,
+              status: 'filled',
+              closedAt: new Date(),
+              closedReason: 'All openings filled',
+            }
+          : { filledCount },
+      )
+      .where(scope);
+
+    if (shouldClose) {
+      await executor
+        .update(jobPostings)
+        .set({ status: 'closed' })
+        .where(
+          and(
+            eq(jobPostings.tenantId, tenantId),
+            eq(jobPostings.companyId, companyId),
+            eq(jobPostings.requisitionId, requisitionId),
+            inArray(jobPostings.status, ['published', 'paused']),
+          ),
+        );
+    }
+
+    return { filledCount, openings: req.openings, autoClosed: shouldClose };
   }
 
   /** Statuses of every offer raised against an application (hire guard). */

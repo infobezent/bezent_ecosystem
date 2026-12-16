@@ -330,6 +330,24 @@ describe('Phase 4 — Step 0 Hardening, Retention Sweep & Manual Erasure (MySQL)
     const second = await backfillCompanySlugs({ dryRun: false });
     expect(second.updated).toBe(0);
 
+    // Two instances running the startup backfill at once neither fail nor collide
+    await db
+      .update(companies)
+      .set({ slug: null })
+      .where(inArray(companies.id, [c1, c2]));
+    await expect(
+      Promise.all([
+        backfillCompanySlugs({ dryRun: false }),
+        backfillCompanySlugs({ dryRun: false }),
+      ]),
+    ).resolves.toHaveLength(2);
+    const raced = await db
+      .select({ slug: companies.slug })
+      .from(companies)
+      .where(inArray(companies.id, [c1, c2]));
+    expect(raced.every((r) => Boolean(r.slug))).toBe(true);
+    expect(new Set(raced.map((r) => r.slug)).size).toBe(2);
+
     await db.delete(companies).where(inArray(companies.id, [c1, c2]));
   });
 

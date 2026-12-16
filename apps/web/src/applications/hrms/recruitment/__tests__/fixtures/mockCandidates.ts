@@ -1,4 +1,4 @@
-import type { Candidate } from '../types/candidate';
+import type { Candidate } from '../../types/candidate';
 
 export const INITIAL_CANDIDATES: Candidate[] = [
   // ── 1. Senior Frontend Architect ──────────────────────────────────────────

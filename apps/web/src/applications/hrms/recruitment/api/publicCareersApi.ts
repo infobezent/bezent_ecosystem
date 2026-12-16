@@ -5,6 +5,9 @@ export interface PublicCareersPortalMeta {
   aiProcessingEnabled: boolean;
   consentVersion: string;
   captchaRequired: boolean;
+  /** Widget to render when captchaRequired. */
+  captchaProvider?: 'turnstile' | 'recaptcha' | null;
+  captchaSiteKey?: string | null;
 }
 
 export interface PublicJobView {

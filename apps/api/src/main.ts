@@ -1,7 +1,12 @@
 import { createApp } from './app/server/createApp.js';
 import { assertProductionAuthConfig, env } from './app/config/env.js';
 import { assertProductionMalwareScannerConfigured } from './platform/data/files/malwareScanner.js';
-import { warnIfMemoryRateLimiterInProduction } from './platform/security/publicRateLimiter.js';
+import {
+  startRateLimitBucketCleanup,
+  stopRateLimitBucketCleanup,
+  warnIfMemoryRateLimiterInProduction,
+} from './platform/security/publicRateLimiter.js';
+import { assertProductionCaptchaConfigured } from './platform/security/captchaVerifier.js';
 import { closePool, ensureDatabaseConnected, isDatabaseConfigured } from './db/connection.js';
 import { backgroundWorkerRunner } from './platform/workers/backgroundWorker.runner.js';
 import { attendanceAutoLockService } from './applications/hrms/attendance/service/attendanceAutoLock.service.js';
@@ -13,9 +18,12 @@ import { syncAllUnlinkedEmployees } from './applications/hrms/employees/service/
 import { resumeParseWorkerService } from './applications/hrms/recruitment/service/resumeParseWorker.service.js';
 import { candidateRetentionService } from './applications/hrms/recruitment/service/candidateRetention.service.js';
 import { backfillLegacyCandidates } from './applications/hrms/recruitment/service/backfillLegacyCandidates.js';
+import { backfillCompanySlugs } from './applications/hrms/recruitment/service/backfillCompanySlugs.js';
+import { hiringRemindersService } from './applications/hrms/recruitment/service/hiringReminders.service.js';
 
 assertProductionAuthConfig();
 assertProductionMalwareScannerConfigured();
+assertProductionCaptchaConfigured();
 warnIfMemoryRateLimiterInProduction();
 
 async function startServer(): Promise<void> {
@@ -43,6 +51,10 @@ async function startServer(): Promise<void> {
     console.log('[workers] Recruitment resume parse worker started');
     candidateRetentionService.start();
     console.log('[workers] Recruitment candidate retention sweep scheduler started');
+    startRateLimitBucketCleanup();
+    console.log('[workers] Public rate-limit bucket cleanup scheduled');
+    hiringRemindersService.start();
+    console.log('[workers] Hiring reminders scheduled');
     try {
       const syncedCount = await syncAllUnlinkedEmployees();
       if (syncedCount > 0) {
@@ -69,6 +81,16 @@ async function startServer(): Promise<void> {
         `[recruitment] Legacy candidate backfill on startup failed (${code ?? 'unknown'})`,
       );
     }
+    // Public careers URLs are keyed by company slug; give companies without one a slug.
+    try {
+      const slugs = await backfillCompanySlugs({ dryRun: false });
+      if (slugs.updated > 0) {
+        console.log(`[recruitment] Assigned careers slugs to ${slugs.updated} companies`);
+      }
+    } catch (err) {
+      const code = (err as { code?: string; name?: string } | null)?.code ?? (err as Error)?.name;
+      console.warn(`[recruitment] Company slug backfill on startup failed (${code ?? 'unknown'})`);
+    }
   }
 
   const app = createApp();
@@ -87,6 +109,8 @@ async function startServer(): Promise<void> {
     leaveJobsService.stop();
     resumeParseWorkerService.stop();
     candidateRetentionService.stop();
+    stopRateLimitBucketCleanup();
+    hiringRemindersService.stop();
     server.close(async () => {
       await closePool();
       console.log('[bezent-api] shutdown complete');

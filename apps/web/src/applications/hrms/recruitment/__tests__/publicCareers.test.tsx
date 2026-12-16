@@ -106,12 +106,14 @@ describe('Phase 3 Web — PublicCareersPage', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
   });
 
-  it('renders CAPTCHA widget when portal.captchaRequired is true', () => {
+  it('renders the provider CAPTCHA widget (no free-text token field) when required', () => {
     const captchaData: PublicJobsListResponse = {
       ...samplePortalData,
       portal: {
         ...samplePortalData.portal,
         captchaRequired: true,
+        captchaProvider: 'turnstile',
+        captchaSiteKey: '0x4AAAAAAAtestsitekey',
       },
     };
     const html = renderWithRoute(
@@ -119,7 +121,26 @@ describe('Phase 3 Web — PublicCareersPage', () => {
     );
 
     expect(html).toContain('data-testid="captcha-widget"');
-    expect(html).toContain('Verification (CAPTCHA)');
+    expect(html).toContain('Verification');
+    expect(html).not.toContain('CAPTCHA verification token');
+  });
+
+  it('tells applicants the portal is unavailable when CAPTCHA is required but has no site key', () => {
+    const captchaData: PublicJobsListResponse = {
+      ...samplePortalData,
+      portal: {
+        ...samplePortalData.portal,
+        captchaRequired: true,
+        captchaProvider: null,
+        captchaSiteKey: null,
+      },
+    };
+    const html = renderWithRoute(
+      <PublicCareersPage initialData={captchaData} initialSelectedJobId="post_1" />,
+    );
+
+    expect(html).not.toContain('data-testid="captcha-widget"');
+    expect(html).toContain('temporarily unavailable');
   });
 
   it('CandidateProfileDrawer renders Legal Hold and Erase candidate data controls', () => {

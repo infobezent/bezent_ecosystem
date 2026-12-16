@@ -14,7 +14,6 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { INITIAL_HANDOFFS } from '../data/mockHandoffs';
 import type { ConvertHandoffInput, OnboardingHandoffItem } from '../types/handoff';
 import { HandoffMetrics } from '../components/HandoffMetrics';
 import { HandoffTable } from '../components/HandoffTable';

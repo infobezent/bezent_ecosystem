@@ -97,6 +97,14 @@ const HIRING_TABS: TabItem[] = [
 
 const ALL_CATEGORY_IDS = new Set<string>(HIRING_TABS.map((t) => t.id));
 
+const STAGE_BADGE_OPTIONS = [
+  { value: 'neutral', label: 'Grey' },
+  { value: 'info', label: 'Blue' },
+  { value: 'success', label: 'Green' },
+  { value: 'warning', label: 'Amber' },
+  { value: 'danger', label: 'Red' },
+];
+
 function normalizeCategoryId(tab: string | null | undefined): HiringCategoryId {
   if (tab && ALL_CATEGORY_IDS.has(tab)) return tab as HiringCategoryId;
   return DEFAULT_CATEGORY;
@@ -190,13 +198,15 @@ export function HiringSettingsSection({
     }
   };
 
-  const handleToggleStage = async (stage: RecruitmentStageConfig, isActive: boolean) => {
+  const handleStageBadge = async (stage: RecruitmentStageConfig, badgeVariant: string) => {
     setError(null);
     setSuccessMsg(null);
     try {
-      const updated = await updateRecruitmentStage(stage.id, { isActive });
+      const updated = await updateRecruitmentStage(stage.id, {
+        badgeVariant: badgeVariant as RecruitmentStageConfig['badgeVariant'],
+      });
       setStages(updated);
-      setSuccessMsg(`Stage "${stage.name}" ${isActive ? 'activated' : 'deactivated'}.`);
+      setSuccessMsg(`Stage "${stage.name}" colour updated.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update stage.');
     }
@@ -269,7 +279,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Duplicate Candidate Window (Days)"
-                  info="Prevent duplicate applications from the same email or phone within this window."
+                  info="Not applied yet: a candidate email is always unique per company, and re-applications follow the reapplication cooldown."
                   control={
                     <Input
                       type="number"
@@ -416,14 +426,14 @@ export function HiringSettingsSection({
                       <TableHeaderCell>Stage Name</TableHeaderCell>
                       <TableHeaderCell>Code</TableHeaderCell>
                       <TableHeaderCell>Type</TableHeaderCell>
-                      <TableHeaderCell>Status</TableHeaderCell>
+                      <TableHeaderCell>Colour</TableHeaderCell>
                       <TableHeaderCell align="right">Actions</TableHeaderCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {stages.map((st) => (
                       <TableRow key={st.id}>
-                        <TableCell>{st.orderIndex}</TableCell>
+                        <TableCell>{st.stageOrder}</TableCell>
                         <TableCell>
                           {editingStageId === st.id ? (
                             <Inline gap="xs" align="center">
@@ -459,11 +469,17 @@ export function HiringSettingsSection({
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Switch
-                            checked={st.isActive}
-                            disabled={st.isSystem}
-                            onChange={(e) => void handleToggleStage(st, e.target.checked)}
-                          />
+                          <Inline gap="xs" align="center">
+                            <Badge variant={st.badgeVariant} size="sm">
+                              {st.name}
+                            </Badge>
+                            <Select
+                              aria-label={`Colour for ${st.name}`}
+                              value={st.badgeVariant}
+                              onChange={(e) => void handleStageBadge(st, e.target.value)}
+                              options={STAGE_BADGE_OPTIONS}
+                            />
+                          </Inline>
                         </TableCell>
                         <TableCell align="right">
                           <Button
@@ -578,7 +594,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Default Interview Mode"
-                  info="Pre-selected interview channel in the scheduler."
+                  info="Not applied yet: interviews do not record a channel; use the location or link field."
                   control={
                     <Select
                       value={settings.defaultInterviewMode}
@@ -598,7 +614,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Blind Feedback"
-                  info="Hide other interviewers' ratings until the panelist submits their own scorecard."
+                  info="Not applied yet: each interview holds one combined scorecard."
                   control={
                     <Switch
                       checked={settings.blindFeedbackEnabled}
@@ -718,7 +734,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Require Candidate E-Signature"
-                  info="Mandate digital acceptance signature before an offer transitions to Accepted."
+                  info="Not applied yet: there is no e-signature integration; HR records the candidate's acceptance."
                   control={
                     <Switch
                       checked={settings.offerEsignRequired}
@@ -796,7 +812,7 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Auto-Suggest Silver Medalists"
-                  info="Suggest adding final-round runners-up to the Talent Pool automatically."
+                  info="Not applied yet: add runners-up to the Talent Pool from their profile."
                   control={
                     <Switch
                       checked={settings.autoSuggestSilverMedalists}
