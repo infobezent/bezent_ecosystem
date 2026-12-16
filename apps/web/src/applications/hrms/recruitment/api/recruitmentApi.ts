@@ -646,11 +646,13 @@ export async function changeApplicationStage(
   id: string,
   stage: string,
   notes?: string,
+  /** Required by the API when `stage` is a rejection stage. */
+  reason?: string,
 ): Promise<BackendApplication> {
   const res = await authorizedFetch(`${API_BASE}/applications/${encodeURIComponent(id)}/stage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ stage, notes }),
+    body: JSON.stringify({ stage, notes, reason }),
   });
   return handleResponse<BackendApplication>(res, 'Failed to change application stage');
 }

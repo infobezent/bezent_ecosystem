@@ -170,6 +170,16 @@ export async function approveOffer(
   return adaptOffer(data);
 }
 
+/** Puts a draft (returned) offer back through a fresh approval chain. */
+export async function submitOfferForApproval(offerId: string): Promise<JobOffer> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/recruitment/offers/${offerId}/submit`,
+    { method: 'POST' },
+  );
+  const data = await handleResponse<BackendOffer>(res, 'Failed to resubmit offer');
+  return adaptOffer(data);
+}
+
 export async function sendOffer(offerId: string): Promise<JobOffer> {
   const res = await authorizedFetch(
     `${appConfig.apiBaseUrl}/hrms/recruitment/offers/${offerId}/send`,

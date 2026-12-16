@@ -19,6 +19,7 @@ import {
   createOffer,
   approveOffer,
   sendOffer,
+  submitOfferForApproval,
   fetchCandidates,
   adaptCandidateToFrontend,
 } from '../api';
@@ -162,6 +163,16 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
       toast.success(`Formal offer letter ${updated.offerNumber} has been dispatched.`);
     } catch (err: unknown) {
       toast.danger(err instanceof Error ? err.message : 'Failed to send offer');
+    }
+  };
+
+  const handleResubmitOffer = async (offerId: string) => {
+    try {
+      const updated = await submitOfferForApproval(offerId);
+      setOffers((prev) => prev.map((o) => (o.id === offerId ? updated : o)));
+      toast.success(`Offer ${updated.offerNumber} was resubmitted for approval.`);
+    } catch (err: unknown) {
+      toast.danger(err instanceof Error ? err.message : 'Failed to resubmit offer');
     }
   };
 
@@ -327,6 +338,7 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
           onSelectOffer={handleSelectOffer}
           onApproveOffer={handleApproveClick}
           onSendOffer={(o) => void handleSendOffer(o.id)}
+          onResubmitOffer={(o) => void handleResubmitOffer(o.id)}
           onInitiateHandoff={handleInitiateHandoff}
         />
       </Stack>
@@ -341,6 +353,7 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
         }}
         onApprove={(id, comments) => handleConfirmApproval(id, 'approved', comments)}
         onSendOffer={handleSendOffer}
+        onResubmit={(id) => void handleResubmitOffer(id)}
         onInitiateHandoff={handleInitiateHandoff}
       />
 

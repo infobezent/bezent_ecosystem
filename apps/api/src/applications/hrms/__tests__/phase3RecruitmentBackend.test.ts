@@ -98,7 +98,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
     referredBy: null,
     resumeUrl: 'https://storage.bezent.com/resumes/cnd_001.pdf',
     resumeFileName: 'arya_stark_resume.pdf',
-    companyId: null,
+    companyId,
     normalizedEmail: 'arya.stark@winterfell.org',
     normalizedPhone: '+919876543210',
     resumeStorageKey: null,
@@ -293,23 +293,24 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
           updatedAt: new Date(),
         }),
       ),
-      getCandidateById: vi.fn().mockImplementation((t, id) => {
-        if (t === tenantId && id === sampleCandidate.id) {
+      getCandidateById: vi.fn().mockImplementation((t, c, id) => {
+        if (t === tenantId && c === companyId && id === sampleCandidate.id) {
           return Promise.resolve({ ...sampleCandidate });
         }
         return Promise.resolve(null);
       }),
-      getCandidateByEmail: vi.fn().mockImplementation((t, email) => {
-        if (t === tenantId && email === sampleCandidate.email) {
+      getCandidateByEmail: vi.fn().mockImplementation((t, c, email) => {
+        if (t === tenantId && c === companyId && email === sampleCandidate.email) {
           return Promise.resolve({ ...sampleCandidate });
         }
         return Promise.resolve(null);
       }),
+      getCandidateByCompanyNormalizedEmail: vi.fn().mockResolvedValue(null),
       listCandidates: vi.fn().mockResolvedValue({
         items: [sampleCandidate],
         pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
       }),
-      updateCandidate: vi.fn().mockImplementation((_t, _id, data) =>
+      updateCandidate: vi.fn().mockImplementation((_t, _c, _id, data) =>
         Promise.resolve({
           ...sampleCandidate,
           ...data,
@@ -342,6 +343,8 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
         items: [sampleApplication],
         pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
       }),
+      listStages: vi.fn().mockResolvedValue([]),
+      listOfferStatusesForApplication: vi.fn().mockResolvedValue([]),
       getStageByCode: vi.fn().mockImplementation((_t, _c, code) => {
         if (code === 'applied') {
           return Promise.resolve({
@@ -467,7 +470,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
 
     it('1.3 validates required fields for candidate profile', async () => {
       await expect(
-        service.createCandidate(tenantId, { firstName: '', email: 'invalid-email' }),
+        service.createCandidate(tenantId, companyId, { firstName: '', email: 'invalid-email' }),
       ).rejects.toThrow(ValidationError);
     });
 
@@ -502,10 +505,30 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
   // 2. Tenant and Company Isolation
   // ===========================================================================
   describe('2. Tenant and Company Isolation', () => {
-    it('2.1 blocks cross-tenant access to candidate profiles', async () => {
-      await expect(service.getCandidateById(otherTenantId, sampleCandidate.id)).rejects.toThrow(
-        NotFoundError,
+    it('2.1 blocks cross-tenant and cross-company access to candidate profiles', async () => {
+      await expect(
+        service.getCandidateById(otherTenantId, companyId, sampleCandidate.id),
+      ).rejects.toThrow(NotFoundError);
+
+      await expect(
+        service.getCandidateById(tenantId, otherCompanyId, sampleCandidate.id),
+      ).rejects.toThrow(NotFoundError);
+    });
+
+    it('2.1b creates candidates in the active company, not the actor default', async () => {
+      await service.createCandidate(
+        tenantId,
+        otherCompanyId,
+        {
+          firstName: 'Sansa',
+          lastName: 'Stark',
+          email: 'sansa@winterfell.org',
+          phone: '+919800000001',
+        },
+        { userId: 'usr_1', companyId },
       );
+      const [created] = vi.mocked(mockRepo.createCandidate!).mock.calls.at(-1) ?? [];
+      expect(created).toMatchObject({ companyId: otherCompanyId });
     });
 
     it('2.2 blocks cross-tenant and cross-company access to job requisitions', async () => {
@@ -620,7 +643,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
   describe('4. Candidate Lifecycle', () => {
     it('4.1 creates candidate and generates candidate number', async () => {
       const recordSpy = vi.spyOn(mockAuditRepo, 'record');
-      const candidate = await service.createCandidate(tenantId, {
+      const candidate = await service.createCandidate(tenantId, companyId, {
         firstName: 'Bran',
         lastName: 'Stark',
         email: 'bran.stark@winterfell.org',
@@ -641,7 +664,7 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
 
     it('4.2 blocks duplicate candidate email in the same tenant', async () => {
       await expect(
-        service.createCandidate(tenantId, {
+        service.createCandidate(tenantId, companyId, {
           firstName: 'Duplicate',
           lastName: 'Arya',
           email: sampleCandidate.email,
@@ -650,7 +673,12 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
     });
 
     it('4.3 allows candidate search and pagination', async () => {
-      const result = await service.listCandidates(tenantId, { search: 'Arya', page: 1, limit: 10 });
+      const result = await service.listCandidates(tenantId, companyId, {
+        search: 'Arya',
+        page: 1,
+        limit: 10,
+      });
+      expect(mockRepo.listCandidates).toHaveBeenCalledWith(tenantId, companyId, expect.anything());
       expect(result.items).toHaveLength(1);
       expect(result.pagination.total).toBe(1);
     });
@@ -736,6 +764,63 @@ describe('BEZENT HRMS — Phase 3.1: Recruitment Backend Foundation Suite', () =
           status: 'hired',
           hiredAt: expect.any(Date),
         }),
+        undefined,
+      );
+    });
+
+    it('5.4b refuses to hire around an offer that has not been accepted', async () => {
+      mockRepo.listOfferStatusesForApplication = vi.fn().mockResolvedValue(['sent']);
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'hired',
+        }),
+      ).rejects.toMatchObject({ code: 'OFFER_NOT_ACCEPTED' });
+
+      mockRepo.listOfferStatusesForApplication = vi
+        .fn()
+        .mockResolvedValue(['declined', 'accepted']);
+      await service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+        stage: 'hired',
+      });
+      expect(mockRepo.updateApplication).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleApplication.id,
+        expect.objectContaining({ status: 'hired' }),
+        undefined,
+      );
+    });
+
+    it('5.4c validates the stage payload and rejects unknown stage codes', async () => {
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {}),
+      ).rejects.toThrow(ValidationError);
+
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'not_a_stage',
+        }),
+      ).rejects.toMatchObject({ code: 'UNKNOWN_STAGE' });
+      expect(mockRepo.listStages).toHaveBeenCalledWith(tenantId, companyId);
+      expect(mockRepo.updateApplication).not.toHaveBeenCalled();
+    });
+
+    it('5.4d requires a reason to move an application to a rejection stage', async () => {
+      await expect(
+        service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+          stage: 'rejected',
+        }),
+      ).rejects.toThrow(ValidationError);
+
+      await service.changeApplicationStage(tenantId, companyId, sampleApplication.id, {
+        stage: 'rejected',
+        reason: 'Role closed',
+      });
+      expect(mockRepo.updateApplication).toHaveBeenCalledWith(
+        tenantId,
+        companyId,
+        sampleApplication.id,
+        expect.objectContaining({ status: 'rejected', rejectionReason: 'Role closed' }),
         undefined,
       );
     });

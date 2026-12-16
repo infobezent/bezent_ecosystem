@@ -529,6 +529,13 @@ const BASE_PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   ),
   hrms(
     'recruitment',
+    'offers_approve',
+    'Approve job offers',
+    'Review offers in the approval chain. Creators cannot approve their own offers, and one person approves at most one step.',
+    ['hrms.recruitment.offers.approve', 'recruitment.offers.approve'],
+  ),
+  hrms(
+    'recruitment',
     'onboarding_view',
     'View recruitment onboarding queue',
     'View candidates and applications ready for workforce onboarding handoff.',

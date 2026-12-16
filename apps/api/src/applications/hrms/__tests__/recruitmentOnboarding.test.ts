@@ -244,8 +244,8 @@ describe('BEZENT HRMS — Phase 3.3: Recruitment → Workforce Onboarding Handof
         if (id === sampleActiveApplication.id) return sampleActiveApplication;
         return null;
       }),
-      getCandidateById: vi.fn().mockImplementation(async (_t, id) => {
-        if (id === sampleCandidate.id) return sampleCandidate;
+      getCandidateById: vi.fn().mockImplementation(async (_t, c, id) => {
+        if (c === companyId && id === sampleCandidate.id) return sampleCandidate;
         return null;
       }),
       getRequisitionById: vi.fn().mockImplementation(async (_t, _c, id) => {

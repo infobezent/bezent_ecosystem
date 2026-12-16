@@ -222,6 +222,8 @@ export interface CreateApplicationDto {
 export interface ChangeApplicationStageDto {
   stage: string;
   notes?: string;
+  /** Required when the target stage is a rejection stage. */
+  reason?: string;
 }
 
 export interface RejectApplicationDto {

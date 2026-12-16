@@ -12,6 +12,7 @@ import { leaveJobsService } from './applications/hrms/leave/service/leaveJobs.se
 import { syncAllUnlinkedEmployees } from './applications/hrms/employees/service/employeeUserBridge.service.js';
 import { resumeParseWorkerService } from './applications/hrms/recruitment/service/resumeParseWorker.service.js';
 import { candidateRetentionService } from './applications/hrms/recruitment/service/candidateRetention.service.js';
+import { backfillLegacyCandidates } from './applications/hrms/recruitment/service/backfillLegacyCandidates.js';
 
 assertProductionAuthConfig();
 assertProductionMalwareScannerConfigured();
@@ -51,6 +52,22 @@ async function startServer(): Promise<void> {
       }
     } catch (err) {
       console.warn('[auth] Employee user sync on startup skipped/failed:', err);
+    }
+    // Candidate reads are company scoped; legacy rows without a company would be
+    // invisible until they are assigned one. Logs counts only, never candidate data.
+    try {
+      const res = await backfillLegacyCandidates({ dryRun: false });
+      if (res.updatedCount > 0 || res.unresolvable.length > 0 || res.duplicates.length > 0) {
+        console.log(
+          `[recruitment] Legacy candidate backfill: updated=${res.updatedCount} unresolvable=${res.unresolvable.length} duplicateGroups=${res.duplicates.length}`,
+        );
+      }
+    } catch (err) {
+      // Query errors carry bound parameters (emails); log the error class only.
+      const code = (err as { code?: string; name?: string } | null)?.code ?? (err as Error)?.name;
+      console.warn(
+        `[recruitment] Legacy candidate backfill on startup failed (${code ?? 'unknown'})`,
+      );
     }
   }
 

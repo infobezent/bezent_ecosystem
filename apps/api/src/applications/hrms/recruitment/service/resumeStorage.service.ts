@@ -407,6 +407,21 @@ export class ResumeStorageService {
     candidateId: string,
   ): Promise<RecruitmentStagedResume> {
     const db = getDb();
+    const [owner] = await db
+      .select({ id: candidates.id })
+      .from(candidates)
+      .where(
+        and(
+          eq(candidates.id, candidateId),
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+        ),
+      )
+      .limit(1);
+    if (!owner) {
+      throw new NotFoundError(`Candidate '${candidateId}' not found`);
+    }
+
     const [staged] = await db
       .select()
       .from(recruitmentStagedResumes)
@@ -453,7 +468,13 @@ export class ResumeStorageService {
         scanStatus: staged.scanStatus,
         parseStatus: 'pending',
       })
-      .where(and(eq(candidates.id, candidateId), eq(candidates.tenantId, tenantId)));
+      .where(
+        and(
+          eq(candidates.id, candidateId),
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+        ),
+      );
 
     // Step 0 hardening: never leave scanStatus stuck at pending — auto-trigger scan asynchronously
     void trackRecruitmentBackgroundJob(

@@ -724,6 +724,36 @@ export function validateRescheduleInterview(input: unknown): RescheduleInterview
   };
 }
 
+export function validateChangeApplicationStage(input: unknown): ChangeApplicationStageDto {
+  if (!isObject(input)) {
+    throw new ValidationError('Invalid payload: expected an object');
+  }
+  const errors: Record<string, string> = {};
+  if (typeof input.stage !== 'string' || !input.stage.trim()) {
+    errors.stage = 'Target stage is required';
+  } else if (input.stage.trim().length > 64) {
+    errors.stage = 'Stage code is too long';
+  }
+  if (input.notes !== undefined && input.notes !== null && typeof input.notes !== 'string') {
+    errors.notes = 'Notes must be text';
+  } else if (typeof input.notes === 'string' && input.notes.length > 5000) {
+    errors.notes = 'Notes must be 5000 characters or fewer';
+  }
+  if (input.reason !== undefined && input.reason !== null && typeof input.reason !== 'string') {
+    errors.reason = 'Reason must be text';
+  } else if (typeof input.reason === 'string' && input.reason.trim().length > 500) {
+    errors.reason = 'Reason must be 500 characters or fewer';
+  }
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Validation failed', errors);
+  }
+  const notes =
+    typeof input.notes === 'string' && input.notes.trim() ? input.notes.trim() : undefined;
+  const reason =
+    typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : undefined;
+  return { stage: String(input.stage).trim(), notes, reason };
+}
+
 export function validateCancelInterview(input: unknown): CancelInterviewDto {
   if (!isObject(input)) {
     throw new ValidationError('Invalid payload: expected an object');

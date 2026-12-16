@@ -5,6 +5,7 @@ import {
   candidates,
   candidateApplications,
   recruitmentStages,
+  recruitmentOffers,
   recruitmentActivities,
   recruitmentInterviews,
   recruitmentInterviewInterviewers,
@@ -24,6 +25,7 @@ import {
   type CandidateApplication,
   type NewCandidateApplication,
   type RecruitmentStage,
+  type RecruitmentOffer,
   type NewRecruitmentStage,
   type RecruitmentActivity,
   type NewRecruitmentActivity,
@@ -538,8 +540,11 @@ export class RecruitmentRepository {
   }
 
   async createCandidate(data: NewCandidate, executor: DbExecutor = getDb()): Promise<Candidate> {
+    if (!data.companyId) {
+      throw new Error('Candidates must belong to a company');
+    }
     await executor.insert(candidates).values(data);
-    const created = await this.getCandidateById(data.tenantId, data.id, executor);
+    const created = await this.getCandidateById(data.tenantId, data.companyId, data.id, executor);
     if (!created) {
       throw new Error(`Failed to retrieve newly created candidate ${data.id}`);
     }
@@ -548,19 +553,27 @@ export class RecruitmentRepository {
 
   async getCandidateById(
     tenantId: string,
+    companyId: string,
     id: string,
     executor: DbExecutor = getDb(),
   ): Promise<Candidate | null> {
     const [row] = await executor
       .select()
       .from(candidates)
-      .where(and(eq(candidates.id, id), eq(candidates.tenantId, tenantId)))
+      .where(
+        and(
+          eq(candidates.id, id),
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+        ),
+      )
       .limit(1);
     return row ?? null;
   }
 
   async getCandidateByEmail(
     tenantId: string,
+    companyId: string,
     email: string,
     executor: DbExecutor = getDb(),
   ): Promise<Candidate | null> {
@@ -568,7 +581,11 @@ export class RecruitmentRepository {
       .select()
       .from(candidates)
       .where(
-        and(eq(candidates.tenantId, tenantId), eq(candidates.email, email.toLowerCase().trim())),
+        and(
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+          eq(candidates.email, email.toLowerCase().trim()),
+        ),
       )
       .limit(1);
     return row ?? null;
@@ -591,6 +608,7 @@ export class RecruitmentRepository {
 
   async listCandidates(
     tenantId: string,
+    companyId: string,
     params: CandidateFilterQuery,
     executor: DbExecutor = getDb(),
   ): Promise<PaginatedResult<Candidate>> {
@@ -598,7 +616,10 @@ export class RecruitmentRepository {
     const limit = Math.max(1, Math.min(1000, Number(params.limit) || 20));
     const offset = (page - 1) * limit;
 
-    const conditions: SQL[] = [eq(candidates.tenantId, tenantId)];
+    const conditions: SQL[] = [
+      eq(candidates.tenantId, tenantId),
+      eq(candidates.companyId, companyId),
+    ];
 
     if (params.status) {
       conditions.push(eq(candidates.status, params.status));
@@ -660,6 +681,7 @@ export class RecruitmentRepository {
 
   async updateCandidate(
     tenantId: string,
+    companyId: string,
     id: string,
     data: Partial<NewCandidate>,
     executor: DbExecutor = getDb(),
@@ -667,8 +689,14 @@ export class RecruitmentRepository {
     await executor
       .update(candidates)
       .set(data)
-      .where(and(eq(candidates.id, id), eq(candidates.tenantId, tenantId)));
-    return this.getCandidateById(tenantId, id, executor);
+      .where(
+        and(
+          eq(candidates.id, id),
+          eq(candidates.tenantId, tenantId),
+          eq(candidates.companyId, companyId),
+        ),
+      );
+    return this.getCandidateById(tenantId, companyId, id, executor);
   }
 
   // ---------------------------------------------------------------------------
@@ -976,6 +1004,26 @@ export class RecruitmentRepository {
         and(eq(recruitmentStages.tenantId, tenantId), eq(recruitmentStages.companyId, companyId)),
       )
       .orderBy(asc(recruitmentStages.stageOrder));
+  }
+
+  /** Statuses of every offer raised against an application (hire guard). */
+  async listOfferStatusesForApplication(
+    tenantId: string,
+    companyId: string,
+    applicationId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<Array<RecruitmentOffer['status']>> {
+    const rows = await executor
+      .select({ status: recruitmentOffers.status })
+      .from(recruitmentOffers)
+      .where(
+        and(
+          eq(recruitmentOffers.tenantId, tenantId),
+          eq(recruitmentOffers.companyId, companyId),
+          eq(recruitmentOffers.applicationId, applicationId),
+        ),
+      );
+    return rows.map((r) => r.status);
   }
 
   async getStageByCode(

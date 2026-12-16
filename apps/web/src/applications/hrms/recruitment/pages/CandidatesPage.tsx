@@ -244,13 +244,17 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
     setIsProfileOpen(true);
   };
 
-  const handleStageChange = async (candidateId: string, newStage: CandidateStage) => {
+  const handleStageChange = async (
+    candidateId: string,
+    newStage: CandidateStage,
+    reason?: string,
+  ) => {
     const candidate = candidates.find((c) => c.id === candidateId);
     const appId = candidate?.applicationHistory?.[0]?.id;
 
     try {
       if (appId) {
-        await changeApplicationStage(appId, newStage);
+        await changeApplicationStage(appId, newStage, undefined, reason);
       }
       setCandidates((prev) =>
         prev.map((c) => (c.id === candidateId ? { ...c, currentStage: newStage } : c)),
