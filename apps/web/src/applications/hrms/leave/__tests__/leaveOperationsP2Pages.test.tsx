@@ -180,6 +180,15 @@ describe('Leave Operations pages (P2)', () => {
     expect(html).toContain('>Ledger<');
   });
 
+  it('Balances register adds a column for a type held only by people on other pages', () => {
+    const html = wrap(
+      <LeaveBalancesPage initialData={{ ...register, heldTypeIds: ['t1', 't3'] }} />,
+    );
+    expect(html).toContain('UNHELD');
+    // t2 is held by nobody in scope, so it still gets no column.
+    expect(html).not.toContain('>SL<');
+  });
+
   it('Ledger drawer lists movements with running balance and reasons', () => {
     const html = wrap(
       <BalanceLedgerDrawer employeeId="e1" onClose={() => undefined} initialLedger={ledger} />,

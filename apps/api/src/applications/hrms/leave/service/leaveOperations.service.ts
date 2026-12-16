@@ -771,8 +771,9 @@ export class LeaveOperationsService {
         ? await this.repo.listNegativeBalanceEmployeeIds(tenantId, companyId, scopeIds, cycle.start)
         : undefined;
 
-    const [types, people, metrics, workforce] = await Promise.all([
+    const [types, heldTypeIds, people, metrics, workforce] = await Promise.all([
       this.repo.listTrackedTypes(tenantId, companyId),
+      this.repo.listHeldTypeIds(tenantId, companyId, scopeIds, cycle.start),
       this.repo.listEmployees(
         tenantId,
         companyId,
@@ -803,6 +804,7 @@ export class LeaveOperationsService {
       cycle: { start: cycle.start, end: cycle.end, label: cycle.label },
       balancePrecision: cycle.balancePrecision,
       leaveTypes: types,
+      heldTypeIds,
       rows: people.items.map((employee) => ({
         employee,
         balances: Object.fromEntries(

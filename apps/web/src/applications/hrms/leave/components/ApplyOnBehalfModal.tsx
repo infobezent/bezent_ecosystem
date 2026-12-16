@@ -12,11 +12,13 @@ import {
   Inline,
   LocaleDatePicker,
   Modal,
+  SearchInput,
   Select,
   Stack,
   Textarea,
 } from '../../../../design-system/components';
 import { fetchAllEmployees } from '../api/fetchAllEmployees';
+import { filterEmployeeOptions, isSeparated } from './employeePicker';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { EmployeeLeaveBalance, LeaveSession } from '../types/leaveOperations.types';
 
@@ -52,6 +54,7 @@ export function ApplyOnBehalfModal({
   canPayrollOverride = false,
 }: ApplyOnBehalfModalProps) {
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [employeeSearch, setEmployeeSearch] = useState('');
   const [balances, setBalances] = useState<EmployeeLeaveBalance[]>([]);
   const [precision, setPrecision] = useState<BalancePrecision>();
   const [form, setForm] = useState(EMPTY_FORM);
@@ -61,17 +64,20 @@ export function ApplyOnBehalfModal({
   useEffect(() => {
     if (!isOpen) return;
     setForm(EMPTY_FORM);
+    setEmployeeSearch('');
     setBalances([]);
     setError(null);
     fetchAllEmployees()
       .then((rows) =>
         setEmployees(
-          rows.map((e) => ({
-            id: e.id,
-            name:
-              `${e.firstName} ${e.lastName ?? ''}`.trim() +
-              (e.employeeNumber ? ` (${e.employeeNumber})` : ''),
-          })),
+          rows
+            .filter((e) => !isSeparated(e.employmentStatus))
+            .map((e) => ({
+              id: e.id,
+              name:
+                `${e.firstName} ${e.lastName ?? ''}`.trim() +
+                (e.employeeNumber ? ` (${e.employeeNumber})` : ''),
+            })),
         ),
       )
       .catch(() => setEmployees([]));
@@ -92,6 +98,10 @@ export function ApplyOnBehalfModal({
   const selectedType = useMemo(
     () => balances.find((b) => b.leaveTypeId === form.leaveTypeId) ?? null,
     [balances, form.leaveTypeId],
+  );
+  const visibleEmployees = useMemo(
+    () => filterEmployeeOptions(employees, employeeSearch, form.employeeId),
+    [employees, employeeSearch, form.employeeId],
   );
   const singleDay = !!form.startDate && form.startDate === form.endDate;
   const update = (patch: Partial<typeof EMPTY_FORM>) => setForm((f) => ({ ...f, ...patch }));
@@ -156,13 +166,20 @@ export function ApplyOnBehalfModal({
       <Stack gap="md">
         {error && <Alert variant="error">{error}</Alert>}
 
+        <SearchInput
+          aria-label="Search employees"
+          placeholder="Search by name or employee ID"
+          value={employeeSearch}
+          onChange={(e) => setEmployeeSearch(e.target.value)}
+          onClear={() => setEmployeeSearch('')}
+        />
         <Select
           label="Employee"
           value={form.employeeId}
           onChange={(e) => update({ employeeId: e.target.value, leaveTypeId: '' })}
           options={[
             { value: '', label: 'Select an employee' },
-            ...employees.map((e) => ({ value: e.id, label: e.name })),
+            ...visibleEmployees.map((e) => ({ value: e.id, label: e.name })),
           ]}
         />
 
