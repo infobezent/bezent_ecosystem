@@ -142,7 +142,25 @@ export interface BackendCandidate {
   referredBy?: string | null;
   resumeUrl?: string | null;
   resumeFileName?: string | null;
+  resumeStorageKey?: string | null;
+  resumeMimeType?: string | null;
+  resumeSizeBytes?: number | null;
+  scanStatus?: 'pending' | 'clean' | 'infected' | 'scan_failed';
+  parseStatus?: 'pending' | 'processing' | 'done' | 'failed' | 'failed_no_text' | 'skipped';
+  lastParseError?: string | null;
+  needsReview?: boolean;
+  parsedResumeData?: {
+    email?: string | null;
+    phone?: string | null;
+    linkedinUrl?: string | null;
+    experienceYears?: number | null;
+    skills?: string[];
+    education?: string[];
+    summary?: string | null;
+  } | null;
   summary?: string | null;
+  legalHold?: boolean;
+  anonymizedAt?: string | null;
   status: 'active' | 'archived' | 'blacklisted';
   createdAt: string;
   updatedAt: string;
@@ -167,6 +185,22 @@ export interface CreateCandidateDto {
   referredBy?: string | null;
   resumeUrl?: string | null;
   resumeFileName?: string | null;
+  resumeStorageKey?: string | null;
+  resumeMimeType?: string | null;
+  resumeSizeBytes?: number | null;
+  scanStatus?: 'pending' | 'clean' | 'infected' | 'scan_failed';
+  parseStatus?: 'pending' | 'processing' | 'done' | 'failed' | 'failed_no_text' | 'skipped';
+  lastParseError?: string | null;
+  needsReview?: boolean;
+  parsedResumeData?: {
+    email?: string | null;
+    phone?: string | null;
+    linkedinUrl?: string | null;
+    experienceYears?: number | null;
+    skills?: string[];
+    education?: string[];
+    summary?: string | null;
+  } | null;
   summary?: string | null;
 }
 
@@ -476,6 +510,43 @@ export async function fetchCandidates(params?: {
   return handleResponse<PaginatedResponse<BackendCandidate>>(res, 'Failed to fetch candidates');
 }
 
+export interface AtsHealthResponse {
+  scannerEngine: string;
+  scanCounts: {
+    pending: number;
+    clean: number;
+    infected: number;
+    scan_failed: number;
+  };
+  parseCounts: {
+    pending: number;
+    processing: number;
+    done: number;
+    failed: number;
+    failed_no_text: number;
+    skipped: number;
+  };
+  needsReviewCount: number;
+  parseWorker: {
+    activeCount: number;
+    maxConcurrency: number;
+  };
+  retentionScheduler: {
+    running: boolean;
+    lastScheduledRunAt: string | null;
+  };
+  aiMode: {
+    enabled: boolean;
+    strictLocalOnly: boolean;
+    model: string | null;
+  };
+}
+
+export async function fetchAtsHealth(): Promise<AtsHealthResponse> {
+  const res = await authorizedFetch(`${API_BASE}/ats-health`);
+  return handleResponse<AtsHealthResponse>(res, 'Failed to fetch ATS health');
+}
+
 export async function fetchCandidateById(id: string): Promise<BackendCandidate> {
   const res = await authorizedFetch(`${API_BASE}/candidates/${encodeURIComponent(id)}`);
   return handleResponse<BackendCandidate>(res, 'Failed to fetch candidate details');
@@ -500,6 +571,35 @@ export async function updateCandidate(
     body: JSON.stringify(dto),
   });
   return handleResponse<BackendCandidate>(res, 'Failed to update candidate');
+}
+
+export async function setCandidateLegalHold(
+  id: string,
+  legalHold: boolean,
+): Promise<{ candidateId: string; legalHold: boolean }> {
+  const res = await authorizedFetch(`${API_BASE}/candidates/${encodeURIComponent(id)}/legal-hold`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ legalHold }),
+  });
+  return handleResponse<{ candidateId: string; legalHold: boolean }>(
+    res,
+    'Failed to update candidate legal hold',
+  );
+}
+
+export async function eraseCandidateData(
+  id: string,
+): Promise<{ anonymized: boolean; candidateId: string; anonymizedAt: string }> {
+  const res = await authorizedFetch(`${API_BASE}/candidates/${encodeURIComponent(id)}/erase`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: true }),
+  });
+  return handleResponse<{ anonymized: boolean; candidateId: string; anonymizedAt: string }>(
+    res,
+    'Failed to erase candidate data',
+  );
 }
 
 // Candidate Applications
@@ -867,4 +967,87 @@ export async function cancelOnboarding(id: string, reason: string): Promise<Back
     body: JSON.stringify({ reason }),
   });
   return handleResponse<BackendOnboardingItem>(res, 'Failed to cancel onboarding handoff');
+}
+
+export interface StagedResumeUploadResponse {
+  uploadId: string;
+  storageKey: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  scanStatus: 'pending' | 'clean' | 'infected' | 'scan_failed';
+}
+
+export interface SignedResumeLinksResponse {
+  downloadUrl: string;
+  inlineUrl: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  expiresInSeconds: number;
+}
+
+export async function stageResumeUpload(
+  fileName: string,
+  contentBase64: string,
+): Promise<StagedResumeUploadResponse> {
+  const res = await authorizedFetch(`${API_BASE}/resumes/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName, contentBase64 }),
+  });
+  return handleResponse<StagedResumeUploadResponse>(res, 'Failed to upload resume');
+}
+
+export async function getCandidateResumeLinks(
+  candidateId: string,
+): Promise<SignedResumeLinksResponse> {
+  const res = await authorizedFetch(
+    `${API_BASE}/candidates/${encodeURIComponent(candidateId)}/resume`,
+  );
+  return handleResponse<SignedResumeLinksResponse>(res, 'Failed to fetch resume link');
+}
+
+export async function rescanCandidateResume(
+  candidateId: string,
+): Promise<{ scanStatus: string; engine: string }> {
+  const res = await authorizedFetch(
+    `${API_BASE}/candidates/${encodeURIComponent(candidateId)}/resume/scan`,
+    { method: 'POST' },
+  );
+  return handleResponse<{ scanStatus: string; engine: string }>(res, 'Failed to re-scan resume');
+}
+
+export async function retryCandidateParse(
+  candidateId: string,
+): Promise<{ candidateId: string; parseStatus: string }> {
+  const res = await authorizedFetch(
+    `${API_BASE}/candidates/${encodeURIComponent(candidateId)}/parse/retry`,
+    { method: 'POST' },
+  );
+  return handleResponse<{ candidateId: string; parseStatus: string }>(
+    res,
+    'Failed to retry resume parse',
+  );
+}
+
+export interface BulkResumeItemResponse {
+  candidate: BackendCandidate;
+  application: BackendApplication;
+  deduplicated: boolean;
+  needsReview: boolean;
+}
+
+export async function submitBulkResumeItem(input: {
+  stagedResumeUploadId: string;
+  requisitionId: string;
+  email?: string | null;
+  source?: string;
+}): Promise<BulkResumeItemResponse> {
+  const res = await authorizedFetch(`${API_BASE}/candidates/bulk-item`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return handleResponse<BulkResumeItemResponse>(res, 'Failed to process bulk resume item');
 }

@@ -556,16 +556,15 @@ describe(
       expect(reEng.status, JSON.stringify(reEng.body)).toBe(200);
       expect(reEng.body.data.status).toBe('re_engaged');
 
-      // Track re-created application for cleanup and exercise withdrawApplication
+      // One application per (candidate, requisition): re-engaging into the requisition the
+      // candidate was rejected from reopens that application. Track it and exercise withdraw.
       const appsAfter = await hrms
         .get('/api/v1/hrms/recruitment/applications')
-        .query({ candidateId: candSecondaryId });
+        .query({ candidateId: candSecondaryId, requisitionId: reqId });
       let reEngagedAppId: string | null = null;
       for (const a of appsAfter.body.data as Array<{ id: string; status: string }>) {
-        if (!createdApplicationIds.includes(a.id)) {
-          createdApplicationIds.push(a.id);
-          if (a.status === 'active') reEngagedAppId = a.id;
-        }
+        if (!createdApplicationIds.includes(a.id)) createdApplicationIds.push(a.id);
+        if (a.status === 'active') reEngagedAppId = a.id;
       }
       expect(reEngagedAppId).toBeTruthy();
       const withdrawRes = await hrms

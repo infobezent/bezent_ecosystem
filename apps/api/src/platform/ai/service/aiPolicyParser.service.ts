@@ -424,6 +424,15 @@ function localFallbackParse(module: PolicyTargetModule, text: string): PolicySet
         reason: `Detected ${fullDay} hours daily working threshold`,
       });
     }
+    const halfDay = matchNumber([/half[- ]day[^.\n]{0,35}?(\d{1,2})\s*hours?/i]);
+    if (halfDay !== null) {
+      changes.push({
+        key: 'halfDayThresholdHours',
+        label: 'Half-Day Threshold (Hours)',
+        value: Math.min(24, Math.max(1, halfDay)),
+        reason: `Detected ${halfDay} hours half-day working threshold`,
+      });
+    }
     const regDays = matchNumber([/regulariz(?:e|ation|ed)[^.\n]{0,40}?(\d{1,2})\s*days?/i]);
     if (regDays !== null) {
       changes.push({
@@ -464,13 +473,18 @@ function localFallbackParse(module: PolicyTargetModule, text: string): PolicySet
         reason: `Detected ${days} days probation period`,
       });
     }
+    const noticeDays = matchNumber([/notice\s*period[^.\n]{0,40}?(\d{1,3})\s*days?/i]);
     const noticeMonths = matchNumber([/notice\s*period[^.\n]{0,40}?(\d{1,2})\s*months?/i]);
-    if (noticeMonths !== null) {
+    if (noticeDays !== null || noticeMonths !== null) {
+      const days = noticeDays ?? noticeMonths! * 30;
       changes.push({
         key: 'confirmedNoticeDays',
         label: 'Notice Period (Days)',
-        value: Math.min(365, Math.max(0, noticeMonths * 30)),
-        reason: `Detected ${noticeMonths} months (${noticeMonths * 30} days) notice period`,
+        value: Math.min(365, Math.max(0, days)),
+        reason:
+          noticeDays !== null
+            ? `Detected ${days} days notice period`
+            : `Detected ${noticeMonths} months (${days} days) notice period`,
       });
     }
     if (/salary\s+in\s+lieu\s+of\s+notice/i.test(lower)) {
@@ -577,19 +591,27 @@ export class AiPolicyParserService {
           });
         }
 
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts }],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 2048,
-              responseMimeType: 'application/json',
-              ...(thinking ? { thinkingConfig: thinking } : {}),
-            },
-          }),
-        });
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15_000);
+        let res: Response;
+        try {
+          res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: {
+                temperature: 0.1,
+                maxOutputTokens: 2048,
+                responseMimeType: 'application/json',
+                ...(thinking ? { thinkingConfig: thinking } : {}),
+              },
+            }),
+          });
+        } finally {
+          clearTimeout(timeoutId);
+        }
 
         if (res.ok) {
           const data = (await res.json()) as GeminiGenerateContentResponse;

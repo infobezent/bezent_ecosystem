@@ -383,6 +383,8 @@ export interface UpdateRecruitmentSettingsInput {
   duplicateWindowDays?: number;
   defaultCurrency?: string;
   publicCareersEnabled?: boolean;
+  publicDailyApplicationCap?: number;
+  companySlug?: string;
   stageInactivityDays?: number;
   requireScorecardBeforeMove?: boolean;
   requireRejectionReason?: boolean;
@@ -457,6 +459,21 @@ export function validateUpdateRecruitmentSettings(body: unknown): UpdateRecruitm
     duplicateWindowDays: optionalIntRange(r.duplicateWindowDays, 'duplicateWindowDays', 1, 730),
     defaultCurrency: currency,
     publicCareersEnabled: optionalBool(r.publicCareersEnabled, 'publicCareersEnabled'),
+    publicDailyApplicationCap: optionalIntRange(
+      r.publicDailyApplicationCap,
+      'publicDailyApplicationCap',
+      1,
+      5000,
+    ),
+    companySlug:
+      typeof r.companySlug === 'string' && r.companySlug.trim()
+        ? r.companySlug
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9-]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 100)
+        : undefined,
     stageInactivityDays: optionalIntRange(r.stageInactivityDays, 'stageInactivityDays', 1, 180),
     requireScorecardBeforeMove: optionalBool(
       r.requireScorecardBeforeMove,

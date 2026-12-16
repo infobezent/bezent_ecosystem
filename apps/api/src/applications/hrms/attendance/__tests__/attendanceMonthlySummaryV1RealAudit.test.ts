@@ -307,7 +307,7 @@ describe.skipIf(!isDatabaseConfigured)(
 
       // Request recalculation via API
       const res = await request(app)
-        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}`)
+        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}&pageSize=100`)
         .set(headers);
 
       expect(res.status).toBe(200);
@@ -343,7 +343,7 @@ describe.skipIf(!isDatabaseConfigured)(
     it('Check 3: Review Transitions & Version-Bound Sign-off', async () => {
       // 1. Get current summary
       const listRes = await request(app)
-        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}`)
+        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}&pageSize=100`)
         .set(headers);
       const summary = listRes.body.data.items.find(
         (s: { id: string; employeeId: string; version: number }) => s.employeeId === empId1,
@@ -400,7 +400,7 @@ describe.skipIf(!isDatabaseConfigured)(
     it('Check 4: Payroll Readiness Evaluator & Blocking Exception Handling', async () => {
       const db = getDb();
       const listRes = await request(app)
-        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}`)
+        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}&pageSize=100`)
         .set(headers);
       const summary = listRes.body.data.items.find(
         (s: { id: string; employeeId: string; version: number }) => s.employeeId === empId1,
@@ -456,7 +456,7 @@ describe.skipIf(!isDatabaseConfigured)(
     it('Check 5: Strict Tenant Isolation across queries and actions', async () => {
       // Attempt to access tenant_demo_01 summary with foreignTenantId headers
       const listRes = await request(app)
-        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}`)
+        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}&pageSize=100`)
         .set(headers);
       const summary = listRes.body.data.items.find(
         (s: { id: string; employeeId: string; version: number }) => s.employeeId === empId1,
@@ -477,7 +477,7 @@ describe.skipIf(!isDatabaseConfigured)(
 
     it('Check 6: Controlled Bulk Operations with Safe Partial Execution', async () => {
       const listRes = await request(app)
-        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}`)
+        .get(`/api/v1/hrms/attendance/monthly-summary?month=${testMonth}&pageSize=100`)
         .set(headers);
       const summaryIds = listRes.body.data.items.map((s: { id: string }) => s.id);
 

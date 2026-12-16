@@ -4,6 +4,8 @@ import {
 } from '../repository/recruitment.repository.js';
 import { AuditService, auditService } from '../../../../platform/audit/service/audit.service.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
+import { isDuplicateKeyError, normalizeEmail, normalizePhone } from './candidateNormalization.js';
+import { resumeStorageService } from './resumeStorage.service.js';
 import {
   NotFoundError,
   ValidationError,
@@ -516,11 +518,14 @@ export class RecruitmentService {
         {
           id,
           tenantId,
+          companyId: actor?.companyId ?? null,
           candidateNumber,
           firstName: validated.firstName,
           lastName: validated.lastName,
           email: validated.email,
+          normalizedEmail: normalizeEmail(validated.email),
           phone: validated.phone,
+          normalizedPhone: normalizePhone(validated.phone),
           location: validated.location,
           currentCompany: validated.currentCompany,
           currentDesignation: validated.currentDesignation,
@@ -582,6 +587,103 @@ export class RecruitmentService {
     query: CandidateFilterQuery,
   ): Promise<PaginatedResult<Candidate>> {
     return this.repo.listCandidates(tenantId, query);
+  }
+
+  async getAtsHealth(tenantId: string, companyId: string) {
+    const { candidates: candTable, companyAiSettings } = await import('../../../../db/schema.js');
+    const { and, eq, sql } = await import('drizzle-orm');
+    const { getMalwareScanner } = await import('../../../../platform/data/files/malwareScanner.js');
+    const { resumeParseWorkerService } = await import('./resumeParseWorker.service.js');
+    const { candidateRetentionService } = await import('./candidateRetention.service.js');
+
+    const { getDb } = await import('../../../../db/connection.js');
+    const db = getDb();
+
+    const scanRows = await db
+      .select({
+        scanStatus: candTable.scanStatus,
+        cnt: sql<number>`COUNT(*)`,
+      })
+      .from(candTable)
+      .where(and(eq(candTable.tenantId, tenantId), eq(candTable.companyId, companyId)))
+      .groupBy(candTable.scanStatus);
+
+    const parseRows = await db
+      .select({
+        parseStatus: candTable.parseStatus,
+        cnt: sql<number>`COUNT(*)`,
+      })
+      .from(candTable)
+      .where(and(eq(candTable.tenantId, tenantId), eq(candTable.companyId, companyId)))
+      .groupBy(candTable.parseStatus);
+
+    const [reviewRow] = await db
+      .select({ cnt: sql<number>`COUNT(*)` })
+      .from(candTable)
+      .where(
+        and(
+          eq(candTable.tenantId, tenantId),
+          eq(candTable.companyId, companyId),
+          eq(candTable.needsReview, true),
+        ),
+      );
+
+    const [aiRow] = await db
+      .select({
+        enabled: companyAiSettings.enabled,
+        strictLocalOnly: companyAiSettings.strictLocalOnly,
+        model: companyAiSettings.model,
+      })
+      .from(companyAiSettings)
+      .where(
+        and(eq(companyAiSettings.tenantId, tenantId), eq(companyAiSettings.companyId, companyId)),
+      )
+      .limit(1);
+
+    const scanCounts = { pending: 0, clean: 0, infected: 0, scan_failed: 0 };
+    for (const r of scanRows) {
+      if (r.scanStatus in scanCounts) {
+        scanCounts[r.scanStatus as keyof typeof scanCounts] = Number(r.cnt ?? 0);
+      }
+    }
+
+    const parseCounts = {
+      pending: 0,
+      processing: 0,
+      done: 0,
+      failed: 0,
+      failed_no_text: 0,
+      skipped: 0,
+    };
+    for (const r of parseRows) {
+      if (r.parseStatus in parseCounts) {
+        parseCounts[r.parseStatus as keyof typeof parseCounts] = Number(r.cnt ?? 0);
+      }
+    }
+
+    let scannerEngine = 'unconfigured';
+    try {
+      scannerEngine = getMalwareScanner().name;
+    } catch {
+      scannerEngine = 'unconfigured';
+    }
+
+    return {
+      scannerEngine,
+      scanCounts,
+      parseCounts,
+      needsReviewCount: Number(reviewRow?.cnt ?? 0),
+      parseWorker: {
+        activeCount: resumeParseWorkerService.getActiveParseCount(),
+        maxConcurrency: 2,
+      },
+      retentionScheduler: candidateRetentionService.getSchedulerStatus(),
+      aiMode: {
+        enabled: aiRow?.enabled ?? false,
+        strictLocalOnly: aiRow?.strictLocalOnly ?? true,
+        model: aiRow?.model ?? null,
+      },
+    };
   }
 
   async updateCandidate(
@@ -774,6 +876,349 @@ export class RecruitmentService {
 
       return created;
     });
+  }
+
+  /**
+   * Race-safe candidate + application intake with DB unique-index fallback and
+   * reapplicationCooldownDays enforcement.
+   * Public-facing callers should return `publicReceipt` only and never reveal
+   * whether an email already existed.
+   */
+  async submitCandidateIntake(
+    tenantId: string,
+    companyId: string,
+    input: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone?: string | null;
+      requisitionId: string;
+      jobPostingId?: string | null;
+      source?: CreateCandidateDto['source'];
+      referredBy?: string | null;
+      stagedResumeUploadId?: string | null;
+      summary?: string | null;
+      consentAcceptedAt?: Date | null;
+      consentVersion?: string | null;
+      aiConsentAccepted?: boolean;
+    },
+    actor?: RecruitmentActorContext,
+  ): Promise<{
+    candidate: Candidate;
+    application: CandidateApplication;
+    deduplicated: boolean;
+    cooldownFlagged: boolean;
+    publicReceipt: { received: true; referenceId: string };
+  }> {
+    const normEmail = normalizeEmail(input.email);
+    const normPhone = normalizePhone(input.phone);
+
+    const req = await this.getRequisitionById(tenantId, companyId, input.requisitionId);
+    if (req.status === 'closed' || req.status === 'cancelled' || req.status === 'filled') {
+      throw new BadRequestError(
+        `Cannot apply to a ${req.status} job requisition`,
+        'REQUISITION_CLOSED',
+      );
+    }
+
+    // 1. Race-safe candidate lookup / insert
+    let candidate = await this.repo.getCandidateByCompanyNormalizedEmail(companyId, normEmail);
+    let deduplicated = Boolean(candidate);
+
+    if (!candidate) {
+      const id = generateSurrogateId('cnd');
+      const candidateNumber = await this.repo.getNextCandidateNumber(tenantId);
+      try {
+        candidate = await this.repo.createCandidate({
+          id,
+          tenantId,
+          companyId,
+          candidateNumber,
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          email: input.email.trim(),
+          normalizedEmail: normEmail,
+          phone: input.phone?.trim() ?? null,
+          normalizedPhone: normPhone,
+          source: input.source ?? 'direct',
+          referredBy: input.referredBy ?? null,
+          summary: input.summary ?? null,
+          status: 'active',
+        });
+      } catch (err) {
+        if (!isDuplicateKeyError(err)) throw err;
+        deduplicated = true;
+        candidate = await this.repo.getCandidateByCompanyNormalizedEmail(companyId, normEmail);
+        if (!candidate) throw err;
+      }
+    }
+
+    // Attach staged resume if provided
+    if (input.stagedResumeUploadId) {
+      await resumeStorageService.attachStagedResumeToCandidate(
+        tenantId,
+        companyId,
+        input.stagedResumeUploadId,
+        candidate.id,
+      );
+    }
+
+    // 2. Cooldown check against candidate's latest application in this company
+    const cooldownDays = await this.repo.getRecruitmentCooldownDays(tenantId, companyId);
+    const latestApp = await this.repo.getLatestApplicationByCandidate(
+      tenantId,
+      companyId,
+      candidate.id,
+    );
+    let withinCooldown = false;
+    let cooldownReason: string | null = null;
+    if (latestApp && cooldownDays > 0) {
+      const ageMs = Date.now() - new Date(latestApp.appliedAt).getTime();
+      const ageDays = ageMs / (1000 * 60 * 60 * 24);
+      if (ageDays < cooldownDays) {
+        withinCooldown = true;
+        cooldownReason = `Re-applied within ${cooldownDays}-day cooldown window (${Math.floor(ageDays)}d since last application)`;
+      }
+    }
+
+    // 3. Race-safe application link on (candidateId, requisitionId)
+    let application = await this.repo.getApplicationByCandidateAndRequisition(
+      tenantId,
+      companyId,
+      candidate.id,
+      req.id,
+    );
+    let cooldownFlagged = false;
+
+    if (application) {
+      deduplicated = true;
+      if (withinCooldown) {
+        cooldownFlagged = true;
+        await this.repo.flagApplicationCooldown(
+          application.id,
+          cooldownReason ?? 'Re-applied within cooldown',
+        );
+        await this.repo.createActivity({
+          id: generateSurrogateId('act'),
+          tenantId,
+          companyId,
+          applicationId: application.id,
+          candidateId: candidate.id,
+          actorUserId: actor?.userId ?? null,
+          actorName: actor?.name ?? 'System',
+          type: 'note',
+          title: 'Linked & Flagged (Cooldown Window)',
+          content:
+            cooldownReason ??
+            'Duplicate/repeat application linked to existing candidate within cooldown window.',
+          metadata: { cooldownDays, flagged: true },
+        });
+        application = {
+          ...application,
+          cooldownFlagged: true,
+          cooldownFlagReason: cooldownReason,
+        };
+      }
+    } else {
+      const stageRecord = await this.repo.getStageByCode(tenantId, companyId, 'applied');
+      const applicationId = generateSurrogateId('app');
+      try {
+        application = await this.repo.createApplication({
+          id: applicationId,
+          tenantId,
+          companyId,
+          candidateId: candidate.id,
+          requisitionId: req.id,
+          jobPostingId: input.jobPostingId ?? null,
+          currentStageId: stageRecord?.id ?? null,
+          stage: 'applied',
+          status: 'active',
+          cooldownFlagged: withinCooldown,
+          cooldownFlagReason: cooldownReason,
+          consentAcceptedAt: input.consentAcceptedAt ?? null,
+          consentVersion: input.consentVersion ?? null,
+          aiConsentAccepted: input.aiConsentAccepted ?? false,
+        });
+        cooldownFlagged = withinCooldown;
+
+        await this.repo.createActivity({
+          id: generateSurrogateId('act'),
+          tenantId,
+          companyId,
+          applicationId,
+          candidateId: candidate.id,
+          actorUserId: actor?.userId ?? null,
+          actorName: actor?.name ?? 'System',
+          type: 'status_change',
+          title: withinCooldown ? 'Application Linked & Flagged (Cooldown)' : 'Application Created',
+          content: withinCooldown
+            ? `Applied for ${req.jobTitle} (${req.requisitionNumber}) — ${cooldownReason}.`
+            : `Applied for ${req.jobTitle} (${req.requisitionNumber}) at stage applied.`,
+          metadata: { requisitionNumber: req.requisitionNumber, cooldownFlagged: withinCooldown },
+        });
+      } catch (err) {
+        if (!isDuplicateKeyError(err)) throw err;
+        deduplicated = true;
+        application = await this.repo.getApplicationByCandidateAndRequisition(
+          tenantId,
+          companyId,
+          candidate.id,
+          req.id,
+        );
+        if (!application) throw err;
+      }
+    }
+
+    return {
+      candidate,
+      application,
+      deduplicated,
+      cooldownFlagged,
+      publicReceipt: {
+        received: true,
+        referenceId: application.id,
+      },
+    };
+  }
+
+  /**
+   * Phase 2: Per-file bulk HR upload handler.
+   * Reuses submitCandidateIntake when email is known; if no email is available yet,
+   * creates the candidate with needsReview = true so no resume is silently dropped.
+   */
+  async submitBulkResumeItem(
+    tenantId: string,
+    companyId: string,
+    input: {
+      stagedResumeUploadId: string;
+      requisitionId: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string | null;
+      phone?: string | null;
+      source?: CreateCandidateDto['source'];
+    },
+    actor?: RecruitmentActorContext,
+  ): Promise<{
+    candidate: Candidate;
+    application: CandidateApplication;
+    deduplicated: boolean;
+    needsReview: boolean;
+  }> {
+    const cleanEmail = input.email?.trim() || null;
+    if (cleanEmail) {
+      const intake = await this.submitCandidateIntake(
+        tenantId,
+        companyId,
+        {
+          firstName: input.firstName?.trim() || 'Candidate',
+          lastName: input.lastName?.trim() || 'Pending Review',
+          email: cleanEmail,
+          phone: input.phone ?? null,
+          requisitionId: input.requisitionId,
+          source: input.source ?? 'direct',
+          stagedResumeUploadId: input.stagedResumeUploadId,
+        },
+        actor,
+      );
+      return {
+        candidate: intake.candidate,
+        application: intake.application,
+        deduplicated: intake.deduplicated,
+        needsReview: intake.candidate.needsReview ?? false,
+      };
+    }
+
+    const req = await this.getRequisitionById(tenantId, companyId, input.requisitionId);
+    if (req.status === 'closed' || req.status === 'cancelled' || req.status === 'filled') {
+      throw new BadRequestError(
+        `Cannot apply to a ${req.status} job requisition`,
+        'REQUISITION_CLOSED',
+      );
+    }
+
+    const id = generateSurrogateId('cnd');
+    const candidateNumber = await this.repo.getNextCandidateNumber(tenantId);
+    const placeholderEmail = `needs-review+${id}@pending.bezent.local`;
+
+    const candidate = await this.repo.createCandidate({
+      id,
+      tenantId,
+      companyId,
+      candidateNumber,
+      firstName: input.firstName?.trim() || 'Needs',
+      lastName: input.lastName?.trim() || 'Review',
+      email: placeholderEmail,
+      normalizedEmail: null,
+      phone: input.phone?.trim() ?? null,
+      normalizedPhone: normalizePhone(input.phone),
+      source: input.source ?? 'direct',
+      needsReview: true,
+      status: 'active',
+    });
+
+    await resumeStorageService.attachStagedResumeToCandidate(
+      tenantId,
+      companyId,
+      input.stagedResumeUploadId,
+      candidate.id,
+    );
+
+    const stageRecord = await this.repo.getStageByCode(tenantId, companyId, 'applied');
+    const applicationId = generateSurrogateId('app');
+    const application = await this.repo.createApplication({
+      id: applicationId,
+      tenantId,
+      companyId,
+      candidateId: candidate.id,
+      requisitionId: req.id,
+      currentStageId: stageRecord?.id ?? null,
+      stage: 'applied',
+      status: 'active',
+    });
+
+    return {
+      candidate,
+      application,
+      deduplicated: false,
+      needsReview: true,
+    };
+  }
+
+  async retryCandidateParse(
+    tenantId: string,
+    companyId: string,
+    candidateId: string,
+  ): Promise<{ candidateId: string; parseStatus: string }> {
+    const cand = await this.getCandidateById(tenantId, candidateId);
+    if (!cand.resumeStorageKey) {
+      throw new NotFoundError('No resume on file for this candidate');
+    }
+    const { candidates: candTable } = await import('../../../../db/schema.js');
+    const { and, eq } = await import('drizzle-orm');
+    const { getDb } = await import('../../../../db/connection.js');
+    const db = getDb();
+    await db
+      .update(candTable)
+      .set({
+        parseStatus: 'pending',
+        retryCount: 0,
+        lastParseError: null,
+      })
+      .where(
+        and(
+          eq(candTable.id, candidateId),
+          eq(candTable.tenantId, tenantId),
+          eq(candTable.companyId, companyId),
+        ),
+      );
+
+    const { resumeParseWorkerService } = await import('./resumeParseWorker.service.js');
+    const { trackRecruitmentBackgroundJob } = await import('./resumeStorage.service.js');
+    void trackRecruitmentBackgroundJob(
+      resumeParseWorkerService.processCandidateParse(candidateId).catch(() => {}),
+    );
+    return { candidateId, parseStatus: 'pending' };
   }
 
   async getApplicationById(

@@ -595,6 +595,9 @@ export interface RecruitmentSettings {
   duplicateWindowDays: number;
   defaultCurrency: string;
   publicCareersEnabled: boolean;
+  publicDailyApplicationCap?: number;
+  dailyCapNotifiedDate?: string | null;
+  companySlug?: string | null;
   stageInactivityDays: number;
   requireScorecardBeforeMove: boolean;
   requireRejectionReason: boolean;

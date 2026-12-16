@@ -31,6 +31,7 @@ import {
   type RecruitmentSettings,
   type RecruitmentStageConfig,
 } from '../../recruitment/api/recruitmentExtendedApi';
+import { fetchAtsHealth, type AtsHealthResponse } from '../../recruitment/api/recruitmentApi';
 import { SettingsRow } from '../attendance/components/SettingsRow';
 
 export type HiringCategoryId =
@@ -41,7 +42,8 @@ export type HiringCategoryId =
   | 'assessments'
   | 'offers'
   | 'talent_pool'
-  | 'handoff';
+  | 'handoff'
+  | 'ats_health';
 
 const DEFAULT_CATEGORY: HiringCategoryId = 'general';
 
@@ -75,6 +77,10 @@ export const HIRING_SETTINGS_GROUPS: SettingsRailGroup[] = [
     label: 'Handoff',
     items: [{ id: 'handoff', label: 'Handoff & Notifications' }],
   },
+  {
+    label: 'ATS & Portals',
+    items: [{ id: 'ats_health', label: 'ATS & Portal Health' }],
+  },
 ];
 
 const HIRING_TABS: TabItem[] = [
@@ -86,6 +92,7 @@ const HIRING_TABS: TabItem[] = [
   { id: 'offers', label: 'Offers' },
   { id: 'talent_pool', label: 'Talent Pool' },
   { id: 'handoff', label: 'Handoff & Alerts' },
+  { id: 'ats_health', label: 'ATS & Portal Health' },
 ];
 
 const ALL_CATEGORY_IDS = new Set<string>(HIRING_TABS.map((t) => t.id));
@@ -121,6 +128,7 @@ export function HiringSettingsSection({
   );
   const [settings, setSettings] = useState<RecruitmentSettings | null>(null);
   const [stages, setStages] = useState<RecruitmentStageConfig[]>([]);
+  const [atsHealth, setAtsHealth] = useState<AtsHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,9 +140,14 @@ export function HiringSettingsSection({
     setLoading(true);
     setError(null);
     try {
-      const [s, st] = await Promise.all([fetchRecruitmentSettings(), fetchHiringStageConfigs()]);
+      const [s, st, health] = await Promise.all([
+        fetchRecruitmentSettings(),
+        fetchHiringStageConfigs(),
+        fetchAtsHealth().catch(() => null),
+      ]);
       setSettings(s);
       setStages(st);
+      setAtsHealth(health);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load hiring settings.');
     } finally {
@@ -296,6 +309,38 @@ export function HiringSettingsSection({
                     <Switch
                       checked={settings.publicCareersEnabled}
                       onChange={(e) => updateField('publicCareersEnabled', e.target.checked)}
+                    />
+                  }
+                />
+                <SettingsRow
+                  label="Public Careers URL Slug"
+                  info="Unique company slug used in /careers/:companySlug."
+                  control={
+                    <Input
+                      value={settings.companySlug ?? ''}
+                      onChange={(e) => updateField('companySlug', e.target.value)}
+                      placeholder="e.g. acme-corp"
+                      aria-label="Public Careers URL Slug"
+                    />
+                  }
+                />
+                <SettingsRow
+                  label="Daily Public Application Cap"
+                  info={
+                    settings.dailyCapNotifiedDate === new Date().toISOString().slice(0, 10)
+                      ? 'Daily cap was reached today; HR has been notified.'
+                      : 'Maximum public applications accepted per day.'
+                  }
+                  control={
+                    <Input
+                      type="number"
+                      min={1}
+                      max={5000}
+                      value={String(settings.publicDailyApplicationCap ?? 100)}
+                      onChange={(e) =>
+                        updateField('publicDailyApplicationCap', Number(e.target.value) || 100)
+                      }
+                      aria-label="Daily Public Application Cap"
                     />
                   }
                 />
@@ -827,6 +872,92 @@ export function HiringSettingsSection({
                 />
                 {renderSaveFooter()}
               </Stack>
+            </CardBody>
+          </Card>
+        );
+
+      case 'ats_health':
+        return (
+          <Card variant="flat" padding="lg">
+            <CardHeader>
+              <Inline justify="between" align="center">
+                <CardTitle>ATS Pipeline, Malware Scanner &amp; Portal Health</CardTitle>
+                <Button variant="outline" size="sm" onClick={() => void loadData()}>
+                  Refresh Health
+                </Button>
+              </Inline>
+            </CardHeader>
+            <CardBody>
+              {!atsHealth ? (
+                <Alert variant="info">
+                  ATS health metrics are currently unavailable. Save settings or refresh to retry.
+                </Alert>
+              ) : (
+                <Stack gap="lg">
+                  <SettingsRow
+                    label="Malware Scanner Engine"
+                    info="Production requires ClamAV; dev-noop is blocked when NODE_ENV=production."
+                    control={
+                      <Badge variant={atsHealth.scannerEngine === 'clamav' ? 'success' : 'warning'}>
+                        {atsHealth.scannerEngine}
+                      </Badge>
+                    }
+                  />
+                  <SettingsRow
+                    label="Resume Scan Queue"
+                    info="Counts across all uploaded resumes in this company."
+                    control={
+                      <Inline gap="xs" wrap>
+                        <Badge variant="success">Clean: {atsHealth.scanCounts.clean}</Badge>
+                        <Badge variant="warning">Pending: {atsHealth.scanCounts.pending}</Badge>
+                        <Badge variant="danger">Failed: {atsHealth.scanCounts.scan_failed}</Badge>
+                        <Badge variant="danger">Infected: {atsHealth.scanCounts.infected}</Badge>
+                      </Inline>
+                    }
+                  />
+                  <SettingsRow
+                    label="Resume Parse Worker"
+                    info={`Isolated worker pool (${atsHealth.parseWorker.activeCount}/${atsHealth.parseWorker.maxConcurrency} active).`}
+                    control={
+                      <Inline gap="xs" wrap>
+                        <Badge variant="success">Done: {atsHealth.parseCounts.done}</Badge>
+                        <Badge variant="info">Pending: {atsHealth.parseCounts.pending}</Badge>
+                        <Badge variant="warning">
+                          No Text: {atsHealth.parseCounts.failed_no_text}
+                        </Badge>
+                        <Badge variant="danger">Failed: {atsHealth.parseCounts.failed}</Badge>
+                        <Badge variant="warning">Needs Review: {atsHealth.needsReviewCount}</Badge>
+                      </Inline>
+                    }
+                  />
+                  <SettingsRow
+                    label="ATS Scoring Mode"
+                    info="Configured in standalone Settings → AI Settings. Scores remain advisory only."
+                    control={
+                      <Badge
+                        variant={
+                          atsHealth.aiMode.enabled && !atsHealth.aiMode.strictLocalOnly
+                            ? 'info'
+                            : 'neutral'
+                        }
+                      >
+                        {atsHealth.aiMode.enabled && !atsHealth.aiMode.strictLocalOnly
+                          ? 'Gemini Assisted (Redacted)'
+                          : 'Local Deterministic Only'}
+                      </Badge>
+                    }
+                  />
+                  <SettingsRow
+                    label="DPDP Retention Sweep Scheduler"
+                    info="Automated daily retention check (dry-run unless RETENTION_SWEEP_LIVE=true)."
+                    control={
+                      <Badge variant={atsHealth.retentionScheduler.running ? 'success' : 'neutral'}>
+                        {atsHealth.retentionScheduler.running ? 'Scheduled (Active)' : 'Idle'}
+                      </Badge>
+                    }
+                  />
+                </Stack>
+              )}
             </CardBody>
           </Card>
         );

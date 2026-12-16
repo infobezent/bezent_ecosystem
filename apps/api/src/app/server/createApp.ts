@@ -24,6 +24,7 @@ import { leaveAdminRouter } from '../../applications/hrms/leave/routes/leaveAdmi
 import { leaveHolidaysRouter } from '../../applications/hrms/leave/routes/leaveHolidays.routes.js';
 import { leaveOperationsRouter } from '../../applications/hrms/leave/routes/leaveOperations.routes.js';
 import { recruitmentRouter } from '../../applications/hrms/recruitment/routes/recruitment.routes.js';
+import { publicCareersRouter } from '../../applications/hrms/recruitment/routes/publicCareers.routes.js';
 import { shiftRouter } from '../../applications/hrms/shifts/routes/shift.routes.js';
 import { platformRouter } from '../../platform/routes.js';
 import { companyAdminRouter } from '../../platform/company-admin/routes/companyAdmin.routes.js';
@@ -131,6 +132,26 @@ export function createApp(options?: AppOptions): Express {
 
   // Platform & Domain routers under /api/v1
   app.use('/api/v1', healthRouter);
+  app.use(
+    '/api/v1/public/careers',
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+        if (
+          env.nodeEnv !== 'production' &&
+          /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+        ) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
+      credentials: false,
+      methods: ['GET', 'POST', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'X-Session-Nonce', 'X-Request-Id', 'Accept'],
+    }),
+    express.json({ limit: '8mb' }),
+    publicCareersRouter,
+  );
   app.use('/api/v1/platform', platformRouter);
   app.use('/api/v1/company-admin', companyAdminRouter);
   app.use('/api/v1/tenant-admin', tenantAdminRouter);

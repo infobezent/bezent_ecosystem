@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useInRouterContext } from 'react-router-dom';
 import {
   Avatar,
@@ -24,6 +24,7 @@ import { HiringSettingsSection } from '../hiring';
 import { PerformanceSettingsSection } from '../performance';
 import { MilestonesSettingsSection } from '../milestones/MilestonesSettingsSection';
 import { TemplatesSettingsSection } from '../templates';
+import { AiSettingsPanel } from '../../../../platform/ai/AiSettingsPanel';
 import bezentMark from '../../../../assets/bezent-mark.png';
 
 export interface SettingsPageInnerProps {
@@ -34,6 +35,10 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
   const { access, activeCompany } = useAuth();
   const [activeModule, setActiveModule] = useState<SettingsModuleId>(initialModule);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    setActiveModule(initialModule);
+  }, [initialModule]);
 
   const { userName, userRole, userInitials } = useMemo(
     () => resolveProfileIdentity(access, activeCompany),
@@ -177,6 +182,7 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
             )}
             {activeModule === 'performance' && <PerformanceSettingsSection />}
             {activeModule === 'milestones' && <MilestonesSettingsSection />}
+            {activeModule === 'ai' && <AiSettingsPanel />}
           </div>
         </Stack>
       )}
@@ -205,12 +211,16 @@ export function resolveInitialSettingsModule(pathname: string, search: string): 
     WORKFORCE_CATEGORY_IDS.has(searchParams.get('tab') ?? '') ||
     searchParams.has('sub');
   const isTemplatesSettings = searchParams.get('module') === 'templates';
+  const isAiSettings =
+    searchParams.get('module') === 'ai' || searchParams.get('tab') === 'ai-config';
   const requestedModule = SETTINGS_MODULE_CARDS.find((m) => m.id === searchParams.get('module'));
-  return isTemplatesSettings
-    ? 'templates'
-    : isWorkflowSettings || isWorkforceSettings
-      ? 'workforce'
-      : (requestedModule?.id ?? 'overview');
+  return isAiSettings
+    ? 'ai'
+    : isTemplatesSettings
+      ? 'templates'
+      : isWorkflowSettings || isWorkforceSettings
+        ? 'workforce'
+        : (requestedModule?.id ?? 'overview');
 }
 
 function RoutedSettingsPage() {

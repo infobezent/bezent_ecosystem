@@ -45,6 +45,7 @@ export const companies = mysqlTable(
     tenantId: varchar('tenant_id', { length: 64 }).notNull(),
     name: varchar('name', { length: 255 }).notNull(),
     code: varchar('code', { length: 50 }).notNull(),
+    slug: varchar('slug', { length: 120 }),
     legalName: varchar('legal_name', { length: 255 }),
     businessEmail: varchar('business_email', { length: 255 }),
     contactPhone: varchar('contact_phone', { length: 50 }),
@@ -76,6 +77,7 @@ export const companies = mysqlTable(
   (table) => [
     index('idx_companies_tenant_id').on(table.tenantId),
     index('idx_companies_code').on(table.code),
+    uniqueIndex('idx_companies_slug').on(table.slug),
   ],
 );
 
@@ -5311,6 +5313,7 @@ export const jobRequisitions = mysqlTable(
     salaryMin: decimal('salary_min', { precision: 12, scale: 2 }),
     salaryMax: decimal('salary_max', { precision: 12, scale: 2 }),
     currency: varchar('currency', { length: 10 }).default('INR').notNull(),
+    isCompensationPublic: boolean('is_compensation_public').default(false).notNull(),
     hiringManagerId: varchar('hiring_manager_id', { length: 64 }).references(() => employees.id, {
       onDelete: 'set null',
     }),
@@ -5409,11 +5412,16 @@ export const candidates = mysqlTable(
   {
     id: varchar('id', { length: 64 }).primaryKey(),
     tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 }).references(() => companies.id, {
+      onDelete: 'cascade',
+    }),
     candidateNumber: varchar('candidate_number', { length: 50 }).notNull(),
     firstName: varchar('first_name', { length: 100 }).notNull(),
     lastName: varchar('last_name', { length: 100 }).notNull(),
     email: varchar('email', { length: 255 }).notNull(),
+    normalizedEmail: varchar('normalized_email', { length: 255 }),
     phone: varchar('phone', { length: 50 }),
+    normalizedPhone: varchar('normalized_phone', { length: 50 }),
     location: varchar('location', { length: 255 }),
     currentCompany: varchar('current_company', { length: 255 }),
     currentDesignation: varchar('current_designation', { length: 255 }),
@@ -5444,6 +5452,40 @@ export const candidates = mysqlTable(
     referredBy: varchar('referred_by', { length: 255 }),
     resumeUrl: varchar('resume_url', { length: 500 }),
     resumeFileName: varchar('resume_file_name', { length: 255 }),
+    resumeStorageKey: varchar('resume_storage_key', { length: 500 }),
+    resumeMimeType: varchar('resume_mime_type', { length: 120 }),
+    resumeSizeBytes: int('resume_size_bytes'),
+    resumeUploadedAt: timestamp('resume_uploaded_at'),
+    scanStatus: mysqlEnum('scan_status', ['pending', 'clean', 'infected', 'scan_failed'])
+      .default('pending')
+      .notNull(),
+    scanRetryCount: int('scan_retry_count').default(0).notNull(),
+    parseStatus: mysqlEnum('parse_status', [
+      'pending',
+      'processing',
+      'done',
+      'failed',
+      'failed_no_text',
+      'skipped',
+    ])
+      .default('pending')
+      .notNull(),
+    retryCount: int('retry_count').default(0).notNull(),
+    maxRetries: int('max_retries').default(3).notNull(),
+    lastParseError: varchar('last_parse_error', { length: 500 }),
+    parsedAt: timestamp('parsed_at'),
+    parsedResumeData: json('parsed_resume_data').$type<{
+      email?: string | null;
+      phone?: string | null;
+      linkedinUrl?: string | null;
+      experienceYears?: number | null;
+      skills?: string[];
+      education?: string[];
+      summary?: string | null;
+    }>(),
+    needsReview: boolean('needs_review').default(false).notNull(),
+    legalHold: boolean('legal_hold').default(false).notNull(),
+    anonymizedAt: timestamp('anonymized_at'),
     summary: text('summary'),
     status: mysqlEnum('status', ['active', 'archived', 'blacklisted']).default('active').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -5451,6 +5493,7 @@ export const candidates = mysqlTable(
   },
   (table) => [
     uniqueIndex('idx_candidates_tenant_number').on(table.tenantId, table.candidateNumber),
+    uniqueIndex('idx_candidates_company_norm_email').on(table.companyId, table.normalizedEmail),
     index('idx_candidates_tenant').on(table.tenantId),
     index('idx_candidates_tenant_email').on(table.tenantId, table.email),
     index('idx_candidates_tenant_name').on(table.tenantId, table.lastName, table.firstName),
@@ -5499,10 +5542,21 @@ export const candidateApplications = mysqlTable(
     withdrawnAt: timestamp('withdrawn_at'),
     withdrawalReason: varchar('withdrawal_reason', { length: 500 }),
     hiredAt: timestamp('hired_at'),
+    cooldownFlagged: boolean('cooldown_flagged').default(false).notNull(),
+    cooldownFlagReason: varchar('cooldown_flag_reason', { length: 255 }),
+    jdMatchScore: int('jd_match_score'),
+    matchedSkills: json('matched_skills').$type<string[]>(),
+    missingSkills: json('missing_skills').$type<string[]>(),
+    matchReasons: json('match_reasons').$type<string[]>(),
+    scoreSource: mysqlEnum('score_source', ['local', 'gemini']),
+    consentAcceptedAt: timestamp('consent_accepted_at'),
+    consentVersion: varchar('consent_version', { length: 40 }),
+    aiConsentAccepted: boolean('ai_consent_accepted').default(false).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
   },
   (table) => [
+    uniqueIndex('idx_candidate_apps_cand_req').on(table.candidateId, table.requisitionId),
     index('idx_candidate_apps_tenant_comp').on(table.tenantId, table.companyId),
     index('idx_candidate_apps_candidate').on(table.candidateId),
     index('idx_candidate_apps_requisition').on(table.requisitionId),
@@ -5513,6 +5567,57 @@ export const candidateApplications = mysqlTable(
 
 export type CandidateApplication = typeof candidateApplications.$inferSelect;
 export type NewCandidateApplication = typeof candidateApplications.$inferInsert;
+
+/**
+ * HRMS Domain: Recruitment — Staged Resume Uploads (tmp/ TTL tracking)
+ */
+export const recruitmentStagedResumes = mysqlTable(
+  'recruitment_staged_resumes',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    storageKey: varchar('storage_key', { length: 500 }).notNull(),
+    fileName: varchar('file_name', { length: 255 }).notNull(),
+    mimeType: varchar('mime_type', { length: 120 }).notNull(),
+    sizeBytes: int('size_bytes').notNull(),
+    scanStatus: mysqlEnum('scan_status', ['pending', 'clean', 'infected', 'scan_failed'])
+      .default('pending')
+      .notNull(),
+    attachedCandidateId: varchar('attached_candidate_id', { length: 64 }),
+    stagingToken: varchar('staging_token', { length: 128 }),
+    expiresAt: timestamp('expires_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_staged_resumes_tenant_comp').on(table.tenantId, table.companyId),
+    index('idx_staged_resumes_orphan').on(table.attachedCandidateId, table.createdAt),
+  ],
+);
+
+export type RecruitmentStagedResume = typeof recruitmentStagedResumes.$inferSelect;
+export type NewRecruitmentStagedResume = typeof recruitmentStagedResumes.$inferInsert;
+
+/**
+ * HRMS Domain: Recruitment — Atomic Per-Tenant Candidate Number Counter
+ */
+export const recruitmentCandidateCounters = mysqlTable('recruitment_candidate_counters', {
+  tenantId: varchar('tenant_id', { length: 64 }).primaryKey(),
+  lastNumber: int('last_number').notNull().default(0),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+});
+
+/**
+ * Platform Security: DB-backed Sliding/Fixed-Window Rate Limit Buckets
+ */
+export const rateLimitBuckets = mysqlTable('rate_limit_buckets', {
+  bucketKey: varchar('bucket_key', { length: 255 }).primaryKey(),
+  hits: int('hits').notNull().default(0),
+  windowResetAt: timestamp('window_reset_at').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+});
 
 /**
  * HRMS Domain: Recruitment — Candidate Activity & Notes
@@ -6221,6 +6326,8 @@ export const recruitmentSettings = mysqlTable(
     duplicateWindowDays: int('duplicate_window_days').default(90).notNull(),
     defaultCurrency: varchar('default_currency', { length: 8 }).default('INR').notNull(),
     publicCareersEnabled: boolean('public_careers_enabled').default(true).notNull(),
+    publicDailyApplicationCap: int('public_daily_application_cap').default(100).notNull(),
+    dailyCapNotifiedDate: varchar('daily_cap_notified_date', { length: 10 }),
     stageInactivityDays: int('stage_inactivity_days').default(7).notNull(),
     requireScorecardBeforeMove: boolean('require_scorecard_before_move').default(false).notNull(),
     requireRejectionReason: boolean('require_rejection_reason').default(true).notNull(),
