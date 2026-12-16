@@ -21,7 +21,8 @@ const FOCUSABLE =
 
 function focusableWithin(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) => el.getClientRects().length > 0,
+    // tabIndex -1 covers hidden helpers such as the native select behind the DS Select.
+    (el) => el.tabIndex !== -1 && el.getClientRects().length > 0,
   );
 }
 
@@ -90,13 +91,16 @@ export function Modal({
     if (!isOpen) return;
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+      if (e.key !== 'Escape') return;
+      // A dropdown or date picker open inside the dialog takes Escape first, so that
+      // closing it does not also discard the dialog and whatever was typed in it.
+      if (dialogRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+      onClose();
     }
 
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    // Capture phase: runs before the popup's own handler has closed it.
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;

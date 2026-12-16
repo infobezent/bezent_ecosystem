@@ -367,6 +367,7 @@
   --bg-workspace-canvas: #061633;
   --bg-surface: #061633;
   --bg-surface-secondary: #081b3a;
+  --bg-subtle: var(--bg-surface-secondary);
   --bg-card: #081b3a;
   --card-bg: #081b3a;
   --card-border: rgba(56, 189, 248, 0.32);
