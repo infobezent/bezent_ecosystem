@@ -1814,6 +1814,26 @@ export async function fetchMonthlySummaryDays(
   return body.data;
 }
 
+export async function fetchMonthlySummaryDaysBatch(
+  summaryIds: string[],
+  month?: string,
+): Promise<Record<string, MonthlySummaryDailyRecord[]>> {
+  if (summaryIds.length === 0) return {};
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/monthly-summary/days-batch`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summaryIds, month }),
+    },
+  );
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to fetch daily breakdown batch: ${res.status}`);
+  }
+  return body.data;
+}
+
 export async function exportMonthlySummaryHistory(
   id: string,
   format: 'csv' | 'pdf',

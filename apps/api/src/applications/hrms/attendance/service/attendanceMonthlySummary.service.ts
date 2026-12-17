@@ -164,6 +164,29 @@ export class AttendanceMonthlySummaryService {
   }
 
   /**
+   * Batch Daily Breakdown for Monthly Summary Grid View (avoids N+1 browser requests).
+   */
+  async getDailyBreakdownBatch(
+    tenantId: string,
+    companyId: string,
+    summaryIds: string[],
+    requestedMonth?: string,
+  ): Promise<Record<string, MonthlySummaryDailyRecord[]>> {
+    const uniqueIds = Array.from(new Set(summaryIds.filter(Boolean))).slice(0, 100);
+    const entries = await Promise.all(
+      uniqueIds.map(async (id) => {
+        try {
+          const days = await this.getDailyBreakdown(tenantId, companyId, id, requestedMonth);
+          return [id, days] as const;
+        } catch {
+          return [id, []] as const;
+        }
+      }),
+    );
+    return Object.fromEntries(entries);
+  }
+
+  /**
    * Employee Monthly Drilldown Tab 3: Issues & Readiness
    */
   async getReadinessReport(

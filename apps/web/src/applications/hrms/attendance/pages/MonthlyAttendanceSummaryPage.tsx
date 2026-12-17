@@ -41,6 +41,7 @@ import {
   fetchMonthlySummaryWorkspace,
   fetchMonthlySummaryById,
   fetchMonthlySummaryDays,
+  fetchMonthlySummaryDaysBatch,
   fetchMonthlySummaryHistory,
   startMonthlySummaryReview,
   requestMonthlySummaryCorrection,
@@ -361,22 +362,26 @@ export function MonthlyAttendanceSummaryPage() {
     }
 
     setGridDaysLoading(true);
-    Promise.all(
-      missingRows.map(async (r) => {
-        try {
-          const days = await fetchMonthlySummaryDays(r.id);
-          return { id: r.id, days };
-        } catch {
-          return { id: r.id, days: [] };
-        }
-      }),
+    fetchMonthlySummaryDaysBatch(
+      missingRows.map((r) => r.id),
+      selectedMonth,
     )
-      .then((results) => {
+      .then((batchMap) => {
         if (cancelled) return;
         setRowDaysMap((prev) => {
           const next = { ...prev };
-          results.forEach(({ id, days }) => {
-            next[id] = days ?? [];
+          missingRows.forEach((r) => {
+            next[r.id] = batchMap[r.id] ?? [];
+          });
+          return next;
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRowDaysMap((prev) => {
+          const next = { ...prev };
+          missingRows.forEach((r) => {
+            next[r.id] = next[r.id] ?? [];
           });
           return next;
         });
@@ -388,7 +393,7 @@ export function MonthlyAttendanceSummaryPage() {
     return () => {
       cancelled = true;
     };
-  }, [viewMode, rows, rowDaysMap]);
+  }, [viewMode, rows, rowDaysMap, selectedMonth]);
 
   // Active Legend Filter State (Design Spec: Click a legend item to filter the grid)
   const [activeLegendFilter, setActiveLegendFilter] = useState<string | null>(null);

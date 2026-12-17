@@ -100,6 +100,25 @@ export class AttendanceMonthlySummaryController {
     }
   };
 
+  getDailyBreakdownBatch = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const summaryIds = Array.isArray(req.body?.summaryIds)
+        ? (req.body.summaryIds as string[])
+        : [];
+      const month = typeof req.body?.month === 'string' ? req.body.month : undefined;
+      const data = await this.service.getDailyBreakdownBatch(
+        tenantId,
+        companyId,
+        summaryIds,
+        month,
+      );
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getReadiness = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { tenantId, companyId } = req.companyContext!;
