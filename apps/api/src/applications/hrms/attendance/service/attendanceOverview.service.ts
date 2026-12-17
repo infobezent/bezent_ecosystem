@@ -205,7 +205,7 @@ export class AttendanceOverviewService {
       eq(employees.companyId, companyId),
       lte(employees.joiningDate, date),
       or(isNull(employees.lastWorkingDate), gte(employees.lastWorkingDate, date)),
-      sql`(${employees.employmentStatus} NOT IN ('terminated', 'resigned') OR ${employees.lastWorkingDate} >= ${date})`,
+      sql`(${employees.employmentStatus} = 'active' OR ${employees.lastWorkingDate} >= ${date})`,
     ];
 
     if (filterParams?.departmentId) {

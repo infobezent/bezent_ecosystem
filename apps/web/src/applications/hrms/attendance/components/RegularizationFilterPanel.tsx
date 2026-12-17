@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, LocaleDatePicker } from '../../../../design-system/components';
+import { Button, LocaleDatePicker, Select } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 
 export interface RegularizationFilterState {
@@ -211,26 +211,17 @@ export const RegularizationFilterPanel: React.FC<RegularizationFilterPanelProps>
         </label>
         <span className="bezent-filter-label-hint">{hint}</span>
       </div>
-      <div className="bezent-filter-select-wrap">
-        <select
-          id={id}
-          className="bezent-filter-select-control"
-          value={draft[field]}
-          onChange={(e) => {
-            const val = e.target.value;
-            setDraft((prev) => ({ ...prev, [field]: val }));
-          }}
-        >
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <span className="bezent-filter-select-chevron">
-          <BezentIcon name="chevronDown" size={14} />
-        </span>
-      </div>
+      <Select
+        id={id}
+        aria-label={label}
+        size="sm"
+        value={draft[field]}
+        onChange={(e) => {
+          const val = e.target.value;
+          setDraft((prev) => ({ ...prev, [field]: val }));
+        }}
+        options={options}
+      />
     </div>
   );
 

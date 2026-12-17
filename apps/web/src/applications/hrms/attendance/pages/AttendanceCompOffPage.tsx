@@ -89,9 +89,9 @@ function formatDate(iso?: string | null): string {
   try {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString('en-GB', {
-      day: '2-digit',
+    return d.toLocaleDateString('en-US', {
       month: 'short',
+      day: '2-digit',
       year: 'numeric',
     });
   } catch {
@@ -521,6 +521,9 @@ export function AttendanceCompOffPage() {
 
   const filteredHandoffs = useMemo(() => {
     return handoffs.filter((item) => {
+      const dateStr = (item.validFrom || item.createdAt || '').slice(0, 10);
+      if (range.startDate && dateStr && dateStr < range.startDate) return false;
+      if (range.endDate && dateStr && dateStr > range.endDate) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const matchesName = item.employeeName?.toLowerCase().includes(q);
@@ -541,7 +544,7 @@ export function AttendanceCompOffPage() {
       }
       return true;
     });
-  }, [handoffs, search, statusFilter]);
+  }, [handoffs, search, statusFilter, range]);
 
   // ── Active Filter Counting ─────────────────────────────────────────────────
   const activeFilterCount = useMemo(() => {
@@ -879,10 +882,10 @@ export function AttendanceCompOffPage() {
           <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
             <span className="bezent-records-badge">
               {activeTab === 'earnings'
-                ? `${filteredRequests.length} Records`
+                ? `${filteredRequests.length} ${filteredRequests.length === 1 ? 'Record' : 'Records'}`
                 : activeTab === 'balances'
-                  ? `${filteredBalances.length} Employees`
-                  : `${filteredHandoffs.length} Records`}
+                  ? `${filteredBalances.length} ${filteredBalances.length === 1 ? 'Employee' : 'Employees'}`
+                  : `${filteredHandoffs.length} ${filteredHandoffs.length === 1 ? 'Record' : 'Records'}`}
             </span>
 
             <IconButton
@@ -1115,7 +1118,11 @@ export function AttendanceCompOffPage() {
                               {/* 4. Hours Worked */}
                               <TableCell>
                                 <span className="bezent-table-meta-title">
-                                  {formatMinutes(item.actualWorkedMinutes || item.scheduledMinutes)}
+                                  {item.actualWorkedMinutes || item.scheduledMinutes
+                                    ? formatMinutes(
+                                        item.actualWorkedMinutes || item.scheduledMinutes,
+                                      )
+                                    : '—'}
                                 </span>
                               </TableCell>
 
@@ -1653,6 +1660,8 @@ export function AttendanceCompOffPage() {
           isOpen={detailModalOpen}
           onClose={() => setDetailModalOpen(false)}
           title="Comp-Off Details"
+          variant="drawer"
+          size="drawer"
         >
           <Stack gap="md">
             <p className="bezent-page-header__subtitle">
@@ -1671,7 +1680,9 @@ export function AttendanceCompOffPage() {
                 <div>
                   <span className="bezent-table-meta-subtitle">Worked Hours</span>
                   <p className="bezent-table-primary-text">
-                    {formatMinutes(detailItem.actualWorkedMinutes)}
+                    {detailItem.actualWorkedMinutes && detailItem.actualWorkedMinutes > 0
+                      ? formatMinutes(detailItem.actualWorkedMinutes)
+                      : '—'}
                   </p>
                 </div>
                 <div>

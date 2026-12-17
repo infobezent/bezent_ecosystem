@@ -36,6 +36,21 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
   const [activeModule, setActiveModule] = useState<SettingsModuleId>(initialModule);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const selectModule = (nextModule: SettingsModuleId) => {
+    setActiveModule(nextModule);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (nextModule === 'overview') {
+        url.searchParams.delete('module');
+        url.searchParams.delete('tab');
+        url.searchParams.delete('sub');
+      } else {
+        url.searchParams.set('module', nextModule);
+      }
+      window.history.replaceState(window.history.state, '', url);
+    }
+  };
+
   useEffect(() => {
     setActiveModule(initialModule);
   }, [initialModule]);
@@ -125,10 +140,10 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
               <div
                 key={mod.id}
                 className={`bezent-settings-zoho-tile bezent-settings-zoho-tile--${mod.id}`}
-                onClick={() => setActiveModule(mod.id)}
+                onClick={() => selectModule(mod.id)}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setActiveModule(mod.id)}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && selectModule(mod.id)}
                 aria-label={`${mod.name} Settings`}
                 title={mod.description}
               >
@@ -144,13 +159,13 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
           </div>
         </Stack>
       ) : activeModule === 'templates' ? (
-        <TemplatesSettingsSection onBack={() => setActiveModule('overview')} />
+        <TemplatesSettingsSection onBack={() => selectModule('overview')} />
       ) : (
         /* Module Configuration Workspaces */
         <Stack gap="lg">
           <Toolbar
             left={
-              <Button variant="secondary" type="button" onClick={() => setActiveModule('overview')}>
+              <Button variant="secondary" type="button" onClick={() => selectModule('overview')}>
                 <BezentIcon name="chevronLeft" size={16} />
                 Back to Settings
               </Button>
@@ -170,15 +185,15 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
               activeModule === 'onboarding' ||
               activeModule === 'employees' ||
               activeModule === 'hr-settings') && (
-              <WorkforceSettingsSection onBack={() => setActiveModule('overview')} />
+              <WorkforceSettingsSection onBack={() => selectModule('overview')} />
             )}
             {activeModule === 'attendance' && (
-              <AttendanceSettingsSection onBack={() => setActiveModule('overview')} />
+              <AttendanceSettingsSection onBack={() => selectModule('overview')} />
             )}
             {activeModule === 'leave' && <LeaveSettingsSection />}
             {activeModule === 'timesheets' && <TimesheetsSettingsSection />}
             {activeModule === 'hiring' && (
-              <HiringSettingsSection onBack={() => setActiveModule('overview')} />
+              <HiringSettingsSection onBack={() => selectModule('overview')} />
             )}
             {activeModule === 'performance' && <PerformanceSettingsSection />}
             {activeModule === 'milestones' && <MilestonesSettingsSection />}

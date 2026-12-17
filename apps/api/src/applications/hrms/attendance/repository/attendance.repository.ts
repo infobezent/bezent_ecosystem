@@ -1,5 +1,5 @@
 import { eq, and, desc, asc, sql, gte, lte, or, ne, isNull, inArray, type SQL } from 'drizzle-orm';
-import { ConflictError } from '../../../../app/errors/AppError.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import { isScheduledWorkingDay } from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
@@ -2837,7 +2837,7 @@ export class AttendanceRepository {
     const db = getDb();
     const existing = await this.getExceptionById(tenantId, companyId, exceptionId);
     if (!existing) {
-      throw new Error(`Exception case not found: ${exceptionId}`);
+      throw new NotFoundError(`Exception case not found: ${exceptionId}`);
     }
 
     // Verify source integrity before permitting transition to Resolved
@@ -2854,7 +2854,7 @@ export class AttendanceRepository {
         );
 
       if (!daily) {
-        throw new Error('Underlying daily attendance record no longer exists.');
+        throw new BadRequestError('Underlying daily attendance record no longer exists.');
       }
 
       // Check if source discrepancy has been corrected
@@ -2867,7 +2867,7 @@ export class AttendanceRepository {
         !isRegularizedOrCorrected &&
         (existing.exceptionType === 'missing_in' || existing.exceptionType === 'missing_out')
       ) {
-        throw new Error(
+        throw new BadRequestError(
           'Verification failed: Daily attendance record still has missing punches. Please complete Regularization or Manual Attendance Entry before resolving.',
         );
       }
@@ -2884,7 +2884,7 @@ export class AttendanceRepository {
         );
 
       if (punch && punch.validationStatus === 'unmatched') {
-        throw new Error(
+        throw new BadRequestError(
           'Verification failed: Hardware punch still has unmatched employee identity. Resolve identity in Punch Logs first.',
         );
       }

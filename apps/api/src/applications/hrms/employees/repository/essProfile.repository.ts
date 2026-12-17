@@ -15,6 +15,7 @@ import {
   employeeDocuments,
   employeeRequests,
   employeeActions,
+  attendanceOnDutyRequests,
   type EmployeeDocument,
   type EmployeeRequest,
 } from '../../../../db/schema.js';
@@ -593,7 +594,50 @@ export class EssProfileRepository {
       .where(and(eq(employeeRequests.id, id), eq(employeeRequests.employeeId, employeeId)));
 
     if (!existing) {
-      throw new NotFoundError('Request not found');
+      const [odExisting] = await db
+        .select()
+        .from(attendanceOnDutyRequests)
+        .where(
+          and(
+            eq(attendanceOnDutyRequests.id, id),
+            eq(attendanceOnDutyRequests.employeeId, employeeId),
+          ),
+        );
+
+      if (!odExisting) {
+        throw new NotFoundError('Request not found');
+      }
+      if (!['draft', 'submitted', 'under_review', 'awaiting_info'].includes(odExisting.status)) {
+        throw new ConflictError(`Cannot cancel On-Duty request with status '${odExisting.status}'`);
+      }
+
+      await db
+        .update(attendanceOnDutyRequests)
+        .set({
+          status: 'cancelled',
+          updatedAt: new Date(),
+        })
+        .where(eq(attendanceOnDutyRequests.id, id));
+
+      return {
+        id: odExisting.id,
+        tenantId: odExisting.tenantId,
+        companyId: odExisting.companyId,
+        employeeId: odExisting.employeeId,
+        requestType: 'general_service',
+        subject: `On-Duty (${odExisting.requestNumber})`,
+        details: {
+          requestNumber: odExisting.requestNumber,
+          startDate: odExisting.startDate,
+          endDate: odExisting.endDate,
+          reason: odExisting.reason,
+        },
+        status: 'cancelled',
+        reviewerNotes: null,
+        reviewedByUserId: null,
+        createdAt: odExisting.createdAt,
+        updatedAt: new Date(),
+      };
     }
     if (existing.status !== 'pending') {
       throw new ConflictError(`Cannot cancel request with status '${existing.status}'`);

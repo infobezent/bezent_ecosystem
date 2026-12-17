@@ -173,6 +173,66 @@
   max-width: 68px;
 }
 
+.bezent-date-range-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bezent-date-range-month-select.is-open,
+.bezent-date-range-year-select.is-open {
+  background-color: var(--bg-surface-secondary, #f1f5f9);
+  border-color: var(--border-default, #dadce0);
+}
+
+.bezent-date-range-select-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1001;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background-color: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-default, #dadce0);
+  border-radius: var(--radius-sm, 8px);
+  box-shadow: var(--shadow-popup, var(--card-hover-shadow, 0 4px 12px rgba(60, 64, 67, 0.15)));
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.bezent-date-range-select-menu--month {
+  min-width: 136px;
+}
+
+.bezent-date-range-select-menu--year {
+  min-width: 88px;
+}
+
+.bezent-date-range-select-option {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm, 4px);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm, 13px);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--transition-fast, 100ms ease);
+}
+
+.bezent-date-range-select-option:hover {
+  background-color: var(--accent-subtle, #e8f0fe);
+}
+
+.bezent-date-range-select-option.is-selected {
+  background-color: var(--accent-primary, #1a73e8);
+  color: var(--accent-primary-text, #ffffff);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
 .bezent-date-range-month-select:hover,
 .bezent-date-range-year-select:hover {
   background-color: var(--bg-hover, #c2e7ff);

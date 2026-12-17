@@ -94,7 +94,14 @@ export class AttendanceMonthlySummaryService {
           emp.id,
           month,
         );
-        if (!existing) {
+        if (
+          !existing ||
+          (!existing.isLocked &&
+            (existing.calculationState === 'stale' ||
+              (existing.scheduledDays === 0 &&
+                Number(existing.presentDays) === 0 &&
+                existing.weeklyOffDays >= 28)))
+        ) {
           const calcResult = await this.engine.calculateEmployeeMonth(
             tenantId,
             companyId,

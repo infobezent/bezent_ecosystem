@@ -4,6 +4,9 @@
 
 .bezent-card {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--bg-card, #ffffff);
   border: 1px solid #e9eaf4;
   border-radius: var(--card-radius, var(--radius-sm, 6px));
@@ -645,10 +648,17 @@
 /* ── Sub-sections ── */
 .bezent-card__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.bezent-card__header > .bezent-inline--justify-between {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .bezent-card__title {

@@ -43,7 +43,11 @@ export const AttendanceDateRangeControl: React.FC<AttendanceDateRangeControlProp
     endDate={endDate}
     placeholder="Select date or range"
     onChange={(r) => {
-      if (r.startDate && r.endDate) onChange({ startDate: r.startDate, endDate: r.endDate });
+      if (r.startDate && r.endDate) {
+        onChange({ startDate: r.startDate, endDate: r.endDate });
+      } else if (!r.startDate && !r.endDate) {
+        onChange(getMonthRange());
+      }
     }}
   />
 );

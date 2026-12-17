@@ -108,6 +108,11 @@ export class AttendanceReportsService {
     const def = this.getDefinition(reportId);
     this.checkReportAuthorization(def, access);
 
+    // Derive YYYY-MM month from startDate when callers pass a date range
+    if (!options.filters.month && options.filters.startDate) {
+      options.filters.month = String(options.filters.startDate).slice(0, 7);
+    }
+
     // Validate required filters
     for (const filterDef of def.allowedFilters) {
       if (filterDef.required && !options.filters[filterDef.id]) {

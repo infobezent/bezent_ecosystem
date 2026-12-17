@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Modal, Button, BezentIcon } from '../../../../../design-system';
+import { Modal, Button, BezentIcon, Inline } from '../../../../../design-system';
 import { AttendanceImportStepUpload } from './AttendanceImportStepUpload';
 import { AttendanceImportStepValidationPreview } from './AttendanceImportStepValidationPreview';
 import { AttendanceImportStepProcessing } from './AttendanceImportStepProcessing';
@@ -34,6 +34,8 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
   const [summary, setSummary] = useState<PunchValidationSummary | null>(null);
   const [result, setResult] = useState<ProcessPunchImportResult | null>(null);
   const [options, setOptions] = useState<PunchImportOptions | undefined>(undefined);
+  const [canProceedUpload, setCanProceedUpload] = useState(false);
+  const uploadNextRef = useRef<(() => void) | null>(null);
 
   const handleClose = () => {
     // Reset state on modal close
@@ -42,6 +44,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
     setSummary(null);
     setResult(null);
     setOptions(undefined);
+    setCanProceedUpload(false);
     onClose();
   };
 
@@ -128,6 +131,41 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
           </Button>
         ) : undefined
       }
+      footer={
+        step === 'upload' ? (
+          <Inline justify="between" align="center">
+            <Button variant="outline" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              shape="rounded"
+              disabled={!canProceedUpload || isValidating}
+              onClick={() => uploadNextRef.current?.()}
+            >
+              {isValidating ? 'Validating File...' : 'Next'}
+            </Button>
+          </Inline>
+        ) : step === 'preview' && summary ? (
+          <Inline justify="between" align="center">
+            <Button variant="ghost" size="md" onClick={handleReset} disabled={isProcessing}>
+              ← Choose Different File
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              shape="rounded"
+              disabled={summary.validRecords <= 0 || isProcessing}
+              onClick={handleConfirmImport}
+            >
+              {isProcessing
+                ? 'Importing Records...'
+                : `Import ${summary.validRecords} Valid ${summary.validRecords === 1 ? 'Punch' : 'Punches'}`}
+            </Button>
+          </Inline>
+        ) : undefined
+      }
     >
       {step === 'upload' && (
         <AttendanceImportStepUpload
@@ -135,6 +173,8 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
           isValidating={isValidating}
           error={validationError}
           onCancel={handleClose}
+          nextTriggerRef={uploadNextRef}
+          onCanProceedChange={setCanProceedUpload}
         />
       )}
 
@@ -144,6 +184,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
           onReplaceFile={handleReset}
           onConfirmImport={handleConfirmImport}
           isProcessing={isProcessing}
+          hideFooter
         />
       )}
 

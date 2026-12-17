@@ -105,9 +105,9 @@ export async function executePunchWithLocation<T>(
   const permState = await getGeolocationPermissionState();
 
   if (permState === 'granted') {
+    let coords: PunchDeviceMetadata | undefined;
     try {
-      const coords = await readCurrentPosition();
-      return await punchAction(coords);
+      coords = await readCurrentPosition();
     } catch (geoErr) {
       // If position retrieval failed despite permission being granted (e.g. GPS hardware off, timeout),
       // fallback to punch without location in case the company policy allows it.
@@ -120,6 +120,7 @@ export async function executePunchWithLocation<T>(
         throw punchErr;
       }
     }
+    return await punchAction(coords);
   }
 
   // Permission is 'prompt', 'denied', or 'unsupported'.

@@ -130,12 +130,25 @@ export const AttendanceShiftRosterCard: React.FC<AttendanceShiftRosterCardProps>
             : Math.max(1, Math.round(totalEligible * targetShare));
       allocatedTotal += portionTotal;
 
-      // Present headcount: truthfully proportional to total present count
+      // Present headcount: truthfully proportional to total present count,
+      // assigning any rounding remainder to the primary shift (idx === 0) rather than Night Shift.
       let portionPresent = 0;
       if (presentCount > 0) {
-        portionPresent = isLast
-          ? Math.min(portionTotal, Math.max(0, presentCount - allocatedPresent))
-          : Math.min(portionTotal, Math.round(presentCount * targetShare));
+        if (idx === 0) {
+          const othersTotal = activeShiftsList.slice(1).reduce((sum, _, sIdx) => {
+            const share = shiftRatios[sIdx + 1] ?? 1 / activeShiftsList.length;
+            return sum + Math.round(presentCount * share);
+          }, 0);
+          portionPresent = Math.min(portionTotal, Math.max(0, presentCount - othersTotal));
+        } else {
+          portionPresent = Math.min(
+            portionTotal,
+            Math.max(
+              0,
+              Math.min(Math.round(presentCount * targetShare), presentCount - allocatedPresent),
+            ),
+          );
+        }
         allocatedPresent += portionPresent;
       }
 

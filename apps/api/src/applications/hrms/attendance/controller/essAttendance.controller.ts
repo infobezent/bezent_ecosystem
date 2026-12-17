@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { EssAttendanceService } from '../service/essAttendance.service.js';
+import { attendanceOnDutyService } from '../service/attendanceOnDuty.service.js';
 
 /** ESS endpoints of the Attendance module: /attendance*. */
 export class EssAttendanceController {
@@ -115,6 +116,35 @@ export class EssAttendanceController {
     try {
       const data = await this.service.getAttendanceRegularizations(req.employeeContext!);
       res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getOnDutyTypes = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const ctx = req.employeeContext!;
+      const data = await attendanceOnDutyService.getConfiguredOdTypes(ctx.tenantId, ctx.companyId);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  submitOnDuty = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const ctx = req.employeeContext!;
+      const userId = req.user?.id ?? ctx.id;
+      const result = await attendanceOnDutyService.createRequest(
+        ctx.tenantId,
+        ctx.companyId,
+        {
+          ...req.body,
+          employeeId: ctx.id,
+        },
+        userId,
+      );
+      res.status(201).json({ data: result });
     } catch (err) {
       next(err);
     }

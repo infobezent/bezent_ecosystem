@@ -84,7 +84,7 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
     "id": "hrms.attendance.daily-log",
     "workspace": "hrms",
     "area": "Attendance",
-    "label": "Attendance",
+    "label": "Daily & Monthly Logs",
     "description": "Track check-ins, fix attendance, approve on-duty, overtime and comp-off, and get the month ready for payroll.",
     "keywords": [
       "attendance",
@@ -100,6 +100,9 @@ export const AI_NAVIGATION_ENTRIES: readonly AiNavigationEntry[] = [
       "lop",
       "payroll lock",
       "requests",
+      "daily & monthly logs",
+      "daily",
+      "monthly logs",
       "daily log"
     ],
     "path": "/hrms/attendance/daily-log",

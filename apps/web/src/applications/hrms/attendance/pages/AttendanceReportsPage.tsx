@@ -50,6 +50,7 @@ import {
   TableCell,
   TableSkeleton,
   LocaleDatePicker,
+  Select,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
@@ -333,6 +334,12 @@ export function AttendanceReportsPage() {
   const [reportResult, setReportResult] = useState<ReportPreviewResult | null>(null);
   const [analyticsResult, setAnalyticsResult] = useState<ReportAnalyticsResult | null>(null);
   const [generatedTimestamp, setGeneratedTimestamp] = useState<string | null>(null);
+  const [appliedSummary, setAppliedSummary] = useState<{
+    startDate: string;
+    endDate: string;
+    departmentLabel: string | null;
+    statusLabel: string | null;
+  } | null>(null);
 
   // ── 5. Export State (Spec Section 5) ───────────────────────────────────────
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -390,7 +397,12 @@ export function AttendanceReportsPage() {
   const handleOpenReportFromCard = (report: ReportDefinition, config: ReportUiConfig) => {
     const match = CANONICAL_REPORTS.find((r) => r.id === report.id);
     if (match) {
-      handleOpenReport(match);
+      handleOpenReport({
+        ...match,
+        name: report.name || match.name,
+        description: report.description || match.description,
+        category: report.categoryLabel || match.category,
+      });
     } else {
       navigate(config.targetRoute);
     }
@@ -443,6 +455,7 @@ export function AttendanceReportsPage() {
     try {
       setGenerating(true);
       const filters: Record<string, unknown> = {
+        month: dateRangeStart.slice(0, 7),
         startDate: dateRangeStart,
         endDate: dateRangeEnd,
         departmentId: selectedDepartment !== 'all' ? selectedDepartment : undefined,
@@ -461,6 +474,20 @@ export function AttendanceReportsPage() {
 
       setReportResult(previewRes);
       setAnalyticsResult(analyticsRes);
+      const deptName =
+        selectedDepartment !== 'all'
+          ? departments.find((d) => d.id === selectedDepartment)?.name || selectedDepartment
+          : null;
+      const statusText =
+        selectedStatus !== 'all'
+          ? selectedStatus.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+          : null;
+      setAppliedSummary({
+        startDate: dateRangeStart,
+        endDate: dateRangeEnd,
+        departmentLabel: deptName,
+        statusLabel: statusText,
+      });
       setGeneratedTimestamp(
         new Date().toLocaleString('en-GB', {
           day: '2-digit',
@@ -510,6 +537,7 @@ export function AttendanceReportsPage() {
       await downloadReportExport(activeReport.id, {
         format,
         filters: {
+          month: dateRangeStart.slice(0, 7),
           startDate: dateRangeStart,
           endDate: dateRangeEnd,
           departmentId: selectedDepartment !== 'all' ? selectedDepartment : undefined,
@@ -684,81 +712,59 @@ export function AttendanceReportsPage() {
 
                   {/* Department Filter */}
                   <div className="bezent-filter-form-group--full">
-                    <label className="bezent-filter-label" htmlFor="report-filter-dept">
-                      Department
-                    </label>
-                    <div className="bezent-filter-select-wrap">
-                      <select
-                        id="report-filter-dept"
-                        className="bezent-filter-select-control"
-                        value={selectedDepartment}
-                        onChange={(e) => setSelectedDepartment(e.target.value)}
-                      >
-                        <option value="all">All Departments</option>
-                        {departments.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="bezent-filter-select-chevron">
-                        <BezentIcon name="chevronDown" size={16} />
-                      </span>
-                    </div>
+                    <Select
+                      id="report-filter-dept"
+                      label="Department"
+                      size="sm"
+                      value={selectedDepartment}
+                      onChange={(e) => setSelectedDepartment(e.target.value)}
+                      options={[
+                        { value: 'all', label: 'All Departments' },
+                        ...departments.map((d) => ({ value: d.id, label: d.name })),
+                      ]}
+                    />
                   </div>
 
                   {/* Status Filter */}
                   <div className="bezent-filter-form-group--full">
-                    <label className="bezent-filter-label" htmlFor="report-filter-status">
-                      Status
-                    </label>
-                    <div className="bezent-filter-select-wrap">
-                      <select
-                        id="report-filter-status"
-                        className="bezent-filter-select-control"
-                        value={selectedStatus}
-                        onChange={(e) => setSelectedStatus(e.target.value)}
-                      >
-                        <option value="all">All Statuses</option>
-                        <option value="present">Present</option>
-                        <option value="absent">Absent</option>
-                        <option value="half_day">Half Day</option>
-                        <option value="on_leave">On Leave</option>
-                        <option value="on_duty">On Duty</option>
-                        <option value="weekly_off">Weekly Off</option>
-                        <option value="holiday">Holiday</option>
-                      </select>
-                      <span className="bezent-filter-select-chevron">
-                        <BezentIcon name="chevronDown" size={16} />
-                      </span>
-                    </div>
+                    <Select
+                      id="report-filter-status"
+                      label="Status"
+                      size="sm"
+                      value={selectedStatus}
+                      onChange={(e) => setSelectedStatus(e.target.value)}
+                      options={[
+                        { value: 'all', label: 'All Statuses' },
+                        { value: 'present', label: 'Present' },
+                        { value: 'absent', label: 'Absent' },
+                        { value: 'half_day', label: 'Half Day' },
+                        { value: 'on_leave', label: 'On Leave' },
+                        { value: 'on_duty', label: 'On Duty' },
+                        { value: 'weekly_off', label: 'Weekly Off' },
+                        { value: 'holiday', label: 'Holiday' },
+                      ]}
+                    />
                   </div>
 
                   {/* Group By Filter */}
                   <div className="bezent-filter-form-group--full">
-                    <label className="bezent-filter-label" htmlFor="report-filter-groupby">
-                      Group By
-                    </label>
-                    <div className="bezent-filter-select-wrap">
-                      <select
-                        id="report-filter-groupby"
-                        className="bezent-filter-select-control"
-                        value={selectedGroupBy}
-                        onChange={(e) =>
-                          setSelectedGroupBy(
-                            e.target.value as 'none' | 'department' | 'employee' | 'date',
-                          )
-                        }
-                      >
-                        <option value="none">None</option>
-                        <option value="department">Department</option>
-                        <option value="employee">Employee</option>
-                        <option value="date">Date</option>
-                      </select>
-                      <span className="bezent-filter-select-chevron">
-                        <BezentIcon name="chevronDown" size={16} />
-                      </span>
-                    </div>
+                    <Select
+                      id="report-filter-groupby"
+                      label="Group By"
+                      size="sm"
+                      value={selectedGroupBy}
+                      onChange={(e) =>
+                        setSelectedGroupBy(
+                          e.target.value as 'none' | 'department' | 'employee' | 'date',
+                        )
+                      }
+                      options={[
+                        { value: 'none', label: 'None' },
+                        { value: 'department', label: 'Department' },
+                        { value: 'employee', label: 'Employee' },
+                        { value: 'date', label: 'Date' },
+                      ]}
+                    />
                   </div>
                 </Grid>
 
@@ -857,9 +863,11 @@ export function AttendanceReportsPage() {
                       <span className="bezent-table-meta-subtitle">BEZENT Enterprise</span>
                       <h3 className="bezent-card__title">{activeReport.name}</h3>
                       <span className="bezent-card__desc">
-                        Period: {dateRangeStart} to {dateRangeEnd}
-                        {selectedDepartment !== 'all' && ` · Department: ${selectedDepartment}`}
-                        {selectedStatus !== 'all' && ` · Status: ${selectedStatus}`}
+                        Period: {appliedSummary?.startDate ?? dateRangeStart} to{' '}
+                        {appliedSummary?.endDate ?? dateRangeEnd}
+                        {appliedSummary?.departmentLabel &&
+                          ` · Department: ${appliedSummary.departmentLabel}`}
+                        {appliedSummary?.statusLabel && ` · Status: ${appliedSummary.statusLabel}`}
                       </span>
                     </Stack>
 
@@ -924,16 +932,38 @@ export function AttendanceReportsPage() {
                                       return (
                                         <TableCell key={col.id}>
                                           <Badge variant={variant} size="sm">
-                                            {str}
+                                            {str
+                                              .replace(/_/g, ' ')
+                                              .replace(/\b\w/g, (c) => c.toUpperCase())}
                                           </Badge>
                                         </TableCell>
                                       );
                                     }
 
+                                    const isDateCol =
+                                      col.id === 'date' ||
+                                      col.id === 'workDate' ||
+                                      col.id === 'attendanceDate';
+
+                                    const displayVal =
+                                      typeof val === 'string' &&
+                                      (val.startsWith('shift_') || /^[A-Za-z]+_[a-z]+/.test(val)) &&
+                                      !val.includes(' ')
+                                        ? val
+                                            .replace(/^shift_/, '')
+                                            .replace(/_/g, ' ')
+                                            .replace(/\b\w/g, (c) => c.toUpperCase())
+                                        : formatNumberValue(val);
+
                                     return (
-                                      <TableCell key={col.id}>
+                                      <TableCell
+                                        key={col.id}
+                                        className={
+                                          isDateCol ? 'bezent-report-date-cell' : undefined
+                                        }
+                                      >
                                         <span className="bezent-table-primary-text">
-                                          {formatNumberValue(val)}
+                                          {displayVal}
                                         </span>
                                       </TableCell>
                                     );
@@ -993,7 +1023,19 @@ export function AttendanceReportsPage() {
                       {analyticsResult && analyticsResult.charts ? (
                         <Grid columns={2} gap="md">
                           {analyticsResult.charts.statusDistribution && (
-                            <DonutChart data={analyticsResult.charts.statusDistribution} />
+                            <DonutChart
+                              data={{
+                                ...analyticsResult.charts.statusDistribution,
+                                slices: analyticsResult.charts.statusDistribution.slices?.map(
+                                  (s) => ({
+                                    ...s,
+                                    label: s.label
+                                      .replace(/_/g, ' ')
+                                      .replace(/\b\w/g, (c) => c.toUpperCase()),
+                                  }),
+                                ),
+                              }}
+                            />
                           )}
                           {analyticsResult.charts.departmentComparison && (
                             <BarChart data={analyticsResult.charts.departmentComparison} />

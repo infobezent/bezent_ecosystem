@@ -108,7 +108,7 @@ describe('HRMS Attendance Module V1 Frontend', () => {
     it('groups the Daily/Monthly/Punch Logs pages under the Attendance hub via aliases', () => {
       const attendanceNav = hrmsNavigation.destinations.find((item) => item.id === 'attendance');
       const hub = attendanceNav?.children?.find((c) => c.id === 'daily-log');
-      expect(hub?.label).toBe('Attendance');
+      expect(hub?.label).toBe('Daily & Monthly Logs');
       expect(hub?.aliases).toEqual(['attendance/monthly-summary', 'attendance/punch-logs']);
     });
 

@@ -119,7 +119,7 @@ export function AttendanceSettingsSection({
       case 'general':
         return <GeneralTab />;
       case 'policies':
-        return <PoliciesTab />;
+        return <PoliciesTab onNavigateTab={(tab) => handleCategoryChange(tab)} />;
       case 'regularization':
         return <RegularizationTab />;
       case 'overtime_compoff':

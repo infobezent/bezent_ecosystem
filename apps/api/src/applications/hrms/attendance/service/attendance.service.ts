@@ -136,6 +136,7 @@ export class AttendanceService {
       employeeId,
       {
         punchType: 'in',
+        workLocation: input.workLocation,
         clientIp: input.clientIp,
         deviceMetadata: input.deviceMetadata,
         verifiedSource: input.verifiedSource,
@@ -304,12 +305,14 @@ export class AttendanceService {
     );
     const checkOutTime = this.getCurrentTimeString(now, effectiveTz);
 
+    const existingAtt = await this.repo.getTodayAttendance(tenantId, companyId, employeeId, date);
     const security = await this.securityService.assertPunchAllowed(
       tenantId,
       companyId,
       employeeId,
       {
         punchType: 'out',
+        workLocation: existingAtt?.workLocation ?? undefined,
         clientIp: input?.clientIp,
         deviceMetadata: input?.deviceMetadata,
         verifiedSource: input?.verifiedSource,
@@ -509,12 +512,14 @@ export class AttendanceService {
     );
     const startTime = this.getCurrentTimeString(now, effectiveTz);
 
+    const existingAtt = await this.repo.getTodayAttendance(tenantId, companyId, employeeId, date);
     const security = await this.securityService.assertPunchAllowed(
       tenantId,
       companyId,
       employeeId,
       {
         punchType: 'break_out',
+        workLocation: existingAtt?.workLocation ?? undefined,
         clientIp: securityInput?.clientIp,
         deviceMetadata: securityInput?.deviceMetadata,
         verifiedSource: securityInput?.verifiedSource,
@@ -603,12 +608,14 @@ export class AttendanceService {
     );
     const endTime = this.getCurrentTimeString(now, effectiveTz);
 
+    const existingAtt = await this.repo.getTodayAttendance(tenantId, companyId, employeeId, date);
     const security = await this.securityService.assertPunchAllowed(
       tenantId,
       companyId,
       employeeId,
       {
         punchType: 'break_in',
+        workLocation: existingAtt?.workLocation ?? undefined,
         clientIp: securityInput?.clientIp,
         deviceMetadata: securityInput?.deviceMetadata,
         verifiedSource: securityInput?.verifiedSource,

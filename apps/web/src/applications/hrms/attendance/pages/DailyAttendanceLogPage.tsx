@@ -390,7 +390,7 @@ export function DailyAttendanceLogPage() {
       setRemarks(record.notes ?? '');
     } else {
       setSelectedRecord(null);
-      setManualEmployeeId(items[0]?.employeeId ?? '');
+      setManualEmployeeId('');
       setCheckInTime('09:00');
       setCheckOutTime('18:00');
       setWorkLocation('office');
@@ -1156,7 +1156,12 @@ export function DailyAttendanceLogPage() {
                   <TableHead>
                     <TableRow>
                       <TableHeaderCell className="bezent-table-col--select bezent-attendance-col--sticky-checkbox">
-                        <Checkbox disabled aria-label="Select all" />
+                        <Checkbox
+                          checked={false}
+                          onChange={() => {}}
+                          disabled
+                          aria-label="Select all"
+                        />
                       </TableHeaderCell>
                       <TableHeaderCell className="bezent-attendance-col--sticky-employee">
                         Employee
@@ -1943,9 +1948,13 @@ export function DailyAttendanceLogPage() {
           )}
         </Modal>
 
-        {/* ── Edit Attendance Modal (Spec Section 6) ── */}
+        {/* ── Edit Attendance / Manual Entry Modal (Spec Section 6) ── */}
         {manualEntryOpen && (
-          <Modal isOpen={true} onClose={() => setManualEntryOpen(false)} title="Edit Attendance">
+          <Modal
+            isOpen={true}
+            onClose={() => setManualEntryOpen(false)}
+            title={selectedRecord ? 'Edit Attendance' : 'Manual Attendance Entry'}
+          >
             <Stack gap="md">
               <p className="bezent-card__desc">
                 {selectedRecord
@@ -2047,7 +2056,7 @@ export function DailyAttendanceLogPage() {
               <p className="bezent-card__desc">Every change is recorded in the audit log.</p>
 
               <Inline justify="end" gap="sm">
-                <Button variant="secondary" onClick={() => setManualEntryOpen(false)}>
+                <Button variant="outline" onClick={() => setManualEntryOpen(false)}>
                   Cancel
                 </Button>
                 <Button

@@ -625,11 +625,12 @@ export function MonthlyAttendanceSummaryPage() {
       evaluateFreezePeriodGuard({
         visibleRows,
         rowDaysMap,
+        totalCount,
         isPeriodFrozen,
         isFreezeReady,
         formattedMonth: formatMonthYear(selectedMonth),
       }),
-    [visibleRows, rowDaysMap, isPeriodFrozen, isFreezeReady, selectedMonth],
+    [visibleRows, rowDaysMap, totalCount, isPeriodFrozen, isFreezeReady, selectedMonth],
   );
 
   // Load Workspace Data
@@ -1498,7 +1499,10 @@ export function MonthlyAttendanceSummaryPage() {
             </span>
 
             <span className="bezent-records-badge">
-              {rows.length !== visibleRows.length ? visibleRows.length : totalCount} Records
+              {(() => {
+                const count = rows.length !== visibleRows.length ? visibleRows.length : totalCount;
+                return `${count} ${count === 1 ? 'Record' : 'Records'}`;
+              })()}
             </span>
           </div>
         </div>
@@ -1682,7 +1686,12 @@ export function MonthlyAttendanceSummaryPage() {
                               : 'bezent-attendance-summary-th-check'
                           }
                         >
-                          <Checkbox disabled aria-label="Select all rows" />
+                          <Checkbox
+                            checked={false}
+                            onChange={() => {}}
+                            disabled
+                            aria-label="Select all rows"
+                          />
                         </TableHeaderCell>
                         <TableHeaderCell
                           className={

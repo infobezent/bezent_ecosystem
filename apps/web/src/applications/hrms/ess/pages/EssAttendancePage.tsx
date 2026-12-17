@@ -314,8 +314,13 @@ export function EssAttendancePage() {
     (monthHistory.length > 0
       ? monthHistory.reduce((acc, r) => acc + (r.workedMinutes || 0), 0)
       : 0);
+  const isViewingCurrentMonth = monthPrefix === today.date.slice(0, 7);
   const calculatedWorkedMinutes =
-    baseWorkedMinutes > 0 ? baseWorkedMinutes : hasPunchedIn ? netWorkedMinutes : 0;
+    baseWorkedMinutes > 0
+      ? baseWorkedMinutes
+      : isViewingCurrentMonth && hasPunchedIn
+        ? netWorkedMinutes
+        : 0;
 
   const summary = {
     presentDays: workspace.summary?.presentDays ?? 0,
@@ -417,8 +422,8 @@ export function EssAttendancePage() {
                 />
                 <span className="ess-att-hero-status-label">
                   {statusLabel}
-                  {today.workLocation
-                    ? ` · ${WORK_LOCATION_OPTIONS.find((o) => o.value === today.workLocation)?.label || today.workLocation}`
+                  {(hasPunchedIn ? today.workLocation : selectedLocation)
+                    ? ` · ${WORK_LOCATION_OPTIONS.find((o) => o.value === (hasPunchedIn ? today.workLocation : selectedLocation))?.label || (hasPunchedIn ? today.workLocation : selectedLocation)}`
                     : ''}
                 </span>
               </div>
@@ -750,7 +755,9 @@ export function EssAttendancePage() {
                           ? isShiftAssigned
                             ? 'Present · On Time'
                             : `Present · ${WORK_LOCATION_OPTIONS.find((o) => o.value === selectedRecord.workLocation)?.label || selectedRecord.workLocation}`
-                          : selectedRecord.status.replace(/_/g, ' ')}
+                          : selectedRecord.status
+                              .replace(/_/g, ' ')
+                              .replace(/\b\w/g, (ch) => ch.toUpperCase())}
                   </Badge>
                 ) : isSelectedWeekend ? (
                   <Badge variant="neutral" size="sm">
@@ -1406,12 +1413,20 @@ export function EssAttendancePage() {
                                 }
                                 size="sm"
                               >
-                                {reg.applicationStatus.toUpperCase()}
+                                {reg.applicationStatus === 'not_applicable'
+                                  ? 'Not Applicable'
+                                  : reg.applicationStatus
+                                      .replace(/_/g, ' ')
+                                      .replace(/\b\w/g, (c) => c.toUpperCase())}
                               </Badge>
                             </TableCell>
                             <TableCell>
                               {reg.submittedAt
-                                ? new Date(reg.submittedAt).toLocaleDateString()
+                                ? new Date(reg.submittedAt).toLocaleDateString('en-US', {
+                                    month: 'short',
+                                    day: '2-digit',
+                                    year: 'numeric',
+                                  })
                                 : '—'}
                             </TableCell>
                           </TableRow>

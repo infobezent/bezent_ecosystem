@@ -398,6 +398,11 @@
   border-color: var(--action-blue, #3978f6);
 }
 
+.bezent-search-field::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .bezent-search-field::placeholder,
 .bezent-search-box input::placeholder {
   color: var(--search-placeholder, #475569);

@@ -320,17 +320,20 @@ export class AttendanceSettingsRepository {
     else if (input.defaultHistoryView === 'last_60_days') calculatedHistoryDays = 60;
     else if (input.defaultHistoryView === 'last_90_days') calculatedHistoryDays = 90;
 
-    // Map processingMode for DB enum: 'automatic' -> 'realtime'
-    let dbProcessingMode: 'realtime' | 'daily_batch' | 'manual' = 'realtime';
+    // Map processingMode for DB enum: 'automatic' -> 'realtime' (preserve existing on partial update)
+    let dbProcessingMode: 'realtime' | 'daily_batch' | 'manual' | undefined;
     if (input.processingMode === 'daily_batch') dbProcessingMode = 'daily_batch';
     else if (input.processingMode === 'manual') dbProcessingMode = 'manual';
-    else dbProcessingMode = 'realtime';
+    else if (input.processingMode === 'automatic' || input.processingMode === 'realtime')
+      dbProcessingMode = 'realtime';
 
-    // Map employeeVisibility for DB enum
-    let dbVisibility: 'self_only' | 'department' | 'company' = 'self_only';
-    if (input.employeeVisibility === 'department') dbVisibility = 'department';
-    else if (input.employeeVisibility === 'company') dbVisibility = 'company';
-    else dbVisibility = 'self_only';
+    // Map employeeVisibility for DB enum (preserve existing on partial update)
+    let dbVisibility: 'self_only' | 'department' | 'company' | undefined;
+    if (input.employeeVisibility !== undefined) {
+      if (input.employeeVisibility === 'department') dbVisibility = 'department';
+      else if (input.employeeVisibility === 'company') dbVisibility = 'company';
+      else dbVisibility = 'self_only';
+    }
 
     if (existing) {
       await db
@@ -339,11 +342,11 @@ export class AttendanceSettingsRepository {
           ...(input.timezone ? { timezone: input.timezone } : {}),
           dayBoundaryTime: unscheduledFallbackCutoff,
           ...(input.trackingStartDate ? { trackingStartDate: input.trackingStartDate } : {}),
-          processingMode: dbProcessingMode,
+          ...(dbProcessingMode !== undefined ? { processingMode: dbProcessingMode } : {}),
           ...(typeof input.manualEntryAllowed === 'boolean'
             ? { manualEntryAllowed: input.manualEntryAllowed }
             : {}),
-          employeeVisibility: dbVisibility,
+          ...(dbVisibility !== undefined ? { employeeVisibility: dbVisibility } : {}),
           defaultHistoryViewDays: calculatedHistoryDays,
           alertPreferences: mergedAlertPreferences as Record<string, unknown>,
           updatedAt: new Date(),
@@ -360,9 +363,9 @@ export class AttendanceSettingsRepository {
       timezone: input.timezone ?? 'Asia/Kolkata',
       dayBoundaryTime: unscheduledFallbackCutoff,
       trackingStartDate: input.trackingStartDate ?? '2026-01-01',
-      processingMode: dbProcessingMode,
+      processingMode: dbProcessingMode ?? 'realtime',
       manualEntryAllowed: input.manualEntryAllowed ?? true,
-      employeeVisibility: dbVisibility,
+      employeeVisibility: dbVisibility ?? 'self_only',
       defaultHistoryViewDays: calculatedHistoryDays,
       alertPreferences: mergedAlertPreferences as Record<string, unknown>,
     });
@@ -577,6 +580,22 @@ export class AttendanceSettingsRepository {
       .where(eq(attendancePolicies.id, policyId));
 
     return (await this.getPolicyById(tenantId, companyId, policyId))!;
+  }
+
+  async deletePolicy(tenantId: string, companyId: string, policyId: string): Promise<boolean> {
+    const db = getDb();
+    const [result] = await db
+      .delete(attendancePolicies)
+      .where(
+        and(
+          eq(attendancePolicies.tenantId, tenantId),
+          eq(attendancePolicies.companyId, companyId),
+          eq(attendancePolicies.id, policyId),
+          eq(attendancePolicies.status, 'draft'),
+          ne(attendancePolicies.scope, 'company'),
+        ),
+      );
+    return (result as { affectedRows?: number }).affectedRows === 1;
   }
 
   async publishPolicy(
