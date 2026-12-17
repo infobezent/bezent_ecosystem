@@ -556,6 +556,7 @@ export interface RegularizationFilterV1 {
   limit?: number;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
+  includeDays?: boolean;
 }
 
 export interface RegularizationQueryResultV1 {
@@ -1609,6 +1610,7 @@ export interface OnDutyQueryResultV1 {
   page: number;
   pageSize: number;
   totalPages: number;
+  daysBySummaryId?: Record<string, MonthlySummaryDailyRecord[]>;
 }
 
 export interface PunchLogSummaryCounters {
@@ -1841,6 +1843,7 @@ export interface MonthlySummaryFilter {
   pageSize?: number;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
+  includeDays?: boolean;
 }
 
 export interface MonthlySummaryDailyRecord {
@@ -1985,4 +1988,5 @@ export interface MonthlySummaryQueryResult {
   page: number;
   pageSize: number;
   totalPages: number;
+  daysBySummaryId?: Record<string, MonthlySummaryDailyRecord[]>;
 }

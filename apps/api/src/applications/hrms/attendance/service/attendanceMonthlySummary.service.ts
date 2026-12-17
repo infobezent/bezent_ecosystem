@@ -63,6 +63,27 @@ export class AttendanceMonthlySummaryService {
     const pageSize = normalizedFilter.pageSize!;
     const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
+    let daysBySummaryId: Record<string, MonthlySummaryDailyRecord[]> | undefined;
+    if (filter.includeDays && items.length > 0) {
+      const entries = await Promise.all(
+        items.map(async (row) => {
+          try {
+            const calc = await this.engine.calculateEmployeeMonth(
+              tenantId,
+              companyId,
+              row.employeeId,
+              month,
+              { timezone: row.timezone },
+            );
+            return [row.id, calc.dailyRecords] as const;
+          } catch {
+            return [row.id, [] as MonthlySummaryDailyRecord[]] as const;
+          }
+        }),
+      );
+      daysBySummaryId = Object.fromEntries(entries);
+    }
+
     return {
       items,
       counters,
@@ -70,6 +91,7 @@ export class AttendanceMonthlySummaryService {
       page: normalizedFilter.page!,
       pageSize,
       totalPages,
+      ...(daysBySummaryId ? { daysBySummaryId } : {}),
     };
   }
 

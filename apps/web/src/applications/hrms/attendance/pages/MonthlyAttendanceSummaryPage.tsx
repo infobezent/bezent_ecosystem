@@ -661,9 +661,13 @@ export function MonthlyAttendanceSummaryPage() {
         counterFilter: (activeCounter as MonthlySummaryFilter['counterFilter']) || undefined,
         page,
         pageSize,
+        includeDays: viewMode === 'grid',
       };
 
       const result = await fetchMonthlySummaryWorkspace(filter);
+      if (result.daysBySummaryId) {
+        setRowDaysMap((prev) => ({ ...prev, ...result.daysBySummaryId }));
+      }
       setRows(result.items);
       setCounters(result.counters);
       setTotalCount(result.totalCount);

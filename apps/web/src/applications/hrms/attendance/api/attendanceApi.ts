@@ -1777,6 +1777,7 @@ export async function fetchMonthlySummaryWorkspace(
   if (filter.counterFilter) query.set('counterFilter', filter.counterFilter);
   if (filter.page) query.set('page', String(filter.page));
   if (filter.pageSize) query.set('pageSize', String(filter.pageSize));
+  if (filter.includeDays) query.set('includeDays', 'true');
 
   const res = await authorizedFetch(
     `${appConfig.apiBaseUrl}/hrms/attendance/monthly-summary/workspace?${query.toString()}`,

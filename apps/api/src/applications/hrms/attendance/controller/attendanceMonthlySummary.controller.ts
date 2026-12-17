@@ -68,6 +68,7 @@ export class AttendanceMonthlySummaryController {
             : undefined,
         page: req.query.page ? Number(req.query.page) : 1,
         pageSize: req.query.pageSize ? Number(req.query.pageSize) : 20,
+        includeDays: req.query.includeDays === 'true',
       };
 
       const result = await this.service.getWorkspace(tenantId, companyId, filter);
