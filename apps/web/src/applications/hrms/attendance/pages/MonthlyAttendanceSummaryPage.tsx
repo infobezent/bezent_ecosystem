@@ -376,9 +376,7 @@ export function MonthlyAttendanceSummaryPage() {
         setRowDaysMap((prev) => {
           const next = { ...prev };
           results.forEach(({ id, days }) => {
-            if (days && days.length > 0) {
-              next[id] = days;
-            }
+            next[id] = days ?? [];
           });
           return next;
         });
@@ -1672,7 +1670,10 @@ export function MonthlyAttendanceSummaryPage() {
           )}
 
           <div className="bezent-att-table-container">
-            {loading || (viewMode === 'grid' && gridDaysLoading) ? (
+            {loading ||
+            (viewMode === 'grid' &&
+              (gridDaysLoading ||
+                (rows.length > 0 && rows.some((r) => rowDaysMap[r.id] === undefined)))) ? (
               <Card padding="none">
                 <div
                   className={
