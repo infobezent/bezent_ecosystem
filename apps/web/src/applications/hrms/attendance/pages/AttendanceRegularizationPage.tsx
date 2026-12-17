@@ -1853,7 +1853,7 @@ export function AttendanceRegularizationPage() {
 
             <Inline justify="end" gap="sm">
               <Button
-                variant="secondary"
+                variant="outline"
                 disabled={formSubmitting}
                 onClick={() => handleCreateSubmit(true)}
               >

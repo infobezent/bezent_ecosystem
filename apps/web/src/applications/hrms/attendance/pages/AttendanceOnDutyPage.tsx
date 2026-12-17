@@ -1740,11 +1740,20 @@ export function AttendanceOnDutyPage() {
                 <Stack gap="xs">
                   <label className="bezent-card__desc">On-Duty Type</label>
                   <Select value={formOdTypeId} onChange={(e) => setFormOdTypeId(e.target.value)}>
-                    {configuredTypes.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
+                    {configuredTypes
+                      .filter(
+                        (t, idx, arr) =>
+                          arr.findIndex(
+                            (x) =>
+                              (OD_TYPE_LABELS[x.id] ?? x.name).toLowerCase() ===
+                              (OD_TYPE_LABELS[t.id] ?? t.name).toLowerCase(),
+                          ) === idx,
+                      )
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {OD_TYPE_LABELS[t.id] ?? t.name}
+                        </option>
+                      ))}
                   </Select>
                 </Stack>
               </Stack>
