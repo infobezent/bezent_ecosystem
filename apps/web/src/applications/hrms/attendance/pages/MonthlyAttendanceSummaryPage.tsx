@@ -345,14 +345,22 @@ export function MonthlyAttendanceSummaryPage() {
 
   // Row Days Map Cache for Grid view
   const [rowDaysMap, setRowDaysMap] = useState<Record<string, MonthlySummaryDailyRecord[]>>({});
+  const [gridDaysLoading, setGridDaysLoading] = useState<boolean>(false);
 
   useEffect(() => {
-    if (viewMode !== 'grid' || rows.length === 0) return;
+    if (viewMode !== 'grid' || rows.length === 0) {
+      setGridDaysLoading(false);
+      return;
+    }
     let cancelled = false;
 
     const missingRows = rows.filter((r) => !rowDaysMap[r.id]);
-    if (missingRows.length === 0) return;
+    if (missingRows.length === 0) {
+      setGridDaysLoading(false);
+      return;
+    }
 
+    setGridDaysLoading(true);
     Promise.all(
       missingRows.map(async (r) => {
         try {
@@ -362,18 +370,22 @@ export function MonthlyAttendanceSummaryPage() {
           return { id: r.id, days: [] };
         }
       }),
-    ).then((results) => {
-      if (cancelled) return;
-      setRowDaysMap((prev) => {
-        const next = { ...prev };
-        results.forEach(({ id, days }) => {
-          if (days && days.length > 0) {
-            next[id] = days;
-          }
+    )
+      .then((results) => {
+        if (cancelled) return;
+        setRowDaysMap((prev) => {
+          const next = { ...prev };
+          results.forEach(({ id, days }) => {
+            if (days && days.length > 0) {
+              next[id] = days;
+            }
+          });
+          return next;
         });
-        return next;
+      })
+      .finally(() => {
+        if (!cancelled) setGridDaysLoading(false);
       });
-    });
 
     return () => {
       cancelled = true;
@@ -1660,7 +1672,7 @@ export function MonthlyAttendanceSummaryPage() {
           )}
 
           <div className="bezent-att-table-container">
-            {loading ? (
+            {loading || (viewMode === 'grid' && gridDaysLoading) ? (
               <Card padding="none">
                 <div
                   className={
