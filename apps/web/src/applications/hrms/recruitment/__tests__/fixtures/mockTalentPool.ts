@@ -1,4 +1,4 @@
-import type { TalentProfile } from '../types/talentPool';
+import type { TalentProfile } from '../../types/talentPool';
 
 export const INITIAL_TALENT_PROFILES: TalentProfile[] = [
   {

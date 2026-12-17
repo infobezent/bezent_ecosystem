@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, LocaleDatePicker } from '../../../../design-system/components';
+import { Button, LocaleDatePicker, Select } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 
 export type RequestFilterValues = Record<string, string>;
@@ -174,26 +174,17 @@ export const RequestFilterPanel: React.FC<RequestFilterPanelProps> = ({
               </label>
               {field.hint && <span className="bezent-filter-label-hint">{field.hint}</span>}
             </div>
-            <div className="bezent-filter-select-wrap">
-              <select
-                id={`req-filter-${field.key}`}
-                className="bezent-filter-select-control"
-                value={draft[field.key] ?? defaults[field.key]}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setDraft((prev) => ({ ...prev, [field.key]: val }));
-                }}
-              >
-                {field.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              <span className="bezent-filter-select-chevron">
-                <BezentIcon name="chevronDown" size={14} />
-              </span>
-            </div>
+            <Select
+              id={`req-filter-${field.key}`}
+              aria-label={field.label}
+              size="sm"
+              value={draft[field.key] ?? defaults[field.key]}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDraft((prev) => ({ ...prev, [field.key]: val }));
+              }}
+              options={field.options}
+            />
           </div>
         ))}
 

@@ -94,7 +94,15 @@ export function BezentAiDrawerPanel({
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [state.messages, state.pending, state.failure]);
+  }, [
+    state.messages,
+    state.pending,
+    state.failure,
+    policyParsing,
+    policyApplying,
+    policyProposal,
+    policyStatus,
+  ]);
 
   const request = useCallback(
     async (question: string, epoch: number) => {

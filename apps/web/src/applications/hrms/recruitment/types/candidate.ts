@@ -65,7 +65,31 @@ export interface Candidate {
   currentStage: CandidateStage;
   rating: number; // 1 to 5
   appliedDate: string;
-  resumeFileName: string;
+  resumeFileName?: string | null;
+  resumeStorageKey?: string | null;
+  resumeMimeType?: string | null;
+  resumeSizeBytes?: number | null;
+  scanStatus?: 'pending' | 'clean' | 'infected' | 'scan_failed';
+  parseStatus?: 'pending' | 'processing' | 'done' | 'failed' | 'failed_no_text' | 'skipped';
+  lastParseError?: string | null;
+  needsReview?: boolean;
+  parsedResumeData?: {
+    email?: string | null;
+    phone?: string | null;
+    linkedinUrl?: string | null;
+    experienceYears?: number | null;
+    skills?: string[];
+    education?: string[];
+    summary?: string | null;
+  } | null;
+  jdMatchScore?: number | null;
+  matchedSkills?: string[];
+  missingSkills?: string[];
+  matchReasons?: string[];
+  scoreSource?: 'local' | 'gemini' | null;
+  stagedResumeUploadId?: string | null;
+  legalHold?: boolean;
+  anonymizedAt?: string | null;
   summary: string;
   noticePeriodDays: number;
   currentCtcLpa?: number;

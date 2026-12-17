@@ -5,6 +5,7 @@ import { DevPlaceholderPage } from './DevPlaceholderPage';
 import { NotFoundPage } from './NotFoundPage';
 import { ShellLayout } from './ShellLayout';
 import { LoginPage, RequireAuth, useAuth } from '../../platform/auth';
+import { PublicCareersPage } from '../../applications/hrms/recruitment/pages/PublicCareersPage';
 import { landingPath } from '../../platform/auth/landing';
 import { StandaloneUtilityLayout } from './StandaloneUtilityLayout';
 import { hrmsApplication } from '../../applications/hrms';
@@ -59,6 +60,13 @@ const hrmsFallbackPath = destinationPath(
 export const appRoutes: RouteObject[] = [
   // The ONE sign-in page for every BEZENT user (ADR-018), outside every shell.
   { path: '/login', element: <LoginPage />, errorElement: <RouteErrorBoundary /> },
+
+  // Public Careers Portal (unauthenticated, outside RequireAuth)
+  {
+    path: '/careers/:companySlug',
+    element: <PublicCareersPage />,
+    errorElement: <RouteErrorBoundary />,
+  },
 
   // Root redirect: workspace-aware, routes signed-in users to their authorized workspace.
   {

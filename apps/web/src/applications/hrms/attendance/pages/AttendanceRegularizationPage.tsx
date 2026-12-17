@@ -54,6 +54,7 @@ import {
   bulkRegularizationAction,
   exportRegularizationsCsvBlob,
 } from '../api/attendanceApi';
+import { fetchEmployees, type EmployeeRecord } from '../../employees/api/employeesApi';
 import type {
   RegularizationItemV1,
   RegularizationDetailV1,
@@ -182,6 +183,7 @@ export function AttendanceRegularizationPage() {
   // 7. New Request Modal State
   const [showNewModal, setShowNewModal] = useState(false);
   const [formEmployeeId, setFormEmployeeId] = useState('');
+  const [employeesList, setEmployeesList] = useState<EmployeeRecord[]>([]);
   const [formWorkday, setFormWorkday] = useState(getTodayString());
   const [formType, setFormType] = useState<RegularizationRequestType>('missing_out');
   const [formProposedIn, setFormProposedIn] = useState('09:00');
@@ -311,9 +313,19 @@ export function AttendanceRegularizationPage() {
     setDrawerDetail(null);
   };
 
+  // Load employee options for New Request modal
+  useEffect(() => {
+    fetchEmployees({ pageSize: 200 })
+      .then((res) => setEmployeesList(res.data || []))
+      .catch(() => setEmployeesList([]));
+  }, []);
+
   // Check Eligibility on Form Change
   useEffect(() => {
-    if (!showNewModal || !formWorkday || !formEmployeeId) return;
+    if (!showNewModal || !formWorkday || !formEmployeeId) {
+      setEligibilityResult(null);
+      return;
+    }
     let isCancelled = false;
     checkRegularizationEligibility(formEmployeeId, formWorkday, formType)
       .then((res) => {
@@ -497,8 +509,20 @@ export function AttendanceRegularizationPage() {
 
   // Submit New Regularization
   const handleCreateSubmit = async (isDraft = false) => {
-    setFormSubmitting(true);
     setFormError(null);
+    if (!formEmployeeId.trim()) {
+      setFormError('Employee is required.');
+      return;
+    }
+    if (!formWorkday) {
+      setFormError('Workday date is required.');
+      return;
+    }
+    if (!isDraft && !formReason.trim()) {
+      setFormError('Reason is required.');
+      return;
+    }
+    setFormSubmitting(true);
     try {
       await submitRegularization({
         employeeId: formEmployeeId.trim(),
@@ -727,7 +751,9 @@ export function AttendanceRegularizationPage() {
           </div>
 
           <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
-            <span className="bezent-records-badge">{totalCount} Records</span>
+            <span className="bezent-records-badge">
+              {totalCount} {totalCount === 1 ? 'Record' : 'Records'}
+            </span>
 
             <IconButton
               label="Export"
@@ -742,7 +768,9 @@ export function AttendanceRegularizationPage() {
               variant="solid"
               tooltipDirection="down"
               onClick={() => {
-                setFormEmployeeId('emp_demo_01');
+                setFormEmployeeId('');
+                setFormError(null);
+                setEligibilityResult(null);
                 setFormWorkday(getTodayString());
                 setShowNewModal(true);
               }}
@@ -1080,7 +1108,8 @@ export function AttendanceRegularizationPage() {
             <Inline justify="between" align="center">
               <span className="bezent-card__desc">
                 Showing {items.length > 0 ? (page - 1) * pageSize + 1 : 0} –{' '}
-                {Math.min(page * pageSize, totalCount)} of {totalCount} requests
+                {Math.min(page * pageSize, totalCount)} of {totalCount}{' '}
+                {totalCount === 1 ? 'request' : 'requests'}
               </span>
 
               <Inline gap="sm" align="center">
@@ -1132,6 +1161,8 @@ export function AttendanceRegularizationPage() {
           title={`Regularization Details: ${drawerDetail?.requestNumber || drawerId}`}
           isOpen={true}
           onClose={handleCloseDrawer}
+          variant="drawer"
+          size="drawer"
         >
           {drawerLoading || !drawerDetail ? (
             <LoadingState label="Loading request intelligence..." />
@@ -1200,9 +1231,13 @@ export function AttendanceRegularizationPage() {
                             ? 'Workflow Completed'
                             : drawerDetail.approvalStatus === 'rejected'
                               ? 'Request Rejected'
-                              : drawerDetail.assignedQueue === 'manager_queue'
-                                ? 'Stage 1 of 2'
-                                : 'Stage 2 of 2'}
+                              : drawerDetail.approvalStatus === 'cancelled'
+                                ? 'Cancelled'
+                                : drawerDetail.approvalStatus === 'draft'
+                                  ? 'Draft'
+                                  : drawerDetail.assignedQueue === 'manager_queue'
+                                    ? 'Stage 1 of 2'
+                                    : 'Stage 2 of 2'}
                         </Badge>
                       </Inline>
 
@@ -1279,18 +1314,23 @@ export function AttendanceRegularizationPage() {
                               <strong>HR Final Review</strong>
                             </Inline>
                             <span className="bezent-card__desc">
-                              {drawerDetail.approvalStatus === 'approved'
-                                ? 'Approved & Applied'
-                                : drawerDetail.approvalStatus === 'rejected' &&
-                                    drawerDetail.assignedQueue !== 'manager_queue'
-                                  ? 'Rejected at Stage 2'
-                                  : drawerDetail.assignedQueue === 'hr_queue' ||
-                                      drawerDetail.assignedQueue === 'hr_unassigned'
-                                    ? 'Awaiting HR validation & apply'
-                                    : 'Pending Manager Stage 1'}
+                              {drawerDetail.approvalStatus === 'cancelled'
+                                ? 'Cancelled'
+                                : drawerDetail.approvalStatus === 'approved'
+                                  ? 'Approved & Applied'
+                                  : drawerDetail.approvalStatus === 'rejected' &&
+                                      drawerDetail.assignedQueue !== 'manager_queue'
+                                    ? 'Rejected at Stage 2'
+                                    : drawerDetail.assignedQueue === 'hr_queue' ||
+                                        drawerDetail.assignedQueue === 'hr_unassigned'
+                                      ? 'Awaiting HR validation & apply'
+                                      : 'Pending Manager Stage 1'}
                             </span>
                             <span className="bezent-card__desc">
-                              Application: {drawerDetail.applicationStatus}
+                              Application:{' '}
+                              {drawerDetail.applicationStatus === 'not_applicable'
+                                ? 'Not Applicable'
+                                : drawerDetail.applicationStatus.replace(/_/g, ' ')}
                             </span>
                           </Stack>
                         </Card>
@@ -1389,46 +1429,50 @@ export function AttendanceRegularizationPage() {
                     </Card>
                   )}
 
-                  {/* Quick Actions */}
-                  <Card padding="sm">
-                    <Stack gap="xs">
-                      <span className="bezent-table-meta-title">Quick Actions</span>
-                      <Inline gap="sm">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={drawerActionLoading}
-                          onClick={() => handleQuickAssign('usr_demo_hr_01')}
-                        >
-                          Assign / Reassign
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={drawerActionLoading}
-                          onClick={handleQuickStartReview}
-                        >
-                          Start Review
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={drawerActionLoading}
-                          onClick={() => setDrawerTab('decision')}
-                        >
-                          Request More Info
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={drawerActionLoading}
-                          onClick={() => setDrawerTab('decision')}
-                        >
-                          Review & Decide
-                        </Button>
-                      </Inline>
-                    </Stack>
-                  </Card>
+                  {/* Quick Actions (hidden for terminal statuses) */}
+                  {drawerDetail.approvalStatus !== 'cancelled' &&
+                    drawerDetail.approvalStatus !== 'rejected' &&
+                    drawerDetail.approvalStatus !== 'approved' && (
+                      <Card padding="sm">
+                        <Stack gap="xs">
+                          <span className="bezent-table-meta-title">Quick Actions</span>
+                          <Inline gap="sm">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={drawerActionLoading}
+                              onClick={() => handleQuickAssign('usr_demo_hr_01')}
+                            >
+                              Assign / Reassign
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={drawerActionLoading}
+                              onClick={handleQuickStartReview}
+                            >
+                              Start Review
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={drawerActionLoading}
+                              onClick={() => setDrawerTab('decision')}
+                            >
+                              Request More Info
+                            </Button>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={drawerActionLoading}
+                              onClick={() => setDrawerTab('decision')}
+                            >
+                              Review & Decide
+                            </Button>
+                          </Inline>
+                        </Stack>
+                      </Card>
+                    )}
                 </Stack>
               )}
 
@@ -1511,73 +1555,82 @@ export function AttendanceRegularizationPage() {
               {/* Tab 3: Decision */}
               {drawerTab === 'decision' && (
                 <Stack gap="md">
-                  <Card padding="sm">
-                    <Stack gap="sm">
-                      <span className="bezent-table-meta-title">Reviewer Decision</span>
+                  {drawerDetail.approvalStatus === 'cancelled' ||
+                  drawerDetail.approvalStatus === 'rejected' ||
+                  drawerDetail.approvalStatus === 'approved' ? (
+                    <Alert variant="info" title="Decision Locked">
+                      This request is already <strong>{drawerDetail.approvalStatus}</strong> and can
+                      no longer be modified.
+                    </Alert>
+                  ) : (
+                    <Card padding="sm">
+                      <Stack gap="sm">
+                        <span className="bezent-table-meta-title">Reviewer Decision</span>
 
-                      <Inline gap="md">
-                        <label>
-                          <input
-                            type="radio"
-                            name="decision"
-                            value="approved"
-                            checked={decisionType === 'approved'}
-                            onChange={() => setDecisionType('approved')}
-                          />{' '}
-                          <strong>Approve Request</strong>
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="decision"
-                            value="rejected"
-                            checked={decisionType === 'rejected'}
-                            onChange={() => setDecisionType('rejected')}
-                          />{' '}
-                          <strong>Reject Request</strong>
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="decision"
-                            value="clarify"
-                            checked={decisionType === 'clarify'}
-                            onChange={() => setDecisionType('clarify')}
-                          />{' '}
-                          <strong>Request More Info</strong>
-                        </label>
-                      </Inline>
+                        <Inline gap="md">
+                          <label>
+                            <input
+                              type="radio"
+                              name="decision"
+                              value="approved"
+                              checked={decisionType === 'approved'}
+                              onChange={() => setDecisionType('approved')}
+                            />{' '}
+                            <strong>Approve Request</strong>
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name="decision"
+                              value="rejected"
+                              checked={decisionType === 'rejected'}
+                              onChange={() => setDecisionType('rejected')}
+                            />{' '}
+                            <strong>Reject Request</strong>
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name="decision"
+                              value="clarify"
+                              checked={decisionType === 'clarify'}
+                              onChange={() => setDecisionType('clarify')}
+                            />{' '}
+                            <strong>Request More Info</strong>
+                          </label>
+                        </Inline>
 
-                      <Stack gap="xs">
-                        <span className="bezent-card__desc">
-                          {decisionType === 'rejected'
-                            ? 'Rejection Reason (Mandatory):'
-                            : decisionType === 'clarify'
-                              ? 'Questions / Clarification Needed from Employee (Mandatory):'
-                              : 'Approval Notes / Justification (Optional):'}
-                        </span>
-                        <Input
-                          placeholder="Enter decision rationale or reviewer instructions..."
-                          value={decisionNotes}
-                          onChange={(e) => setDecisionNotes(e.target.value)}
-                        />
+                        <Stack gap="xs">
+                          <span className="bezent-card__desc">
+                            {decisionType === 'rejected'
+                              ? 'Rejection Reason (Mandatory):'
+                              : decisionType === 'clarify'
+                                ? 'Questions / Clarification Needed from Employee (Mandatory):'
+                                : 'Approval Notes / Justification (Optional):'}
+                          </span>
+                          <Input
+                            placeholder="Enter decision rationale or reviewer instructions..."
+                            value={decisionNotes}
+                            onChange={(e) => setDecisionNotes(e.target.value)}
+                          />
+                        </Stack>
+
+                        <Inline justify="end">
+                          <Button
+                            variant={decisionType === 'rejected' ? 'danger' : 'primary'}
+                            disabled={drawerActionLoading}
+                            onClick={handleDrawerDecision}
+                          >
+                            {decisionType === 'approved'
+                              ? 'Confirm & Apply Approval'
+                              : decisionType === 'rejected'
+                                ? 'Confirm Rejection'
+                                : 'Send Clarification Request'}
+                          </Button>
+                        </Inline>
                       </Stack>
-
-                      <Inline justify="end">
-                        <Button
-                          variant={decisionType === 'rejected' ? 'danger' : 'primary'}
-                          disabled={drawerActionLoading}
-                          onClick={handleDrawerDecision}
-                        >
-                          {decisionType === 'approved'
-                            ? 'Confirm & Apply Approval'
-                            : decisionType === 'rejected'
-                              ? 'Confirm Rejection'
-                              : 'Send Clarification Request'}
-                        </Button>
-                      </Inline>
-                    </Stack>
-                  </Card>
+                    </Card>
+                  )}
                 </Stack>
               )}
 
@@ -1620,11 +1673,18 @@ export function AttendanceRegularizationPage() {
 
             <Grid columns={2} gap="sm">
               <Stack gap="xs">
-                <span className="bezent-card__desc">Employee ID</span>
-                <Input
+                <span className="bezent-card__desc">Employee</span>
+                <Select
                   value={formEmployeeId}
                   onChange={(e) => setFormEmployeeId(e.target.value)}
-                  placeholder="e.g. EMP-024"
+                  options={[
+                    { value: '', label: 'Select Employee' },
+                    ...employeesList.map((emp) => ({
+                      value: emp.id,
+                      label:
+                        `${emp.firstName} ${emp.lastName ?? ''} (${emp.employeeNumber})`.trim(),
+                    })),
+                  ]}
                 />
               </Stack>
 
@@ -1640,13 +1700,13 @@ export function AttendanceRegularizationPage() {
                 value={formType}
                 onChange={(e) => setFormType(e.target.value as RegularizationRequestType)}
               >
-                <option value="missing_in">1. Missing IN Punch</option>
-                <option value="missing_out">2. Missing OUT Punch</option>
-                <option value="incorrect_time">3. Incorrect Punch Time</option>
-                <option value="status_correction">4. Attendance Status Correction</option>
-                <option value="worked_hours">5. Worked Hours Discrepancy</option>
-                <option value="both_missing">6. Both IN & OUT Missing</option>
-                <option value="wrong_direction">7. Wrong Punch Direction</option>
+                <option value="missing_in">Missing IN Punch</option>
+                <option value="missing_out">Missing OUT Punch</option>
+                <option value="incorrect_time">Incorrect Punch Time</option>
+                <option value="status_correction">Attendance Status Correction</option>
+                <option value="worked_hours">Worked Hours Discrepancy</option>
+                <option value="both_missing">Both IN & OUT Missing</option>
+                <option value="wrong_direction">Wrong Punch Direction</option>
               </Select>
             </Stack>
 
@@ -1741,7 +1801,7 @@ export function AttendanceRegularizationPage() {
             <Stack gap="xs">
               <span className="bezent-card__desc">Linked Exception ID (Optional)</span>
               <Input
-                placeholder="e.g. EXC-2026-00124"
+                placeholder="Optional exception reference"
                 value={formExceptionId}
                 onChange={(e) => setFormExceptionId(e.target.value)}
               />

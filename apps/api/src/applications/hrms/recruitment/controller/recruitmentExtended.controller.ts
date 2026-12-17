@@ -96,6 +96,21 @@ export class RecruitmentExtendedController {
     }
   };
 
+  submitOffer = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const item = await this.service.submitOfferForApproval(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        getActor(req),
+      );
+      res.json({ data: item });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   sendOffer = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const ctx = getCompanyContext(req);
@@ -384,6 +399,7 @@ export class RecruitmentExtendedController {
         ctx.companyId,
         requireParam(req, 'id'),
         req.body,
+        getActor(req),
       );
       res.json({ data });
     } catch (err) {

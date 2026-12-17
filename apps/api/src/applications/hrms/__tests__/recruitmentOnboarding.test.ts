@@ -57,7 +57,25 @@ describe('BEZENT HRMS — Phase 3.3: Recruitment → Workforce Onboarding Handof
     referredBy: null,
     resumeUrl: null,
     resumeFileName: null,
+    companyId: null,
+    normalizedEmail: 'shreya.sengupta@example.com',
+    normalizedPhone: '+919876543210',
+    resumeStorageKey: null,
+    resumeMimeType: null,
+    resumeSizeBytes: null,
+    resumeUploadedAt: null,
+    scanStatus: 'pending',
+    scanRetryCount: 0,
+    parseStatus: 'pending',
+    retryCount: 0,
+    maxRetries: 3,
+    lastParseError: null,
+    parsedAt: null,
+    parsedResumeData: null,
+    needsReview: false,
     summary: 'Senior developer with strong UI skills.',
+    legalHold: false,
+    anonymizedAt: null,
     status: 'active',
     createdAt: new Date('2026-10-01T10:00:00Z'),
     updatedAt: new Date('2026-10-01T10:00:00Z'),
@@ -87,6 +105,7 @@ describe('BEZENT HRMS — Phase 3.3: Recruitment → Workforce Onboarding Handof
     salaryMin: '24.00',
     salaryMax: '30.00',
     currency: 'INR',
+    isCompensationPublic: false,
     hiringManagerId: 'emp_mgr_01',
     recruiterId: 'emp_rec_01',
     priority: 'high',
@@ -118,6 +137,16 @@ describe('BEZENT HRMS — Phase 3.3: Recruitment → Workforce Onboarding Handof
     withdrawnAt: null,
     withdrawalReason: null,
     hiredAt: new Date('2026-10-25T15:00:00Z'),
+    cooldownFlagged: false,
+    cooldownFlagReason: null,
+    jdMatchScore: null,
+    matchedSkills: null,
+    missingSkills: null,
+    matchReasons: null,
+    scoreSource: null,
+    consentAcceptedAt: null,
+    consentVersion: null,
+    aiConsentAccepted: false,
     createdAt: new Date('2026-10-05T10:00:00Z'),
     updatedAt: new Date('2026-10-25T15:00:00Z'),
   };
@@ -215,8 +244,8 @@ describe('BEZENT HRMS — Phase 3.3: Recruitment → Workforce Onboarding Handof
         if (id === sampleActiveApplication.id) return sampleActiveApplication;
         return null;
       }),
-      getCandidateById: vi.fn().mockImplementation(async (_t, id) => {
-        if (id === sampleCandidate.id) return sampleCandidate;
+      getCandidateById: vi.fn().mockImplementation(async (_t, c, id) => {
+        if (c === companyId && id === sampleCandidate.id) return sampleCandidate;
         return null;
       }),
       getRequisitionById: vi.fn().mockImplementation(async (_t, _c, id) => {

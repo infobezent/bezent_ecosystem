@@ -167,6 +167,18 @@ export class AttendanceSettingsController {
     }
   };
 
+  deletePolicy = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      if (!id) throw new BadRequestError('Policy ID is required');
+      const data = await this.service.deletePolicy(tenantId, companyId, id, req.user?.id, req.ip);
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   /* ── 3. Regularization Settings ─────────────────────────────────── */
 
   getRegularizationSettings = async (req: Request, res: Response, next: NextFunction) => {

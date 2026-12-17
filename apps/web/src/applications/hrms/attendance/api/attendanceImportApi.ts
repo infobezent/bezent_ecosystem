@@ -11,7 +11,7 @@ export interface PunchImportRowItem {
   rowNumber: number;
   employeeId: string;
   punchTime: string;
-  punchType: 'in' | 'out';
+  punchType: 'in' | 'out' | 'invalid';
   status: 'valid' | 'error' | 'duplicate';
   issues: string[];
 }
@@ -226,7 +226,7 @@ export async function validatePunchImportFile(
       rowNumber,
       employeeId: empId,
       punchTime: timeStr,
-      punchType: punchType ?? 'in',
+      punchType: punchType ?? 'invalid',
       status,
       issues,
     });
@@ -252,7 +252,10 @@ export async function processPunchImport(
   options?: PunchImportOptions,
 ): Promise<ProcessPunchImportResult> {
   const payloadRows = rows
-    .filter((r) => r.status === 'valid')
+    .filter(
+      (r): r is PunchImportRowItem & { punchType: 'in' | 'out' } =>
+        r.status === 'valid' && (r.punchType === 'in' || r.punchType === 'out'),
+    )
     .map((r) => ({
       employeeId: r.employeeId,
       timestamp: r.punchTime,

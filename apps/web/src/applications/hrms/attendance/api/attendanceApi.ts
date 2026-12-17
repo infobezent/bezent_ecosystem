@@ -920,6 +920,20 @@ export async function rollbackAttendancePolicyVersion(id: string): Promise<Atten
   return body.data;
 }
 
+export async function deleteAttendancePolicy(id: string): Promise<{ deleted: true; id: string }> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/settings/policies/${id}`,
+    {
+      method: 'DELETE',
+    },
+  );
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to delete draft policy: ${res.status}`);
+  }
+  return body.data;
+}
+
 /* ── 2b. Shift & Roster Settings ── */
 
 export async function fetchShiftRosterSettings(): Promise<ShiftRosterSettings> {

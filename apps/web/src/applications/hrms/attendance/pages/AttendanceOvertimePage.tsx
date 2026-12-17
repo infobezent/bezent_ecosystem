@@ -83,9 +83,9 @@ function formatDate(iso: string): string {
   try {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString('en-GB', {
-      day: '2-digit',
+    return d.toLocaleDateString('en-US', {
       month: 'short',
+      day: '2-digit',
       year: 'numeric',
     });
   } catch {
@@ -838,7 +838,9 @@ export function AttendanceOvertimePage() {
           </div>
 
           <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
-            <span className="bezent-records-badge">{totalCount} Records</span>
+            <span className="bezent-records-badge">
+              {totalCount} {totalCount === 1 ? 'Record' : 'Records'}
+            </span>
 
             <IconButton
               label="Export"
@@ -956,7 +958,13 @@ export function AttendanceOvertimePage() {
                     <TableHead>
                       <TableRow>
                         <TableHeaderCell className="bezent-table-col--checkbox">
-                          <input type="checkbox" disabled aria-label="Select all" />
+                          <input
+                            type="checkbox"
+                            disabled
+                            checked={false}
+                            onChange={() => {}}
+                            aria-label="Select all"
+                          />
                         </TableHeaderCell>
                         <TableHeaderCell className="bezent-table-col--employee">
                           Employee
@@ -1206,6 +1214,8 @@ export function AttendanceOvertimePage() {
           isOpen={reviewModalOpen}
           onClose={() => setReviewModalOpen(false)}
           title="Review Overtime"
+          variant="drawer"
+          size="drawer"
         >
           <Stack gap="md">
             {/* Subtitle */}
@@ -1248,132 +1258,160 @@ export function AttendanceOvertimePage() {
               </Stack>
             </Card>
 
-            {/* Section 2: Approved Hours */}
-            <Card variant="flat">
-              <Stack gap="xs">
-                <label className="bezent-form-label" htmlFor="review-approved-hours">
-                  Approved Hours
-                </label>
-                <Inline gap="sm" align="center">
-                  <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                    <input
-                      id="review-approved-hours"
-                      type="number"
-                      min={0}
-                      max={24}
-                      className="bezent-input-field"
-                      value={reviewApprovedHours}
-                      onChange={(e) => setReviewApprovedHours(e.target.value)}
-                      aria-label="Approved hours"
-                    />
-                  </div>
-                  <span className="bezent-card__desc">hours</span>
-                  <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                    <input
-                      id="review-approved-mins"
-                      type="number"
-                      min={0}
-                      max={59}
-                      step={5}
-                      className="bezent-input-field"
-                      value={reviewApprovedMins}
-                      onChange={(e) => setReviewApprovedMins(e.target.value)}
-                      aria-label="Approved minutes"
-                    />
-                  </div>
-                  <span className="bezent-card__desc">minutes</span>
-                </Inline>
-                <span className="bezent-form-helper-text">
-                  Enter fewer hours to approve a reduced amount.
-                </span>
-              </Stack>
-            </Card>
+            {(() => {
+              const isDecided =
+                reviewItem.status === 'approved' ||
+                reviewItem.status === 'rejected' ||
+                reviewItem.status === 'cancelled' ||
+                reviewItem.status === 'withdrawn';
+              return (
+                <>
+                  {isDecided && (
+                    <Alert variant="info" title="Decision Locked">
+                      This overtime record is already{' '}
+                      <strong>{reviewItem.status.replace(/_/g, ' ')}</strong> and cannot be
+                      modified.
+                    </Alert>
+                  )}
 
-            {/* Section 3: Settlement */}
-            <Card variant="flat">
-              <Stack gap="xs">
-                <span className="bezent-form-label">Settlement</span>
-                <Stack gap="sm">
-                  <label className="bezent-radio-label">
-                    <input
-                      type="radio"
-                      name="overtime-settlement"
-                      value="payable"
-                      checked={reviewSettlement === 'payable'}
-                      onChange={() => setReviewSettlement('payable')}
-                    />
-                    <Stack gap="none">
-                      <span className="bezent-table-primary-text">Pay in Payroll</span>
+                  {/* Section 2: Approved Hours */}
+                  <Card variant="flat">
+                    <Stack gap="xs">
+                      <label className="bezent-form-label" htmlFor="review-approved-hours">
+                        Approved Hours
+                      </label>
+                      <Inline gap="sm" align="center">
+                        <div className="bezent-input-wrapper bezent-input-wrapper--md">
+                          <input
+                            id="review-approved-hours"
+                            type="number"
+                            min={0}
+                            max={24}
+                            className="bezent-input-field"
+                            value={reviewApprovedHours}
+                            onChange={(e) => setReviewApprovedHours(e.target.value)}
+                            disabled={isDecided}
+                            aria-label="Approved hours"
+                          />
+                        </div>
+                        <span className="bezent-card__desc">hours</span>
+                        <div className="bezent-input-wrapper bezent-input-wrapper--md">
+                          <input
+                            id="review-approved-mins"
+                            type="number"
+                            min={0}
+                            max={59}
+                            step={5}
+                            className="bezent-input-field"
+                            value={reviewApprovedMins}
+                            onChange={(e) => setReviewApprovedMins(e.target.value)}
+                            disabled={isDecided}
+                            aria-label="Approved minutes"
+                          />
+                        </div>
+                        <span className="bezent-card__desc">minutes</span>
+                      </Inline>
                       <span className="bezent-form-helper-text">
-                        Hours will be sent to payroll at{' '}
-                        {getDayTypeMultiplier(mapDayType(reviewItem.dayType)).toFixed(1)}x.
+                        Enter fewer hours to approve a reduced amount.
                       </span>
                     </Stack>
-                  </label>
+                  </Card>
 
-                  <label className="bezent-radio-label">
-                    <input
-                      type="radio"
-                      name="overtime-settlement"
-                      value="comp_off"
-                      checked={reviewSettlement === 'comp_off'}
-                      onChange={() => setReviewSettlement('comp_off')}
-                    />
-                    <Stack gap="none">
-                      <span className="bezent-table-primary-text">Convert to Comp-Off</span>
-                      <span className="bezent-form-helper-text">
-                        Hours will be added to the employee’s comp-off balance.
-                      </span>
+                  {/* Section 3: Settlement */}
+                  <Card variant="flat">
+                    <Stack gap="xs">
+                      <span className="bezent-form-label">Settlement</span>
+                      <Stack gap="sm">
+                        <label className="bezent-radio-label">
+                          <input
+                            type="radio"
+                            name="overtime-settlement"
+                            value="payable"
+                            checked={reviewSettlement === 'payable'}
+                            onChange={() => setReviewSettlement('payable')}
+                            disabled={isDecided}
+                          />
+                          <Stack gap="none">
+                            <span className="bezent-table-primary-text">Pay in Payroll</span>
+                            <span className="bezent-form-helper-text">
+                              Hours will be sent to payroll at{' '}
+                              {getDayTypeMultiplier(mapDayType(reviewItem.dayType)).toFixed(1)}x.
+                            </span>
+                          </Stack>
+                        </label>
+
+                        <label className="bezent-radio-label">
+                          <input
+                            type="radio"
+                            name="overtime-settlement"
+                            value="comp_off"
+                            checked={reviewSettlement === 'comp_off'}
+                            onChange={() => setReviewSettlement('comp_off')}
+                            disabled={isDecided}
+                          />
+                          <Stack gap="none">
+                            <span className="bezent-table-primary-text">Convert to Comp-Off</span>
+                            <span className="bezent-form-helper-text">
+                              Hours will be added to the employee’s comp-off balance.
+                            </span>
+                          </Stack>
+                        </label>
+                      </Stack>
                     </Stack>
-                  </label>
-                </Stack>
-              </Stack>
-            </Card>
+                  </Card>
 
-            {/* Comment Field */}
-            <Stack gap="xs">
-              <label className="bezent-form-label" htmlFor="review-comment">
-                Comment
-              </label>
-              <textarea
-                id="review-comment"
-                className="bezent-textarea"
-                rows={3}
-                placeholder="Required when rejecting or approving reduced hours..."
-                value={reviewComment}
-                onChange={(e) => setReviewComment(e.target.value)}
-              />
-            </Stack>
+                  {/* Comment Field */}
+                  <Stack gap="xs">
+                    <label className="bezent-form-label" htmlFor="review-comment">
+                      Comment
+                    </label>
+                    <textarea
+                      id="review-comment"
+                      className="bezent-textarea"
+                      rows={3}
+                      placeholder="Required when rejecting or approving reduced hours..."
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      disabled={isDecided}
+                    />
+                  </Stack>
 
-            {/* Buttons (Spec Section 8) */}
-            <Inline gap="sm" justify="end">
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => setReviewModalOpen(false)}
-                disabled={reviewSubmitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="md"
-                onClick={() => handleSaveDecision('rejected')}
-                loading={reviewSubmitting}
-                disabled={reviewSubmitting || isLockedMonth}
-              >
-                Reject
-              </Button>
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => handleSaveDecision('approved')}
-                loading={reviewSubmitting}
-                disabled={reviewSubmitting || isLockedMonth}
-              >
-                Approve
-              </Button>
-            </Inline>
+                  {/* Buttons (Spec Section 8) */}
+                  <Inline gap="sm" justify="end">
+                    <Button
+                      variant="outline"
+                      size="md"
+                      onClick={() => setReviewModalOpen(false)}
+                      disabled={reviewSubmitting}
+                    >
+                      {isDecided ? 'Close' : 'Cancel'}
+                    </Button>
+                    {!isDecided && (
+                      <>
+                        <Button
+                          variant="danger"
+                          size="md"
+                          onClick={() => handleSaveDecision('rejected')}
+                          loading={reviewSubmitting}
+                          disabled={reviewSubmitting || isLockedMonth}
+                        >
+                          Reject
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="md"
+                          onClick={() => handleSaveDecision('approved')}
+                          loading={reviewSubmitting}
+                          disabled={reviewSubmitting || isLockedMonth}
+                        >
+                          Approve
+                        </Button>
+                      </>
+                    )}
+                  </Inline>
+                </>
+              );
+            })()}
           </Stack>
         </Modal>
       )}

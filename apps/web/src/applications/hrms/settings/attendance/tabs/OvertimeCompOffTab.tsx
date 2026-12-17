@@ -57,9 +57,18 @@ export function OvertimeCompOffTab() {
     'payable',
   );
   const [otSubmissionWindowDays, setOtSubmissionWindowDays] = useState(14);
+  const [otRegularWorkday, setOtRegularWorkday] = useState(true);
+  const [otWeeklyOff, setOtWeeklyOff] = useState(true);
+  const [otHoliday, setOtHoliday] = useState(true);
+  const [otRegularMultiplier, setOtRegularMultiplier] = useState('1.5');
+  const [otWeeklyOffMultiplier, setOtWeeklyOffMultiplier] = useState('2.0');
+  const [otHolidayMultiplier, setOtHolidayMultiplier] = useState('2.0');
+  const [otStatutoryRulesRaw, setOtStatutoryRulesRaw] = useState<Record<string, unknown>>({});
+  const [otEffectiveFrom, setOtEffectiveFrom] = useState<string>('2026-01-01');
 
   // Comp-Off Policy State
   const [coPolicyId, setCoPolicyId] = useState<string | null>(null);
+  const [coEffectiveFrom, setCoEffectiveFrom] = useState<string>('2026-01-01');
   const [coEnabled, setCoEnabled] = useState(true);
   const [coPolicyName, setCoPolicyName] = useState('Standard Compensatory Off Policy');
   const [coMinMinutes, setCoMinMinutes] = useState(240);
@@ -94,6 +103,15 @@ export function OvertimeCompOffTab() {
           setOtAllowCompOff(Boolean(primary.allowCompOff));
           setOtSettlementPreference(primary.defaultSettlementPreference || 'payable');
           setOtSubmissionWindowDays(primary.submissionWindowDays || 14);
+          setOtRegularWorkday(primary.workdayEligibility?.regularWorkday ?? true);
+          setOtWeeklyOff(primary.workdayEligibility?.weeklyOff ?? true);
+          setOtHoliday(primary.workdayEligibility?.holiday ?? true);
+          const sr = (primary.statutoryRules ?? {}) as Record<string, unknown>;
+          setOtStatutoryRulesRaw(sr);
+          setOtRegularMultiplier(String(sr.regularMultiplier ?? '1.5'));
+          setOtWeeklyOffMultiplier(String(sr.weeklyOffMultiplier ?? '2.0'));
+          setOtHolidayMultiplier(String(sr.holidayMultiplier ?? '2.0'));
+          if (primary.effectiveFrom) setOtEffectiveFrom(primary.effectiveFrom);
         }
       }
 
@@ -115,6 +133,7 @@ export function OvertimeCompOffTab() {
             setCoWeeklyOff(Boolean(primaryCo.eligibleWorkdayScenarios.weeklyOff));
             setCoHoliday(Boolean(primaryCo.eligibleWorkdayScenarios.holiday));
           }
+          if (primaryCo.effectiveFrom) setCoEffectiveFrom(primaryCo.effectiveFrom);
         }
       }
     } catch (err: unknown) {
@@ -129,8 +148,61 @@ export function OvertimeCompOffTab() {
   }, [loadSettings]);
 
   const handleSave = async () => {
-    setSaving(true);
     setError(null);
+
+    if (!otPolicyName.trim()) {
+      setError('Overtime policy display name is required.');
+      return;
+    }
+    if (!coPolicyName.trim()) {
+      setError('Comp-Off policy display name is required.');
+      return;
+    }
+
+    const dailyCap = parseFloat(otDailyCapHours);
+    const weeklyCap = parseFloat(otWeeklyCapHours);
+    const monthlyCap = parseFloat(otMonthlyCapHours);
+    if (
+      !otDailyCapHours.trim() ||
+      Number.isNaN(dailyCap) ||
+      dailyCap < 0 ||
+      !otWeeklyCapHours.trim() ||
+      Number.isNaN(weeklyCap) ||
+      weeklyCap < 0 ||
+      !otMonthlyCapHours.trim() ||
+      Number.isNaN(monthlyCap) ||
+      monthlyCap < 0
+    ) {
+      setError('Overtime max cap hours cannot be negative.');
+      return;
+    }
+
+    const regMult = parseFloat(otRegularMultiplier);
+    const weekMult = parseFloat(otWeeklyOffMultiplier);
+    const holMult = parseFloat(otHolidayMultiplier);
+    for (const [val, label] of [
+      [regMult, 'Regular day rate multiplier'],
+      [weekMult, 'Weekly off rate multiplier'],
+      [holMult, 'Public holiday rate multiplier'],
+    ] as const) {
+      if (Number.isNaN(val) || val < 1 || val > 5) {
+        setError(`${label} must be between 1 and 5.`);
+        return;
+      }
+    }
+
+    const halfHours = parseFloat(coHalfDayHours);
+    const fullHours = parseFloat(coFullDayHours);
+    if (Number.isNaN(halfHours) || halfHours <= 0) {
+      setError('Comp-Off half-day threshold hours must be greater than 0.');
+      return;
+    }
+    if (Number.isNaN(fullHours) || fullHours <= halfHours) {
+      setError('Comp-Off full-day threshold hours must be greater than half-day threshold hours.');
+      return;
+    }
+
+    setSaving(true);
 
     try {
       // 1. Save Overtime Policy
@@ -147,7 +219,18 @@ export function OvertimeCompOffTab() {
         allowCompOff: otAllowCompOff,
         defaultSettlementPreference: otSettlementPreference,
         submissionWindowDays: Number(otSubmissionWindowDays) || 14,
-        effectiveFrom: new Date().toISOString().slice(0, 10),
+        workdayEligibility: {
+          regularWorkday: otRegularWorkday,
+          weeklyOff: otWeeklyOff,
+          holiday: otHoliday,
+        },
+        statutoryRules: {
+          ...otStatutoryRulesRaw,
+          regularMultiplier: parseFloat(otRegularMultiplier) || 1.5,
+          weeklyOffMultiplier: parseFloat(otWeeklyOffMultiplier) || 2.0,
+          holidayMultiplier: parseFloat(otHolidayMultiplier) || 2.0,
+        },
+        effectiveFrom: otPolicyId ? otEffectiveFrom : new Date().toISOString().slice(0, 10),
       };
 
       if (otPolicyId) {
@@ -172,7 +255,7 @@ export function OvertimeCompOffTab() {
           holiday: coHoliday,
           approvedExtraWork: coAllowOtConversion,
         },
-        effectiveFrom: new Date().toISOString().slice(0, 10),
+        effectiveFrom: coPolicyId ? coEffectiveFrom : new Date().toISOString().slice(0, 10),
       };
 
       if (coPolicyId) {
@@ -254,6 +337,7 @@ export function OvertimeCompOffTab() {
               value={otPolicyName}
               onChange={(e) => setOtPolicyName(e.target.value)}
               placeholder="e.g. Standard Corporate Overtime Policy"
+              aria-label="Overtime Policy Display Name"
             />
           </SettingsRow>
 
@@ -265,6 +349,7 @@ export function OvertimeCompOffTab() {
             <Select
               value={String(otMinMinutes)}
               onChange={(e) => setOtMinMinutes(Number(e.target.value))}
+              aria-label="Minimum Qualifying Extra Minutes"
               options={[
                 { value: '15', label: '15 Minutes' },
                 { value: '30', label: '30 Minutes (Recommended)' },
@@ -282,6 +367,7 @@ export function OvertimeCompOffTab() {
             <Select
               value={otRoundingRule}
               onChange={(e) => setOtRoundingRule(e.target.value)}
+              aria-label="Overtime Rounding Rule"
               options={[
                 { value: 'exact', label: 'Exact (No Rounding)' },
                 { value: 'round_down_15', label: 'Round Down to 15 Mins' },
@@ -300,6 +386,7 @@ export function OvertimeCompOffTab() {
                 value={otDailyCapHours}
                 onChange={(e) => setOtDailyCapHours(e.target.value)}
                 placeholder="4.00"
+                aria-label="Daily Max Cap (Hours)"
               />
             </div>
             <div>
@@ -309,6 +396,7 @@ export function OvertimeCompOffTab() {
                 value={otWeeklyCapHours}
                 onChange={(e) => setOtWeeklyCapHours(e.target.value)}
                 placeholder="12.00"
+                aria-label="Weekly Max Cap (Hours)"
               />
             </div>
             <div>
@@ -318,6 +406,74 @@ export function OvertimeCompOffTab() {
                 value={otMonthlyCapHours}
                 onChange={(e) => setOtMonthlyCapHours(e.target.value)}
                 placeholder="40.00"
+                aria-label="Monthly Max Cap (Hours)"
+              />
+            </div>
+          </Grid>
+
+          <Divider />
+
+          <SettingsRow
+            label="Eligible Workday Scenarios (Overtime)"
+            description="Select which day types qualify for overtime calculation and claims."
+          >
+            <Stack gap="sm">
+              <Switch
+                checked={otRegularWorkday}
+                onChange={(e) => setOtRegularWorkday(e.target.checked)}
+                label="Regular Workday (Extra hours beyond shift)"
+              />
+              <Switch
+                checked={otWeeklyOff}
+                onChange={(e) => setOtWeeklyOff(e.target.checked)}
+                label="Weekly Off (Weekend)"
+              />
+              <Switch
+                checked={otHoliday}
+                onChange={(e) => setOtHoliday(e.target.checked)}
+                label="Public Holiday"
+              />
+            </Stack>
+          </SettingsRow>
+
+          <Grid columns={3} gap="md">
+            <div>
+              <span className="bezent-label">Regular Day Rate Multiplier (x)</span>
+              <Input
+                type="number"
+                step="0.25"
+                min={1}
+                max={5}
+                value={otRegularMultiplier}
+                onChange={(e) => setOtRegularMultiplier(e.target.value)}
+                aria-label="Regular Day Rate Multiplier"
+                placeholder="1.5"
+              />
+            </div>
+            <div>
+              <span className="bezent-label">Weekly Off Rate Multiplier (x)</span>
+              <Input
+                type="number"
+                step="0.25"
+                min={1}
+                max={5}
+                value={otWeeklyOffMultiplier}
+                onChange={(e) => setOtWeeklyOffMultiplier(e.target.value)}
+                aria-label="Weekly Off Rate Multiplier"
+                placeholder="2.0"
+              />
+            </div>
+            <div>
+              <span className="bezent-label">Public Holiday Rate Multiplier (x)</span>
+              <Input
+                type="number"
+                step="0.25"
+                min={1}
+                max={5}
+                value={otHolidayMultiplier}
+                onChange={(e) => setOtHolidayMultiplier(e.target.value)}
+                aria-label="Public Holiday Rate Multiplier"
+                placeholder="2.0"
               />
             </div>
           </Grid>
@@ -342,6 +498,7 @@ export function OvertimeCompOffTab() {
             <Select
               value={String(otSubmissionWindowDays)}
               onChange={(e) => setOtSubmissionWindowDays(Number(e.target.value))}
+              aria-label="Claim Submission Window (Days)"
               options={[
                 { value: '7', label: '7 Days' },
                 { value: '14', label: '14 Days (Default)' },
@@ -358,6 +515,7 @@ export function OvertimeCompOffTab() {
             <Select
               value={otSettlementPreference}
               onChange={(e) => setOtSettlementPreference(e.target.value as 'payable' | 'comp_off')}
+              aria-label="Default Settlement Mode"
               options={[
                 { value: 'payable', label: 'Payable Overtime (Disbursed in Payroll)' },
                 { value: 'comp_off', label: 'Convert to Comp-Off Credit (Leave Balance)' },
@@ -405,6 +563,7 @@ export function OvertimeCompOffTab() {
               value={coPolicyName}
               onChange={(e) => setCoPolicyName(e.target.value)}
               placeholder="e.g. Standard Compensatory Off Policy"
+              aria-label="Comp-Off Policy Display Name"
             />
           </SettingsRow>
 
@@ -416,6 +575,7 @@ export function OvertimeCompOffTab() {
                 value={coHalfDayHours}
                 onChange={(e) => setCoHalfDayHours(e.target.value)}
                 placeholder="4.00"
+                aria-label="Half-Day Credit Threshold (Hours)"
               />
               <span className="bezent-text-hint">Minimum work hours to earn 0.5 Comp-Off day</span>
             </div>
@@ -426,6 +586,7 @@ export function OvertimeCompOffTab() {
                 value={coFullDayHours}
                 onChange={(e) => setCoFullDayHours(e.target.value)}
                 placeholder="8.00"
+                aria-label="Full-Day Credit Threshold (Hours)"
               />
               <span className="bezent-text-hint">Minimum work hours to earn 1.0 Comp-Off day</span>
             </div>
@@ -439,6 +600,7 @@ export function OvertimeCompOffTab() {
             <Select
               value={String(coValidityDays)}
               onChange={(e) => setCoValidityDays(Number(e.target.value))}
+              aria-label="Comp-Off Validity (Expiration Days)"
               options={[
                 { value: '30', label: '30 Days (1 Month)' },
                 { value: '60', label: '60 Days (2 Months - Recommended)' },
@@ -458,6 +620,7 @@ export function OvertimeCompOffTab() {
               value={coMaxMonthlyDays}
               onChange={(e) => setCoMaxMonthlyDays(e.target.value)}
               placeholder="2.00"
+              aria-label="Max Earning Limit Per Month (Days)"
             />
           </SettingsRow>
 

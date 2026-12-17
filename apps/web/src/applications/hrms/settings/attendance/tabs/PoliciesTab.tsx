@@ -31,6 +31,7 @@ import {
   updateAttendancePolicyV1,
   publishAttendancePolicy,
   rollbackAttendancePolicyVersion,
+  deleteAttendancePolicy,
 } from '../../../attendance/api/attendanceApi';
 import { fetchDepartments } from '../../../api/organizationMastersApi';
 import { fetchEmployees } from '../../../employees/api/employeesApi';
@@ -49,7 +50,11 @@ import type {
 import { SettingsRow } from '../components/SettingsRow';
 import { useToast } from '../../../../../platform/toast';
 
-export function PoliciesTab() {
+export interface PoliciesTabProps {
+  onNavigateTab?: (tab: 'shifts') => void;
+}
+
+export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -215,6 +220,8 @@ export function PoliciesTab() {
   const [publishEffectiveDate, setPublishEffectiveDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
+  // Delete Draft Override Modal
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   // Toggle Accordion section
   const toggleSection = (section: string) => {
@@ -267,8 +274,9 @@ export function PoliciesTab() {
         return p.scope === selectedScope && p.scopeId === selectedScopeId;
       });
 
-      // Populate form state from resolution or company policy
-      const pol = resolution.policy;
+      // Populate form state from the exact scope policy (including drafts) when present,
+      // falling back to the effective resolved policy for inheritance previews.
+      const pol = exactScopePolicy ?? resolution.policy;
       if (exactScopePolicy) {
         setActivePolicyId(exactScopePolicy.id);
         setPolicyName(exactScopePolicy.policyName);
@@ -376,7 +384,12 @@ export function PoliciesTab() {
         setPenaltyEnabled(pol.penaltyRules.enabled ?? true);
         setLateMarksThreshold(pol.penaltyRules.lateMarksThreshold ?? 3);
         setPenaltyUnit(pol.penaltyRules.penaltyUnit || 'half_day');
-        setPenaltyPeriod(pol.penaltyRules.period || 'calendar_month');
+        const rawPeriod = pol.penaltyRules.period as string | undefined;
+        setPenaltyPeriod(
+          !rawPeriod || rawPeriod === 'monthly'
+            ? 'calendar_month'
+            : (rawPeriod as PenaltyRulesConfig['period']),
+        );
         setPenaltyIsRepeating(pol.penaltyRules.isRepeating ?? true);
         setMaxPenaltyUnits(
           pol.penaltyRules.maxPenaltyUnits != null
@@ -602,6 +615,10 @@ export function PoliciesTab() {
 
   // Handle Save Draft
   const handleSaveDraft = async () => {
+    if (!policyName.trim()) {
+      setError('Policy name is required.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -697,6 +714,24 @@ export function PoliciesTab() {
     }
   };
 
+  const handleDeleteDraft = async () => {
+    if (!activePolicyId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteAttendancePolicy(activePolicyId);
+      setIsDeleteModalOpen(false);
+      toast.success(`Draft override policy "${policyName}" deleted.`);
+      setSelectedScope('company');
+      setSelectedScopeId('');
+      await loadData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to delete draft policy');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // Helper for provenance badge
   const renderProvenanceBadge = (fieldKey: string) => {
     const prov = effectiveResolution?.provenance?.[fieldKey];
@@ -741,6 +776,16 @@ export function PoliciesTab() {
               <span className="bezent-text-hint">Effective: {effectiveFrom}</span>
             </Inline>
             <Inline gap="sm" align="center">
+              {activePolicyId && status === 'draft' && selectedScope !== 'company' && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={saving}
+                  onClick={() => setIsDeleteModalOpen(true)}
+                >
+                  Delete Draft
+                </Button>
+              )}
               <Button variant="outline" size="sm" disabled={saving} onClick={handleSaveDraft}>
                 Save Draft
               </Button>
@@ -760,6 +805,20 @@ export function PoliciesTab() {
         </CardHeader>
 
         <Stack gap="md">
+          <Alert variant="info">
+            <Inline justify="between" align="center" gap="md">
+              <span>
+                <strong>Workweek &amp; Holiday Rules:</strong> Working days (Mon–Sun) are configured
+                per shift template under <strong>Shifts &amp; Rosters</strong>. Public holiday
+                calendars are managed under <strong>Settings → Leave / Holiday Calendar</strong>.
+              </span>
+              {onNavigateTab && (
+                <Button variant="outline" size="sm" onClick={() => onNavigateTab('shifts')}>
+                  Open Shifts Tab
+                </Button>
+              )}
+            </Inline>
+          </Alert>
           <Grid columns={3} gap="md">
             <div>
               <label className="bezent-label">Effective Scope</label>
@@ -2125,6 +2184,40 @@ export function PoliciesTab() {
           </Stack>
         )}
       </Card>
+
+      {/* ─────────────────────────────────────────────────────────────
+          DELETE DRAFT OVERRIDE MODAL
+      ───────────────────────────────────────────────────────────── */}
+      {isDeleteModalOpen && (
+        <Modal
+          isOpen={isDeleteModalOpen}
+          onClose={() => setIsDeleteModalOpen(false)}
+          title="Delete Draft Override Policy"
+          size="md"
+          footer={
+            <Inline justify="end" gap="sm">
+              <Button
+                variant="outline"
+                onClick={() => setIsDeleteModalOpen(false)}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={handleDeleteDraft} disabled={saving}>
+                {saving ? 'Deleting...' : 'Delete Draft'}
+              </Button>
+            </Inline>
+          }
+        >
+          <Stack gap="md">
+            <Alert variant="warning">
+              This will permanently remove the draft override policy <strong>{policyName}</strong>.
+              Employees and departments in this scope will continue inheriting from the effective
+              parent policy.
+            </Alert>
+          </Stack>
+        </Modal>
+      )}
 
       {/* ─────────────────────────────────────────────────────────────
           REVIEW & PUBLISH MODAL

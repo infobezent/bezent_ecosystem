@@ -1,4 +1,4 @@
-import type { JobOffer } from '../types/offer';
+import type { JobOffer } from '../../types/offer';
 
 export const INITIAL_OFFERS: JobOffer[] = [
   {

@@ -194,7 +194,7 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
 
         <Toolbar
           left={
-            <Inline gap="sm" align="center" wrap={false}>
+            <Inline gap="sm" align="center" wrap>
               {canSeeAll && (
                 <Tabs
                   variant="pills"
@@ -221,7 +221,7 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
             </Inline>
           }
           right={
-            <Inline gap="sm" align="center" wrap={false}>
+            <Inline gap="sm" align="center" wrap>
               <Button
                 variant="primary"
                 size="md"

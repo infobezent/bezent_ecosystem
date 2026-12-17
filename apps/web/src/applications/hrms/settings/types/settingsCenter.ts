@@ -11,7 +11,8 @@ export type SettingsModuleId =
   | 'employees'
   | 'hr-settings'
   | 'milestones'
-  | 'templates';
+  | 'templates'
+  | 'ai';
 
 export interface SettingsModuleCard {
   id: SettingsModuleId;
@@ -88,6 +89,14 @@ export const SETTINGS_MODULE_CARDS: SettingsModuleCard[] = [
     description:
       'Configure employee forms, automated email notifications, and official company letter formats.',
     icon: 'documents',
+  },
+  {
+    id: 'ai',
+    name: 'AI Settings',
+    tagline: 'LLM & Privacy',
+    description:
+      'Configure company AI assistant, Gemini ATS mode, strict local-only privacy, and smart import.',
+    icon: 'sparkles',
   },
 ];
 

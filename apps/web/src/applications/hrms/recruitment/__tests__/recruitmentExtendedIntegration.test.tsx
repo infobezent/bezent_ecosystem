@@ -5,6 +5,7 @@ import {
   createOffer,
   approveOffer,
   sendOffer,
+  submitOfferForApproval,
   acceptOffer,
   declineOffer,
   fetchAssessments,
@@ -138,6 +139,14 @@ describe('Recruitment Extended Frontend Integration', () => {
     authorizedFetchSpy.mockImplementation(mockApiResponse({ ...backendOffer, status: 'approved' }));
     const approved = await approveOffer('off-2', 'approved', 'Approved');
     expect(approved.status).toBe('approved');
+
+    authorizedFetchSpy.mockImplementation(
+      mockApiResponse({ ...backendOffer, status: 'pending_approval' }),
+    );
+    expect((await submitOfferForApproval('off-2')).status).toBe('pending_approval');
+    const submitCall = authorizedFetchSpy.mock.calls.at(-1);
+    expect(String(submitCall?.[0])).toMatch(/\/hrms\/recruitment\/offers\/off-2\/submit$/);
+    expect((submitCall?.[1] as RequestInit).method).toBe('POST');
 
     authorizedFetchSpy.mockImplementation(mockApiResponse({ ...backendOffer, status: 'sent' }));
     expect((await sendOffer('off-2')).status).toBe('sent');

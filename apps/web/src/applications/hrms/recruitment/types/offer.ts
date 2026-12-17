@@ -35,6 +35,8 @@ export interface JobOffer {
   id: string;
   offerNumber: string;
   candidateId: string;
+  /** The application the offer hires on acceptance. */
+  applicationId?: string;
   candidateName: string;
   candidateEmail: string;
   candidateNumber: string;

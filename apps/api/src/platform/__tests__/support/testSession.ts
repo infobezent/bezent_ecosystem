@@ -21,6 +21,52 @@ export async function hrmsTestHeaders(
   companyId = 'comp_demo_01',
   tenantId = 'tenant_demo_01',
 ): Promise<Record<string, string>> {
+  await grantHrRole(
+    { userId: HRMS_TEST_USER_ID, email: HRMS_TEST_EMAIL, lastName: 'Test Operator', tag: 'hrmsop' },
+    companyId,
+    tenantId,
+  );
+
+  hrmsToken ??= (await signInForTest(HRMS_TEST_EMAIL)).token;
+  // Lower-case keys so a per-request `.set('x-company-id', …)` overrides cleanly.
+  return { authorization: `Bearer ${hrmsToken}`, 'x-company-id': companyId };
+}
+
+const extraHrTokens = new Map<string, string>();
+
+/**
+ * TEST FIXTURE ONLY. Headers for an additional HR user identified by `key`
+ * (for example a second offer approver), so suites can exercise rules that
+ * depend on who acts, such as separation of duties. Same role and company
+ * setup as {@link hrmsTestHeaders}.
+ */
+export async function hrmsTestHeadersForUser(
+  key: string,
+  companyId = 'comp_demo_01',
+  tenantId = 'tenant_demo_01',
+): Promise<Record<string, string>> {
+  const safeKey = key.replace(/[^a-z0-9_]/gi, '').toLowerCase();
+  const userId = `usr_hrms_test_${safeKey}`.slice(0, 64);
+  const email = `hrms.test.${safeKey}@bezent-test.example`;
+  await grantHrRole(
+    { userId, email, lastName: safeKey, tag: `hrx${safeKey}` },
+    companyId,
+    tenantId,
+  );
+
+  let token = extraHrTokens.get(userId);
+  if (!token) {
+    token = (await signInForTest(email)).token;
+    extraHrTokens.set(userId, token);
+  }
+  return { authorization: `Bearer ${token}`, 'x-company-id': companyId };
+}
+
+async function grantHrRole(
+  user: { userId: string; email: string; lastName: string; tag: string },
+  companyId: string,
+  tenantId: string,
+): Promise<void> {
   const db = getDb();
   // The seeded demo company is never created here (the seed owns it); only a
   // suite's synthetic companies are created on demand.
@@ -42,18 +88,18 @@ export async function hrmsTestHeaders(
 
   const unused = hashPassword('not-used-by-otp');
   await db.insert(users).ignore().values({
-    id: HRMS_TEST_USER_ID,
-    email: HRMS_TEST_EMAIL,
+    id: user.userId,
+    email: user.email,
     passwordHash: unused.hash,
     salt: unused.salt,
     firstName: 'HRMS',
-    lastName: 'Test Operator',
+    lastName: user.lastName,
   });
   await db
     .insert(memberships)
     .values({
-      id: `mem_hrmsop_${companyId}`.slice(0, 64),
-      userId: HRMS_TEST_USER_ID,
+      id: `mem_${user.tag}_${companyId}`.slice(0, 64),
+      userId: user.userId,
       tenantId,
       companyId,
       role: 'hr_manager',
@@ -63,18 +109,14 @@ export async function hrmsTestHeaders(
   await db
     .insert(roleAssignments)
     .values({
-      id: `ra_hrmsop_${companyId}`.slice(0, 64),
-      userId: HRMS_TEST_USER_ID,
+      id: `ra_${user.tag}_${companyId}`.slice(0, 64),
+      userId: user.userId,
       roleId: 'role_sys_hr_manager',
       tenantId,
       companyId,
       status: 'active',
     })
     .onDuplicateKeyUpdate({ set: { status: 'active' } });
-
-  hrmsToken ??= (await signInForTest(HRMS_TEST_EMAIL)).token;
-  // Lower-case keys so a per-request `.set('x-company-id', …)` overrides cleanly.
-  return { authorization: `Bearer ${hrmsToken}`, 'x-company-id': companyId };
 }
 
 /**

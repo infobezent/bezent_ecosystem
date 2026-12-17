@@ -42,6 +42,12 @@ recruitmentRouter.post(
   controller.closeRequisition,
 );
 
+recruitmentRouter.post(
+  '/hrms/recruitment/requisitions/:id/approval',
+  requirePermission('hrms.recruitment.requisitions_approve'),
+  controller.decideRequisitionApproval,
+);
+
 // -----------------------------------------------------------------------------
 // Job Postings
 // -----------------------------------------------------------------------------
@@ -84,6 +90,60 @@ recruitmentRouter.post(
   controller.createCandidate,
 );
 
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/intake',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.submitCandidateIntake,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/bulk-item',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.submitBulkResumeItem,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/parse/retry',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.retryCandidateParse,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/erase',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.eraseCandidateData,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/legal-hold',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.setCandidateLegalHold,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/retention/sweep',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.runRetentionSweep,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/resumes/upload',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.stageResumeUpload,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/resumes/download',
+  requirePermission('hrms.recruitment.candidates_view'),
+  controller.downloadSignedResume,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/ats-health',
+  requirePermission('hrms.recruitment.candidates_view'),
+  controller.getAtsHealth,
+);
+
 recruitmentRouter.get(
   '/hrms/recruitment/candidates',
   requirePermission('hrms.recruitment.candidates_view'),
@@ -94,6 +154,18 @@ recruitmentRouter.get(
   '/hrms/recruitment/candidates/:id',
   requirePermission('hrms.recruitment.candidates_view'),
   controller.getCandidateById,
+);
+
+recruitmentRouter.get(
+  '/hrms/recruitment/candidates/:id/resume',
+  requirePermission('hrms.recruitment.candidates_view'),
+  controller.getCandidateResumeLinks,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/candidates/:id/resume/scan',
+  requirePermission('hrms.recruitment.candidates_manage'),
+  controller.scanCandidateResume,
 );
 
 recruitmentRouter.patch(
@@ -267,10 +339,17 @@ recruitmentRouter.post(
   extendedController.createOffer,
 );
 
+// Approving an offer is a separate grant from managing applications (separation of duties).
 recruitmentRouter.post(
   '/hrms/recruitment/offers/:id/approve',
-  requirePermission('hrms.recruitment.applications_manage'),
+  requirePermission('hrms.recruitment.offers_approve'),
   extendedController.approveOffer,
+);
+
+recruitmentRouter.post(
+  '/hrms/recruitment/offers/:id/submit',
+  requirePermission('hrms.recruitment.applications_manage'),
+  extendedController.submitOffer,
 );
 
 recruitmentRouter.post(
@@ -389,12 +468,12 @@ recruitmentRouter.get(
 
 recruitmentRouter.put(
   '/hrms/recruitment/settings',
-  requirePermission('hrms.recruitment.requisitions_manage'),
+  requirePermission('hrms.recruitment.settings_manage'),
   extendedController.updateSettings,
 );
 
 recruitmentRouter.patch(
   '/hrms/recruitment/stages/:id',
-  requirePermission('hrms.recruitment.requisitions_manage'),
+  requirePermission('hrms.recruitment.settings_manage'),
   extendedController.updateStage,
 );

@@ -32,6 +32,7 @@ export interface OffersTableProps {
   onSelectOffer: (offer: JobOffer) => void;
   onApproveOffer?: (offer: JobOffer) => void;
   onSendOffer?: (offer: JobOffer) => void;
+  onResubmitOffer?: (offer: JobOffer) => void;
   onInitiateHandoff?: (offer: JobOffer) => void;
 }
 
@@ -118,6 +119,7 @@ export function OffersTable({
   onSelectOffer,
   onApproveOffer,
   onSendOffer,
+  onResubmitOffer,
   onInitiateHandoff,
 }: OffersTableProps) {
   const [sortField, setSortField] = useState<OfferSortField>('offerNumber');
@@ -277,6 +279,19 @@ export function OffersTable({
                       }}
                     >
                       Review
+                    </Button>
+                  )}
+
+                  {offer.status === 'draft' && onResubmitOffer && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onResubmitOffer(offer);
+                      }}
+                    >
+                      Resubmit
                     </Button>
                   )}
 

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Card,
   Button,
@@ -26,6 +26,8 @@ interface AttendanceImportStepUploadProps {
   isValidating: boolean;
   error?: string | null;
   onCancel?: () => void;
+  nextTriggerRef?: React.MutableRefObject<(() => void) | null>;
+  onCanProceedChange?: (canProceed: boolean) => void;
 }
 
 /**
@@ -176,6 +178,8 @@ export const AttendanceImportStepUpload: React.FC<AttendanceImportStepUploadProp
   isValidating,
   error,
   onCancel,
+  nextTriggerRef,
+  onCanProceedChange,
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -260,6 +264,16 @@ export const AttendanceImportStepUpload: React.FC<AttendanceImportStepUploadProp
       reconcileAttendance,
     });
   };
+
+  useEffect(() => {
+    if (nextTriggerRef) {
+      nextTriggerRef.current = handleNext;
+    }
+  });
+
+  useEffect(() => {
+    onCanProceedChange?.(Boolean(selectedFile));
+  }, [selectedFile, onCanProceedChange]);
 
   const combinedError = error || localError;
 
@@ -432,31 +446,33 @@ export const AttendanceImportStepUpload: React.FC<AttendanceImportStepUploadProp
         </Stack>
       </Card>
 
-      {/* Fixed Bottom Action Bar (Zoho People Standard: Cancel on Left, Next on Right) */}
-      <Card variant="flat" padding="sm">
-        <Inline justify="between" align="center">
-          <Button variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
+      {/* Fallback Action Bar only when not hosted in Modal sticky footer */}
+      {!nextTriggerRef && (
+        <Card variant="flat" padding="sm">
+          <Inline justify="between" align="center">
+            <Button variant="outline" onClick={onCancel}>
+              Cancel
+            </Button>
 
-          <Button
-            variant="primary"
-            size="md"
-            shape="rounded"
-            disabled={!selectedFile || isValidating}
-            onClick={handleNext}
-          >
-            {isValidating ? (
-              <Inline gap="xs" align="center">
-                <BezentIcon name="loader" size={16} />
-                <span>Validating File...</span>
-              </Inline>
-            ) : (
-              'Next'
-            )}
-          </Button>
-        </Inline>
-      </Card>
+            <Button
+              variant="primary"
+              size="md"
+              shape="rounded"
+              disabled={!selectedFile || isValidating}
+              onClick={handleNext}
+            >
+              {isValidating ? (
+                <Inline gap="xs" align="center">
+                  <BezentIcon name="loader" size={16} />
+                  <span>Validating File...</span>
+                </Inline>
+              ) : (
+                'Next'
+              )}
+            </Button>
+          </Inline>
+        </Card>
+      )}
 
       {/* Template Reference Guidelines Modal */}
       <Modal

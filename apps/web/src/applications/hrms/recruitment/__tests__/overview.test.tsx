@@ -6,8 +6,8 @@ import { OverviewMetrics } from '../components/OverviewMetrics';
 import { ActiveJobsSpotlight } from '../components/ActiveJobsSpotlight';
 import { TodayInterviewsWidget } from '../components/TodayInterviewsWidget';
 import { RecentActivityWidget } from '../components/RecentActivityWidget';
-import { INITIAL_JOB_OPENINGS } from '../data/mockJobOpenings';
-import { INITIAL_INTERVIEWS } from '../data/mockInterviews';
+import { INITIAL_JOB_OPENINGS } from './fixtures/mockJobOpenings';
+import { INITIAL_INTERVIEWS } from './fixtures/mockInterviews';
 
 describe('HiringOverviewPage', () => {
   it('renders the Hiring Overview command center, KPIs, spotlight, and activity', () => {

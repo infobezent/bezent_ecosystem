@@ -555,6 +555,7 @@ export interface FreezePeriodGuardResult {
 export function evaluateFreezePeriodGuard(params: {
   visibleRows: MonthlySummaryRow[];
   rowDaysMap?: Record<string, MonthlySummaryDailyRecord[]>;
+  totalCount?: number;
   isPeriodFrozen: boolean;
   isFreezeReady: boolean;
   formattedMonth: string;
@@ -579,7 +580,13 @@ export function evaluateFreezePeriodGuard(params: {
   } else if (hasPendingDays) {
     const empWord = pendingEmployeesCount === 1 ? 'employee' : 'employees';
     const dayWord = totalPendingDaysCount === 1 ? 'pending day' : 'pending days';
-    tooltip = `Cannot freeze period: ${pendingEmployeesCount} ${empWord} in scope (${totalPendingDaysCount} ${dayWord}) still pending.`;
+    const scopeNote =
+      params.totalCount &&
+      params.totalCount > params.visibleRows.length &&
+      pendingEmployeesCount === params.visibleRows.length
+        ? `${pendingEmployeesCount}+ of ${params.totalCount}`
+        : `${pendingEmployeesCount}`;
+    tooltip = `Cannot freeze period: ${scopeNote} ${empWord} in scope (${totalPendingDaysCount} ${dayWord}) still pending.`;
   } else if (!params.isFreezeReady) {
     tooltip = 'All employees must be approved before freezing.';
   }

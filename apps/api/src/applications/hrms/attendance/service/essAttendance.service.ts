@@ -562,7 +562,15 @@ export class EssAttendanceService {
       (input.proposedCheckOut || input.checkOutTime || '').trim() || undefined;
 
     let requestType: RegularizationRequestType = 'incorrect_time';
-    if (input.requestType) {
+    if (input.requestType === 'punch_correction') {
+      if (proposedCheckIn && !proposedCheckOut) {
+        requestType = 'missing_in';
+      } else if (!proposedCheckIn && proposedCheckOut) {
+        requestType = 'missing_out';
+      } else {
+        requestType = 'incorrect_time';
+      }
+    } else if (input.requestType) {
       const validTypes: RegularizationRequestType[] = [
         'missing_in',
         'missing_out',

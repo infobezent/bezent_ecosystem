@@ -156,6 +156,32 @@ export class RecruitmentExtendedRepository {
     await dbOrTx.insert(recruitmentOffers).values(data);
   }
 
+  /**
+   * Compare-and-set transition: applies `patch` only while the offer is still in
+   * `expectedStatus`. Returns false when a concurrent request already moved it.
+   */
+  async updateOfferIfStatus(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    expectedStatus: RecruitmentOffer['status'],
+    patch: Partial<NewRecruitmentOffer>,
+    dbOrTx: DbExecutor = getDb(),
+  ): Promise<boolean> {
+    const [result] = (await dbOrTx
+      .update(recruitmentOffers)
+      .set(patch)
+      .where(
+        and(
+          eq(recruitmentOffers.tenantId, tenantId),
+          eq(recruitmentOffers.companyId, companyId),
+          eq(recruitmentOffers.id, id),
+          eq(recruitmentOffers.status, expectedStatus),
+        ),
+      )) as unknown as [{ affectedRows?: number }];
+    return Number(result?.affectedRows ?? 0) > 0;
+  }
+
   async updateOffer(
     tenantId: string,
     companyId: string,
@@ -423,6 +449,29 @@ export class RecruitmentExtendedRepository {
       );
   }
 
+  /** Any application (any status) for a candidate + requisition; unique per (candidate, requisition). */
+  async findApplicationForRequisition(
+    tenantId: string,
+    companyId: string,
+    candidateId: string,
+    requisitionId: string,
+    dbOrTx: DbExecutor = getDb(),
+  ) {
+    const rows = await dbOrTx
+      .select({ id: candidateApplications.id, status: candidateApplications.status })
+      .from(candidateApplications)
+      .where(
+        and(
+          eq(candidateApplications.tenantId, tenantId),
+          eq(candidateApplications.companyId, companyId),
+          eq(candidateApplications.candidateId, candidateId),
+          eq(candidateApplications.requisitionId, requisitionId),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
   async findActiveApplication(
     tenantId: string,
     companyId: string,
@@ -475,7 +524,10 @@ export class RecruitmentExtendedRepository {
           and(eq(jobRequisitions.tenantId, tenantId), eq(jobRequisitions.companyId, companyId)),
         )
         .orderBy(desc(jobRequisitions.createdAt)),
-      dbOrTx.select().from(candidates).where(eq(candidates.tenantId, tenantId)),
+      dbOrTx
+        .select()
+        .from(candidates)
+        .where(and(eq(candidates.tenantId, tenantId), eq(candidates.companyId, companyId))),
       dbOrTx
         .select()
         .from(candidateApplications)
@@ -616,7 +668,7 @@ export class RecruitmentExtendedRepository {
     tenantId: string,
     companyId: string,
     stageId: string,
-    patch: { name?: string; orderIndex?: number; colorToken?: string; isActive?: boolean },
+    patch: { name?: string; stageOrder?: number; badgeVariant?: string },
     dbOrTx: DbExecutor = getDb(),
   ): Promise<void> {
     await dbOrTx

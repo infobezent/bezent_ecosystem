@@ -5,7 +5,7 @@ import {
   Button,
   Card,
   Inline,
-  LoadingState,
+  Input,
   Page,
   PageHeader,
   SearchInput,
@@ -21,6 +21,7 @@ import { CandidateMetrics } from '../components/CandidateMetrics';
 import { CandidatesTable } from '../components/CandidatesTable';
 import { CandidateProfileDrawer } from '../components/CandidateProfileDrawer';
 import { AddCandidateModal } from '../components/AddCandidateModal';
+import { BulkResumeUploadModal } from '../components/BulkResumeUploadModal';
 import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchCandidates,
@@ -59,11 +60,16 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
   const [searchQuery, setSearchQuery] = useState('');
   const [jobFilter, setJobFilter] = useState<string>(urlJobId);
   const [experienceFilter, setExperienceFilter] = useState<string>('all');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [atsScoreFilter, setAtsScoreFilter] = useState<string>('all');
+  const [atsHealthFilter, setAtsHealthFilter] = useState<string>('all');
+  const [skillFilter, setSkillFilter] = useState<string>('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [showFilters, setShowFilters] = useState(false);
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
 
   const loadCandidatesData = useCallback(async () => {
     setIsLoading(true);
@@ -151,6 +157,51 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
         return false;
       }
 
+      // Source / Portal Filter
+      if (sourceFilter !== 'all' && cand.source !== sourceFilter) {
+        return false;
+      }
+
+      // ATS Advisory Score Filter
+      if (atsScoreFilter !== 'all') {
+        const score = cand.jdMatchScore;
+        if (atsScoreFilter === 'unscored' && typeof score === 'number') return false;
+        if (atsScoreFilter === 'high' && (typeof score !== 'number' || score < 75)) return false;
+        if (atsScoreFilter === 'medium' && (typeof score !== 'number' || score < 50 || score >= 75))
+          return false;
+        if (atsScoreFilter === 'low' && (typeof score !== 'number' || score >= 50)) return false;
+      }
+
+      // ATS Parse / Scan / Needs Review Health Filter
+      if (atsHealthFilter === 'needs_review' && !cand.needsReview) {
+        return false;
+      } else if (
+        atsHealthFilter === 'parse_failed' &&
+        cand.parseStatus !== 'failed' &&
+        cand.parseStatus !== 'failed_no_text'
+      ) {
+        return false;
+      } else if (
+        atsHealthFilter === 'scan_issue' &&
+        cand.scanStatus !== 'pending' &&
+        cand.scanStatus !== 'scan_failed' &&
+        cand.scanStatus !== 'infected'
+      ) {
+        return false;
+      }
+
+      // Skill Filter
+      if (skillFilter.trim()) {
+        const wanted = skillFilter
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean);
+        const candSkills = cand.skills.map((s) => s.toLowerCase());
+        if (wanted.length > 0 && !wanted.every((w) => candSkills.some((cs) => cs.includes(w)))) {
+          return false;
+        }
+      }
+
       // Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -175,7 +226,17 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
 
       return true;
     });
-  }, [candidates, stageFilter, jobFilter, experienceFilter, searchQuery]);
+  }, [
+    candidates,
+    stageFilter,
+    jobFilter,
+    experienceFilter,
+    sourceFilter,
+    atsScoreFilter,
+    atsHealthFilter,
+    skillFilter,
+    searchQuery,
+  ]);
 
   // Actions
   const handleSelectCandidate = (candidate: Candidate) => {
@@ -183,14 +244,21 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
     setIsProfileOpen(true);
   };
 
-  const handleStageChange = async (candidateId: string, newStage: CandidateStage) => {
+  const handleStageChange = async (
+    candidateId: string,
+    newStage: CandidateStage,
+    reason?: string,
+  ) => {
     const candidate = candidates.find((c) => c.id === candidateId);
     const appId = candidate?.applicationHistory?.[0]?.id;
+    if (!appId) {
+      // The stage lives on an application; without one nothing can be saved.
+      toast.danger('This candidate has no job application to move. Add them to a job first.');
+      return;
+    }
 
     try {
-      if (appId) {
-        await changeApplicationStage(appId, newStage);
-      }
+      await changeApplicationStage(appId, newStage, undefined, reason);
       setCandidates((prev) =>
         prev.map((c) => (c.id === candidateId ? { ...c, currentStage: newStage } : c)),
       );
@@ -352,12 +420,20 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
             </Inline>
           }
           right={
-            <Button variant="dark" size="md" onClick={() => setIsAddOpen(true)}>
-              <Inline align="center" gap="xs">
-                <BezentIcon name="add" size="action" />
-                <span>Add Candidate</span>
-              </Inline>
-            </Button>
+            <Inline gap="sm" align="center">
+              <Button variant="outline" size="md" onClick={() => setIsBulkOpen(true)}>
+                <Inline align="center" gap="xs">
+                  <BezentIcon name="documents" size="action" />
+                  <span>Bulk Upload</span>
+                </Inline>
+              </Button>
+              <Button variant="dark" size="md" onClick={() => setIsAddOpen(true)}>
+                <Inline align="center" gap="xs">
+                  <BezentIcon name="add" size="action" />
+                  <span>Add Candidate</span>
+                </Inline>
+              </Button>
+            </Inline>
           }
         />
 
@@ -392,21 +468,66 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
                   })),
                 ]}
               />
+
+              <Select
+                aria-label="Filter by source portal"
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Portals & Sources' },
+                  { value: 'linkedin', label: 'LinkedIn' },
+                  { value: 'naukri', label: 'Naukri.com' },
+                  { value: 'career_page', label: 'Career Portal' },
+                  { value: 'agency', label: 'Staffing Agency' },
+                  { value: 'referral', label: 'Employee Referral' },
+                  { value: 'campus', label: 'Campus Drive' },
+                  { value: 'direct', label: 'Direct Sourced' },
+                ]}
+              />
+
+              <Select
+                aria-label="Filter by ATS match score"
+                value={atsScoreFilter}
+                onChange={(e) => setAtsScoreFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All ATS Scores (Advisory)' },
+                  { value: 'high', label: '75%+ (Strong Match)' },
+                  { value: 'medium', label: '50%–74% (Moderate)' },
+                  { value: 'low', label: '<50% (Low Match)' },
+                  { value: 'unscored', label: 'Unscored' },
+                ]}
+              />
+
+              <Select
+                aria-label="Filter by ATS health status"
+                value={atsHealthFilter}
+                onChange={(e) => setAtsHealthFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All ATS Health' },
+                  { value: 'needs_review', label: 'Needs Review' },
+                  { value: 'parse_failed', label: 'Parse Failed / No Text' },
+                  { value: 'scan_issue', label: 'Scan Pending / Failed / Infected' },
+                ]}
+              />
+
+              <Input
+                aria-label="Filter by skills"
+                value={skillFilter}
+                onChange={(e) => setSkillFilter(e.target.value)}
+                placeholder="Skills (e.g. React, MySQL)"
+              />
             </Inline>
           </Card>
         )}
 
-        {/* 3. Table / Grid Area */}
-        {isLoading ? (
-          <LoadingState label="Loading candidates…" />
-        ) : (
-          <CandidatesTable
-            candidates={filteredCandidates}
-            onSelectCandidate={handleSelectCandidate}
-            onStageChange={handleStageChange}
-            viewMode={viewMode}
-          />
-        )}
+        {/* 3. Table / Grid Area (Zero-CLS TableSkeleton when loading) */}
+        <CandidatesTable
+          candidates={filteredCandidates}
+          onSelectCandidate={handleSelectCandidate}
+          onStageChange={handleStageChange}
+          viewMode={viewMode}
+          loading={isLoading}
+        />
       </Stack>
 
       {/* Candidate Profile Drawer */}
@@ -428,6 +549,14 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
         onAddCandidate={handleAddCandidate}
         jobs={jobs}
         existingCount={candidates.length}
+      />
+
+      {/* Bulk Resume Upload Modal */}
+      <BulkResumeUploadModal
+        isOpen={isBulkOpen}
+        onClose={() => setIsBulkOpen(false)}
+        jobs={jobs}
+        onBatchComplete={() => void loadCandidatesData()}
       />
     </Page>
   );

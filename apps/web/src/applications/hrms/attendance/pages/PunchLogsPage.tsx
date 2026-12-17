@@ -177,6 +177,14 @@ function extractSelfieThumbnail(punch: PunchLogItem): string | null {
   );
 }
 
+function formatWorkLocation(loc?: string | null): string {
+  if (!loc) return '—';
+  const lower = loc.toLowerCase();
+  if (lower === 'wfh') return 'WFH';
+  if (lower === 'office') return 'Office';
+  return loc.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function PunchLogsPage() {
   const toast = useToast();
   // ── 1. Page Header Date Range & Basis State ────────────────────────────────
@@ -809,7 +817,12 @@ export function PunchLogsPage() {
                   <TableHead>
                     <TableRow>
                       <TableHeaderCell className="bezent-table-col--select">
-                        <Checkbox disabled aria-label="Select all rows" />
+                        <Checkbox
+                          checked={false}
+                          onChange={() => {}}
+                          disabled
+                          aria-label="Select all rows"
+                        />
                       </TableHeaderCell>
                       <TableHeaderCell>Employee</TableHeaderCell>
                       <TableHeaderCell>Punch Time</TableHeaderCell>
@@ -968,7 +981,7 @@ export function PunchLogsPage() {
                           {/* 6. Location (Zone name or Outside zone / —) */}
                           <TableCell>
                             <span className="bezent-table-meta-title">
-                              {punch.workLocation || '—'}
+                              {formatWorkLocation(punch.workLocation)}
                             </span>
                           </TableCell>
 
@@ -1165,7 +1178,7 @@ export function PunchLogsPage() {
                         <>
                           <Inline justify="between">
                             <span className="bezent-card__desc">Zone:</span>
-                            <strong>{drawerDetail.workLocation}</strong>
+                            <strong>{formatWorkLocation(drawerDetail.workLocation)}</strong>
                           </Inline>
                           <Inline justify="between">
                             <span className="bezent-card__desc">Distance from zone:</span>
@@ -1280,7 +1293,7 @@ export function PunchLogsPage() {
                   </Inline>
                   <Inline justify="between">
                     <span className="bezent-card__desc">Location:</span>
-                    <span>{investigatingPunch.workLocation || '—'}</span>
+                    <span>{formatWorkLocation(investigatingPunch.workLocation)}</span>
                   </Inline>
                   {investigatingPunch.validationReason && (
                     <Inline justify="between">

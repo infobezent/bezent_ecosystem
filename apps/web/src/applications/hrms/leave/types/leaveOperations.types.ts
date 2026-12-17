@@ -261,6 +261,8 @@ export interface BalanceRegister {
   balancePrecision?: BalancePrecision;
   cycle: { start: string; end: string; label: string };
   leaveTypes: Array<{ id: string; name: string; code: string; colorToken: string }>;
+  /** Types any employee in scope holds this cycle (all pages); older payloads omit it. */
+  heldTypeIds?: string[];
   rows: Array<{ employee: CalendarEmployee; balances: Record<string, BalanceCell> }>;
   total: number;
   page: number;

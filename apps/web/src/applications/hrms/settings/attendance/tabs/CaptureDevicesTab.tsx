@@ -36,11 +36,23 @@ import type {
 } from '../../../attendance/types/attendance.types';
 import { useToast } from '../../../../../platform/toast';
 
+function formatDeviceEnum(value: string): string {
+  return value
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+const PAGE_SIZE = 10;
+
 export function CaptureDevicesTab() {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
   const [importBatches, setImportBatches] = useState<AttendanceImportBatch[]>([]);
+  const [devicesPage, setDevicesPage] = useState(1);
+  const [batchesPage, setBatchesPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
 
   // Device Modal
@@ -217,7 +229,7 @@ export function CaptureDevicesTab() {
                   </TableCell>
                 </TableRow>
               ) : (
-                devices.map((d) => (
+                devices.slice((devicesPage - 1) * PAGE_SIZE, devicesPage * PAGE_SIZE).map((d) => (
                   <TableRow key={d.id}>
                     <TableCell>
                       <div>
@@ -229,7 +241,7 @@ export function CaptureDevicesTab() {
                     </TableCell>
                     <TableCell>
                       <Badge variant="neutral" size="sm">
-                        {d.deviceType.replace('_', ' ')}
+                        {formatDeviceEnum(d.deviceType)}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -275,6 +287,39 @@ export function CaptureDevicesTab() {
             </TableBody>
           )}
         </Table>
+        {!loading && devices.length > PAGE_SIZE && (
+          <Inline justify="between" align="center">
+            <span className="bezent-text-secondary">
+              Showing {(devicesPage - 1) * PAGE_SIZE + 1}–
+              {Math.min(devicesPage * PAGE_SIZE, devices.length)} of {devices.length} terminals
+            </span>
+            <Inline gap="sm" align="center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDevicesPage((p) => Math.max(1, p - 1))}
+                disabled={devicesPage === 1}
+                aria-label="Previous terminals page"
+              >
+                Previous
+              </Button>
+              <span className="bezent-text-secondary">
+                Page {devicesPage} of {Math.ceil(devices.length / PAGE_SIZE)}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setDevicesPage((p) => Math.min(Math.ceil(devices.length / PAGE_SIZE), p + 1))
+                }
+                disabled={devicesPage >= Math.ceil(devices.length / PAGE_SIZE)}
+                aria-label="Next terminals page"
+              >
+                Next
+              </Button>
+            </Inline>
+          </Inline>
+        )}
       </Card>
 
       {/* Migration & Ingestion Batches */}
@@ -312,57 +357,99 @@ export function CaptureDevicesTab() {
                   </TableCell>
                 </TableRow>
               ) : (
-                importBatches.map((b) => (
-                  <TableRow key={b.id}>
-                    <TableCell>
-                      <div>
-                        <strong>{b.fileName}</strong>
+                importBatches
+                  .slice((batchesPage - 1) * PAGE_SIZE, batchesPage * PAGE_SIZE)
+                  .map((b) => (
+                    <TableRow key={b.id}>
+                      <TableCell>
                         <div>
-                          <Badge variant="neutral" size="sm">
-                            {b.batchType.replace('_', ' ')}
-                          </Badge>
+                          <strong>{b.fileName}</strong>
+                          <div>
+                            <Badge variant="neutral" size="sm">
+                              {formatDeviceEnum(b.batchType)}
+                            </Badge>
+                          </div>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>{b.totalRows}</TableCell>
-                    <TableCell>
-                      <span className="bezent-text-success">{b.successRows}</span>
-                    </TableCell>
-                    <TableCell>
-                      {b.failedRows > 0 ? (
-                        <span className="bezent-text-danger">{b.failedRows}</span>
-                      ) : (
-                        0
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          b.status === 'completed'
-                            ? 'success'
-                            : b.status === 'reversed'
-                              ? 'warning'
-                              : 'danger'
-                        }
-                        size="sm"
-                      >
-                        {b.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
-                    <TableCell>
-                      {b.status === 'completed' && (
-                        <Button variant="ghost" size="sm" onClick={() => handleRollbackBatch(b.id)}>
-                          Revert Batch
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))
+                      </TableCell>
+                      <TableCell>{b.totalRows}</TableCell>
+                      <TableCell>
+                        <span className="bezent-text-success">{b.successRows}</span>
+                      </TableCell>
+                      <TableCell>
+                        {b.failedRows > 0 ? (
+                          <span className="bezent-text-danger">{b.failedRows}</span>
+                        ) : (
+                          0
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            b.status === 'completed'
+                              ? 'success'
+                              : b.status === 'reversed'
+                                ? 'warning'
+                                : 'danger'
+                          }
+                          size="sm"
+                        >
+                          {b.status.toUpperCase()}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
+                      <TableCell>
+                        {b.status === 'completed' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRollbackBatch(b.id)}
+                          >
+                            Revert Batch
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
               )}
             </TableBody>
           )}
         </Table>
+        {!loading && importBatches.length > PAGE_SIZE && (
+          <Inline justify="between" align="center">
+            <span className="bezent-text-secondary">
+              Showing {(batchesPage - 1) * PAGE_SIZE + 1}–
+              {Math.min(batchesPage * PAGE_SIZE, importBatches.length)} of {importBatches.length}{' '}
+              batches
+            </span>
+            <Inline gap="sm" align="center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBatchesPage((p) => Math.max(1, p - 1))}
+                disabled={batchesPage === 1}
+                aria-label="Previous import batches page"
+              >
+                Previous
+              </Button>
+              <span className="bezent-text-secondary">
+                Page {batchesPage} of {Math.ceil(importBatches.length / PAGE_SIZE)}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setBatchesPage((p) =>
+                    Math.min(Math.ceil(importBatches.length / PAGE_SIZE), p + 1),
+                  )
+                }
+                disabled={batchesPage >= Math.ceil(importBatches.length / PAGE_SIZE)}
+                aria-label="Next import batches page"
+              >
+                Next
+              </Button>
+            </Inline>
+          </Inline>
+        )}
       </Card>
 
       {/* Register Device Modal */}

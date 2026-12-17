@@ -69,7 +69,10 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
     'automatic',
   );
   const [defaultHistoryView, setDefaultHistoryView] = useState('current_month');
-  const [customHistoryDays, setCustomHistoryDays] = useState(30);
+  const [customHistoryDaysInput, setCustomHistoryDaysInput] = useState('30');
+  const [employeeVisibility, setEmployeeVisibility] = useState(
+    initialSettings?.employeeVisibility || 'daily_and_monthly',
+  );
 
   // Controlled Manual Entry
   const [manualEntryAllowed, setManualEntryAllowed] = useState(
@@ -120,14 +123,25 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
   const [channelEmail, setChannelEmail] = useState(true);
 
   // Timing & Frequency
-  const [missingPunchDelay, setMissingPunchDelay] = useState(30);
+  const [missingPunchDelayInput, setMissingPunchDelayInput] = useState('30');
   const [digestFrequency, setDigestFrequency] = useState<'instant' | 'daily' | 'weekly' | 'none'>(
     'daily',
   );
+  const [reminderIntervalHours, setReminderIntervalHours] = useState(24);
+  const [loadedAlertEvents, setLoadedAlertEvents] = useState<
+    AttendanceAlertSettings['events'] | null
+  >(null);
+  const [initialSharedRecipients, setInitialSharedRecipients] = useState<
+    ('employee' | 'reporting_manager' | 'assigned_approver' | 'hr' | 'device_admin')[]
+  >(['employee', 'reporting_manager', 'assigned_approver', 'hr', 'device_admin']);
+  const [initialSharedChannels, setInitialSharedChannels] = useState<('in_app' | 'email')[]>([
+    'in_app',
+    'email',
+  ]);
 
   // Escalation
   const [escalationEnabled, setEscalationEnabled] = useState(false);
-  const [escalationDeadlineHours, setEscalationDeadlineHours] = useState(48);
+  const [escalationDeadlineHoursInput, setEscalationDeadlineHoursInput] = useState('48');
   const [escalationTarget, setEscalationTarget] = useState<'next_level_manager' | 'hr_manager'>(
     'next_level_manager',
   );
@@ -164,7 +178,8 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
       else setProcessingMode('automatic');
 
       setDefaultHistoryView(data.defaultHistoryView || 'current_month');
-      setCustomHistoryDays(data.defaultHistoryViewDays || 30);
+      setCustomHistoryDaysInput(String(data.defaultHistoryViewDays ?? 30));
+      setEmployeeVisibility(data.employeeVisibility || 'daily_and_monthly');
       setManualEntryAllowed(Boolean(data.manualEntryAllowed));
 
       if (data.manualEntryConfig) {
@@ -185,6 +200,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
 
       if (data.alertSettings) {
         const events = data.alertSettings.events || {};
+        setLoadedAlertEvents(events as AttendanceAlertSettings['events']);
         setAlertMissingPunch(events.missingPunch?.enabled ?? true);
         setAlertLateArrival(events.lateArrival?.enabled ?? true);
         setAlertEarlyExit(events.earlyExit?.enabled ?? false);
@@ -193,25 +209,34 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
         setAlertOnDutyPending(events.onDutyPending?.enabled ?? true);
         setAlertDeviceSyncFailure(events.deviceSyncFailure?.enabled ?? true);
 
-        const recs = events.missingPunch?.recipients || [];
+        const recs = (events.missingPunch?.recipients || []) as (
+          'employee' | 'reporting_manager' | 'assigned_approver' | 'hr' | 'device_admin'
+        )[];
+        setInitialSharedRecipients(recs);
         setRecipientEmployee(recs.includes('employee'));
         setRecipientManager(recs.includes('reporting_manager'));
         setRecipientApprover(recs.includes('assigned_approver'));
         setRecipientHr(recs.includes('hr'));
         setRecipientDeviceAdmin(recs.includes('device_admin'));
 
-        const chans = events.missingPunch?.channels || [];
+        const chans = (events.missingPunch?.channels || []) as ('in_app' | 'email')[];
+        setInitialSharedChannels(chans);
         setChannelInApp(chans.includes('in_app'));
         setChannelEmail(chans.includes('email'));
 
         if (data.alertSettings.timing) {
-          setMissingPunchDelay(data.alertSettings.timing.missingPunchDelayMinutes ?? 30);
+          setMissingPunchDelayInput(
+            String(data.alertSettings.timing.missingPunchDelayMinutes ?? 30),
+          );
           setDigestFrequency(data.alertSettings.timing.digestFrequency || 'daily');
+          setReminderIntervalHours(data.alertSettings.timing.reminderIntervalHours ?? 24);
         }
 
         if (data.alertSettings.escalation) {
           setEscalationEnabled(Boolean(data.alertSettings.escalation.enabled));
-          setEscalationDeadlineHours(data.alertSettings.escalation.deadlineHours ?? 48);
+          setEscalationDeadlineHoursInput(
+            String(data.alertSettings.escalation.deadlineHours ?? 48),
+          );
           setEscalationTarget(data.alertSettings.escalation.targetRole || 'next_level_manager');
         }
       }
@@ -231,8 +256,40 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
   const executeSave = async (reasonForGoLive?: string) => {
     setSaving(true);
     setError(null);
-    if (defaultHistoryView === 'custom' && (customHistoryDays < 1 || customHistoryDays > 365)) {
+    const parsedCustomDays = Number(customHistoryDaysInput);
+    if (
+      defaultHistoryView === 'custom' &&
+      (!customHistoryDaysInput.trim() ||
+        Number.isNaN(parsedCustomDays) ||
+        parsedCustomDays < 1 ||
+        parsedCustomDays > 365)
+    ) {
       setError('Custom rolling window days must be between 1 and 365 days.');
+      setSaving(false);
+      return;
+    }
+
+    const parsedMissingPunchDelay = Number(missingPunchDelayInput);
+    if (
+      !missingPunchDelayInput.trim() ||
+      Number.isNaN(parsedMissingPunchDelay) ||
+      parsedMissingPunchDelay < 0 ||
+      parsedMissingPunchDelay > 180
+    ) {
+      setError('Missing punch delay must be between 0 and 180 minutes.');
+      setSaving(false);
+      return;
+    }
+
+    const parsedEscalationHours = Number(escalationDeadlineHoursInput);
+    if (
+      escalationEnabled &&
+      (!escalationDeadlineHoursInput.trim() ||
+        Number.isNaN(parsedEscalationHours) ||
+        parsedEscalationHours < 1 ||
+        parsedEscalationHours > 168)
+    ) {
+      setError('Escalation deadline hours must be between 1 and 168 hours.');
       setSaving(false);
       return;
     }
@@ -294,6 +351,41 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
         return;
       }
 
+      const addedRecipients = selectedRecipients.filter(
+        (r) => !initialSharedRecipients.includes(r),
+      );
+      const removedRecipients = initialSharedRecipients.filter(
+        (r) => !selectedRecipients.includes(r),
+      );
+      const addedChannels = selectedChannels.filter((c) => !initialSharedChannels.includes(c));
+      const removedChannels = initialSharedChannels.filter((c) => !selectedChannels.includes(c));
+
+      const mergeEventRecipients = (
+        eventKey: keyof AttendanceAlertSettings['events'],
+      ): ('employee' | 'reporting_manager' | 'assigned_approver' | 'hr' | 'device_admin')[] => {
+        const existing = loadedAlertEvents?.[eventKey]?.recipients;
+        if (!existing) return selectedRecipients;
+        const base = existing.filter((r) => !removedRecipients.includes(r));
+        for (const r of addedRecipients) {
+          if (!base.includes(r)) base.push(r);
+        }
+        return base;
+      };
+
+      const mergeEventChannels = (
+        eventKey: keyof AttendanceAlertSettings['events'],
+      ): ('in_app' | 'email' | 'push' | 'sms')[] => {
+        const existing = loadedAlertEvents?.[eventKey]?.channels;
+        if (!existing) return selectedChannels;
+        const base: ('in_app' | 'email' | 'push' | 'sms')[] = existing.filter(
+          (c) => !removedChannels.includes(c as 'in_app' | 'email'),
+        );
+        for (const c of addedChannels) {
+          if (!base.includes(c)) base.push(c);
+        }
+        return base;
+      };
+
       const alertSettingsPayload: AttendanceAlertSettings = {
         events: {
           missingPunch: {
@@ -303,43 +395,43 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
           },
           lateArrival: {
             enabled: alertLateArrival,
-            recipients: selectedRecipients,
-            channels: selectedChannels,
+            recipients: mergeEventRecipients('lateArrival'),
+            channels: mergeEventChannels('lateArrival'),
           },
           earlyExit: {
             enabled: alertEarlyExit,
-            recipients: selectedRecipients,
-            channels: selectedChannels,
+            recipients: mergeEventRecipients('earlyExit'),
+            channels: mergeEventChannels('earlyExit'),
           },
           regularizationPending: {
             enabled: alertRegularizationPending,
-            recipients: selectedRecipients,
-            channels: selectedChannels,
+            recipients: mergeEventRecipients('regularizationPending'),
+            channels: mergeEventChannels('regularizationPending'),
           },
           exceptions: {
             enabled: alertExceptions,
-            recipients: selectedRecipients,
-            channels: selectedChannels,
+            recipients: mergeEventRecipients('exceptions'),
+            channels: mergeEventChannels('exceptions'),
           },
           onDutyPending: {
             enabled: alertOnDutyPending,
-            recipients: selectedRecipients,
-            channels: selectedChannels,
+            recipients: mergeEventRecipients('onDutyPending'),
+            channels: mergeEventChannels('onDutyPending'),
           },
           deviceSyncFailure: {
             enabled: alertDeviceSyncFailure,
-            recipients: selectedRecipients,
-            channels: selectedChannels,
+            recipients: mergeEventRecipients('deviceSyncFailure'),
+            channels: mergeEventChannels('deviceSyncFailure'),
           },
         },
         timing: {
-          missingPunchDelayMinutes: missingPunchDelay,
+          missingPunchDelayMinutes: parsedMissingPunchDelay,
           digestFrequency,
-          reminderIntervalHours: 24,
+          reminderIntervalHours,
         },
         escalation: {
           enabled: escalationEnabled,
-          deadlineHours: escalationDeadlineHours,
+          deadlineHours: parsedEscalationHours,
           targetRole: escalationTarget,
         },
       };
@@ -357,12 +449,15 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
         processingMode,
         manualEntryAllowed,
         manualEntryConfig: manualEntryConfigPayload,
-        employeeVisibility: 'daily_and_monthly',
+        employeeVisibility,
         defaultHistoryView,
-        defaultHistoryViewDays: defaultHistoryView === 'custom' ? customHistoryDays : undefined,
+        defaultHistoryViewDays: defaultHistoryView === 'custom' ? parsedCustomDays : undefined,
         alertSettings: alertSettingsPayload,
       });
 
+      setLoadedAlertEvents(alertSettingsPayload.events);
+      setInitialSharedRecipients(selectedRecipients);
+      setInitialSharedChannels(selectedChannels);
       setInitialTrackingStartDate(trackingStartDate);
       setInitialTimezone(timezone);
       setIsStartDateModalOpen(false);
@@ -458,6 +553,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
             <Select
               value={dayBoundaryMode}
               onChange={(e) => setDayBoundaryMode(e.target.value)}
+              aria-label="Workday Rollover Mode"
               options={[
                 {
                   value: 'shift_workday_based',
@@ -559,6 +655,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
               onChange={(e) =>
                 setProcessingMode(e.target.value as 'automatic' | 'manual' | 'daily_batch')
               }
+              aria-label="Processing Mode"
               options={[
                 { value: 'automatic', label: 'Automatic Processing' },
                 { value: 'manual', label: 'Manual Review' },
@@ -583,6 +680,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
             <Select
               value={defaultHistoryView}
               onChange={(e) => setDefaultHistoryView(e.target.value)}
+              aria-label="Default History View"
               options={[
                 { value: 'current_month', label: 'Current Month' },
                 { value: 'today', label: 'Today' },
@@ -601,9 +699,10 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                   type="number"
                   min={1}
                   max={365}
-                  value={String(customHistoryDays)}
-                  onChange={(e) => setCustomHistoryDays(Number(e.target.value) || 30)}
-                  placeholder="45"
+                  value={customHistoryDaysInput}
+                  onChange={(e) => setCustomHistoryDaysInput(e.target.value)}
+                  placeholder="e.g. 30"
+                  aria-label="Custom rolling window days"
                 />
                 <Badge variant="neutral">Days</Badge>
               </Inline>
@@ -612,7 +711,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
               <BezentIcon name="help" size={14} />
               <span className="bezent-form-field__helper">
                 {defaultHistoryView === 'custom'
-                  ? `Shows the latest ${customHistoryDays} days of attendance data by default.`
+                  ? `Shows the latest ${customHistoryDaysInput || 0} days of attendance data by default.`
                   : `Shows the ${defaultHistoryView.replace(/_/g, ' ')} of attendance data by default.`}
               </span>
             </Inline>
@@ -650,6 +749,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
               <Switch
                 checked={manualEntryAllowed}
                 onChange={(e) => setManualEntryAllowed(e.target.checked)}
+                aria-label="Manual Attendance Entry"
               />
             </Inline>
           </SettingsRow>
@@ -729,10 +829,15 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                   <FormField
                     label="Approval Mode"
                     htmlFor="manual-approval-mode"
-                    helperText="Manager submissions route to HR for authorization. HR entries are recorded directly."
+                    helperText={
+                      manualApprovalMode === 'direct_finalization'
+                        ? 'Authorized manual entries are finalized immediately without an approval queue.'
+                        : 'Manager submissions route to HR for authorization. HR entries are recorded directly.'
+                    }
                   >
                     <Select
                       id="manual-approval-mode"
+                      aria-label="Approval Mode"
                       value={manualApprovalMode}
                       onChange={(e) =>
                         setManualApprovalMode(
@@ -987,8 +1092,9 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                         type="number"
                         min={0}
                         max={180}
-                        value={String(missingPunchDelay)}
-                        onChange={(e) => setMissingPunchDelay(Number(e.target.value) || 0)}
+                        value={missingPunchDelayInput}
+                        onChange={(e) => setMissingPunchDelayInput(e.target.value)}
+                        aria-label="Missing Punch Delay (Minutes)"
                       />
                     </div>
                     <div>
@@ -1000,6 +1106,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                             e.target.value as 'instant' | 'daily' | 'weekly' | 'none',
                           )
                         }
+                        aria-label="Digest Frequency"
                         options={[
                           { value: 'instant', label: 'Instant' },
                           { value: 'daily', label: 'Daily Digest' },
@@ -1013,6 +1120,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                       <Switch
                         checked={escalationEnabled}
                         onChange={(e) => setEscalationEnabled(e.target.checked)}
+                        aria-label="Approval Escalation"
                       />
                     </div>
                   </Grid>
@@ -1025,8 +1133,9 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                           type="number"
                           min={1}
                           max={168}
-                          value={String(escalationDeadlineHours)}
-                          onChange={(e) => setEscalationDeadlineHours(Number(e.target.value) || 48)}
+                          value={escalationDeadlineHoursInput}
+                          onChange={(e) => setEscalationDeadlineHoursInput(e.target.value)}
+                          aria-label="Escalation deadline hours"
                         />
                       </div>
                       <div>
@@ -1038,6 +1147,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                               e.target.value as 'next_level_manager' | 'hr_manager',
                             )
                           }
+                          aria-label="Escalation Target"
                           options={[
                             { value: 'next_level_manager', label: 'Next-Level Manager' },
                             { value: 'hr_manager', label: 'HR Manager' },

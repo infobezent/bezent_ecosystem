@@ -1,5 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { RecruitmentService, recruitmentService } from '../service/recruitment.service.js';
+import { resumeStorageService } from '../service/resumeStorage.service.js';
+import { candidateRetentionService } from '../service/candidateRetention.service.js';
 import { AppError } from '../../../../app/errors/AppError.js';
 import type { RecruitmentActorContext } from '../types/recruitment.types.js';
 
@@ -8,6 +10,7 @@ function getActor(req: Request): RecruitmentActorContext {
     userId: req.user?.id ?? null,
     email: req.user?.email ?? null,
     name: req.user?.email ? req.user.email.split('@')[0] : 'System User',
+    companyId: req.companyContext?.companyId ?? null,
   };
 }
 
@@ -113,6 +116,26 @@ export class RecruitmentController {
     }
   };
 
+  decideRequisitionApproval = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const result = await this.service.decideRequisitionApproval(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        req.body,
+        getActor(req),
+      );
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // Job Postings
   // ---------------------------------------------------------------------------
@@ -201,7 +224,12 @@ export class RecruitmentController {
   createCandidate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const ctx = getCompanyContext(req);
-      const result = await this.service.createCandidate(ctx.tenantId, req.body, getActor(req));
+      const result = await this.service.createCandidate(
+        ctx.tenantId,
+        ctx.companyId,
+        req.body,
+        getActor(req),
+      );
       res.status(201).json({ data: result });
     } catch (err) {
       next(err);
@@ -213,6 +241,7 @@ export class RecruitmentController {
       const ctx = getCompanyContext(req);
       const result = await this.service.listCandidates(
         ctx.tenantId,
+        ctx.companyId,
         req.query as Record<string, unknown>,
       );
       res.json({
@@ -225,10 +254,236 @@ export class RecruitmentController {
     }
   };
 
+  getAtsHealth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const data = await this.service.getAtsHealth(ctx.tenantId, ctx.companyId);
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getCandidateById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const ctx = getCompanyContext(req);
-      const result = await this.service.getCandidateById(ctx.tenantId, requireParam(req, 'id'));
+      const result = await this.service.getCandidateById(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+      );
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  stageResumeUpload = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const actor = getActor(req);
+      const result = await resumeStorageService.stageUpload(
+        ctx.tenantId,
+        ctx.companyId,
+        {
+          fileName: String(req.body?.fileName ?? ''),
+          contentBase64: String(req.body?.contentBase64 ?? ''),
+        },
+        actor,
+      );
+      res.status(201).json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  scanCandidateResume = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const result = await resumeStorageService.scanCandidateResume(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        getActor(req),
+      );
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getCandidateResumeLinks = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const ttlRaw = req.query.ttl ? Number(req.query.ttl) : 90;
+      const result = await resumeStorageService.generateSignedResumeLinks(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        getActor(req),
+        ttlRaw,
+      );
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  downloadSignedResume = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const actor = getActor(req);
+      const token = typeof req.query.token === 'string' ? req.query.token : '';
+      const inlineRequested = req.query.inline === '1' || req.query.inline === 'true';
+      const file = await resumeStorageService.streamSignedResume(
+        token,
+        {
+          tenantId: ctx.tenantId,
+          companyId: ctx.companyId,
+          userId: actor.userId,
+          email: actor.email,
+        },
+        inlineRequested,
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Type', file.mimeType);
+      const safeName = file.fileName.replace(/["\r\n]/g, '_');
+      if (file.inline) {
+        res.setHeader('Content-Security-Policy', 'sandbox');
+        res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+      } else {
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      }
+      res.status(200).send(Buffer.from(file.data));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  submitCandidateIntake = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const result = await this.service.submitCandidateIntake(
+        ctx.tenantId,
+        ctx.companyId,
+        req.body,
+        getActor(req),
+      );
+      res.status(result.deduplicated ? 200 : 201).json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  submitBulkResumeItem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const result = await this.service.submitBulkResumeItem(
+        ctx.tenantId,
+        ctx.companyId,
+        req.body,
+        getActor(req),
+      );
+      res.status(result.deduplicated ? 200 : 201).json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  retryCandidateParse = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const result = await this.service.retryCandidateParse(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+      );
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  eraseCandidateData = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      if (req.body?.confirm !== true) {
+        throw new AppError(
+          'Explicit confirmation (confirm: true) is required to erase candidate data.',
+          400,
+          'CONFIRMATION_REQUIRED',
+        );
+      }
+      const actor = getActor(req);
+      const result = await candidateRetentionService.anonymizeCandidate(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        {
+          reason: 'manual_erasure',
+          actor: { userId: actor.userId, email: actor.email },
+        },
+      );
+      res.json({
+        data: {
+          ...result,
+          candidateId: requireParam(req, 'id'),
+          anonymizedAt: new Date().toISOString(),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  setCandidateLegalHold = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      if (typeof req.body?.legalHold !== 'boolean') {
+        throw new AppError('legalHold boolean is required.', 400, 'BAD_REQUEST');
+      }
+      const actor = getActor(req);
+      const result = await candidateRetentionService.setLegalHold(
+        ctx.tenantId,
+        ctx.companyId,
+        requireParam(req, 'id'),
+        req.body.legalHold,
+        { userId: actor.userId, email: actor.email },
+      );
+      res.json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  runRetentionSweep = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const ctx = getCompanyContext(req);
+      const actor = getActor(req);
+      const dryRun = req.body?.dryRun !== false;
+      const batchLimit =
+        typeof req.body?.batchLimit === 'number' && req.body.batchLimit > 0
+          ? req.body.batchLimit
+          : undefined;
+      const result = await candidateRetentionService.runRetentionSweep({
+        dryRun,
+        batchLimit,
+        tenantId: ctx.tenantId,
+        companyId: ctx.companyId,
+        actor: { userId: actor.userId, email: actor.email },
+      });
       res.json({ data: result });
     } catch (err) {
       next(err);
@@ -240,6 +495,7 @@ export class RecruitmentController {
       const ctx = getCompanyContext(req);
       const result = await this.service.updateCandidate(
         ctx.tenantId,
+        ctx.companyId,
         requireParam(req, 'id'),
         req.body,
         getActor(req),

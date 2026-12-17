@@ -330,7 +330,7 @@ describe('Monthly Review Drawer — Summary, Daily Calendar & Audit History', ()
       expect(html).toContain('4 absent days will be marked as loss of pay.');
       expect(html).toContain('<svg');
       expect(html).toContain('Scheduled');
-      expect(html).toContain('10080 mins');
+      expect(html).toContain('168h scheduled');
       expect(html).toContain('96h worked');
       expect(html).toContain('Verified with manager');
       expect(html).toContain('Missing punches');

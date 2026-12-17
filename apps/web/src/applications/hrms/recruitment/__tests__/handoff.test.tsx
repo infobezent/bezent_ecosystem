@@ -6,7 +6,7 @@ import { HandoffMetrics } from '../components/HandoffMetrics';
 import { HandoffTable } from '../components/HandoffTable';
 import { ConvertHandoffModal } from '../components/ConvertHandoffModal';
 import { HandoffDetailDrawer } from '../components/HandoffDetailDrawer';
-import { INITIAL_HANDOFFS } from '../data/mockHandoffs';
+import { INITIAL_HANDOFFS } from './fixtures/mockHandoffs';
 
 describe('OnboardingHandoffPage', () => {
   it('renders the Onboarding Handoff page header, metrics, toolbar, and table', () => {

@@ -1,4 +1,4 @@
-import type { AssessmentAssignment } from '../types/assessment';
+import type { AssessmentAssignment } from '../../types/assessment';
 
 export const INITIAL_ASSESSMENTS: AssessmentAssignment[] = [
   {
