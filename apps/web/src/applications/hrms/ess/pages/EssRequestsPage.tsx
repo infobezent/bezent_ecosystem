@@ -57,6 +57,7 @@ const TYPE_FILTER_OPTIONS = [
 
 const NEW_REQUEST_TYPES = [
   { value: 'attendance_regularization', label: 'Attendance Regularization' },
+  { value: 'on_duty', label: 'On-Duty (Client Visit / Field Work)' },
   { value: 'comp_off', label: 'Comp-Off (worked on a day off)' },
   { value: 'document_request', label: 'Document / Letter Request' },
   { value: 'general_service', label: 'General HR Helpdesk / Service' },
@@ -86,7 +87,7 @@ export function EssRequestsPage() {
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [requestType, setRequestType] = useState<
-    'attendance_regularization' | 'comp_off' | 'document_request' | 'general_service'
+    'attendance_regularization' | 'on_duty' | 'comp_off' | 'document_request' | 'general_service'
   >('attendance_regularization');
   const [documentPreset, setDocumentPreset] = useState('bonafide');
   const [subject, setSubject] = useState('');
@@ -104,6 +105,15 @@ export function EssRequestsPage() {
   const [coReason, setCoReason] = useState('');
   const [coEligibility, setCoEligibility] = useState<EssCompOffEligibility | null>(null);
   const [coChecking, setCoChecking] = useState(false);
+
+  // On-Duty request fields
+  const [odStartDate, setOdStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [odEndDate, setOdEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [odDurationType, setOdDurationType] = useState<'full_day' | 'half_day'>('full_day');
+  const [odTypes, setOdTypes] = useState<Array<{ id: string; name: string }>>([]);
+  const [odTypeId, setOdTypeId] = useState('');
+  const [odLocation, setOdLocation] = useState('');
+  const [odReason, setOdReason] = useState('');
 
   // Claims waiting on me as a manager
   const [approvals, setApprovals] = useState<EssCompOffClaim[]>([]);
@@ -137,6 +147,19 @@ export function EssRequestsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!createOpen || requestType !== 'on_duty' || odTypes.length > 0) return;
+    essAttendanceApi
+      .getOnDutyTypes()
+      .then((types) => {
+        if (Array.isArray(types) && types.length > 0) {
+          setOdTypes(types);
+          setOdTypeId((prev) => prev || types[0]!.id);
+        }
+      })
+      .catch(() => {});
+  }, [createOpen, requestType, odTypes.length]);
 
   // Tell the employee straight away whether the day they pick can earn comp-off.
   useEffect(() => {
@@ -191,6 +214,30 @@ export function EssRequestsPage() {
         toast.success('Attendance regularization request submitted successfully.');
         setCreateOpen(false);
         setRegReason('');
+        await load();
+        return;
+      }
+
+      if (requestType === 'on_duty') {
+        if (!odStartDate || !odEndDate || !odReason.trim()) {
+          setCreateError('Start date, end date, and reason are mandatory for On-Duty requests.');
+          setCreateLoading(false);
+          return;
+        }
+        const selectedOd = odTypes.find((t) => t.id === odTypeId);
+        await essAttendanceApi.submitOnDuty({
+          startDate: odStartDate,
+          endDate: odEndDate,
+          durationType: odDurationType,
+          odTypeId: odTypeId || undefined,
+          odTypeName: selectedOd?.name,
+          locationOrSite: odLocation.trim() || undefined,
+          reason: odReason.trim(),
+        });
+        toast.success('On-Duty request submitted successfully.');
+        setCreateOpen(false);
+        setOdLocation('');
+        setOdReason('');
         await load();
         return;
       }
@@ -560,6 +607,7 @@ export function EssRequestsPage() {
                   setRequestType(
                     e.target.value as
                       | 'attendance_regularization'
+                      | 'on_duty'
                       | 'comp_off'
                       | 'document_request'
                       | 'general_service',
@@ -594,6 +642,57 @@ export function EssRequestsPage() {
                     placeholder="e.g., Biometric device unread, official field duty, unexpected client meeting"
                     value={regReason}
                     onChange={(e) => setRegReason(e.target.value)}
+                  />
+                </>
+              )}
+
+              {requestType === 'on_duty' && (
+                <>
+                  <Inline gap="md">
+                    <LocaleDatePicker
+                      label="Start Date"
+                      value={odStartDate}
+                      onChange={(val) => {
+                        setOdStartDate(val);
+                        if (val > odEndDate) setOdEndDate(val);
+                      }}
+                    />
+                    <LocaleDatePicker
+                      label="End Date"
+                      value={odEndDate}
+                      onChange={(val) => setOdEndDate(val)}
+                    />
+                  </Inline>
+                  <Inline gap="md">
+                    <Select
+                      label="Duration Type"
+                      value={odDurationType}
+                      onChange={(e) => setOdDurationType(e.target.value as 'full_day' | 'half_day')}
+                      options={[
+                        { value: 'full_day', label: 'Full Day' },
+                        { value: 'half_day', label: 'Half Day' },
+                      ]}
+                    />
+                    {odTypes.length > 0 && (
+                      <Select
+                        label="On-Duty Type"
+                        value={odTypeId}
+                        onChange={(e) => setOdTypeId(e.target.value)}
+                        options={odTypes.map((t) => ({ value: t.id, label: t.name }))}
+                      />
+                    )}
+                  </Inline>
+                  <Input
+                    label="Location / Client (Optional)"
+                    placeholder="e.g., Acme Corp HQ, Client Site"
+                    value={odLocation}
+                    onChange={(e) => setOdLocation(e.target.value)}
+                  />
+                  <Input
+                    label="Reason for On-Duty"
+                    placeholder="e.g., Client onboarding workshop and site inspection"
+                    value={odReason}
+                    onChange={(e) => setOdReason(e.target.value)}
                   />
                 </>
               )}

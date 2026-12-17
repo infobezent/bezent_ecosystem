@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
   Input,
   Select,
   Switch,
@@ -46,7 +49,7 @@ export function PayrollLockingTab() {
 
   // Settings
   const [cycleType, setCycleType] = useState<'calendar_month' | 'custom_cutoff'>('calendar_month');
-  const [cutoffDay, setCutoffDay] = useState(25);
+  const [cutoffDayInput, setCutoffDayInput] = useState('25');
   const [requireApprovalBeforeLock, setRequireApprovalBeforeLock] = useState(true);
   const [autoLockOnCutoff, setAutoLockOnCutoff] = useState(false);
   const [blockingSeverity, setBlockingSeverity] = useState<'hard_block' | 'warning_only'>(
@@ -54,8 +57,10 @@ export function PayrollLockingTab() {
   );
 
   // Periods & Handover
+  const HANDOVER_PAGE_SIZE = 10;
   const [periods, setPeriods] = useState<AttendancePeriod[]>([]);
   const [handoverBatches, setHandoverBatches] = useState<AttendancePayrollHandoverBatch[]>([]);
+  const [handoverPage, setHandoverPage] = useState(1);
 
   // Readiness Modal
   const [readinessModalOpen, setReadinessModalOpen] = useState(false);
@@ -82,7 +87,7 @@ export function PayrollLockingTab() {
       ]);
 
       setCycleType(settingsRes.cycleType || 'calendar_month');
-      setCutoffDay(settingsRes.cutoffDay ?? 25);
+      setCutoffDayInput(String(settingsRes.cutoffDay ?? 25));
       setRequireApprovalBeforeLock(Boolean(settingsRes.requireApprovalBeforeLock));
       setAutoLockOnCutoff(Boolean(settingsRes.autoLockOnCutoff));
       setBlockingSeverity(settingsRes.blockingSeverity || 'hard_block');
@@ -101,12 +106,23 @@ export function PayrollLockingTab() {
   }, [loadData]);
 
   const handleSaveSettings = async () => {
+    const parsedCutoff = Number(cutoffDayInput);
+    if (
+      !cutoffDayInput.trim() ||
+      Number.isNaN(parsedCutoff) ||
+      parsedCutoff < 1 ||
+      parsedCutoff > 31
+    ) {
+      setError('Monthly cutoff day must be between 1 and 31.');
+      return;
+    }
+
     setSaving(true);
     setError(null);
     try {
       await updatePayrollSettings({
         cycleType,
-        cutoffDay,
+        cutoffDay: parsedCutoff,
         requireApprovalBeforeLock,
         autoLockOnCutoff,
         blockingSeverity,
@@ -208,6 +224,15 @@ export function PayrollLockingTab() {
 
       {/* Cycle Rules */}
       <Card variant="flat" padding="lg">
+        <CardHeader>
+          <div>
+            <CardTitle>Attendance Cycle &amp; Locking Rules</CardTitle>
+            <CardDescription>
+              Define monthly cutoff schedules, readiness enforcement, and automated period locking.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <Divider spacing="md" />
         <Stack gap="md">
           {/* Cycle Type */}
           <SettingsRow
@@ -218,6 +243,7 @@ export function PayrollLockingTab() {
             <Select
               value={cycleType}
               onChange={(e) => setCycleType(e.target.value as 'calendar_month' | 'custom_cutoff')}
+              aria-label="Attendance Cycle Type"
               options={[
                 { value: 'calendar_month', label: 'Calendar Month' },
                 { value: 'custom_cutoff', label: 'Custom Cutoff Day' },
@@ -237,8 +263,9 @@ export function PayrollLockingTab() {
               type="number"
               min={1}
               max={31}
-              value={String(cutoffDay)}
-              onChange={(e) => setCutoffDay(Number(e.target.value) || 25)}
+              value={cutoffDayInput}
+              onChange={(e) => setCutoffDayInput(e.target.value)}
+              aria-label="Monthly Cutoff Day"
             />
           </SettingsRow>
 
@@ -253,6 +280,7 @@ export function PayrollLockingTab() {
             <Select
               value={blockingSeverity}
               onChange={(e) => setBlockingSeverity(e.target.value as 'hard_block' | 'warning_only')}
+              aria-label="Locking Readiness Policy"
               options={[
                 { value: 'hard_block', label: 'Hard Block (Unresolved exceptions block lock)' },
                 { value: 'warning_only', label: 'Warning Only (Authorized override permitted)' },
@@ -271,6 +299,7 @@ export function PayrollLockingTab() {
             <Switch
               checked={requireApprovalBeforeLock}
               onChange={(e) => setRequireApprovalBeforeLock(e.target.checked)}
+              aria-label="Require Dual HR Sign-Off Before Lock"
             />
           </SettingsRow>
 
@@ -285,23 +314,28 @@ export function PayrollLockingTab() {
             <Switch
               checked={autoLockOnCutoff}
               onChange={(e) => setAutoLockOnCutoff(e.target.checked)}
+              aria-label="Auto-Lock on Cutoff Date"
             />
           </SettingsRow>
+
+          <Divider spacing="sm" />
+
+          <Actions align="end">
+            <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
+              {saving ? 'Saving...' : 'Save Cycle Rules'}
+            </Button>
+          </Actions>
         </Stack>
       </Card>
-
-      <Actions align="end">
-        <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
-          {saving ? 'Saving...' : 'Save Cycle Rules'}
-        </Button>
-      </Actions>
 
       {/* Attendance Periods Table */}
       <Card variant="flat" padding="lg">
         <Stack gap="md">
           <Inline justify="between" align="center">
             <span className="bezent-label">Attendance Periods & Closure Status</span>
-            <Badge variant="neutral">{periods.length} Periods</Badge>
+            <Badge variant="neutral">
+              {periods.length} {periods.length === 1 ? 'Period' : 'Periods'}
+            </Badge>
           </Inline>
 
           <Table hoverable>
@@ -336,12 +370,12 @@ export function PayrollLockingTab() {
                         variant={
                           p.status === 'locked'
                             ? 'danger'
-                            : p.status === 'reopened'
+                            : p.status === 'reopened' || (p.status === 'open' && p.lockedAt)
                               ? 'warning'
                               : 'success'
                         }
                       >
-                        {p.status.toUpperCase()}
+                        {p.status === 'open' && p.lockedAt ? 'REOPENED' : p.status.toUpperCase()}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -443,28 +477,70 @@ export function PayrollLockingTab() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  handoverBatches.map((b) => (
-                    <TableRow key={b.id}>
-                      <TableCell>
-                        <code>{b.batchNumber}</code>
-                      </TableCell>
-                      <TableCell>{b.totalEmployees}</TableCell>
-                      <TableCell>
-                        <strong>{b.totalPayableDays}</strong>
-                      </TableCell>
-                      <TableCell>{b.totalDeductionUnits}</TableCell>
-                      <TableCell>
-                        <Badge variant="neutral" size="sm">
-                          {b.exportedFormat.toUpperCase()}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
-                    </TableRow>
-                  ))
+                  handoverBatches
+                    .slice(
+                      (handoverPage - 1) * HANDOVER_PAGE_SIZE,
+                      handoverPage * HANDOVER_PAGE_SIZE,
+                    )
+                    .map((b) => (
+                      <TableRow key={b.id}>
+                        <TableCell>
+                          <code>{b.batchNumber}</code>
+                        </TableCell>
+                        <TableCell>{b.totalEmployees}</TableCell>
+                        <TableCell>
+                          <strong>{b.totalPayableDays}</strong>
+                        </TableCell>
+                        <TableCell>{b.totalDeductionUnits}</TableCell>
+                        <TableCell>
+                          <Badge variant="neutral" size="sm">
+                            {b.exportedFormat.toUpperCase()}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>{new Date(b.createdAt).toLocaleDateString()}</TableCell>
+                      </TableRow>
+                    ))
                 )}
               </TableBody>
             )}
           </Table>
+
+          {!loading && handoverBatches.length > HANDOVER_PAGE_SIZE && (
+            <Inline justify="between" align="center">
+              <span className="bezent-text-secondary">
+                Showing {(handoverPage - 1) * HANDOVER_PAGE_SIZE + 1}–
+                {Math.min(handoverPage * HANDOVER_PAGE_SIZE, handoverBatches.length)} of{' '}
+                {handoverBatches.length} batches
+              </span>
+              <Inline gap="sm" align="center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHandoverPage((p) => Math.max(1, p - 1))}
+                  disabled={handoverPage === 1}
+                  aria-label="Previous handover batches page"
+                >
+                  Previous
+                </Button>
+                <span className="bezent-text-secondary">
+                  Page {handoverPage} of {Math.ceil(handoverBatches.length / HANDOVER_PAGE_SIZE)}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setHandoverPage((p) =>
+                      Math.min(Math.ceil(handoverBatches.length / HANDOVER_PAGE_SIZE), p + 1),
+                    )
+                  }
+                  disabled={handoverPage >= Math.ceil(handoverBatches.length / HANDOVER_PAGE_SIZE)}
+                  aria-label="Next handover batches page"
+                >
+                  Next
+                </Button>
+              </Inline>
+            </Inline>
+          )}
         </Stack>
       </Card>
 

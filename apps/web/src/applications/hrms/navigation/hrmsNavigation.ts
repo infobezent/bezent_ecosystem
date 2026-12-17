@@ -133,7 +133,7 @@ export const HRMS_NAV_DESTINATIONS: readonly NavDestination[] = [
     permissionKey: view('attendance'),
     children: [
       child('overview', 'Overview', 'dashboard'),
-      child('daily-log', 'Attendance', 'clock', undefined, undefined, [
+      child('daily-log', 'Daily & Monthly Logs', 'clock', undefined, undefined, [
         'attendance/monthly-summary',
         'attendance/punch-logs',
       ]),

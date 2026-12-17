@@ -1126,6 +1126,22 @@ export class AttendanceCompOffService {
   ) {
     const existing = await this.repo.getPolicyById(tenantId, companyId, policyId);
     if (!existing) throw new NotFoundError('Comp-off policy not found');
+    if (input.policyName !== undefined && !input.policyName.trim()) {
+      throw new BadRequestError('Comp-off policy display name is required');
+    }
+    const halfMins = input.halfDayThresholdMinutes ?? existing.halfDayThresholdMinutes;
+    const fullMins = input.fullDayThresholdMinutes ?? existing.fullDayThresholdMinutes;
+    if (typeof halfMins === 'number' && halfMins <= 0) {
+      throw new BadRequestError('Comp-off half-day threshold hours must be greater than 0');
+    }
+    if (typeof fullMins === 'number' && fullMins <= 0) {
+      throw new BadRequestError('Comp-off full-day threshold hours must be greater than 0');
+    }
+    if (typeof halfMins === 'number' && typeof fullMins === 'number' && fullMins <= halfMins) {
+      throw new BadRequestError(
+        'Comp-off full-day threshold hours must be greater than half-day threshold hours',
+      );
+    }
     return this.repo.updatePolicy(tenantId, companyId, policyId, input);
   }
 

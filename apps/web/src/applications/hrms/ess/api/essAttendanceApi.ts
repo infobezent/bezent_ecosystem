@@ -265,4 +265,19 @@ export const essAttendanceApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getOnDutyTypes: () =>
+    essRequest<Array<{ id: string; name: string }>>('/attendance/on-duty/types'),
+  submitOnDuty: (payload: {
+    startDate: string;
+    endDate: string;
+    durationType: 'full_day' | 'half_day';
+    odTypeId?: string;
+    odTypeName?: string;
+    locationOrSite?: string;
+    reason: string;
+  }) =>
+    essRequest<Record<string, unknown>>('/attendance/on-duty', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

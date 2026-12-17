@@ -95,7 +95,7 @@ export async function downloadReportExport(
 
   const blob = await res.blob();
   const disposition = res.headers.get('Content-Disposition');
-  let filename = `attendance_${reportId.toLowerCase()}_export.${input.format === 'xlsx' ? 'xls' : input.format}`;
+  let filename = `attendance_${reportId.toLowerCase()}_export.${input.format}`;
   if (disposition && disposition.includes('filename=')) {
     const match = disposition.match(/filename="?([^"]+)"?/);
     if (match?.[1]) filename = match[1];

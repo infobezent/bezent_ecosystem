@@ -55,3 +55,7 @@ essAttendanceRouter.get('/attendance/comp-off/approvals', essCompOffController.a
 essAttendanceRouter.post('/attendance/comp-off', essCompOffController.submit);
 essAttendanceRouter.post('/attendance/comp-off/:id/withdraw', essCompOffController.withdraw);
 essAttendanceRouter.post('/attendance/comp-off/:id/decision', essCompOffController.decide);
+
+// On-Duty self-service: configured OD types and request submission.
+essAttendanceRouter.get('/attendance/on-duty/types', essAttendanceController.getOnDutyTypes);
+essAttendanceRouter.post('/attendance/on-duty', essAttendanceController.submitOnDuty);

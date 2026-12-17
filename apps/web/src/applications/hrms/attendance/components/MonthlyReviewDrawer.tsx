@@ -458,7 +458,7 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                       {`${formatSummaryDays(summary.scheduledDays)} days`}
                     </strong>
                     <span className="bezent-mr-stat-tile__sub">
-                      {`${summary.scheduledMinutes} mins`}
+                      {`${Math.round((summary.scheduledMinutes / 60) * 10) / 10}h scheduled`}
                     </span>
                   </div>
 

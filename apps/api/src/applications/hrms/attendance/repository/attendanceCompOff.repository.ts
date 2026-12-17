@@ -21,6 +21,7 @@ import {
   attendanceOvertimeSettlements,
   attendanceOvertimeRequests,
   employees,
+  departments,
   users,
   type AttendanceCompOffPolicy,
   type NewAttendanceCompOffPolicy,
@@ -342,6 +343,7 @@ export class AttendanceCompOffRepository {
       .select({
         req: attendanceCompOffRequests,
         emp: employees,
+        dept: departments,
         pol: attendanceCompOffPolicies,
         assignee: users,
         submitter: users,
@@ -349,6 +351,7 @@ export class AttendanceCompOffRepository {
       })
       .from(attendanceCompOffRequests)
       .innerJoin(employees, eq(attendanceCompOffRequests.employeeId, employees.id))
+      .leftJoin(departments, eq(employees.departmentId, departments.id))
       .leftJoin(
         attendanceCompOffPolicies,
         eq(attendanceCompOffRequests.policyId, attendanceCompOffPolicies.id),
@@ -374,7 +377,7 @@ export class AttendanceCompOffRepository {
       employeeId: r.req.employeeId,
       employeeCode: r.emp.employeeNumber,
       employeeName: `${r.emp.firstName} ${r.emp.lastName}`.trim(),
-      departmentName: r.emp.departmentId || null,
+      departmentName: r.dept?.name || null,
       workDate: r.req.workDate,
       dayType: r.req.dayType,
       sourceRecordType: r.req.sourceRecordType,
@@ -494,11 +497,13 @@ export class AttendanceCompOffRepository {
       .select({
         req: attendanceCompOffRequests,
         emp: employees,
+        dept: departments,
         pol: attendanceCompOffPolicies,
         assignee: users,
       })
       .from(attendanceCompOffRequests)
       .innerJoin(employees, eq(attendanceCompOffRequests.employeeId, employees.id))
+      .leftJoin(departments, eq(employees.departmentId, departments.id))
       .leftJoin(
         attendanceCompOffPolicies,
         eq(attendanceCompOffRequests.policyId, attendanceCompOffPolicies.id),
@@ -517,7 +522,7 @@ export class AttendanceCompOffRepository {
       employeeId: r.req.employeeId,
       employeeCode: r.emp.employeeNumber,
       employeeName: `${r.emp.firstName} ${r.emp.lastName}`.trim(),
-      departmentName: r.emp.departmentId || null,
+      departmentName: r.dept?.name || null,
       workDate: r.req.workDate,
       dayType: r.req.dayType,
       sourceRecordType: r.req.sourceRecordType,
@@ -589,11 +594,13 @@ export class AttendanceCompOffRepository {
       .select({
         req: attendanceCompOffRequests,
         emp: employees,
+        dept: departments,
         pol: attendanceCompOffPolicies,
         assignee: users,
       })
       .from(attendanceCompOffRequests)
       .innerJoin(employees, eq(attendanceCompOffRequests.employeeId, employees.id))
+      .leftJoin(departments, eq(employees.departmentId, departments.id))
       .leftJoin(
         attendanceCompOffPolicies,
         eq(attendanceCompOffRequests.policyId, attendanceCompOffPolicies.id),
@@ -610,7 +617,7 @@ export class AttendanceCompOffRepository {
       employeeId: r.req.employeeId,
       employeeCode: r.emp.employeeNumber,
       employeeName: `${r.emp.firstName} ${r.emp.lastName}`.trim(),
-      departmentName: r.emp.departmentId || null,
+      departmentName: r.dept?.name || null,
       workDate: r.req.workDate,
       dayType: r.req.dayType,
       sourceRecordType: r.req.sourceRecordType,

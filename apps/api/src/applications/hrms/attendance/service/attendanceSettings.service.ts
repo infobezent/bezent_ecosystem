@@ -163,6 +163,23 @@ export class AttendanceSettingsService {
       }
     }
 
+    // 6. Alert timing & escalation bounds validation
+    if (input.alertSettings?.timing) {
+      const delay = input.alertSettings.timing.missingPunchDelayMinutes;
+      if (typeof delay === 'number' && (Number.isNaN(delay) || delay < 0 || delay > 180)) {
+        throw new BadRequestError('Missing punch delay minutes must be between 0 and 180');
+      }
+    }
+    if (input.alertSettings?.escalation?.enabled) {
+      const deadline = input.alertSettings.escalation.deadlineHours;
+      if (
+        typeof deadline === 'number' &&
+        (Number.isNaN(deadline) || deadline < 1 || deadline > 168)
+      ) {
+        throw new BadRequestError('Escalation deadline hours must be between 1 and 168');
+      }
+    }
+
     const updated = await this.repo.upsertGeneralSettings(tenantId, companyId, input);
 
     const isTzModified = Boolean(
@@ -231,7 +248,7 @@ export class AttendanceSettingsService {
     isCreate = false,
     prev?: AttendancePolicy | null,
   ): Promise<void> {
-    if (isCreate) {
+    if (isCreate || input.policyName !== undefined) {
       if (!input.policyName || !input.policyName.trim()) {
         throw new BadRequestError('Policy name is required');
       }
@@ -618,6 +635,40 @@ export class AttendanceSettingsService {
     return published;
   }
 
+  async deletePolicy(
+    tenantId: string,
+    companyId: string,
+    policyId: string,
+    userId?: string,
+    clientIp?: string,
+  ): Promise<{ deleted: true; id: string }> {
+    const existing = await this.getPolicyById(tenantId, companyId, policyId);
+    if (existing.status !== 'draft') {
+      throw new BadRequestError('Only draft attendance policies can be deleted');
+    }
+    if (existing.scope === 'company') {
+      throw new BadRequestError('The company default attendance policy cannot be deleted');
+    }
+
+    const deleted = await this.repo.deletePolicy(tenantId, companyId, policyId);
+    if (!deleted) {
+      throw new NotFoundError(`Attendance policy ${policyId} not found`);
+    }
+
+    await this.repo.recordAuditLog(tenantId, companyId, {
+      category: 'policy',
+      action: 'deleted',
+      entityId: existing.id,
+      entityType: 'attendance_policies',
+      previousValues: existing as unknown as Record<string, unknown>,
+      newValues: { deleted: true },
+      changedByUserId: userId,
+      clientIp,
+    });
+
+    return { deleted: true, id: policyId };
+  }
+
   async rollbackPolicyVersion(
     tenantId: string,
     companyId: string,
@@ -688,6 +739,31 @@ export class AttendanceSettingsService {
     userId?: string,
     clientIp?: string,
   ): Promise<AttendanceRegularizationSettings> {
+    if (
+      input.submissionWindowDays !== undefined &&
+      (!Number.isFinite(input.submissionWindowDays) ||
+        input.submissionWindowDays < 1 ||
+        input.submissionWindowDays > 365)
+    ) {
+      throw new BadRequestError('Submission window days must be between 1 and 365');
+    }
+    if (
+      input.maxRequestsPerMonth !== undefined &&
+      (!Number.isFinite(input.maxRequestsPerMonth) ||
+        input.maxRequestsPerMonth < 1 ||
+        input.maxRequestsPerMonth > 31)
+    ) {
+      throw new BadRequestError('Monthly request quota must be between 1 and 31');
+    }
+    if (
+      input.autoApproveGraceMinutes !== undefined &&
+      (!Number.isFinite(input.autoApproveGraceMinutes) ||
+        input.autoApproveGraceMinutes < 0 ||
+        input.autoApproveGraceMinutes > 1440)
+    ) {
+      throw new BadRequestError('Auto-approve grace minutes must be between 0 and 1440');
+    }
+
     const prev = await this.getRegularizationSettings(tenantId, companyId);
     const updated = await this.repo.upsertRegularizationSettings(tenantId, companyId, input);
 
@@ -859,6 +935,13 @@ export class AttendanceSettingsService {
     userId?: string,
     clientIp?: string,
   ): Promise<AttendancePayrollSettings> {
+    if (
+      input.cutoffDay !== undefined &&
+      (!Number.isFinite(input.cutoffDay) || input.cutoffDay < 1 || input.cutoffDay > 31)
+    ) {
+      throw new BadRequestError('Monthly cutoff day must be between 1 and 31');
+    }
+
     const prev = await this.getPayrollSettings(tenantId, companyId);
     const updated = await this.repo.upsertPayrollSettings(tenantId, companyId, input);
 

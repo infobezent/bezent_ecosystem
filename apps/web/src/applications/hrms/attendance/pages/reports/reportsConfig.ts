@@ -83,7 +83,7 @@ export const REPORT_UI_CONFIGS: Record<CanonicalReportId, ReportUiConfig> = {
     order: 5,
     validPeriods: ['today', 'yesterday', 'this_week', 'this_month', 'last_month', 'custom'],
     defaultPeriod: 'this_month',
-    shortSubtitle: 'Requests, approvals & turnaround',
+    shortSubtitle: 'Exception cases, severity & resolution',
   },
   R06: {
     id: 'R06',
@@ -101,7 +101,7 @@ export const REPORT_UI_CONFIGS: Record<CanonicalReportId, ReportUiConfig> = {
     order: 7,
     validPeriods: ['today', 'yesterday', 'this_week', 'this_month', 'last_month', 'custom'],
     defaultPeriod: 'this_month',
-    shortSubtitle: 'Absence rate trends & analytics',
+    shortSubtitle: 'On-duty requests, travel & approvals',
   },
 };
 

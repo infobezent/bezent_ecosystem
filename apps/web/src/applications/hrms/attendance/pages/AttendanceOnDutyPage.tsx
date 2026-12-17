@@ -41,6 +41,7 @@ import {
   type RequestFilterField,
   type RequestFilterValues,
 } from '../components/RequestFilterPanel';
+import { fetchEmployees, type EmployeeRecord } from '../../employees/api/employeesApi';
 import { getDemoOnDutyDetail, getDemoOnDutyWorkspace } from '../model/demoOnDuty';
 import {
   fetchOnDutyWorkspace,
@@ -207,7 +208,8 @@ export function AttendanceOnDutyPage() {
   // 7. New Request Modal State
   const [showNewModal, setShowNewModal] = useState(false);
   const [newStep, setNewStep] = useState<1 | 2 | 3 | 4 | 5>(1);
-  const [formEmployeeId, setFormEmployeeId] = useState('emp_demo_01');
+  const [formEmployeeId, setFormEmployeeId] = useState('');
+  const [employeesList, setEmployeesList] = useState<EmployeeRecord[]>([]);
   const [formOdTypeId, setFormOdTypeId] = useState('od_client_visit');
   const [formDurationType, setFormDurationType] = useState<OnDutyDurationType>('full_day');
   const [formStartDate, setFormStartDate] = useState(getTodayString());
@@ -250,6 +252,9 @@ export function AttendanceOnDutyPage() {
 
   // Fetch configured OD Types on mount
   useEffect(() => {
+    fetchEmployees({ pageSize: 200 })
+      .then((res) => setEmployeesList(res.data || []))
+      .catch(() => setEmployeesList([]));
     fetchOnDutyTypes()
       .then((types) => setConfiguredTypes(types))
       .catch(() => setConfiguredTypes([]));
@@ -564,7 +569,16 @@ export function AttendanceOnDutyPage() {
         label: 'OD Type',
         options: [
           { value: 'all', label: 'All types' },
-          ...configuredTypes.map((t) => ({ value: t.id, label: t.name })),
+          ...configuredTypes
+            .filter(
+              (t, idx, arr) =>
+                arr.findIndex(
+                  (x) =>
+                    (OD_TYPE_LABELS[x.id] ?? x.name).toLowerCase() ===
+                    (OD_TYPE_LABELS[t.id] ?? t.name).toLowerCase(),
+                ) === idx,
+            )
+            .map((t) => ({ value: t.id, label: OD_TYPE_LABELS[t.id] ?? t.name })),
         ],
       },
       {
@@ -891,7 +905,8 @@ export function AttendanceOnDutyPage() {
               variant="solid"
               tooltipDirection="down"
               onClick={() => {
-                setFormEmployeeId('emp_demo_01');
+                setFormEmployeeId('');
+                setFormError(null);
                 setFormStartDate(getTodayString());
                 setFormEndDate(getTodayString());
                 setNewStep(1);
@@ -1410,7 +1425,13 @@ export function AttendanceOnDutyPage() {
                             {drawerDetail.workdays.map((w) => (
                               <TableRow key={w.id}>
                                 <TableCell>{formatDate(w.workday)}</TableCell>
-                                <TableCell>{w.creditedStatus}</TableCell>
+                                <TableCell>
+                                  {w.creditedStatus
+                                    ? w.creditedStatus
+                                        .replace(/_/g, ' ')
+                                        .replace(/\b\w/g, (c) => c.toUpperCase())
+                                    : '—'}
+                                </TableCell>
                                 <TableCell>{w.creditedWorkedMinutes} min</TableCell>
                                 <TableCell>
                                   {renderProcessingBadge(
@@ -1425,30 +1446,39 @@ export function AttendanceOnDutyPage() {
                     </Card>
                   )}
 
-                  {/* Quick Action Strip */}
-                  <Inline justify="between" align="center">
-                    <Inline gap="xs">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={drawerActionLoading}
-                        onClick={() => handleQuickAssign('usr_demo_hr_01')}
-                      >
-                        Assign to Me
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={drawerActionLoading}
-                        onClick={handleQuickStartReview}
-                      >
-                        Start Review
-                      </Button>
-                    </Inline>
-                    <Button variant="primary" size="sm" onClick={() => setDrawerTab('decision')}>
-                      Review & Decide
-                    </Button>
-                  </Inline>
+                  {/* Quick Action Strip (hidden for terminal statuses) */}
+                  {drawerDetail.approvalStatus !== 'cancelled' &&
+                    drawerDetail.approvalStatus !== 'withdrawn' &&
+                    drawerDetail.approvalStatus !== 'rejected' &&
+                    drawerDetail.approvalStatus !== 'approved' && (
+                      <Inline justify="between" align="center">
+                        <Inline gap="xs">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={drawerActionLoading}
+                            onClick={() => handleQuickAssign('usr_demo_hr_01')}
+                          >
+                            Assign to Me
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={drawerActionLoading}
+                            onClick={handleQuickStartReview}
+                          >
+                            Start Review
+                          </Button>
+                        </Inline>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => setDrawerTab('decision')}
+                        >
+                          Review & Decide
+                        </Button>
+                      </Inline>
+                    )}
                 </Stack>
               )}
 
@@ -1541,81 +1571,91 @@ export function AttendanceOnDutyPage() {
               {/* Tab 3: Decision */}
               {drawerTab === 'decision' && (
                 <Stack gap="md">
-                  <Card padding="sm">
-                    <Stack gap="sm">
-                      <span className="bezent-table-meta-title">Decision & Resolution</span>
+                  {drawerDetail.approvalStatus === 'cancelled' ||
+                  drawerDetail.approvalStatus === 'withdrawn' ||
+                  drawerDetail.approvalStatus === 'rejected' ||
+                  drawerDetail.approvalStatus === 'approved' ? (
+                    <Alert variant="info" title="Decision Locked">
+                      This request is already <strong>{drawerDetail.approvalStatus}</strong> and can
+                      no longer be modified.
+                    </Alert>
+                  ) : (
+                    <Card padding="sm">
+                      <Stack gap="sm">
+                        <span className="bezent-table-meta-title">Decision & Resolution</span>
 
-                      <Inline gap="md">
-                        <label>
-                          <input
-                            type="radio"
-                            name="decision"
-                            value="approved"
-                            checked={decisionType === 'approved'}
-                            onChange={() => setDecisionType('approved')}
-                          />{' '}
-                          <strong>Approve Request</strong>
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="decision"
-                            value="rejected"
-                            checked={decisionType === 'rejected'}
-                            onChange={() => setDecisionType('rejected')}
-                          />{' '}
-                          <strong>Reject Request</strong>
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="decision"
-                            value="clarify"
-                            checked={decisionType === 'clarify'}
-                            onChange={() => setDecisionType('clarify')}
-                          />{' '}
-                          <strong>Request More Info</strong>
-                        </label>
-                      </Inline>
+                        <Inline gap="md">
+                          <label>
+                            <input
+                              type="radio"
+                              name="decision"
+                              value="approved"
+                              checked={decisionType === 'approved'}
+                              onChange={() => setDecisionType('approved')}
+                            />{' '}
+                            <strong>Approve Request</strong>
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name="decision"
+                              value="rejected"
+                              checked={decisionType === 'rejected'}
+                              onChange={() => setDecisionType('rejected')}
+                            />{' '}
+                            <strong>Reject Request</strong>
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name="decision"
+                              value="clarify"
+                              checked={decisionType === 'clarify'}
+                              onChange={() => setDecisionType('clarify')}
+                            />{' '}
+                            <strong>Request More Info</strong>
+                          </label>
+                        </Inline>
 
-                      <Stack gap="xs">
-                        <span className="bezent-card__desc">
-                          {decisionType === 'rejected'
-                            ? 'Rejection Reason (Mandatory):'
-                            : decisionType === 'clarify'
-                              ? 'Information Required from Employee (Mandatory):'
-                              : 'Approval Notes / Comments (Optional):'}
-                        </span>
-                        <Input
-                          placeholder="Enter reviewer decision notes..."
-                          value={decisionNotes}
-                          onChange={(e) => setDecisionNotes(e.target.value)}
-                        />
+                        <Stack gap="xs">
+                          <span className="bezent-card__desc">
+                            {decisionType === 'rejected'
+                              ? 'Rejection Reason (Mandatory):'
+                              : decisionType === 'clarify'
+                                ? 'Information Required from Employee (Mandatory):'
+                                : 'Approval Notes / Comments (Optional):'}
+                          </span>
+                          <Input
+                            placeholder="Enter reviewer decision notes..."
+                            value={decisionNotes}
+                            onChange={(e) => setDecisionNotes(e.target.value)}
+                          />
+                        </Stack>
+
+                        {decisionType === 'approved' && (
+                          <Alert variant="info" title="Attendance Credit Impact">
+                            Approving this request will credit On-Duty attendance for all scheduled
+                            workdays in the duty period ({formatDate(drawerDetail.startDate)} to{' '}
+                            {formatDate(drawerDetail.endDate)}).
+                          </Alert>
+                        )}
+
+                        <Inline justify="end">
+                          <Button
+                            variant={decisionType === 'rejected' ? 'danger' : 'primary'}
+                            disabled={drawerActionLoading}
+                            onClick={handleDrawerDecision}
+                          >
+                            {decisionType === 'approved'
+                              ? 'Confirm & Apply Approval'
+                              : decisionType === 'rejected'
+                                ? 'Confirm Rejection'
+                                : 'Send Request for Info'}
+                          </Button>
+                        </Inline>
                       </Stack>
-
-                      {decisionType === 'approved' && (
-                        <Alert variant="info" title="Attendance Credit Impact">
-                          Approving this request will credit On-Duty attendance for all scheduled
-                          workdays in the duty period ({formatDate(drawerDetail.startDate)} to{' '}
-                          {formatDate(drawerDetail.endDate)}).
-                        </Alert>
-                      )}
-
-                      <Inline justify="end">
-                        <Button
-                          variant={decisionType === 'rejected' ? 'danger' : 'primary'}
-                          disabled={drawerActionLoading}
-                          onClick={handleDrawerDecision}
-                        >
-                          {decisionType === 'approved'
-                            ? 'Confirm & Apply Approval'
-                            : decisionType === 'rejected'
-                              ? 'Confirm Rejection'
-                              : 'Send Request for Info'}
-                        </Button>
-                      </Inline>
-                    </Stack>
-                  </Card>
+                    </Card>
+                  )}
                 </Stack>
               )}
 
@@ -1635,7 +1675,11 @@ export function AttendanceOnDutyPage() {
                             <Stack gap="none" align="end">
                               <span>{formatDateTime(a.createdAt)}</span>
                               <span className="bezent-card__desc">
-                                {a.actorUserId ? `User: ${a.actorUserId}` : 'System'}
+                                {a.actorUserId
+                                  ? a.actorUserId.startsWith('usr_')
+                                    ? 'HR / Reviewer'
+                                    : a.actorUserId
+                                  : 'System'}
                               </span>
                             </Stack>
                           </Inline>
@@ -1668,11 +1712,18 @@ export function AttendanceOnDutyPage() {
               <Stack gap="sm">
                 <span className="bezent-table-meta-title">Step 1: Employee & On-Duty Type</span>
                 <Stack gap="xs">
-                  <label className="bezent-card__desc">Employee ID</label>
-                  <Input
+                  <label className="bezent-card__desc">Employee</label>
+                  <Select
                     value={formEmployeeId}
                     onChange={(e) => setFormEmployeeId(e.target.value)}
-                    placeholder="Enter Employee ID (e.g. emp_demo_01)"
+                    options={[
+                      { value: '', label: 'Select Employee' },
+                      ...employeesList.map((emp) => ({
+                        value: emp.id,
+                        label:
+                          `${emp.firstName} ${emp.lastName ?? ''} (${emp.employeeNumber})`.trim(),
+                      })),
+                    ]}
                   />
                 </Stack>
                 <Stack gap="xs">
@@ -1842,12 +1893,23 @@ export function AttendanceOnDutyPage() {
                 <Card padding="sm">
                   <Grid columns={2} gap="sm">
                     <Stack gap="none">
-                      <span className="bezent-card__desc">Employee ID</span>
-                      <strong>{formEmployeeId}</strong>
+                      <span className="bezent-card__desc">Employee</span>
+                      <strong>
+                        {(() => {
+                          const emp = employeesList.find((e) => e.id === formEmployeeId);
+                          return emp
+                            ? `${emp.firstName} ${emp.lastName ?? ''} (${emp.employeeNumber})`.trim()
+                            : formEmployeeId;
+                        })()}
+                      </strong>
                     </Stack>
                     <Stack gap="none">
                       <span className="bezent-card__desc">OD Type</span>
-                      <strong>{formOdTypeId}</strong>
+                      <strong>
+                        {OD_TYPE_LABELS[formOdTypeId] ??
+                          configuredTypes.find((t) => t.id === formOdTypeId)?.name ??
+                          formOdTypeId}
+                      </strong>
                     </Stack>
                     <Stack gap="none">
                       <span className="bezent-card__desc">Duration</span>
@@ -1893,7 +1955,23 @@ export function AttendanceOnDutyPage() {
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => setNewStep((prev) => Math.min(5, prev + 1) as 1 | 2 | 3 | 4 | 5)}
+                  onClick={() => {
+                    if (
+                      newStep === 1 &&
+                      (!formEmployeeId.trim() ||
+                        !formOdTypeId ||
+                        !configuredTypes.some((t) => t.id === formOdTypeId))
+                    ) {
+                      setFormError('Employee ID and On-Duty Type are required.');
+                      return;
+                    }
+                    if (newStep === 2 && !formStartDate) {
+                      setFormError('Start Date is required.');
+                      return;
+                    }
+                    setFormError(null);
+                    setNewStep((prev) => Math.min(5, prev + 1) as 1 | 2 | 3 | 4 | 5);
+                  }}
                 >
                   Next
                 </Button>

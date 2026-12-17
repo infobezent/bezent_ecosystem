@@ -22,6 +22,14 @@ import {
 import { fetchSettingsAuditLogs } from '../../../attendance/api/attendanceApi';
 import type { AttendanceSettingsAuditLog } from '../../../attendance/types/attendance.types';
 
+function formatAuditLabel(value: string): string {
+  return value
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export function AuditHistoryTab() {
   const [loading, setLoading] = useState(true);
   const [logs, setLogs] = useState<AttendanceSettingsAuditLog[]>([]);
@@ -76,7 +84,7 @@ export function AuditHistoryTab() {
               <Button variant="outline" size="sm" onClick={handleExportJson}>
                 Export JSON
               </Button>
-              <Button variant="ghost" size="sm" onClick={loadLogs}>
+              <Button variant="outline" size="sm" onClick={loadLogs}>
                 Refresh
               </Button>
             </Inline>
@@ -88,6 +96,7 @@ export function AuditHistoryTab() {
               <Select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
+                aria-label="Filter audit logs by settings domain"
                 options={[
                   { value: 'all', label: 'All Settings Domains' },
                   { value: 'general', label: 'General Configuration' },
@@ -144,12 +153,14 @@ export function AuditHistoryTab() {
                           }
                           size="sm"
                         >
-                          {log.category.replace('_', ' ').toUpperCase()}
+                          {formatAuditLabel(log.category).toUpperCase()}
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <strong>{log.action.replace('_', ' ')}</strong>
-                        {log.entityType && <div className="bezent-text-hint">{log.entityType}</div>}
+                        <strong>{formatAuditLabel(log.action)}</strong>
+                        {log.entityType && (
+                          <div className="bezent-text-hint">{formatAuditLabel(log.entityType)}</div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <div>User: {log.changedByUserId || 'system'}</div>

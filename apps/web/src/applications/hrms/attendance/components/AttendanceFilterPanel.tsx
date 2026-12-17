@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Button } from '../../../../design-system/components';
+import { Button, Select } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 
 export interface AttendanceFilterState {
@@ -374,7 +374,7 @@ export const AttendanceFilterPanel: React.FC<AttendanceFilterPanelProps> = ({
           onChange={(vals) => setDraft((prev) => ({ ...prev, locationId: vals.join(',') }))}
         />
 
-        {/* 5. Processing State (Single Select as-is) */}
+        {/* 5. Processing State (Single Select) */}
         <div className="bezent-filter-form-group">
           <div className="bezent-filter-label-row">
             <label className="bezent-filter-label" htmlFor="filter-processing-state">
@@ -382,31 +382,28 @@ export const AttendanceFilterPanel: React.FC<AttendanceFilterPanelProps> = ({
             </label>
             <span className="bezent-filter-label-hint">Audit Cycle</span>
           </div>
-          <div className="bezent-filter-select-wrap">
-            <select
-              id="filter-processing-state"
-              className="bezent-filter-select-control"
-              value={draft.processingState}
-              onChange={(e) => {
-                const val = e.target.value;
-                setDraft((prev) => ({ ...prev, processingState: val }));
-              }}
-            >
-              <option value="">All Processing States</option>
-              <option value="provisional">Provisional</option>
-              <option value="pending_processing">Pending Processing</option>
-              <option value="incomplete">Incomplete</option>
-              <option value="pending_review">Pending Review</option>
-              <option value="finalized">Finalized</option>
-              <option value="locked">Locked</option>
-            </select>
-            <span className="bezent-filter-select-chevron">
-              <BezentIcon name="chevronDown" size={16} />
-            </span>
-          </div>
+          <Select
+            id="filter-processing-state"
+            aria-label="Processing State"
+            size="sm"
+            value={draft.processingState}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraft((prev) => ({ ...prev, processingState: val }));
+            }}
+            options={[
+              { value: '', label: 'All Processing States' },
+              { value: 'provisional', label: 'Provisional' },
+              { value: 'pending_processing', label: 'Pending Processing' },
+              { value: 'incomplete', label: 'Incomplete' },
+              { value: 'pending_review', label: 'Pending Review' },
+              { value: 'finalized', label: 'Finalized' },
+              { value: 'locked', label: 'Locked' },
+            ]}
+          />
         </div>
 
-        {/* 6. Indicator (Single Select as-is) */}
+        {/* 6. Indicator (Single Select) */}
         <div className="bezent-filter-form-group">
           <div className="bezent-filter-label-row">
             <label className="bezent-filter-label" htmlFor="filter-indicator">
@@ -414,32 +411,29 @@ export const AttendanceFilterPanel: React.FC<AttendanceFilterPanelProps> = ({
             </label>
             <span className="bezent-filter-label-hint">Exceptions</span>
           </div>
-          <div className="bezent-filter-select-wrap">
-            <select
-              id="filter-indicator"
-              className="bezent-filter-select-control"
-              value={draft.indicator}
-              onChange={(e) => {
-                const val = e.target.value;
-                setDraft((prev) => ({ ...prev, indicator: val }));
-              }}
-            >
-              <option value="">All Indicators</option>
-              <option value="late">Late Arrival</option>
-              <option value="early_exit">Early Exit</option>
-              <option value="missing_punch_in">Missed Punch In</option>
-              <option value="missing_punch_out">Missed Punch Out</option>
-              <option value="insufficient_hours">Short Hours</option>
-              <option value="regularized">Adjusted / Regularized</option>
-              <option value="device_sync_pending">Device Sync Pending</option>
-            </select>
-            <span className="bezent-filter-select-chevron">
-              <BezentIcon name="chevronDown" size={16} />
-            </span>
-          </div>
+          <Select
+            id="filter-indicator"
+            aria-label="Indicator"
+            size="sm"
+            value={draft.indicator}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraft((prev) => ({ ...prev, indicator: val }));
+            }}
+            options={[
+              { value: '', label: 'All Indicators' },
+              { value: 'late', label: 'Late Arrival' },
+              { value: 'early_exit', label: 'Early Exit' },
+              { value: 'missing_punch_in', label: 'Missed Punch In' },
+              { value: 'missing_punch_out', label: 'Missed Punch Out' },
+              { value: 'insufficient_hours', label: 'Short Hours' },
+              { value: 'regularized', label: 'Adjusted / Regularized' },
+              { value: 'device_sync_pending', label: 'Device Sync Pending' },
+            ]}
+          />
         </div>
 
-        {/* 7. Punch Source (Standard Single Select — Apply button removed per Requirement 2) */}
+        {/* 7. Punch Source (Single Select) */}
         <div className="bezent-filter-form-group">
           <div className="bezent-filter-label-row">
             <label className="bezent-filter-label" htmlFor="filter-punch-source">
@@ -447,27 +441,24 @@ export const AttendanceFilterPanel: React.FC<AttendanceFilterPanelProps> = ({
             </label>
             <span className="bezent-filter-label-hint">Capture Device</span>
           </div>
-          <div className="bezent-filter-select-wrap">
-            <select
-              id="filter-punch-source"
-              className="bezent-filter-select-control"
-              value={draft.punchSource}
-              onChange={(e) => {
-                const val = e.target.value;
-                setDraft((prev) => ({ ...prev, punchSource: val }));
-              }}
-            >
-              <option value="">All Punch Sources</option>
-              <option value="biometric">Biometric Device</option>
-              <option value="web">Web Portal</option>
-              <option value="mobile">Mobile App</option>
-              <option value="manual">Manual Entry</option>
-              <option value="api">API / Import</option>
-            </select>
-            <span className="bezent-filter-select-chevron">
-              <BezentIcon name="chevronDown" size={16} />
-            </span>
-          </div>
+          <Select
+            id="filter-punch-source"
+            aria-label="Punch Source"
+            size="sm"
+            value={draft.punchSource}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraft((prev) => ({ ...prev, punchSource: val }));
+            }}
+            options={[
+              { value: '', label: 'All Punch Sources' },
+              { value: 'biometric', label: 'Biometric Device' },
+              { value: 'web', label: 'Web Portal' },
+              { value: 'mobile', label: 'Mobile App' },
+              { value: 'manual', label: 'Manual Entry' },
+              { value: 'api', label: 'API / Import' },
+            ]}
+          />
         </div>
       </div>
 

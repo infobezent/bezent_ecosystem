@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
   Grid,
   Input,
   Select,
@@ -43,14 +46,14 @@ export function RegularizationTab() {
     'both_punches',
     'late_arrival',
   ]);
-  const [submissionWindowDays, setSubmissionWindowDays] = useState(7);
-  const [maxRequestsPerMonth, setMaxRequestsPerMonth] = useState(3);
+  const [submissionWindowDaysInput, setSubmissionWindowDaysInput] = useState('7');
+  const [maxRequestsPerMonthInput, setMaxRequestsPerMonthInput] = useState('3');
   const [requireReason, setRequireReason] = useState(true);
   const [requireEvidence, setRequireEvidence] = useState(false);
   const [approvalHierarchy, setApprovalHierarchy] = useState<
     'manager_only' | 'hr_only' | 'manager_then_hr' | 'auto_approve'
   >('manager_then_hr');
-  const [autoApproveGraceMinutes, setAutoApproveGraceMinutes] = useState(0);
+  const [autoApproveGraceMinutesInput, setAutoApproveGraceMinutesInput] = useState('0');
   const [blockOnPayrollLock, setBlockOnPayrollLock] = useState(true);
   const [allowWithdrawal, setAllowWithdrawal] = useState(true);
 
@@ -63,12 +66,12 @@ export function RegularizationTab() {
       if (Array.isArray(data.allowedCorrectionTypes)) {
         setAllowedCorrectionTypes(data.allowedCorrectionTypes);
       }
-      setSubmissionWindowDays(data.submissionWindowDays ?? 7);
-      setMaxRequestsPerMonth(data.maxRequestsPerMonth ?? 3);
+      setSubmissionWindowDaysInput(String(data.submissionWindowDays ?? 7));
+      setMaxRequestsPerMonthInput(String(data.maxRequestsPerMonth ?? 3));
       setRequireReason(Boolean(data.requireReason));
       setRequireEvidence(Boolean(data.requireEvidence));
       setApprovalHierarchy(data.approvalHierarchy || 'manager_then_hr');
-      setAutoApproveGraceMinutes(data.autoApproveGraceMinutes ?? 0);
+      setAutoApproveGraceMinutesInput(String(data.autoApproveGraceMinutes ?? 0));
       setBlockOnPayrollLock(Boolean(data.blockOnPayrollLock));
       setAllowWithdrawal(Boolean(data.allowWithdrawal));
     } catch (err: unknown) {
@@ -89,18 +92,50 @@ export function RegularizationTab() {
   };
 
   const handleSave = async () => {
+    const parsedWindow = Number(submissionWindowDaysInput);
+    const parsedQuota = Number(maxRequestsPerMonthInput);
+    const parsedGrace = Number(autoApproveGraceMinutesInput);
+
+    if (
+      !submissionWindowDaysInput.trim() ||
+      Number.isNaN(parsedWindow) ||
+      parsedWindow < 1 ||
+      parsedWindow > 365
+    ) {
+      setError('Submission window must be between 1 and 365 days.');
+      return;
+    }
+    if (
+      !maxRequestsPerMonthInput.trim() ||
+      Number.isNaN(parsedQuota) ||
+      parsedQuota < 1 ||
+      parsedQuota > 31
+    ) {
+      setError('Monthly request quota must be between 1 and 31.');
+      return;
+    }
+    if (
+      !autoApproveGraceMinutesInput.trim() ||
+      Number.isNaN(parsedGrace) ||
+      parsedGrace < 0 ||
+      parsedGrace > 1440
+    ) {
+      setError('Auto-approve grace window must be between 0 and 1440 minutes.');
+      return;
+    }
+
     setSaving(true);
     setError(null);
     try {
       await updateRegularizationSettings({
         isEnabled,
         allowedCorrectionTypes,
-        submissionWindowDays,
-        maxRequestsPerMonth,
+        submissionWindowDays: parsedWindow,
+        maxRequestsPerMonth: parsedQuota,
         requireReason,
         requireEvidence,
         approvalHierarchy,
-        autoApproveGraceMinutes,
+        autoApproveGraceMinutes: parsedGrace,
         blockOnPayrollLock,
         allowWithdrawal,
       });
@@ -121,6 +156,16 @@ export function RegularizationTab() {
       {error && <Alert variant="error">{error}</Alert>}
 
       <Card variant="flat" padding="lg">
+        <CardHeader>
+          <div>
+            <CardTitle>Regularization Workflow &amp; Eligibility</CardTitle>
+            <CardDescription>
+              Configure correction categories, submission windows, monthly quotas, and approval
+              routing.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <Divider spacing="md" />
         <Stack gap="md">
           {/* Master Enable */}
           <SettingsRow
@@ -128,7 +173,11 @@ export function RegularizationTab() {
             icon="checklist"
             info="Permits employees to submit post-facto corrections for missing punches, late arrivals, or discrepancies."
           >
-            <Switch checked={isEnabled} onChange={(e) => setIsEnabled(e.target.checked)} />
+            <Switch
+              checked={isEnabled}
+              onChange={(e) => setIsEnabled(e.target.checked)}
+              aria-label="Enable Regularization Workflow"
+            />
           </SettingsRow>
 
           {isEnabled && (
@@ -166,8 +215,9 @@ export function RegularizationTab() {
                   type="number"
                   min={1}
                   max={60}
-                  value={String(submissionWindowDays)}
-                  onChange={(e) => setSubmissionWindowDays(Number(e.target.value) || 7)}
+                  value={submissionWindowDaysInput}
+                  onChange={(e) => setSubmissionWindowDaysInput(e.target.value)}
+                  aria-label="Submission Window (Days)"
                 />
               </SettingsRow>
 
@@ -183,8 +233,9 @@ export function RegularizationTab() {
                   type="number"
                   min={1}
                   max={20}
-                  value={String(maxRequestsPerMonth)}
-                  onChange={(e) => setMaxRequestsPerMonth(Number(e.target.value) || 3)}
+                  value={maxRequestsPerMonthInput}
+                  onChange={(e) => setMaxRequestsPerMonthInput(e.target.value)}
+                  aria-label="Monthly Request Quota"
                 />
               </SettingsRow>
 
@@ -200,8 +251,9 @@ export function RegularizationTab() {
                   type="number"
                   min={0}
                   max={60}
-                  value={String(autoApproveGraceMinutes)}
-                  onChange={(e) => setAutoApproveGraceMinutes(Number(e.target.value) || 0)}
+                  value={autoApproveGraceMinutesInput}
+                  onChange={(e) => setAutoApproveGraceMinutesInput(e.target.value)}
+                  aria-label="Auto-Approve Grace Window (Minutes)"
                 />
               </SettingsRow>
 
@@ -221,6 +273,7 @@ export function RegularizationTab() {
                         'manager_only' | 'hr_only' | 'manager_then_hr' | 'auto_approve',
                     )
                   }
+                  aria-label="Approval Route"
                   options={[
                     { value: 'manager_then_hr', label: 'Two-Level: Manager then HR' },
                     { value: 'manager_only', label: 'Single-Level: Reporting Manager Only' },
@@ -241,6 +294,7 @@ export function RegularizationTab() {
                 <Switch
                   checked={requireReason}
                   onChange={(e) => setRequireReason(e.target.checked)}
+                  aria-label="Require Justification Reason"
                 />
               </SettingsRow>
 
@@ -255,6 +309,7 @@ export function RegularizationTab() {
                 <Switch
                   checked={requireEvidence}
                   onChange={(e) => setRequireEvidence(e.target.checked)}
+                  aria-label="Require Supporting Evidence"
                 />
               </SettingsRow>
 
@@ -269,6 +324,7 @@ export function RegularizationTab() {
                 <Switch
                   checked={blockOnPayrollLock}
                   onChange={(e) => setBlockOnPayrollLock(e.target.checked)}
+                  aria-label="Block on Payroll Lock"
                 />
               </SettingsRow>
 
@@ -283,6 +339,7 @@ export function RegularizationTab() {
                 <Switch
                   checked={allowWithdrawal}
                   onChange={(e) => setAllowWithdrawal(e.target.checked)}
+                  aria-label="Allow Employee Withdrawal"
                 />
               </SettingsRow>
             </>

@@ -8,6 +8,8 @@
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bezent-stack--gap-none {

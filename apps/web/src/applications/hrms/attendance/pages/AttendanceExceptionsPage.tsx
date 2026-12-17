@@ -352,6 +352,8 @@ export function AttendanceExceptionsPage() {
   const [newSeverity, setNewSeverity] = useState<ExceptionSeverity>('high');
   const [severityReason, setSeverityReason] = useState('');
   const [isOverridingSeverity, setIsOverridingSeverity] = useState(false);
+  const [reopenConfirmCaseId, setReopenConfirmCaseId] = useState<string | null>(null);
+  const [isReopening, setIsReopening] = useState(false);
 
   const [resolveModalOpen, setResolveModalOpen] = useState(false);
   const [resolveCaseId, setResolveCaseId] = useState<string | null>(null);
@@ -695,15 +697,19 @@ export function AttendanceExceptionsPage() {
   };
 
   const handleReopenCase = async (caseId: string) => {
+    setIsReopening(true);
     try {
       await updateExceptionCaseStatus(caseId, {
         status: 'open',
         notes: 'Case reopened for re-investigation',
       });
+      setReopenConfirmCaseId(null);
       await loadData();
       if (drawerCaseId === caseId) await openDrawer(caseId);
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Failed to reopen case');
+    } finally {
+      setIsReopening(false);
     }
   };
 
@@ -777,9 +783,9 @@ export function AttendanceExceptionsPage() {
   const drawerTabs = useMemo(
     () => [
       { id: 'overview', label: 'Overview' },
-      { id: 'evidence', label: 'Evidence & Context' },
-      { id: 'actions', label: 'Workflow Actions' },
-      { id: 'history', label: 'History & Audits' },
+      { id: 'evidence', label: 'Evidence' },
+      { id: 'actions', label: 'Actions' },
+      { id: 'history', label: 'History' },
     ],
     [],
   );
@@ -901,7 +907,9 @@ export function AttendanceExceptionsPage() {
           </div>
 
           <div className="bezent-directory-toolbar__actions bezent-att-toolbar-actions">
-            <span className="bezent-records-badge">{totalCount} Cases</span>
+            <span className="bezent-records-badge">
+              {totalCount} {totalCount === 1 ? 'Case' : 'Cases'}
+            </span>
 
             <IconButton
               label="Export"
@@ -1048,7 +1056,12 @@ export function AttendanceExceptionsPage() {
                   <TableHead>
                     <TableRow>
                       <TableHeaderCell className="bezent-table-col--select">
-                        <Checkbox disabled aria-label="Select all cases on visible page" />
+                        <Checkbox
+                          disabled
+                          checked={false}
+                          onChange={() => {}}
+                          aria-label="Select all cases on visible page"
+                        />
                       </TableHeaderCell>
                       <TableHeaderCell className="bezent-table-col--employee">
                         Employee
@@ -1296,7 +1309,7 @@ export function AttendanceExceptionsPage() {
                 {drawerDetail && renderSeverityBadge(drawerDetail.severity)}
                 {drawerDetail && renderStatusBadge(drawerDetail.status)}
               </Inline>
-              <span className="bezent-table-meta-subtitle">
+              <span className="bezent-table-meta-subtitle bezent-att-drawer-subtitle">
                 Case ID: {drawerDetail?.id} • Workday: {drawerDetail?.workday || 'N/A'}
               </span>
             </Stack>
@@ -1583,7 +1596,7 @@ export function AttendanceExceptionsPage() {
                         </p>
                         <Button
                           variant="secondary"
-                          onClick={() => handleReopenCase(drawerDetail.id)}
+                          onClick={() => setReopenConfirmCaseId(drawerDetail.id)}
                         >
                           <BezentIcon name="refresh" size={16} /> Reopen Case
                         </Button>
@@ -1704,6 +1717,37 @@ export function AttendanceExceptionsPage() {
                 disabled={isMarkingPending}
               >
                 {isMarkingPending ? 'Updating...' : 'Mark Pending'}
+              </Button>
+            </Inline>
+          </Stack>
+        </Modal>
+
+        {/* ── Reopen Case Confirmation Modal ── */}
+        <Modal
+          isOpen={!!reopenConfirmCaseId}
+          onClose={() => setReopenConfirmCaseId(null)}
+          title="Reopen Exception Case"
+          size="sm"
+        >
+          <Stack gap="sm">
+            <p className="bezent-card__desc">
+              Are you sure you want to reopen this case for re-investigation? Its status will return
+              to <strong>Open</strong>.
+            </p>
+            <Inline justify="end" gap="sm">
+              <Button
+                variant="secondary"
+                onClick={() => setReopenConfirmCaseId(null)}
+                disabled={isReopening}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => reopenConfirmCaseId && handleReopenCase(reopenConfirmCaseId)}
+                disabled={isReopening}
+              >
+                {isReopening ? 'Reopening...' : 'Confirm Reopen'}
               </Button>
             </Inline>
           </Stack>

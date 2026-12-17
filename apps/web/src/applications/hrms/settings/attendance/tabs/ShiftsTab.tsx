@@ -341,7 +341,9 @@ export function ShiftsTab() {
           <Stack gap="xs">
             <span className="bezent-text-secondary">Assigned Workforce</span>
             <span className="bezent-heading-lg">{totalAssignedWorkforce}</span>
-            <Badge variant="neutral">{overnightCount} Overnight shifts</Badge>
+            <Badge variant="neutral">
+              {overnightCount} {overnightCount === 1 ? 'Overnight Shift' : 'Overnight Shifts'}
+            </Badge>
           </Stack>
         </Card>
       </Grid>

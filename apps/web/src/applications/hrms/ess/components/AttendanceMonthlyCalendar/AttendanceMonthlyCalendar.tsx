@@ -115,7 +115,7 @@ function getDayTileContent(
       break;
 
     case 'half-day':
-      statusLabel = 'Half Day';
+      statusLabel = record?.isLate ? 'Half Day · Late' : 'Half Day';
       if (record?.workedMinutes !== undefined && record.workedMinutes > 0) {
         subLabel = formatMinutes(record.workedMinutes);
         const hours = Math.floor(record.workedMinutes / 60);
@@ -460,6 +460,8 @@ export function AttendanceMonthlyCalendar({
           statusType = 'leave';
         } else if (record?.status === 'holiday') {
           statusType = 'holiday';
+        } else if (isWeekend) {
+          statusType = 'weekly-off';
         } else {
           statusType = 'unclassified';
         }
@@ -598,8 +600,10 @@ export function AttendanceMonthlyCalendar({
       if (selectedRecord.status === 'absent') return `${prefix} · Absent`;
       if (selectedRecord.status === 'half_day') {
         const t = selectedRecord.checkInTime
-          ? ` (${formatDisplayTime(selectedRecord.checkInTime)})`
-          : '';
+          ? ` (${formatDisplayTime(selectedRecord.checkInTime)}${selectedRecord.isLate ? ' – Late' : ''})`
+          : selectedRecord.isLate
+            ? ' (Late)'
+            : '';
         return `${prefix} · Half Day${t}`;
       }
       if (selectedRecord.status === 'present') {
@@ -700,6 +704,12 @@ export function AttendanceMonthlyCalendar({
             <span className="ess-compact-cal__dot" aria-hidden="true" />
             <span>{summary.lateDays ?? summary.lateMarksCount ?? 0} Late</span>
           </span>
+          {(summary.halfDays ?? 0) > 0 && (
+            <span className="ess-compact-cal__pill ess-compact-cal__pill--late">
+              <span className="ess-compact-cal__dot" aria-hidden="true" />
+              <span>{summary.halfDays} Half Day</span>
+            </span>
+          )}
         </div>
 
         <div className="ess-compact-cal__grid">

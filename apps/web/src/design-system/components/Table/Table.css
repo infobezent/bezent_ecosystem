@@ -4,6 +4,8 @@
 
 .bezent-table-container {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   border: 1px solid #e9eaf4;
   border-radius: var(--radius-sm, 6px);

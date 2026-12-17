@@ -30,6 +30,7 @@ const EARTH_RADIUS_METERS = 6_371_000;
 
 export interface PunchSecurityInput {
   punchType: 'in' | 'out' | 'break_in' | 'break_out';
+  workLocation?: string;
   clientIp?: string;
   deviceMetadata?: Record<string, unknown>;
   verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
@@ -245,7 +246,7 @@ export class AttendanceSecurityService {
     );
 
     this.checkIpAllowlist(settings, input.clientIp, flags);
-    this.checkGeofence(settings, coords, flags, locationInfo);
+    this.checkGeofence(settings, coords, flags, locationInfo, input.workLocation);
     await this.checkLatestPunch(
       settings,
       tenantId,
@@ -406,13 +407,19 @@ export class AttendanceSecurityService {
     coords: Coordinates | null,
     flags: string[],
     locationInfo?: { locationId: string | null; locationType: string | null } | null,
+    workLocation?: string,
   ): void {
     if (!settings.enableGps) return;
     const fences = settings.geofenceConfigs ?? [];
     if (fences.length === 0) return;
 
-    // 1. If employee's location is remote, bypass physical office geofence checks
-    if (locationInfo?.locationType === 'remote') {
+    // 1. If employee's location is remote or punch mode is WFH/On-Duty/Field, bypass physical office geofence checks
+    if (
+      locationInfo?.locationType === 'remote' ||
+      workLocation === 'wfh' ||
+      workLocation === 'on_duty' ||
+      workLocation === 'field'
+    ) {
       return;
     }
 

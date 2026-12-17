@@ -956,12 +956,43 @@ export class AttendanceOvertimeService {
     });
   }
 
+  private validateOvertimePolicyInput(input: Partial<NewAttendanceOvertimePolicy>) {
+    if (input.policyName !== undefined && !input.policyName.trim()) {
+      throw new BadRequestError('Overtime policy display name is required');
+    }
+    for (const [field, label] of [
+      ['dailyCapMinutes', 'Daily max cap'],
+      ['weeklyCapMinutes', 'Weekly max cap'],
+      ['monthlyCapMinutes', 'Monthly max cap'],
+      ['minimumQualifyingMinutes', 'Minimum qualifying minutes'],
+    ] as const) {
+      const val = input[field];
+      if (typeof val === 'number' && (!Number.isFinite(val) || val < 0)) {
+        throw new BadRequestError(`${label} cannot be negative`);
+      }
+    }
+    const sr = input.statutoryRules as Record<string, unknown> | undefined;
+    if (sr) {
+      for (const [key, label] of [
+        ['regularMultiplier', 'Regular day rate multiplier'],
+        ['weeklyOffMultiplier', 'Weekly off rate multiplier'],
+        ['holidayMultiplier', 'Public holiday rate multiplier'],
+      ] as const) {
+        const val = sr[key];
+        if (typeof val === 'number' && (!Number.isFinite(val) || val < 1 || val > 5)) {
+          throw new BadRequestError(`${label} must be between 1 and 5`);
+        }
+      }
+    }
+  }
+
   async updatePolicy(
     tenantId: string,
     companyId: string,
     id: string,
     patch: Partial<NewAttendanceOvertimePolicy>,
   ) {
+    this.validateOvertimePolicyInput(patch);
     const updated = await this.repo.updatePolicy(tenantId, companyId, id, patch);
     if (!updated) throw new NotFoundError(`Overtime policy with ID '${id}' not found.`);
     return updated;

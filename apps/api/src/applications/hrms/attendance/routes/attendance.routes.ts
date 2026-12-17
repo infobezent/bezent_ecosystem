@@ -566,6 +566,10 @@ attendanceRouter.post(
   '/hrms/attendance/settings/policies/:id/rollback',
   attendanceSettingsController.rollbackPolicyVersion,
 );
+attendanceRouter.delete(
+  '/hrms/attendance/settings/policies/:id',
+  attendanceSettingsController.deletePolicy,
+);
 
 // Shifts & Rosters
 attendanceRouter.get(

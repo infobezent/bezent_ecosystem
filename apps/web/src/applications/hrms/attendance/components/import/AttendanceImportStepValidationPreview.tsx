@@ -22,14 +22,15 @@ import { downloadPunchErrorReport } from '../../api/attendanceImportApi';
 
 interface AttendanceImportStepValidationPreviewProps {
   summary: PunchValidationSummary;
-  onReplaceFile: () => void;
-  onConfirmImport: () => void;
-  isProcessing: boolean;
+  onReplaceFile?: () => void;
+  onConfirmImport?: () => void;
+  isProcessing?: boolean;
+  hideFooter?: boolean;
 }
 
 export const AttendanceImportStepValidationPreview: React.FC<
   AttendanceImportStepValidationPreviewProps
-> = ({ summary, onReplaceFile, onConfirmImport, isProcessing }) => {
+> = ({ summary, onReplaceFile, onConfirmImport, isProcessing = false, hideFooter = false }) => {
   const [activeTab, setActiveTab] = useState<string>('all');
   const [isDownloadingReport, setIsDownloadingReport] = useState(false);
 
@@ -67,7 +68,8 @@ export const AttendanceImportStepValidationPreview: React.FC<
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `punch-import-errors-${summary.fileName}.csv`;
+      const baseName = summary.fileName.replace(/\.(csv|xlsx|xls)$/i, '');
+      link.download = `punch-import-errors-${baseName}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -128,9 +130,11 @@ export const AttendanceImportStepValidationPreview: React.FC<
       {/* Warning/Alert Banner */}
       {hasErrors && (
         <Alert variant="warning" title="Some rows require correction">
-          {summary.errorRecords} rows have invalid format or missing values. You can either import
-          only the {summary.validRecords} valid records now, or download the error report, correct
-          the file, and re-upload.
+          {summary.errorRecords} {summary.errorRecords === 1 ? 'row has' : 'rows have'} invalid
+          format or missing values.{' '}
+          {canProceed
+            ? `You can either import only the ${summary.validRecords} valid ${summary.validRecords === 1 ? 'record' : 'records'} now, or download the error report, correct the file, and re-upload.`
+            : 'Download the error report, correct the file, and re-upload to proceed.'}
         </Alert>
       )}
 
@@ -153,7 +157,7 @@ export const AttendanceImportStepValidationPreview: React.FC<
 
       {/* Preview Table */}
       <Card variant="default" padding="none">
-        <div className="bezent-table-scroll-container">
+        <div className="bezent-table-scroll-container bezent-att-import-preview-scroll">
           <Table hoverable>
             <TableHead>
               <TableRow>
@@ -185,15 +189,25 @@ export const AttendanceImportStepValidationPreview: React.FC<
                     <TableCell>
                       <span className="bezent-font-medium">{row.employeeId || '—'}</span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="bezent-att-import-time-cell">
                       <span className="bezent-text-mono bezent-text-xs">
                         {row.punchTime || '—'}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={row.punchType === 'in' ? 'success' : 'neutral'} size="sm">
-                        {row.punchType.toUpperCase()}
-                      </Badge>
+                      {row.punchType === 'in' ? (
+                        <Badge variant="success" size="sm">
+                          IN
+                        </Badge>
+                      ) : row.punchType === 'out' ? (
+                        <Badge variant="neutral" size="sm">
+                          OUT
+                        </Badge>
+                      ) : (
+                        <Badge variant="danger" size="sm">
+                          INVALID
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       {row.status === 'valid' && (
@@ -212,7 +226,7 @@ export const AttendanceImportStepValidationPreview: React.FC<
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="bezent-att-import-issues-cell">
                       {row.issues.length > 0 ? (
                         <span className="bezent-text-danger bezent-text-xs">
                           {row.issues.join(', ')}
@@ -238,21 +252,25 @@ export const AttendanceImportStepValidationPreview: React.FC<
         )}
       </Card>
 
-      {/* Footer Actions */}
-      <Inline justify="between" align="center">
-        <Button variant="ghost" size="md" onClick={onReplaceFile} disabled={isProcessing}>
-          ← Choose Different File
-        </Button>
-        <Button
-          variant="primary"
-          size="md"
-          shape="rounded"
-          disabled={!canProceed || isProcessing}
-          onClick={onConfirmImport}
-        >
-          {isProcessing ? 'Importing Records...' : `Import ${summary.validRecords} Valid Punches`}
-        </Button>
-      </Inline>
+      {/* Footer Actions (fallback when not hosted in Modal sticky footer) */}
+      {!hideFooter && onReplaceFile && onConfirmImport && (
+        <Inline justify="between" align="center">
+          <Button variant="ghost" size="md" onClick={onReplaceFile} disabled={isProcessing}>
+            ← Choose Different File
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            shape="rounded"
+            disabled={!canProceed || isProcessing}
+            onClick={onConfirmImport}
+          >
+            {isProcessing
+              ? 'Importing Records...'
+              : `Import ${summary.validRecords} Valid ${summary.validRecords === 1 ? 'Punch' : 'Punches'}`}
+          </Button>
+        </Inline>
+      )}
     </Stack>
   );
 };
