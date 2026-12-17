@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Grid,
   Inline,
   Page,
   PageHeader,
@@ -299,7 +300,17 @@ export function AssessmentsPage({
             aria-label="Assessment filters"
             padding="md"
           >
-            <Inline align="center" gap="md" wrap>
+            <Grid
+              columns={
+                searchQuery.trim() ||
+                jobFilter !== 'all' ||
+                typeFilter !== 'all' ||
+                tabFilter !== 'all'
+                  ? 3
+                  : 2
+              }
+              gap="md"
+            >
               <Select
                 value={jobFilter}
                 onChange={(e) => setJobFilter(e.target.value)}
@@ -329,20 +340,22 @@ export function AssessmentsPage({
                 jobFilter !== 'all' ||
                 typeFilter !== 'all' ||
                 tabFilter !== 'all') && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setJobFilter('all');
-                    setTypeFilter('all');
-                    setTabFilter('all');
-                  }}
-                >
-                  Clear filters
-                </Button>
+                <Inline align="center">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setJobFilter('all');
+                      setTypeFilter('all');
+                      setTabFilter('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </Inline>
               )}
-            </Inline>
+            </Grid>
           </Card>
         )}
 
