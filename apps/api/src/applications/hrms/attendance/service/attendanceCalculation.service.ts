@@ -54,19 +54,71 @@ export function isScheduledWorkingDay(
   const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   const dayName = dayNames[dayIndex]!;
   const nthOccurrence = Math.ceil(dt.getUTCDate() / 7);
+  const daysInMonth = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
+  const isLastOccurrence = dt.getUTCDate() + 7 > daysInMonth;
 
   return workingDays.some((d) => {
     if (typeof d === 'number') {
       return d === dayIndex || (d === 7 && dayIndex === 0);
     }
     const token = String(d).trim().toLowerCase();
+    if (token === dayName) return true;
     if (dayName === 'saturday') {
-      if (token === 'saturday') return true;
       if (token === 'saturday:2nd_4th_off') return nthOccurrence !== 2 && nthOccurrence !== 4;
       if (token === 'saturday:1st_3rd_off') return nthOccurrence !== 1 && nthOccurrence !== 3;
+      if (token === 'saturday:1st_last_off') return nthOccurrence !== 1 && !isLastOccurrence;
+      if (token === 'saturday:2nd_last_off') return nthOccurrence !== 2 && !isLastOccurrence;
+      if (token === 'saturday:last_off') return !isLastOccurrence;
     }
-    return token === dayName;
+    const offPrefix = `${dayName}:off:`;
+    if (token.startsWith(offPrefix)) {
+      const offRules = token
+        .slice(offPrefix.length)
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (offRules.includes('last') && isLastOccurrence) return false;
+      if (offRules.includes(String(nthOccurrence))) return false;
+      return true;
+    }
+    return false;
   });
+}
+
+export interface ShiftTemplateMatchCandidate {
+  id: string;
+  name: string;
+  code: string;
+  startTime: string;
+  endTime: string;
+  workingDays: string[];
+  isActive?: boolean;
+}
+
+export function matchShiftTemplateForSchedule<T extends ShiftTemplateMatchCandidate>(
+  shifts: T[],
+  workSchedule?: string | null,
+): T | undefined {
+  if (shifts.length === 0) return undefined;
+  const activeShifts = shifts.filter((s) => s.isActive !== false);
+  const pool = activeShifts.length > 0 ? activeShifts : shifts;
+  const ref = (workSchedule ?? '').trim().toLowerCase();
+
+  if (!ref || ref === 'general' || ref === 'work_schedule') {
+    return (
+      pool.find((s) => s.name.toLowerCase() === 'general shift') ??
+      pool.find((s) => s.name.toLowerCase().startsWith('general')) ??
+      pool.find((s) => s.code.toLowerCase().startsWith('gen'))
+    );
+  }
+
+  return (
+    pool.find(
+      (s) =>
+        s.id.toLowerCase() === ref || s.code.toLowerCase() === ref || s.name.toLowerCase() === ref,
+    ) ??
+    pool.find((s) => ref.includes(s.code.toLowerCase()) || ref.startsWith(s.name.toLowerCase()))
+  );
 }
 
 export class AttendanceCalculationService {

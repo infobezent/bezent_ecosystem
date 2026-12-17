@@ -1,6 +1,9 @@
 import { eq, and, desc, asc, sql, gte, lte, or, ne, isNull, inArray, type SQL } from 'drizzle-orm';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
-import { isScheduledWorkingDay } from '../service/attendanceCalculation.service.js';
+import {
+  isScheduledWorkingDay,
+  matchShiftTemplateForSchedule,
+} from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
   employeeAttendance,
@@ -19,6 +22,7 @@ import {
   attendanceExceptions,
   attendanceExceptionAudits,
   mediaAssets,
+  hrmsShifts,
   type EmployeeAttendance,
   type AttendancePunch,
   type AttendanceOnDutyRequest,
@@ -1168,7 +1172,7 @@ export class AttendanceRepository {
     const dayStart = new Date(`${filter.date}T00:00:00.000Z`);
     const dayEnd = new Date(`${filter.date}T23:59:59.999Z`);
 
-    const [empList, attRows, leaveRows, odRows, punchRows] = await Promise.all([
+    const [empList, attRows, leaveRows, odRows, punchRows, shiftTemplates] = await Promise.all([
       db
         .select({
           employeeId: employees.id,
@@ -1253,6 +1257,10 @@ export class AttendanceRepository {
           ),
         )
         .orderBy(asc(attendancePunches.punchTime)),
+      db
+        .select()
+        .from(hrmsShifts)
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
     ]);
 
     const attMap = new Map<string, EmployeeAttendance>();
@@ -1299,17 +1307,13 @@ export class AttendanceRepository {
       const isLeave = leaveMap.has(emp.employeeId);
       const isOd = odMap.has(emp.employeeId);
 
-      const workingDays = emp.scheduleWorkingDays ?? [
-        'Monday',
-        'Tuesday',
-        'Wednesday',
-        'Thursday',
-        'Friday',
-      ];
+      const matchedShift = matchShiftTemplateForSchedule(shiftTemplates, emp.scheduleRef);
+      const workingDays = matchedShift?.workingDays ??
+        emp.scheduleWorkingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
       const isWorkingDay = isScheduledWorkingDay(workingDays, filter.date);
 
-      const shiftStart = emp.scheduleStartTime || '09:00';
-      const shiftEnd = emp.scheduleEndTime || '18:00';
+      const shiftStart = matchedShift?.startTime || emp.scheduleStartTime || '09:00';
+      const shiftEnd = matchedShift?.endTime || emp.scheduleEndTime || '18:00';
       const shiftScheduleRef = emp.scheduleRef || `General ${shiftStart} - ${shiftEnd}`;
       const shiftName =
         (emp.scheduleRef || 'General')

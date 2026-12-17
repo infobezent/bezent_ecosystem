@@ -1,4 +1,5 @@
 import { eq, and, desc, sql, gte, lte, or, like, inArray } from 'drizzle-orm';
+import { matchShiftTemplateForSchedule } from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
   attendanceMonthlySummaries,
@@ -668,6 +669,7 @@ export class AttendanceMonthlySummaryRepository {
       punches,
       overtimeRequests,
       overtimePolicies,
+      shiftTemplates,
     ] = await Promise.all([
       db
         .select()
@@ -797,7 +799,19 @@ export class AttendanceMonthlySummaryRepository {
           desc(attendanceOvertimePolicies.overridesPriority),
           desc(attendanceOvertimePolicies.version),
         ),
+      db
+        .select()
+        .from(hrmsShifts)
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
     ]);
+
+    const resolvedSchedule = this.overlayMatchedShiftSchedule(
+      tenantId,
+      companyId,
+      employeeId,
+      schedules[0] ?? null,
+      shiftTemplates,
+    );
 
     return {
       dailyRecords,
@@ -805,7 +819,7 @@ export class AttendanceMonthlySummaryRepository {
       leaveRequests,
       regularizations,
       exceptions,
-      schedule: schedules[0] ?? null,
+      schedule: resolvedSchedule,
       periods,
       punches,
       overtimeRequests,
@@ -838,6 +852,7 @@ export class AttendanceMonthlySummaryRepository {
       punches,
       overtimeRequests,
       overtimePolicies,
+      shiftTemplates,
     ] = await Promise.all([
       db
         .select()
@@ -966,6 +981,10 @@ export class AttendanceMonthlySummaryRepository {
           desc(attendanceOvertimePolicies.overridesPriority),
           desc(attendanceOvertimePolicies.version),
         ),
+      db
+        .select()
+        .from(hrmsShifts)
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
     ]);
 
     const groupByEmployee = <T extends { employeeId: string | null }>(rows: T[]) => {
@@ -998,7 +1017,13 @@ export class AttendanceMonthlySummaryRepository {
         leaveRequests: leaveByEmp.get(empId) ?? [],
         regularizations: regByEmp.get(empId) ?? [],
         exceptions: excByEmp.get(empId) ?? [],
-        schedule: scheduleByEmp.get(empId) ?? null,
+        schedule: this.overlayMatchedShiftSchedule(
+          tenantId,
+          companyId,
+          empId,
+          scheduleByEmp.get(empId) ?? null,
+          shiftTemplates,
+        ),
         periods,
         punches: punchByEmp.get(empId) ?? [],
         overtimeRequests: otByEmp.get(empId) ?? [],
@@ -1006,6 +1031,39 @@ export class AttendanceMonthlySummaryRepository {
       });
     }
     return result;
+  }
+
+  private overlayMatchedShiftSchedule(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    rawSchedule: typeof employeeWorkSchedules.$inferSelect | null,
+    shiftTemplates: Array<typeof hrmsShifts.$inferSelect>,
+  ): typeof employeeWorkSchedules.$inferSelect | null {
+    const matchedShift = matchShiftTemplateForSchedule(shiftTemplates, rawSchedule?.workSchedule);
+    if (!matchedShift) return rawSchedule;
+    if (rawSchedule) {
+      return {
+        ...rawSchedule,
+        workingDays: matchedShift.workingDays,
+        startTime: matchedShift.startTime,
+        endTime: matchedShift.endTime,
+      };
+    }
+    return {
+      tenantId,
+      companyId,
+      employeeId,
+      workingCalendar: matchedShift.name,
+      workSchedule: matchedShift.name,
+      workingDays: matchedShift.workingDays,
+      startTime: matchedShift.startTime,
+      endTime: matchedShift.endTime,
+      breakMinutes: matchedShift.breakMinutes,
+      lunchMinutes: matchedShift.lunchMinutes,
+      timeZone: null,
+      updatedAt: new Date(),
+    };
   }
 
   async sendNotification(

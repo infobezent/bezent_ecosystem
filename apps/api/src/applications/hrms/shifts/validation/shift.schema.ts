@@ -10,23 +10,48 @@ import type {
 
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const VALID_DAYS = [
+const VALID_WEEKDAYS = [
   'Monday',
   'Tuesday',
   'Wednesday',
   'Thursday',
   'Friday',
   'Saturday',
-  'Saturday:2nd_4th_off',
-  'Saturday:1st_3rd_off',
   'Sunday',
 ];
+
+const VALID_DAYS = [
+  ...VALID_WEEKDAYS,
+  'Saturday:2nd_4th_off',
+  'Saturday:1st_3rd_off',
+  'Saturday:1st_last_off',
+  'Saturday:2nd_last_off',
+  'Saturday:last_off',
+];
+
+const VALID_CUSTOM_OFF_PART = /^(1|2|3|4|5|last)$/;
 
 function normalizeWorkingDayToken(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   const matched = VALID_DAYS.find((vd) => vd.toLowerCase() === trimmed.toLowerCase());
-  return matched ?? null;
+  if (matched) return matched;
+  const lower = trimmed.toLowerCase();
+  const offSepIdx = lower.indexOf(':off:');
+  if (offSepIdx > 0) {
+    const dayPrefix = lower.slice(0, offSepIdx);
+    const canonicalDay = VALID_WEEKDAYS.find((d) => d.toLowerCase() === dayPrefix);
+    if (!canonicalDay) return null;
+    const parts = lower
+      .slice(offSepIdx + ':off:'.length)
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 0 && parts.every((p) => VALID_CUSTOM_OFF_PART.test(p))) {
+      return `${canonicalDay}:off:${[...new Set(parts)].join(',')}`;
+    }
+  }
+  return null;
 }
 
 export function timeToMinutes(timeStr: string): number {
