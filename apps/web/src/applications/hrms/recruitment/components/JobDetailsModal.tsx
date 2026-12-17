@@ -2,11 +2,11 @@ import { useState } from 'react';
 import {
   Avatar,
   Badge,
-  Button,
   Card,
   CardBody,
   Divider,
   Grid,
+  IconButton,
   Inline,
   Modal,
   Stack,
@@ -76,19 +76,21 @@ export function JobDetailsModal({
           </span>
           <Inline gap="sm">
             {onNavigateToCandidates && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label={`View Candidates (${job.totalApplicants})`}
                 onClick={() => {
                   onClose();
                   onNavigateToCandidates(job.id);
                 }}
               >
-                View Candidates ({job.totalApplicants})
-              </Button>
+                <BezentIcon name="candidates" size={18} />
+              </IconButton>
             )}
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
           </Inline>
         </Inline>
       }

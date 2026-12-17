@@ -7,6 +7,7 @@ import {
   CardBody,
   Divider,
   Grid,
+  IconButton,
   Inline,
   Modal,
   Stack,
@@ -88,41 +89,47 @@ export function OfferDetailsModal({
             {offer.targetJoiningDate}
           </span>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
             {offer.status === 'pending_approval' && onApprove && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Approve Offer"
                 onClick={() => {
                   onApprove(offer.id, 'Approved via Offer Review');
                   onClose();
                 }}
               >
-                Approve Offer
-              </Button>
+                <BezentIcon name="check" size={18} />
+              </IconButton>
             )}
             {offer.status === 'approved' && onSendOffer && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Send Formal Letter"
                 onClick={() => {
                   onSendOffer(offer.id);
                   onClose();
                 }}
               >
-                Send Formal Letter
-              </Button>
+                <BezentIcon name="send" size={18} />
+              </IconButton>
             )}
             {offer.status === 'accepted' && onInitiateHandoff && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Convert to Onboarding"
                 onClick={() => {
                   onInitiateHandoff(offer);
                   onClose();
                 }}
               >
-                Convert to Onboarding
-              </Button>
+                <BezentIcon name="onboarding" size={18} />
+              </IconButton>
             )}
           </Inline>
         </Inline>

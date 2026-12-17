@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Modal,
   Button,
+  IconButton,
   Input,
   FormField,
   Inline,
@@ -106,18 +107,26 @@ function EmailTemplateModalInner({
       }
       footer={
         <Inline gap="sm" justify="between" align="center" className="w-full">
-          <Button variant="secondary" onClick={handleSendTest} type="button">
-            <BezentIcon name="mail" size={16} />
-            Send Test Preview
-          </Button>
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label="Send Test Preview"
+            onClick={handleSendTest}
+          >
+            <BezentIcon name="mail" size={18} />
+          </IconButton>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose} type="button">
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={handleSave} type="button">
-              <BezentIcon name="check" size={16} />
-              Save Template
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Cancel" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
+            <IconButton
+              variant="solid"
+              tooltipDirection="up"
+              label="Save Template"
+              onClick={handleSave}
+            >
+              <BezentIcon name="check" size={18} />
+            </IconButton>
           </Inline>
         </Inline>
       }

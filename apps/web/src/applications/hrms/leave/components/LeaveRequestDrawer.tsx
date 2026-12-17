@@ -3,18 +3,19 @@ import {
   Alert,
   Avatar,
   Badge,
-  Button,
   Card,
   CardDescription,
   CardTitle,
   Divider,
   Grid,
+  IconButton,
   Inline,
   LoadingState,
   Modal,
   Stack,
   Textarea,
 } from '../../../../design-system/components';
+import { BezentIcon } from '../../../../design-system/icons';
 import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { LeaveRequestDetail } from '../types/leaveOperations.types';
 import {
@@ -115,39 +116,63 @@ export function LeaveRequestDrawer({
   const footer = detail ? (
     mode ? (
       <Inline justify="end" gap="sm">
-        <Button variant="secondary" type="button" onClick={() => setMode(null)} disabled={busy}>
-          Back
-        </Button>
-        <Button
-          variant={mode === 'approve' ? 'primary' : 'danger'}
-          type="button"
+        <IconButton
+          variant="ghost"
+          tooltipDirection="up"
+          label="Back"
+          onClick={() => setMode(null)}
+          disabled={busy}
+        >
+          <BezentIcon name="arrowLeft" size={18} />
+        </IconButton>
+        <IconButton
+          variant="solid"
+          tooltipDirection="up"
+          label={
+            busy
+              ? 'Saving...'
+              : mode === 'approve'
+                ? 'Confirm Approval'
+                : mode === 'reject'
+                  ? 'Confirm Rejection'
+                  : 'Cancel Leave'
+          }
           onClick={() => void act()}
           disabled={busy || (needsComment && comment.trim().length < 3)}
         >
-          {busy
-            ? 'Saving...'
-            : mode === 'approve'
-              ? 'Confirm Approval'
-              : mode === 'reject'
-                ? 'Confirm Rejection'
-                : 'Cancel Leave'}
-        </Button>
+          <BezentIcon name={mode === 'approve' ? 'check' : 'delete'} size={18} />
+        </IconButton>
       </Inline>
     ) : (
       <Inline justify="end" gap="sm">
         {cancellable && (
-          <Button variant="secondary" type="button" onClick={() => setMode('cancel')}>
-            Cancel Leave
-          </Button>
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label="Cancel Leave"
+            onClick={() => setMode('cancel')}
+          >
+            <BezentIcon name="block" size={18} />
+          </IconButton>
         )}
         {detail.myPendingApprovalId && (
           <>
-            <Button variant="danger" type="button" onClick={() => setMode('reject')}>
-              Reject
-            </Button>
-            <Button variant="primary" type="button" onClick={() => setMode('approve')}>
-              Approve
-            </Button>
+            <IconButton
+              variant="ghost"
+              tooltipDirection="up"
+              label="Reject"
+              onClick={() => setMode('reject')}
+            >
+              <BezentIcon name="close" size={18} />
+            </IconButton>
+            <IconButton
+              variant="solid"
+              tooltipDirection="up"
+              label="Approve"
+              onClick={() => setMode('approve')}
+            >
+              <BezentIcon name="check" size={18} />
+            </IconButton>
           </>
         )}
       </Inline>

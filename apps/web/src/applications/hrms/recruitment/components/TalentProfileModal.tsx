@@ -8,6 +8,7 @@ import {
   CardBody,
   Divider,
   FormField,
+  IconButton,
   Inline,
   Modal,
   Stack,
@@ -91,18 +92,20 @@ export function TalentProfileModal({
             Talent ID: {profile.talentNumber} • Email: {profile.email}
           </span>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
-            <Button
-              variant="primary"
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
+            <IconButton
+              variant="solid"
+              tooltipDirection="up"
+              label="Re-Engage & Fast-Track"
               onClick={() => {
                 onReEngage(profile);
                 onClose();
               }}
             >
-              Re-Engage &amp; Fast-Track
-            </Button>
+              <BezentIcon name="pipeline" size={18} />
+            </IconButton>
           </Inline>
         </Inline>
       }

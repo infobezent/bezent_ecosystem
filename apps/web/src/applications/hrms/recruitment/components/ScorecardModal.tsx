@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import {
   Badge,
-  Button,
   Card,
   CardBody,
   Divider,
   FormField,
   FormGrid,
   Grid,
+  IconButton,
   Inline,
   Input,
   Modal,
@@ -116,13 +116,18 @@ export function ScorecardModal({
             Conducted on: {interview.scheduledDate} ({interview.startTime} - {interview.endTime})
           </span>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
             {isForm && onSubmitScorecard && (
-              <Button variant="primary" onClick={handleSubmit}>
-                Submit Scorecard
-              </Button>
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Submit Scorecard"
+                onClick={handleSubmit}
+              >
+                <BezentIcon name="check" size={18} />
+              </IconButton>
             )}
           </Inline>
         </Inline>

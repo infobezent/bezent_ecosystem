@@ -10,6 +10,7 @@ import {
   EmptyState,
   FormField,
   Grid,
+  IconButton,
   Inline,
   Input,
   LocaleDatePicker,
@@ -26,6 +27,7 @@ import {
   TableRow,
   Textarea,
 } from '../../../../design-system/components';
+import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
@@ -489,15 +491,16 @@ function CalendarDrawer({
       description={`Leave year ${calendar.cycleStart} to ${calendar.cycleEnd}`}
       footer={
         <Inline justify="between" align="center">
-          <Button variant="secondary" type="button" onClick={onClose}>
-            Close
-          </Button>
+          <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+            <BezentIcon name="close" size={18} />
+          </IconButton>
           {canManage && (
             <Inline gap="sm">
               {calendar.status === 'draft' && (
-                <Button
-                  variant="danger"
-                  type="button"
+                <IconButton
+                  variant="ghost"
+                  tooltipDirection="up"
+                  label="Delete Draft"
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
@@ -506,16 +509,22 @@ function CalendarDrawer({
                     })
                   }
                 >
-                  Delete Draft
-                </Button>
+                  <BezentIcon name="delete" size={18} />
+                </IconButton>
               )}
-              <Button variant="secondary" type="button" onClick={() => setEditOpen(true)}>
-                Edit Details
-              </Button>
+              <IconButton
+                variant="ghost"
+                tooltipDirection="up"
+                label="Edit Details"
+                onClick={() => setEditOpen(true)}
+              >
+                <BezentIcon name="edit" size={18} />
+              </IconButton>
               {calendar.status === 'draft' && (
-                <Button
-                  variant="primary"
-                  type="button"
+                <IconButton
+                  variant="solid"
+                  tooltipDirection="up"
+                  label="Publish"
                   disabled={busy}
                   onClick={() =>
                     void run(async () =>
@@ -526,8 +535,8 @@ function CalendarDrawer({
                     )
                   }
                 >
-                  Publish
-                </Button>
+                  {busy ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+                </IconButton>
               )}
             </Inline>
           )}

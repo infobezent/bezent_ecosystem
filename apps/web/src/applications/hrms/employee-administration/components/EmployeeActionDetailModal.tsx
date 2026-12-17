@@ -5,11 +5,14 @@ import {
   Badge,
   Button,
   FormField,
+  IconButton,
   LoadingState,
   Modal,
+  Spinner,
   Stack,
   Textarea,
 } from '../../../../design-system/components';
+import { BezentIcon } from '../../../../design-system/icons';
 import {
   applyEmployeeAction,
   cancelEmployeeAction,
@@ -110,41 +113,52 @@ export function EmployeeActionDetailModal({
   const footer = isPending ? (
     confirmingCancel ? (
       <Actions align="end" gap="sm">
-        <Button
-          variant="secondary"
+        <IconButton
+          variant="ghost"
+          tooltipDirection="up"
+          label="Keep Action"
           onClick={() => setConfirmingCancel(false)}
           disabled={busy !== null}
         >
-          Keep Action
-        </Button>
-        <Button variant="danger" onClick={handleCancel} loading={busy === 'cancel'}>
-          Confirm Cancellation
-        </Button>
+          <BezentIcon name="undo" size={18} />
+        </IconButton>
+        <IconButton
+          variant="solid"
+          tooltipDirection="up"
+          label={busy === 'cancel' ? 'Cancelling...' : 'Confirm Cancellation'}
+          onClick={handleCancel}
+          disabled={busy !== null}
+        >
+          {busy === 'cancel' ? <Spinner size="sm" /> : <BezentIcon name="delete" size={18} />}
+        </IconButton>
       </Actions>
     ) : (
       <Actions align="end" gap="sm">
-        <Button
-          variant="outline"
+        <IconButton
+          variant="ghost"
+          tooltipDirection="up"
+          label="Cancel Action"
           onClick={() => setConfirmingCancel(true)}
           disabled={busy !== null}
         >
-          Cancel Action
-        </Button>
-        <Button
-          variant="primary"
+          <BezentIcon name="block" size={18} />
+        </IconButton>
+        <IconButton
+          variant="solid"
+          tooltipDirection="up"
+          label={busy === 'apply' ? 'Applying...' : 'Apply Action'}
           onClick={handleApply}
-          loading={busy === 'apply'}
           disabled={notYetEffective || busy !== null}
         >
-          Apply Action
-        </Button>
+          {busy === 'apply' ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+        </IconButton>
       </Actions>
     )
   ) : (
     <Actions align="end">
-      <Button variant="secondary" onClick={onClose}>
-        Close
-      </Button>
+      <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+        <BezentIcon name="close" size={18} />
+      </IconButton>
     </Actions>
   );
 

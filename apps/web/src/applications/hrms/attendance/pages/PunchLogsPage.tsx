@@ -1078,27 +1078,34 @@ export function PunchLogsPage() {
           footer={
             drawerDetail ? (
               <Inline justify="between" align="center">
-                <Button variant="ghost" onClick={handleCloseDrawer}>
-                  Close
-                </Button>
+                <IconButton
+                  variant="ghost"
+                  tooltipDirection="up"
+                  label="Close"
+                  onClick={handleCloseDrawer}
+                >
+                  <BezentIcon name="close" size={18} />
+                </IconButton>
                 <Inline gap="xs">
                   {getPunchResultBadge(drawerDetail).label === 'Flagged' && (
-                    <Button
-                      variant="secondary"
-                      leftIcon={<BezentIcon name="search" size={15} />}
+                    <IconButton
+                      variant="ghost"
+                      tooltipDirection="up"
+                      label="Investigate"
                       onClick={() => handleOpenInvestigation(drawerDetail)}
                     >
-                      Investigate
-                    </Button>
+                      <BezentIcon name="search" size={18} />
+                    </IconButton>
                   )}
                   {getPunchResultBadge(drawerDetail).label === 'Failed' && (
-                    <Button
-                      variant="primary"
-                      leftIcon={<BezentIcon name="reset" size={15} />}
+                    <IconButton
+                      variant="solid"
+                      tooltipDirection="up"
+                      label="Retry Processing"
                       onClick={() => handleOpenRetryConfirmation(drawerDetail)}
                     >
-                      Retry Processing
-                    </Button>
+                      <BezentIcon name="reset" size={18} />
+                    </IconButton>
                   )}
                 </Inline>
               </Inline>

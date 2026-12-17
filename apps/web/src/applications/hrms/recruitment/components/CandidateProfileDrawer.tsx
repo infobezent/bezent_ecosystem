@@ -7,6 +7,7 @@ import {
   CardBody,
   Divider,
   Grid,
+  IconButton,
   Inline,
   Modal,
   Select,
@@ -99,22 +100,21 @@ export function CandidateProfileDrawer({
           </span>
           <Inline gap="sm">
             {candidate.currentStage === 'hired' && onHandoffToOnboarding && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Convert to Onboarding"
                 onClick={() => {
                   onClose();
                   onHandoffToOnboarding(candidate);
                 }}
               >
-                <Inline align="center" gap="xs">
-                  <BezentIcon name="onboarding" size="action" />
-                  <span>Convert to Onboarding</span>
-                </Inline>
-              </Button>
+                <BezentIcon name="onboarding" size={18} />
+              </IconButton>
             )}
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
           </Inline>
         </Inline>
       }

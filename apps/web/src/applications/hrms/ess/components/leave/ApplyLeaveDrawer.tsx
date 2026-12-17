@@ -7,10 +7,12 @@ import {
   FormGrid,
   FormSection,
   Grid,
+  IconButton,
   Inline,
   LocaleDatePicker,
   Modal,
   Select,
+  Spinner,
   Stack,
   Textarea,
 } from '../../../../../design-system/components';
@@ -418,18 +420,26 @@ export function ApplyLeaveDrawer({
       description="Submit a new leave request."
       footer={
         <Inline gap="sm" justify="end">
-          <Button id="leave-cancel" variant="secondary" onClick={handleClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            id="leave-submit"
-            variant="primary"
-            onClick={handleSubmit}
-            loading={submitting}
-            disabled={!canSubmit}
+          <IconButton
+            id="leave-cancel"
+            variant="ghost"
+            tooltipDirection="up"
+            label="Cancel"
+            onClick={handleClose}
+            disabled={submitting}
           >
-            Submit Leave Request
-          </Button>
+            <BezentIcon name="close" size={18} />
+          </IconButton>
+          <IconButton
+            id="leave-submit"
+            variant="solid"
+            tooltipDirection="up"
+            label={submitting ? 'Submitting Leave Request...' : 'Submit Leave Request'}
+            onClick={handleSubmit}
+            disabled={!canSubmit || submitting}
+          >
+            {submitting ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+          </IconButton>
         </Inline>
       }
     >
