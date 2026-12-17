@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Modal,
   Button,
+  IconButton,
   Input,
   FormField,
   Inline,
@@ -108,18 +109,27 @@ function LetterFormatModalInner({
       }
       footer={
         <Inline gap="sm" justify="between" align="center" className="w-full">
-          <Button variant="secondary" onClick={handlePrint} type="button" disabled={isPrinting}>
-            <BezentIcon name="documents" size={16} />
-            {isPrinting ? 'Preparing PDF…' : 'Print / Download PDF'}
-          </Button>
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label={isPrinting ? 'Preparing PDF…' : 'Print / Download PDF'}
+            onClick={handlePrint}
+            disabled={isPrinting}
+          >
+            <BezentIcon name="download" size={18} />
+          </IconButton>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose} type="button">
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={handleSave} type="button">
-              <BezentIcon name="check" size={16} />
-              Save Letter Format
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Cancel" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
+            <IconButton
+              variant="solid"
+              tooltipDirection="up"
+              label="Save Letter Format"
+              onClick={handleSave}
+            >
+              <BezentIcon name="check" size={18} />
+            </IconButton>
           </Inline>
         </Inline>
       }

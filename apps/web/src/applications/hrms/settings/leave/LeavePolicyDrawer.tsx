@@ -12,7 +12,7 @@ import {
   LocaleDatePicker,
   Textarea,
   Select,
-  Button,
+  IconButton,
   Badge,
   Alert,
   Spinner,
@@ -292,13 +292,18 @@ export function LeavePolicyDrawer({
         description={`Policy Code: ${initialData.code} • ${SCOPE_LABELS[initialData.scope] || initialData.scope}`}
         footer={
           <Inline justify="between" align="center">
-            <Button variant="secondary" type="button" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
             {canManage && initialData.status !== 'archived' && (
-              <Button variant="primary" type="button" onClick={onSwitchToEdit}>
-                Edit Policy
-              </Button>
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Edit Policy"
+                onClick={onSwitchToEdit}
+              >
+                <BezentIcon name="edit" size={18} />
+              </IconButton>
             )}
           </Inline>
         }
@@ -402,23 +407,33 @@ export function LeavePolicyDrawer({
       description="Define who the policy covers, when it applies, and the annual quota per leave type."
       footer={
         <Inline justify="between" align="center">
-          <Button variant="secondary" type="button" onClick={onClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" form="leave-policy-form" disabled={submitting}>
-            {submitting ? (
-              <Inline gap="xs" align="center">
-                <Spinner size="sm" />
-                <span>Saving...</span>
-              </Inline>
-            ) : isEditing ? (
-              'Save Changes'
-            ) : activateNow ? (
-              'Create & Activate'
-            ) : (
-              'Save as Draft'
-            )}
-          </Button>
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label="Cancel"
+            onClick={onClose}
+            disabled={submitting}
+          >
+            <BezentIcon name="close" size={18} />
+          </IconButton>
+          <IconButton
+            variant="solid"
+            tooltipDirection="up"
+            type="submit"
+            form="leave-policy-form"
+            label={
+              submitting
+                ? 'Saving...'
+                : isEditing
+                  ? 'Save Changes'
+                  : activateNow
+                    ? 'Create & Activate'
+                    : 'Save as Draft'
+            }
+            disabled={submitting}
+          >
+            {submitting ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+          </IconButton>
         </Inline>
       }
     >

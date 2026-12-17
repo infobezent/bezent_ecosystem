@@ -2,11 +2,11 @@ import {
   Alert,
   Avatar,
   Badge,
-  Button,
   Card,
   CardBody,
   Divider,
   Grid,
+  IconButton,
   Inline,
   Modal,
   Stack,
@@ -53,30 +53,34 @@ export function HandoffDetailDrawer({
             Candidate ID: {item.candidateNumber} • Offer: {item.offerNumber}
           </span>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
             {item.status === 'ready_for_handoff' && onInitiateConversion && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Convert to Onboarding Case"
                 onClick={() => {
                   onInitiateConversion(item);
                   onClose();
                 }}
               >
-                Convert to Onboarding Case
-              </Button>
+                <BezentIcon name="onboarding" size={18} />
+              </IconButton>
             )}
             {item.status === 'handoff_completed' && onOpenWorkforceOnboarding && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Open in Workforce Onboarding"
                 onClick={() => {
                   onOpenWorkforceOnboarding(item);
                   onClose();
                 }}
               >
-                Open in Workforce Onboarding
-              </Button>
+                <BezentIcon name="openInNew" size={18} />
+              </IconButton>
             )}
           </Inline>
         </Inline>

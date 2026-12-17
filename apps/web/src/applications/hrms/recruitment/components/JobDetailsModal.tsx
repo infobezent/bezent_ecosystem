@@ -2,11 +2,11 @@ import { useState } from 'react';
 import {
   Avatar,
   Badge,
-  Button,
   Card,
   CardBody,
   Divider,
   Grid,
+  IconButton,
   Inline,
   Modal,
   Stack,
@@ -14,6 +14,18 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import type { JobLifecycleAction, JobOpening } from '../types/jobOpening';
+
+const LIFECYCLE_ICON_MAP: Record<JobLifecycleAction, string> = {
+  submit: 'send',
+  open: 'check',
+  approve: 'check',
+  return: 'undo',
+  publish: 'explore',
+  unpublish: 'block',
+  hold: 'undo',
+  reopen: 'refresh',
+  close: 'block',
+};
 
 /** The lifecycle steps a job in this status can take, in display order. */
 export function lifecycleActionsFor(
@@ -124,29 +136,33 @@ export function JobDetailsModal({
           <Inline gap="sm">
             {onLifecycleAction &&
               lifecycleActionsFor(job, careersLive).map((item) => (
-                <Button
+                <IconButton
                   key={item.action}
-                  variant={item.variant}
+                  variant={item.variant === 'primary' ? 'solid' : 'ghost'}
+                  tooltipDirection="up"
+                  label={item.label}
                   disabled={isActionPending}
                   onClick={() => onLifecycleAction(job, item.action)}
                 >
-                  {item.label}
-                </Button>
+                  <BezentIcon name={LIFECYCLE_ICON_MAP[item.action]} size={18} />
+                </IconButton>
               ))}
             {onNavigateToCandidates && (
-              <Button
-                variant="primary"
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label={`View Candidates (${job.totalApplicants})`}
                 onClick={() => {
                   onClose();
                   onNavigateToCandidates(job.id);
                 }}
               >
-                View Candidates ({job.totalApplicants})
-              </Button>
+                <BezentIcon name="candidates" size={18} />
+              </IconButton>
             )}
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
           </Inline>
         </Inline>
       }

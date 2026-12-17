@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Grid,
   Inline,
   LoadingState,
   Page,
@@ -479,7 +480,7 @@ export function InterviewsPage({
             aria-label="Interview filters"
             padding="md"
           >
-            <Inline align="center" gap="md" wrap>
+            <Grid columns={2} gap="md">
               <Select
                 value={jobFilter}
                 onChange={(e) => setJobFilter(e.target.value)}
@@ -503,7 +504,7 @@ export function InterviewsPage({
                   { value: 'cultural_fit', label: 'Cultural Fit' },
                 ]}
               />
-            </Inline>
+            </Grid>
           </Card>
         )}
 

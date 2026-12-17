@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import {
   Badge,
-  Button,
   Card,
   CardBody,
   Divider,
   FormField,
   FormGrid,
   Grid,
+  IconButton,
   Inline,
   Input,
   Modal,
@@ -109,13 +109,18 @@ export function AssessmentDetailModal({
             Assigned: {assessment.assignedDate} • Due: {assessment.dueDate}
           </span>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
             {activeTab === 'grade' && onSaveGrade && (
-              <Button variant="primary" onClick={handleGradeSubmit}>
-                Submit Evaluation
-              </Button>
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Submit Evaluation"
+                onClick={handleGradeSubmit}
+              >
+                <BezentIcon name="check" size={18} />
+              </IconButton>
             )}
           </Inline>
         </Inline>
