@@ -1163,14 +1163,11 @@ export function AttendanceRegularizationPage() {
           onClose={handleCloseDrawer}
           variant="drawer"
           size="drawer"
-        >
-          {drawerLoading || !drawerDetail ? (
-            <LoadingState label="Loading request intelligence..." />
-          ) : (
-            <Stack gap="md">
-              {/* Header Profile Strip */}
-              <Card padding="sm">
-                <Inline justify="between" align="center">
+          className="bezent-reg-drawer"
+          headerBottom={
+            drawerDetail ? (
+              <div>
+                <div className="bezent-reg-drawer-header-strip">
                   <Inline gap="sm" align="center">
                     <Avatar
                       initials={
@@ -1184,7 +1181,7 @@ export function AttendanceRegularizationPage() {
                     <Stack gap="none">
                       <strong>{drawerDetail.employeeName}</strong>
                       <span className="bezent-card__desc">
-                        {drawerDetail.employeeCode} | {drawerDetail.departmentName || 'Engineering'}
+                        {drawerDetail.employeeCode} · {drawerDetail.departmentName || 'Engineering'}
                       </span>
                     </Stack>
                   </Inline>
@@ -1193,38 +1190,76 @@ export function AttendanceRegularizationPage() {
                     {renderApprovalBadge(drawerDetail.approvalStatus, drawerDetail.assignedQueue)}
                     {renderApplicationBadge(drawerDetail.applicationStatus)}
                   </Inline>
-                </Inline>
-              </Card>
+                </div>
 
-              {/* Four Tabs */}
-              <Tabs
-                items={[
-                  { id: 'overview', label: 'Overview' },
-                  { id: 'evidence', label: 'Evidence' },
-                  { id: 'decision', label: 'Decision' },
-                  { id: 'history', label: 'History' },
-                ]}
-                activeId={drawerTab}
-                onChange={(tabId) => setDrawerTab(tabId as typeof drawerTab)}
-              />
-
+                <Tabs
+                  items={[
+                    { id: 'overview', label: 'Overview' },
+                    { id: 'evidence', label: 'Evidence' },
+                    { id: 'decision', label: 'Decision' },
+                    { id: 'history', label: 'History' },
+                  ]}
+                  activeId={drawerTab}
+                  onChange={(tabId) => setDrawerTab(tabId as typeof drawerTab)}
+                />
+              </div>
+            ) : undefined
+          }
+        >
+          {drawerLoading || !drawerDetail ? (
+            <LoadingState label="Loading request intelligence..." />
+          ) : (
+            <Stack gap="md">
               {/* Tab 1: Overview */}
               {drawerTab === 'overview' && (
                 <Stack gap="md">
-                  {/* Multi-Stage Approval Workflow Progression */}
+                  {/* Highlighted Before -> After Correction Strip */}
+                  <div className="bezent-reg-comparison">
+                    <Inline justify="between" align="center">
+                      <span className="bezent-table-meta-title">Requested Correction</span>
+                      <span className="bezent-card__desc">
+                        {formatDate(drawerDetail.workday)} ·{' '}
+                        {REQUEST_TYPE_LABELS[drawerDetail.requestType]}
+                      </span>
+                    </Inline>
+                    <div className="bezent-reg-comparison__grid">
+                      <div className="bezent-reg-comparison__box">
+                        <span className="bezent-card__desc">Recorded</span>
+                        <strong>
+                          {drawerDetail.recordedCheckIn || drawerDetail.recordedCheckOut
+                            ? `${drawerDetail.recordedCheckIn || '—'} – ${drawerDetail.recordedCheckOut || '—'}`
+                            : 'No punches recorded'}
+                        </strong>
+                      </div>
+                      <span className="bezent-reg-comparison__arrow" aria-hidden="true">
+                        <BezentIcon name="arrowRight" size={16} />
+                      </span>
+                      <div className="bezent-reg-comparison__box bezent-reg-comparison__box--proposed">
+                        <span className="bezent-card__desc">Proposed</span>
+                        <strong>
+                          {drawerDetail.proposedCheckIn || drawerDetail.proposedCheckOut
+                            ? `${drawerDetail.proposedCheckIn || '—'} – ${drawerDetail.proposedCheckOut || '—'}`
+                            : drawerDetail.requestedChange}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clean Vertical Approval Workflow Stepper */}
                   <Card padding="sm">
                     <Stack gap="sm">
                       <Inline justify="between" align="center">
-                        <span className="bezent-table-meta-title">
-                          Approval Workflow Progression
-                        </span>
+                        <span className="bezent-table-meta-title">Approval Workflow</span>
                         <Badge
                           variant={
                             drawerDetail.approvalStatus === 'approved'
                               ? 'success'
                               : drawerDetail.approvalStatus === 'rejected'
                                 ? 'danger'
-                                : 'info'
+                                : drawerDetail.approvalStatus === 'cancelled' ||
+                                    drawerDetail.approvalStatus === 'draft'
+                                  ? 'neutral'
+                                  : 'warning'
                           }
                         >
                           {drawerDetail.approvalStatus === 'approved'
@@ -1241,143 +1276,143 @@ export function AttendanceRegularizationPage() {
                         </Badge>
                       </Inline>
 
-                      <Grid columns={3} gap="sm">
-                        {/* Step 1: Employee Submission */}
-                        <Card padding="sm">
-                          <Stack gap="xs">
-                            <Inline gap="xs" align="center">
-                              <Badge variant="success">Step 1</Badge>
-                              <strong>Submission</strong>
-                            </Inline>
-                            <span className="bezent-card__desc">
-                              Submitted {formatDateTime(drawerDetail.submittedAt)}
+                      <div className="bezent-reg-stepper">
+                        {/* Step 1 */}
+                        <div className="bezent-reg-step">
+                          <div className="bezent-reg-step__rail">
+                            <span className="bezent-reg-step__dot bezent-reg-step__dot--done">
+                              ✓
                             </span>
+                            <span className="bezent-reg-step__line" />
+                          </div>
+                          <div className="bezent-reg-step__body">
+                            <div className="bezent-reg-step__head">
+                              <strong>1. Employee Submission</strong>
+                              <span className="bezent-card__desc">
+                                {formatDateTime(drawerDetail.submittedAt)}
+                              </span>
+                            </div>
                             <span className="bezent-card__desc">
                               Source: {drawerDetail.source.toUpperCase()}
                             </span>
-                          </Stack>
-                        </Card>
+                          </div>
+                        </div>
 
-                        {/* Step 2: Manager Review */}
-                        <Card padding="sm">
-                          <Stack gap="xs">
-                            <Inline gap="xs" align="center">
-                              <Badge
-                                variant={
-                                  drawerDetail.assignedQueue === 'manager_queue' &&
-                                  drawerDetail.approvalStatus === 'submitted'
-                                    ? 'warning'
-                                    : drawerDetail.approvalStatus === 'rejected' &&
-                                        drawerDetail.assignedQueue === 'manager_queue'
-                                      ? 'danger'
-                                      : 'success'
-                                }
-                              >
-                                Step 2
-                              </Badge>
-                              <strong>Manager Review</strong>
-                            </Inline>
-                            <span className="bezent-card__desc">
-                              {drawerDetail.assignedQueue === 'manager_queue' &&
-                              drawerDetail.approvalStatus === 'submitted'
-                                ? 'Awaiting Manager decision'
-                                : drawerDetail.approvalStatus === 'rejected' &&
-                                    drawerDetail.assignedQueue === 'manager_queue'
-                                  ? 'Rejected at Stage 1'
-                                  : 'Stage 1 Approved'}
-                            </span>
-                            <span className="bezent-card__desc">
-                              Reviewer: {drawerDetail.assignedToName || 'Reporting Manager'}
-                            </span>
-                          </Stack>
-                        </Card>
+                        {/* Step 2 */}
+                        {(() => {
+                          const isMgrPending =
+                            drawerDetail.assignedQueue === 'manager_queue' &&
+                            drawerDetail.approvalStatus === 'submitted';
+                          const isMgrRejected =
+                            drawerDetail.approvalStatus === 'rejected' &&
+                            drawerDetail.assignedQueue === 'manager_queue';
+                          const isCancelledEarly = drawerDetail.approvalStatus === 'cancelled';
+                          const dotClass = isMgrRejected
+                            ? 'bezent-reg-step__dot--danger'
+                            : isMgrPending
+                              ? 'bezent-reg-step__dot--active'
+                              : isCancelledEarly
+                                ? ''
+                                : 'bezent-reg-step__dot--done';
+                          return (
+                            <div className="bezent-reg-step">
+                              <div className="bezent-reg-step__rail">
+                                <span className={`bezent-reg-step__dot ${dotClass}`}>
+                                  {isMgrRejected
+                                    ? '✕'
+                                    : isMgrPending || isCancelledEarly
+                                      ? '2'
+                                      : '✓'}
+                                </span>
+                                <span className="bezent-reg-step__line" />
+                              </div>
+                              <div className="bezent-reg-step__body">
+                                <div className="bezent-reg-step__head">
+                                  <strong>2. Manager Review</strong>
+                                  <span className="bezent-card__desc">
+                                    {drawerDetail.assignedToName || 'Reporting Manager'}
+                                  </span>
+                                </div>
+                                <span className="bezent-card__desc">
+                                  {isMgrPending
+                                    ? 'Awaiting Manager decision'
+                                    : isMgrRejected
+                                      ? 'Rejected at Stage 1'
+                                      : isCancelledEarly
+                                        ? 'Closed before completion'
+                                        : 'Stage 1 Approved'}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()}
 
-                        {/* Step 3: HR Final Review & Application */}
-                        <Card padding="sm">
-                          <Stack gap="xs">
-                            <Inline gap="xs" align="center">
-                              <Badge
-                                variant={
-                                  drawerDetail.approvalStatus === 'approved'
-                                    ? 'success'
-                                    : drawerDetail.approvalStatus === 'rejected' &&
-                                        drawerDetail.assignedQueue !== 'manager_queue'
-                                      ? 'danger'
-                                      : drawerDetail.assignedQueue === 'hr_queue' ||
-                                          drawerDetail.assignedQueue === 'hr_unassigned'
-                                        ? 'warning'
-                                        : 'neutral'
-                                }
-                              >
-                                Step 3
-                              </Badge>
-                              <strong>HR Final Review</strong>
-                            </Inline>
-                            <span className="bezent-card__desc">
-                              {drawerDetail.approvalStatus === 'cancelled'
-                                ? 'Cancelled'
-                                : drawerDetail.approvalStatus === 'approved'
-                                  ? 'Approved & Applied'
-                                  : drawerDetail.approvalStatus === 'rejected' &&
-                                      drawerDetail.assignedQueue !== 'manager_queue'
-                                    ? 'Rejected at Stage 2'
-                                    : drawerDetail.assignedQueue === 'hr_queue' ||
-                                        drawerDetail.assignedQueue === 'hr_unassigned'
-                                      ? 'Awaiting HR validation & apply'
-                                      : 'Pending Manager Stage 1'}
-                            </span>
-                            <span className="bezent-card__desc">
-                              Application:{' '}
-                              {drawerDetail.applicationStatus === 'not_applicable'
-                                ? 'Not Applicable'
-                                : drawerDetail.applicationStatus.replace(/_/g, ' ')}
-                            </span>
-                          </Stack>
-                        </Card>
-                      </Grid>
+                        {/* Step 3 */}
+                        {(() => {
+                          const isApproved = drawerDetail.approvalStatus === 'approved';
+                          const isHrRejected =
+                            drawerDetail.approvalStatus === 'rejected' &&
+                            drawerDetail.assignedQueue !== 'manager_queue';
+                          const isCancelled = drawerDetail.approvalStatus === 'cancelled';
+                          const isHrPending =
+                            !isCancelled &&
+                            !isApproved &&
+                            !isHrRejected &&
+                            (drawerDetail.assignedQueue === 'hr_queue' ||
+                              drawerDetail.assignedQueue === 'hr_unassigned');
+                          const dotClass = isApproved
+                            ? 'bezent-reg-step__dot--done'
+                            : isHrRejected
+                              ? 'bezent-reg-step__dot--danger'
+                              : isHrPending
+                                ? 'bezent-reg-step__dot--active'
+                                : '';
+                          return (
+                            <div className="bezent-reg-step">
+                              <div className="bezent-reg-step__rail">
+                                <span className={`bezent-reg-step__dot ${dotClass}`}>
+                                  {isApproved ? '✓' : isHrRejected ? '✕' : '3'}
+                                </span>
+                              </div>
+                              <div className="bezent-reg-step__body">
+                                <div className="bezent-reg-step__head">
+                                  <strong>3. HR Final Review & Apply</strong>
+                                  <span className="bezent-card__desc">
+                                    Application:{' '}
+                                    {drawerDetail.applicationStatus === 'not_applicable'
+                                      ? 'Not Applicable'
+                                      : drawerDetail.applicationStatus.replace(/_/g, ' ')}
+                                  </span>
+                                </div>
+                                <span className="bezent-card__desc">
+                                  {isCancelled
+                                    ? 'Cancelled'
+                                    : isApproved
+                                      ? 'Approved & Applied'
+                                      : isHrRejected
+                                        ? 'Rejected at Stage 2'
+                                        : isHrPending
+                                          ? 'Awaiting HR validation & apply'
+                                          : 'Pending Manager Stage 1'}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
                     </Stack>
                   </Card>
 
                   <Card padding="sm">
                     <Stack gap="xs">
-                      <span className="bezent-table-meta-title">Request Information</span>
+                      <span className="bezent-table-meta-title">Request Details</span>
                       <Grid columns={2} gap="sm">
-                        <Stack gap="none">
-                          <span className="bezent-card__desc">Request ID</span>
-                          <strong>{drawerDetail.requestNumber}</strong>
-                        </Stack>
-                        <Stack gap="none">
-                          <span className="bezent-card__desc">Employee</span>
-                          <span>
-                            {drawerDetail.employeeName} ({drawerDetail.employeeCode})
-                          </span>
-                        </Stack>
-                        <Stack gap="none">
-                          <span className="bezent-card__desc">Workday</span>
-                          <span>{formatDate(drawerDetail.workday)}</span>
-                        </Stack>
-                        <Stack gap="none">
-                          <span className="bezent-card__desc">Request Type</span>
-                          <span>{REQUEST_TYPE_LABELS[drawerDetail.requestType]}</span>
-                        </Stack>
-                        <Stack gap="none">
-                          <span className="bezent-card__desc">Recorded IN</span>
-                          <span>{drawerDetail.recordedCheckIn || '—'}</span>
-                        </Stack>
-                        <Stack gap="none">
-                          <span className="bezent-card__desc">Recorded OUT</span>
-                          <span>{drawerDetail.recordedCheckOut || '—'}</span>
-                        </Stack>
-                        <Stack gap="none">
-                          <span className="bezent-card__desc">Proposed Correction</span>
-                          <strong>{drawerDetail.requestedChange}</strong>
-                        </Stack>
                         <Stack gap="none">
                           <span className="bezent-card__desc">Submitted At</span>
                           <span>{formatDateTime(drawerDetail.submittedAt)}</span>
                         </Stack>
                         <Stack gap="none">
-                          <span className="bezent-card__desc">Assigned To</span>
+                          <span className="bezent-card__desc">Assigned Reviewer</span>
                           <span>{drawerDetail.assignedToName || 'Unassigned'}</span>
                         </Stack>
                         <Stack gap="none">
