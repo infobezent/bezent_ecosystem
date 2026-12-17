@@ -10,6 +10,7 @@ import {
   EmptyState,
   FormField,
   Grid,
+  IconButton,
   Inline,
   Input,
   Modal,
@@ -25,6 +26,7 @@ import {
   TableRow,
   Textarea,
 } from '../../../../design-system/components';
+import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
@@ -377,12 +379,24 @@ function WorkflowDrawer({
       description="One or two approval levels, each with an SLA and an action when it is overdue."
       footer={
         <Inline justify="between" align="center">
-          <Button variant="secondary" type="button" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="button" onClick={() => void save()} disabled={saving}>
-            {saving ? 'Saving...' : 'Save Workflow'}
-          </Button>
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label="Cancel"
+            onClick={onClose}
+            disabled={saving}
+          >
+            <BezentIcon name="close" size={18} />
+          </IconButton>
+          <IconButton
+            variant="solid"
+            tooltipDirection="up"
+            label={saving ? 'Saving...' : 'Save Workflow'}
+            onClick={() => void save()}
+            disabled={saving}
+          >
+            {saving ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+          </IconButton>
         </Inline>
       }
     >

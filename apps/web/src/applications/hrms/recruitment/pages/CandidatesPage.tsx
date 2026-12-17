@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Card,
+  Grid,
   Inline,
   Input,
   Page,
@@ -445,7 +446,7 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
             aria-label="Candidate filters"
             padding="md"
           >
-            <Inline align="center" gap="md" wrap>
+            <Grid columns={4} gap="md">
               <Select
                 value={experienceFilter}
                 onChange={(e) => setExperienceFilter(e.target.value)}
@@ -516,7 +517,7 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
                 onChange={(e) => setSkillFilter(e.target.value)}
                 placeholder="Skills (e.g. React, MySQL)"
               />
-            </Inline>
+            </Grid>
           </Card>
         )}
 

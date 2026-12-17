@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Card,
+  Grid,
   Inline,
   LoadingState,
   Page,
@@ -452,7 +453,7 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
         {/* Collapsible Filter Row when "Filter" button is clicked */}
         {showFilters && (
           <Card id="jobs-filter-panel" role="region" aria-label="Job filters" padding="md">
-            <Inline align="center" gap="md" wrap>
+            <Grid columns={2} gap="md">
               <Select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
@@ -472,7 +473,7 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
                   { value: 'on_site', label: 'On-site' },
                 ]}
               />
-            </Inline>
+            </Grid>
           </Card>
         )}
 

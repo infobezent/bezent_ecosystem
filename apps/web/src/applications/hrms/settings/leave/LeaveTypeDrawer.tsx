@@ -14,6 +14,7 @@ import {
   Select,
   Switch,
   Button,
+  IconButton,
   Badge,
   Alert,
   Spinner,
@@ -495,13 +496,18 @@ export function LeaveTypeDrawer({
         description={`Leave Code: ${initialData.code} • ${CATEGORY_LABELS[initialData.category] || initialData.category}`}
         footer={
           <Inline justify="between" align="center">
-            <Button variant="secondary" type="button" onClick={onClose}>
-              Close
-            </Button>
+            <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+              <BezentIcon name="close" size={18} />
+            </IconButton>
             {canManage && (
-              <Button variant="primary" type="button" onClick={onSwitchToEdit}>
-                Edit Leave Type
-              </Button>
+              <IconButton
+                variant="solid"
+                tooltipDirection="up"
+                label="Edit Leave Type"
+                onClick={onSwitchToEdit}
+              >
+                <BezentIcon name="edit" size={18} />
+              </IconButton>
             )}
           </Inline>
         }
@@ -649,21 +655,25 @@ export function LeaveTypeDrawer({
       description="Define category, payment classification, request limits, and eligibility rules."
       footer={
         <Inline justify="between" align="center">
-          <Button variant="secondary" type="button" onClick={onClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" form="leave-type-form" disabled={submitting}>
-            {submitting ? (
-              <Inline gap="xs" align="center">
-                <Spinner size="sm" />
-                <span>Saving...</span>
-              </Inline>
-            ) : isEditing ? (
-              'Save Changes'
-            ) : (
-              'Create Leave Type'
-            )}
-          </Button>
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label="Cancel"
+            onClick={onClose}
+            disabled={submitting}
+          >
+            <BezentIcon name="close" size={18} />
+          </IconButton>
+          <IconButton
+            variant="solid"
+            tooltipDirection="up"
+            type="submit"
+            form="leave-type-form"
+            label={submitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Leave Type'}
+            disabled={submitting}
+          >
+            {submitting ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+          </IconButton>
         </Inline>
       }
     >

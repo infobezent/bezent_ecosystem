@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Card,
+  Grid,
   Inline,
   Page,
   PageHeader,
@@ -309,7 +310,10 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
         {/* Collapsible Filter Row */}
         {showFilters && (
           <Card id="handoff-filter-panel" role="region" aria-label="Handoff filters" padding="md">
-            <Inline align="center" gap="md" wrap>
+            <Grid
+              columns={searchQuery.trim() || deptFilter !== 'all' || tabFilter !== 'all' ? 2 : 1}
+              gap="md"
+            >
               <Select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
@@ -324,19 +328,21 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
               />
 
               {(searchQuery.trim() || deptFilter !== 'all' || tabFilter !== 'all') && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setDeptFilter('all');
-                    setTabFilter('all');
-                  }}
-                >
-                  Clear filters
-                </Button>
+                <Inline align="center">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setDeptFilter('all');
+                      setTabFilter('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </Inline>
               )}
-            </Inline>
+            </Grid>
           </Card>
         )}
 

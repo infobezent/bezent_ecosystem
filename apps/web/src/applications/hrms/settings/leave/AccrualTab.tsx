@@ -9,6 +9,7 @@ import {
   EmptyState,
   FormField,
   Grid,
+  IconButton,
   Inline,
   Input,
   LocaleDatePicker,
@@ -24,6 +25,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from '../../../../design-system/components';
+import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import { LeaveSettingsHeader } from './LeaveSettingsHeader';
 import { LeaveStatGrid } from './LeaveStatGrid';
@@ -293,12 +295,24 @@ function RuleDrawer({
       description="Rules are versioned by effective date; past balances are never recalculated."
       footer={
         <Inline justify="between">
-          <Button variant="secondary" type="button" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="button" onClick={() => void save()} disabled={saving}>
-            {saving ? 'Saving...' : 'Save Rule'}
-          </Button>
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label="Cancel"
+            onClick={onClose}
+            disabled={saving}
+          >
+            <BezentIcon name="close" size={18} />
+          </IconButton>
+          <IconButton
+            variant="solid"
+            tooltipDirection="up"
+            label={saving ? 'Saving...' : 'Save Rule'}
+            onClick={() => void save()}
+            disabled={saving}
+          >
+            {saving ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+          </IconButton>
         </Inline>
       }
     >

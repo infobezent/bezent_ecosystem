@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Grid,
   Inline,
   Page,
   PageHeader,
@@ -245,7 +246,10 @@ export function TalentPoolPage({ initialTalent, initialJobs }: TalentPoolPagePro
             aria-label="Talent pool filters"
             padding="md"
           >
-            <Inline align="center" gap="md" wrap>
+            <Grid
+              columns={searchQuery.trim() || skillFilter !== 'all' || tabFilter !== 'all' ? 2 : 1}
+              gap="md"
+            >
               <Select
                 value={skillFilter}
                 onChange={(e) => setSkillFilter(e.target.value)}
@@ -260,19 +264,21 @@ export function TalentPoolPage({ initialTalent, initialJobs }: TalentPoolPagePro
               />
 
               {(searchQuery.trim() || skillFilter !== 'all' || tabFilter !== 'all') && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSkillFilter('all');
-                    setTabFilter('all');
-                  }}
-                >
-                  Clear filters
-                </Button>
+                <Inline align="center">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSkillFilter('all');
+                      setTabFilter('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </Inline>
               )}
-            </Inline>
+            </Grid>
           </Card>
         )}
 

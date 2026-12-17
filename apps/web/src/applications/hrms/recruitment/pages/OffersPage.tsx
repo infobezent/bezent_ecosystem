@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Card,
+  Grid,
   Inline,
   Page,
   PageHeader,
@@ -331,7 +332,10 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
         {/* Collapsible Filter Row */}
         {showFilters && (
           <Card id="offers-filter-panel" role="region" aria-label="Offer filters" padding="md">
-            <Inline align="center" gap="md" wrap>
+            <Grid
+              columns={searchQuery.trim() || deptFilter !== 'all' || tabFilter !== 'all' ? 2 : 1}
+              gap="md"
+            >
               <Select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
@@ -347,19 +351,21 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
               />
 
               {(searchQuery.trim() || deptFilter !== 'all' || tabFilter !== 'all') && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setDeptFilter('all');
-                    setTabFilter('all');
-                  }}
-                >
-                  Clear filters
-                </Button>
+                <Inline align="center">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setDeptFilter('all');
+                      setTabFilter('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </Inline>
               )}
-            </Inline>
+            </Grid>
           </Card>
         )}
 

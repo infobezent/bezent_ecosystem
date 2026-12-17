@@ -4,6 +4,7 @@ import {
   Avatar,
   Badge,
   Button,
+  IconButton,
   Input,
   LoadingState,
   Modal,
@@ -333,26 +334,30 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
         footer={
           !loading ? (
             <div className="bezent-mr-drawer-footer">
-              <Button variant="ghost" onClick={onClose}>
-                Close
-              </Button>
+              <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
+                <BezentIcon name="close" size={18} />
+              </IconButton>
               {!isFrozen && (
                 <div className="bezent-mr-drawer-footer__actions">
-                  <Button
-                    variant="secondary"
+                  <IconButton
+                    variant="ghost"
+                    tooltipDirection="up"
+                    label={submittingSendBack ? 'Sending back...' : 'Send back'}
                     onClick={handleSendBackAction}
                     disabled={submittingSendBack || submittingApprove}
                   >
-                    {submittingSendBack ? 'Sending back...' : 'Send back'}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    leftIcon={<BezentIcon name="check" size={16} />}
+                    <BezentIcon name="undo" size={18} />
+                  </IconButton>
+                  <IconButton
+                    variant="solid"
+                    tooltipDirection="up"
+                    label={isApproved ? 'Approved' : 'Approve'}
+                    active={isApproved}
                     onClick={() => setShowApproveConfirm(true)}
                     disabled={isApproved || submittingApprove}
                   >
-                    {isApproved ? 'Approved' : 'Approve'}
-                  </Button>
+                    <BezentIcon name="check" size={18} />
+                  </IconButton>
                 </div>
               )}
             </div>

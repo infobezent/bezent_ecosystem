@@ -1621,21 +1621,19 @@ export function DailyAttendanceLogPage() {
           footer={
             drawerDetail && (
               <div className="bezent-attendance-drawer-footer">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  shape="rounded"
+                <IconButton
+                  variant="ghost"
+                  tooltipDirection="up"
+                  label="Recalculate workday attendance"
                   disabled={!canCorrect}
                   onClick={() => handleRecalculateSingle(drawerDetail.employee.id)}
-                  title="Recalculate workday attendance"
                 >
-                  <BezentIcon name="refresh" size={14} />
-                  Recalculate
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  shape="rounded"
+                  <BezentIcon name="refresh" size={18} />
+                </IconButton>
+                <IconButton
+                  variant="solid"
+                  tooltipDirection="up"
+                  label="Adjust employee attendance"
                   onClick={() => {
                     handleOpenManualEntry({
                       id: drawerDetail.attendanceSummary.id,
@@ -1663,11 +1661,9 @@ export function DailyAttendanceLogPage() {
                       notes: null,
                     });
                   }}
-                  title="Adjust employee attendance"
                 >
-                  <BezentIcon name="edit" size={14} />
-                  Adjust
-                </Button>
+                  <BezentIcon name="edit" size={18} />
+                </IconButton>
               </div>
             )
           }

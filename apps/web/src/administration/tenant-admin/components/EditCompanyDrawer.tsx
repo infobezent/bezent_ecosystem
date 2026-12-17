@@ -3,8 +3,10 @@ import {
   Modal,
   Stack,
   Button,
+  IconButton,
   Input,
   Select,
+  Spinner,
   Alert,
   Inline,
 } from '../../../design-system/components';
@@ -300,17 +302,25 @@ export function EditCompanyDrawer({
       description="Update company identity, corporate registration, registered address, and defaults."
       footer={
         <Inline justify="between" align="center">
-          <Button variant="secondary" onClick={handleClose} disabled={isSubmitting}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
+          <IconButton
+            variant="ghost"
+            tooltipDirection="up"
+            label="Cancel"
+            onClick={handleClose}
+            disabled={isSubmitting}
+          >
+            <BezentIcon name="close" size={18} />
+          </IconButton>
+          <IconButton
+            variant="solid"
+            tooltipDirection="up"
+            label={isSubmitting ? 'Saving...' : 'Save Changes'}
             onClick={handleSave}
             disabled={!isDirty || isSubmitting}
             aria-busy={isSubmitting}
           >
-            {isSubmitting ? 'Saving...' : 'Save Changes'}
-          </Button>
+            {isSubmitting ? <Spinner size="sm" /> : <BezentIcon name="check" size={18} />}
+          </IconButton>
         </Inline>
       }
     >

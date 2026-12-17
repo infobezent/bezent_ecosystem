@@ -4,7 +4,7 @@ import {
   Page,
   PageHeader,
   Modal,
-  Button,
+  IconButton,
   Select,
   type SelectOption,
 } from '../../../../design-system/components';
@@ -2597,72 +2597,78 @@ export function WorkforceOverviewPage({
           description={drawerState.description}
           footer={
             <div className="bezent-wf-drawer-footer">
-              <Button
-                variant="secondary"
-                size="sm"
+              <IconButton
+                variant="ghost"
+                tooltipDirection="up"
+                label="Close"
                 onClick={() => setDrawerState((prev) => ({ ...prev, isOpen: false }))}
               >
-                Close
-              </Button>
+                <BezentIcon name="close" size={18} />
+              </IconButton>
               {drawerState.type === 'documents' && (
-                <Button
-                  variant="primary"
-                  size="sm"
+                <IconButton
+                  variant="solid"
+                  tooltipDirection="up"
+                  label="Manage Documents"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
                     navigate('/hrms/documents');
                   }}
                 >
-                  Manage Documents
-                </Button>
+                  <BezentIcon name="documents" size={18} />
+                </IconButton>
               )}
               {drawerState.type === 'probation' && (
-                <Button
-                  variant="primary"
-                  size="sm"
+                <IconButton
+                  variant="solid"
+                  tooltipDirection="up"
+                  label="Review All Probationers"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
                     navigate('/hrms/employees?status=probation');
                   }}
                 >
-                  Review All Probationers
-                </Button>
+                  <BezentIcon name="employees" size={18} />
+                </IconButton>
               )}
               {drawerState.type === 'attendance' && (
-                <Button
-                  variant="primary"
-                  size="sm"
+                <IconButton
+                  variant="solid"
+                  tooltipDirection="up"
+                  label="Go to Attendance"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
                     navigate('/hrms/attendance');
                   }}
                 >
-                  Go to Attendance
-                </Button>
+                  <BezentIcon name="attendance" size={18} />
+                </IconButton>
               )}
               {(drawerState.type === 'planning' || drawerState.type === 'hiring') && (
-                <Button
-                  variant="primary"
-                  size="sm"
+                <IconButton
+                  variant="solid"
+                  tooltipDirection="up"
+                  label="Manage Openings"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
                     navigate('/hrms/recruitment/jobs');
                   }}
                 >
-                  Manage Openings
-                </Button>
+                  <BezentIcon name="jobOpenings" size={18} />
+                </IconButton>
               )}
               {drawerState.type === 'exits' && (
-                <Button
-                  variant="primary"
-                  size="sm"
+                <IconButton
+                  variant="solid"
+                  tooltipDirection="up"
+                  label="View Offboarding"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
                     navigate('/hrms/offboarding');
                   }}
                 >
-                  View Offboarding
-                </Button>
+                  <BezentIcon name="userX" size={18} />
+                </IconButton>
               )}
             </div>
           }
