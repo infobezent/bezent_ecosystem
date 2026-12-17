@@ -1514,33 +1514,39 @@ export function AttendanceRegularizationPage() {
               {/* Tab 2: Evidence */}
               {drawerTab === 'evidence' && (
                 <Stack gap="md">
-                  <Card padding="sm">
-                    <Stack gap="xs">
-                      <span className="bezent-table-meta-title">Original vs Proposed Timings</span>
-                      <Grid columns={2} gap="sm">
-                        <Card padding="sm">
-                          <Stack gap="none">
-                            <span className="bezent-card__desc">Recorded Attendance</span>
-                            <strong>
-                              {drawerDetail.recordedCheckIn || '—'} –{' '}
-                              {drawerDetail.recordedCheckOut || '—'}
-                            </strong>
-                            <span>Status: {drawerDetail.recordedStatus || 'Absent'}</span>
-                          </Stack>
-                        </Card>
-                        <Card padding="sm">
-                          <Stack gap="none">
-                            <span className="bezent-card__desc">Requested Correction</span>
-                            <strong>
-                              {drawerDetail.proposedCheckIn || '—'} –{' '}
-                              {drawerDetail.proposedCheckOut || '—'}
-                            </strong>
-                            <span>Claim: {drawerDetail.requestedChange}</span>
-                          </Stack>
-                        </Card>
-                      </Grid>
-                    </Stack>
-                  </Card>
+                  <div className="bezent-reg-comparison">
+                    <span className="bezent-table-meta-title">Original vs Proposed Timings</span>
+                    <div className="bezent-reg-comparison__grid">
+                      <div className="bezent-reg-comparison__box">
+                        <span className="bezent-card__desc">Recorded Attendance</span>
+                        <strong>
+                          {drawerDetail.recordedCheckIn || drawerDetail.recordedCheckOut
+                            ? `${drawerDetail.recordedCheckIn || '—'} – ${drawerDetail.recordedCheckOut || '—'}`
+                            : 'No punches recorded'}
+                        </strong>
+                        <span className="bezent-card__desc">
+                          Status:{' '}
+                          {(drawerDetail.recordedStatus || 'Absent')
+                            .replace(/_/g, ' ')
+                            .replace(/\b\w/g, (c) => c.toUpperCase())}
+                        </span>
+                      </div>
+                      <span className="bezent-reg-comparison__arrow" aria-hidden="true">
+                        <BezentIcon name="arrowRight" size={16} />
+                      </span>
+                      <div className="bezent-reg-comparison__box bezent-reg-comparison__box--proposed">
+                        <span className="bezent-card__desc">Requested Correction</span>
+                        <strong>
+                          {drawerDetail.proposedCheckIn || drawerDetail.proposedCheckOut
+                            ? `${drawerDetail.proposedCheckIn || '—'} – ${drawerDetail.proposedCheckOut || '—'}`
+                            : drawerDetail.requestedChange}
+                        </strong>
+                        <span className="bezent-card__desc">
+                          {REQUEST_TYPE_LABELS[drawerDetail.requestType]}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
 
                   {/* Punch Timeline */}
                   <Card padding="sm">
@@ -1568,11 +1574,14 @@ export function AttendanceRegularizationPage() {
                     <Grid columns={2} gap="sm">
                       <Stack gap="none">
                         <span className="bezent-card__desc">Assigned Shift</span>
-                        <strong>{drawerDetail.evidenceContext.shiftSchedule?.name}</strong>
-                        <span>
-                          {drawerDetail.evidenceContext.shiftSchedule?.startTime} –{' '}
-                          {drawerDetail.evidenceContext.shiftSchedule?.endTime}
-                        </span>
+                        <strong>{drawerDetail.evidenceContext.shiftSchedule?.name || '—'}</strong>
+                        {drawerDetail.evidenceContext.shiftSchedule?.name &&
+                          !drawerDetail.evidenceContext.shiftSchedule.name.includes('(') && (
+                            <span className="bezent-card__desc">
+                              {drawerDetail.evidenceContext.shiftSchedule?.startTime} –{' '}
+                              {drawerDetail.evidenceContext.shiftSchedule?.endTime}
+                            </span>
+                          )}
                       </Stack>
                       <Stack gap="none">
                         <span className="bezent-card__desc">Payroll Lock State</span>
