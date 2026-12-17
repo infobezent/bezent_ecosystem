@@ -1276,48 +1276,52 @@ export function AttendanceOnDutyPage() {
           onClose={handleCloseDrawer}
           variant="drawer"
           size="drawer"
+          className="bezent-reg-drawer"
+          headerBottom={
+            drawerDetail ? (
+              <div>
+                <div className="bezent-reg-drawer-header-strip">
+                  <Inline gap="sm" align="center">
+                    <Avatar
+                      initials={
+                        drawerDetail.employeeName
+                          ? drawerDetail.employeeName.slice(0, 2).toUpperCase()
+                          : 'EM'
+                      }
+                      alt={drawerDetail.employeeName}
+                    />
+                    <Stack gap="none">
+                      <strong>{drawerDetail.employeeName}</strong>
+                      <span className="bezent-card__desc">
+                        {drawerDetail.employeeCode}
+                        {drawerDetail.departmentName ? ` · ${drawerDetail.departmentName}` : ''}
+                      </span>
+                    </Stack>
+                  </Inline>
+                  <Inline gap="xs">
+                    {renderApprovalBadge(drawerDetail.approvalStatus)}
+                    {renderProcessingBadge(drawerDetail.processingStatus)}
+                  </Inline>
+                </div>
+
+                <Tabs
+                  items={[
+                    { id: 'overview', label: 'Overview' },
+                    { id: 'evidence', label: 'Evidence' },
+                    { id: 'decision', label: 'Decision' },
+                    { id: 'history', label: 'History' },
+                  ]}
+                  activeId={drawerTab}
+                  onChange={(tabId) => setDrawerTab(tabId as typeof drawerTab)}
+                />
+              </div>
+            ) : undefined
+          }
         >
           {drawerLoading || !drawerDetail ? (
             <LoadingState label="Fetching request details and attendance context..." />
           ) : (
             <Stack gap="md">
-              {/* Header Status & Employee Summary */}
-              <Inline justify="between" align="center">
-                <Inline gap="sm" align="center">
-                  <Avatar
-                    initials={
-                      drawerDetail.employeeName
-                        ? drawerDetail.employeeName.slice(0, 2).toUpperCase()
-                        : 'EM'
-                    }
-                    alt={drawerDetail.employeeName}
-                  />
-                  <Stack gap="none">
-                    <strong>{drawerDetail.employeeName}</strong>
-                    <span className="bezent-card__desc">
-                      {drawerDetail.employeeCode}{' '}
-                      {drawerDetail.departmentName ? `• ${drawerDetail.departmentName}` : ''}
-                    </span>
-                  </Stack>
-                </Inline>
-                <Inline gap="xs">
-                  {renderApprovalBadge(drawerDetail.approvalStatus)}
-                  {renderProcessingBadge(drawerDetail.processingStatus)}
-                </Inline>
-              </Inline>
-
-              {/* Four Tabs */}
-              <Tabs
-                items={[
-                  { id: 'overview', label: 'Overview' },
-                  { id: 'evidence', label: 'Evidence' },
-                  { id: 'decision', label: 'Decision' },
-                  { id: 'history', label: 'History' },
-                ]}
-                activeId={drawerTab}
-                onChange={(tabId) => setDrawerTab(tabId as typeof drawerTab)}
-              />
-
               {/* Tab 1: Overview */}
               {drawerTab === 'overview' && (
                 <Stack gap="md">
@@ -1418,15 +1422,17 @@ export function AttendanceOnDutyPage() {
                             <TableHead>
                               <TableRow>
                                 <TableHeaderCell>Workday</TableHeaderCell>
-                                <TableHeaderCell>Credit Status</TableHeaderCell>
-                                <TableHeaderCell>Credited Mins</TableHeaderCell>
-                                <TableHeaderCell>Processing Status</TableHeaderCell>
+                                <TableHeaderCell>Credit</TableHeaderCell>
+                                <TableHeaderCell>Duration</TableHeaderCell>
+                                <TableHeaderCell>Status</TableHeaderCell>
                               </TableRow>
                             </TableHead>
                             <TableBody>
                               {drawerDetail.workdays.map((w) => (
                                 <TableRow key={w.id}>
-                                  <TableCell>{formatDate(w.workday)}</TableCell>
+                                  <TableCell className="bezent-report-date-cell">
+                                    {formatDate(w.workday)}
+                                  </TableCell>
                                   <TableCell>
                                     {w.creditedStatus
                                       ? w.creditedStatus
@@ -1434,7 +1440,9 @@ export function AttendanceOnDutyPage() {
                                           .replace(/\b\w/g, (c) => c.toUpperCase())
                                       : '—'}
                                   </TableCell>
-                                  <TableCell>{w.creditedWorkedMinutes} min</TableCell>
+                                  <TableCell className="bezent-report-date-cell">
+                                    {`${Math.floor(w.creditedWorkedMinutes / 60)}h ${String(w.creditedWorkedMinutes % 60).padStart(2, '0')}m`}
+                                  </TableCell>
                                   <TableCell>
                                     {renderProcessingBadge(
                                       w.processingStatus as OnDutyProcessingStatus,
