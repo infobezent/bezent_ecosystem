@@ -264,15 +264,17 @@ export class AccessResolverService {
 
     const companyIds = [...new Set([...memberCompanyIds, ...tenantCompanyIds])];
 
-    const companies: CompanyAccess[] = [];
-    for (const companyId of companyIds) {
-      try {
-        companies.push(await this.resolveCompanyAccess(user, companyId));
-      } catch (err) {
-        if (err instanceof AppError && err.statusCode === 403) continue;
-        throw err;
-      }
-    }
+    const resolved = await Promise.all(
+      companyIds.map(async (companyId) => {
+        try {
+          return await this.resolveCompanyAccess(user, companyId);
+        } catch (err) {
+          if (err instanceof AppError && err.statusCode === 403) return null;
+          throw err;
+        }
+      }),
+    );
+    const companies: CompanyAccess[] = resolved.filter((c): c is CompanyAccess => c !== null);
 
     return {
       user: {

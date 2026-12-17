@@ -115,7 +115,20 @@ export function DailyAttendanceLogPage() {
       indicator: searchParams.get('indicator') || '',
       punchSource: searchParams.get('punchSource') || '',
     };
-    setAppliedFilters(nextFilters);
+    setAppliedFilters((prev) => {
+      if (
+        prev.departmentId === nextFilters.departmentId &&
+        prev.status === nextFilters.status &&
+        prev.shiftRef === nextFilters.shiftRef &&
+        prev.locationId === nextFilters.locationId &&
+        prev.processingState === nextFilters.processingState &&
+        prev.indicator === nextFilters.indicator &&
+        prev.punchSource === nextFilters.punchSource
+      ) {
+        return prev;
+      }
+      return nextFilters;
+    });
   }, [searchParams]);
 
   // Sorting & Pagination

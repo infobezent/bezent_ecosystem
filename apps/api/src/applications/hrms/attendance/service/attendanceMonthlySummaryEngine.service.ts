@@ -33,6 +33,10 @@ export class AttendanceMonthlySummaryEngineService {
     options?: {
       timezone?: string;
       actorUserId?: string;
+      prefetchedSources?: Awaited<
+        ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
+      >;
+      prefetchedJoiningDate?: string;
     },
   ): Promise<CalculatedEmployeeMonth> {
     const tz = options?.timezone ?? 'UTC';
@@ -44,19 +48,24 @@ export class AttendanceMonthlySummaryEngineService {
     const startDate = `${month}-01`;
     const endDate = `${month}-${String(daysInMonth).padStart(2, '0')}`;
 
-    // 1. Fetch raw domain sources
-    const sources = await this.repo.getDailySourcesForEmployeeMonth(
-      tenantId,
-      companyId,
-      employeeId,
-      startDate,
-      endDate,
-    );
+    // 1. Fetch raw domain sources (or reuse batched sources)
+    const sources =
+      options?.prefetchedSources ??
+      (await this.repo.getDailySourcesForEmployeeMonth(
+        tenantId,
+        companyId,
+        employeeId,
+        startDate,
+        endDate,
+      ));
 
     // Get employee details to check joining/exit date
-    const employeesList = await this.repo.getActiveEmployeesForMonth(tenantId, companyId, month);
-    const employee = employeesList.find((e) => e.id === employeeId);
-    const joiningDate = employee?.joiningDate ?? '1970-01-01';
+    let joiningDate = options?.prefetchedJoiningDate;
+    if (joiningDate === undefined) {
+      const employeesList = await this.repo.getActiveEmployeesForMonth(tenantId, companyId, month);
+      const employee = employeesList.find((e) => e.id === employeeId);
+      joiningDate = employee?.joiningDate ?? '1970-01-01';
+    }
 
     // Current date in ISO YYYY-MM-DD
     const todayStr = new Date().toISOString().slice(0, 10);
