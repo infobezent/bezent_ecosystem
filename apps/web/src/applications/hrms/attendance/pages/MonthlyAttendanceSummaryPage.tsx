@@ -41,6 +41,7 @@ import {
   fetchMonthlySummaryWorkspace,
   fetchMonthlySummaryById,
   fetchMonthlySummaryDays,
+  fetchMonthlySummaryDaysBatch,
   fetchMonthlySummaryHistory,
   startMonthlySummaryReview,
   requestMonthlySummaryCorrection,
@@ -345,40 +346,54 @@ export function MonthlyAttendanceSummaryPage() {
 
   // Row Days Map Cache for Grid view
   const [rowDaysMap, setRowDaysMap] = useState<Record<string, MonthlySummaryDailyRecord[]>>({});
+  const [gridDaysLoading, setGridDaysLoading] = useState<boolean>(false);
 
   useEffect(() => {
-    if (viewMode !== 'grid' || rows.length === 0) return;
+    if (viewMode !== 'grid' || rows.length === 0) {
+      setGridDaysLoading(false);
+      return;
+    }
     let cancelled = false;
 
     const missingRows = rows.filter((r) => !rowDaysMap[r.id]);
-    if (missingRows.length === 0) return;
+    if (missingRows.length === 0) {
+      setGridDaysLoading(false);
+      return;
+    }
 
-    Promise.all(
-      missingRows.map(async (r) => {
-        try {
-          const days = await fetchMonthlySummaryDays(r.id);
-          return { id: r.id, days };
-        } catch {
-          return { id: r.id, days: [] };
-        }
-      }),
-    ).then((results) => {
-      if (cancelled) return;
-      setRowDaysMap((prev) => {
-        const next = { ...prev };
-        results.forEach(({ id, days }) => {
-          if (days && days.length > 0) {
-            next[id] = days;
-          }
+    setGridDaysLoading(true);
+    fetchMonthlySummaryDaysBatch(
+      missingRows.map((r) => r.id),
+      selectedMonth,
+    )
+      .then((batchMap) => {
+        if (cancelled) return;
+        setRowDaysMap((prev) => {
+          const next = { ...prev };
+          missingRows.forEach((r) => {
+            next[r.id] = batchMap[r.id] ?? [];
+          });
+          return next;
         });
-        return next;
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRowDaysMap((prev) => {
+          const next = { ...prev };
+          missingRows.forEach((r) => {
+            next[r.id] = next[r.id] ?? [];
+          });
+          return next;
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setGridDaysLoading(false);
       });
-    });
 
     return () => {
       cancelled = true;
     };
-  }, [viewMode, rows, rowDaysMap]);
+  }, [viewMode, rows, rowDaysMap, selectedMonth]);
 
   // Active Legend Filter State (Design Spec: Click a legend item to filter the grid)
   const [activeLegendFilter, setActiveLegendFilter] = useState<string | null>(null);
@@ -646,9 +661,13 @@ export function MonthlyAttendanceSummaryPage() {
         counterFilter: (activeCounter as MonthlySummaryFilter['counterFilter']) || undefined,
         page,
         pageSize,
+        includeDays: viewMode === 'grid',
       };
 
       const result = await fetchMonthlySummaryWorkspace(filter);
+      if (result.daysBySummaryId) {
+        setRowDaysMap((prev) => ({ ...prev, ...result.daysBySummaryId }));
+      }
       setRows(result.items);
       setCounters(result.counters);
       setTotalCount(result.totalCount);
@@ -1660,7 +1679,10 @@ export function MonthlyAttendanceSummaryPage() {
           )}
 
           <div className="bezent-att-table-container">
-            {loading ? (
+            {loading ||
+            (viewMode === 'grid' &&
+              (gridDaysLoading ||
+                (rows.length > 0 && rows.some((r) => rowDaysMap[r.id] === undefined)))) ? (
               <Card padding="none">
                 <div
                   className={

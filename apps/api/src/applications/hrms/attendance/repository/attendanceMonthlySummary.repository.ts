@@ -1,4 +1,5 @@
 import { eq, and, desc, sql, gte, lte, or, like, inArray } from 'drizzle-orm';
+import { matchShiftTemplateForSchedule } from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
   attendanceMonthlySummaries,
@@ -105,6 +106,40 @@ export class AttendanceMonthlySummaryRepository {
       .limit(1);
 
     return rows[0] ?? null;
+  }
+
+  async listSummaryStatesForMonth(
+    tenantId: string,
+    companyId: string,
+    month: string,
+  ): Promise<
+    Array<{
+      employeeId: string;
+      isLocked: boolean;
+      calculationState: string;
+      scheduledDays: number;
+      presentDays: string | number;
+      weeklyOffDays: number;
+    }>
+  > {
+    const db = getDb();
+    return db
+      .select({
+        employeeId: attendanceMonthlySummaries.employeeId,
+        isLocked: attendanceMonthlySummaries.isLocked,
+        calculationState: attendanceMonthlySummaries.calculationState,
+        scheduledDays: attendanceMonthlySummaries.scheduledDays,
+        presentDays: attendanceMonthlySummaries.presentDays,
+        weeklyOffDays: attendanceMonthlySummaries.weeklyOffDays,
+      })
+      .from(attendanceMonthlySummaries)
+      .where(
+        and(
+          eq(attendanceMonthlySummaries.tenantId, tenantId),
+          eq(attendanceMonthlySummaries.companyId, companyId),
+          eq(attendanceMonthlySummaries.month, month),
+        ),
+      );
   }
 
   async listSummaries(
@@ -634,6 +669,7 @@ export class AttendanceMonthlySummaryRepository {
       punches,
       overtimeRequests,
       overtimePolicies,
+      shiftTemplates,
     ] = await Promise.all([
       db
         .select()
@@ -763,7 +799,19 @@ export class AttendanceMonthlySummaryRepository {
           desc(attendanceOvertimePolicies.overridesPriority),
           desc(attendanceOvertimePolicies.version),
         ),
+      db
+        .select()
+        .from(hrmsShifts)
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
     ]);
+
+    const resolvedSchedule = this.overlayMatchedShiftSchedule(
+      tenantId,
+      companyId,
+      employeeId,
+      schedules[0] ?? null,
+      shiftTemplates,
+    );
 
     return {
       dailyRecords,
@@ -771,11 +819,250 @@ export class AttendanceMonthlySummaryRepository {
       leaveRequests,
       regularizations,
       exceptions,
-      schedule: schedules[0] ?? null,
+      schedule: resolvedSchedule,
       periods,
       punches,
       overtimeRequests,
       overtimePolicies,
+    };
+  }
+
+  async getDailySourcesForEmployeesMonth(
+    tenantId: string,
+    companyId: string,
+    employeeIds: string[],
+    startDate: string,
+    endDate: string,
+  ) {
+    const result = new Map<
+      string,
+      Awaited<ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>>
+    >();
+    if (employeeIds.length === 0) return result;
+
+    const db = getDb();
+    const [
+      dailyRecords,
+      odWorkdays,
+      leaveRequests,
+      regularizations,
+      exceptions,
+      schedules,
+      periods,
+      punches,
+      overtimeRequests,
+      overtimePolicies,
+      shiftTemplates,
+    ] = await Promise.all([
+      db
+        .select()
+        .from(employeeAttendance)
+        .where(
+          and(
+            eq(employeeAttendance.tenantId, tenantId),
+            eq(employeeAttendance.companyId, companyId),
+            inArray(employeeAttendance.employeeId, employeeIds),
+            gte(employeeAttendance.date, startDate),
+            lte(employeeAttendance.date, endDate),
+          ),
+        ),
+      db
+        .select()
+        .from(attendanceOnDutyWorkdays)
+        .where(
+          and(
+            eq(attendanceOnDutyWorkdays.tenantId, tenantId),
+            eq(attendanceOnDutyWorkdays.companyId, companyId),
+            inArray(attendanceOnDutyWorkdays.employeeId, employeeIds),
+            gte(attendanceOnDutyWorkdays.workday, startDate),
+            lte(attendanceOnDutyWorkdays.workday, endDate),
+          ),
+        ),
+      db
+        .select({ request: employeeLeaveRequests, leaveTypeCode: leaveTypes.code })
+        .from(employeeLeaveRequests)
+        .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveRequests.leaveTypeId))
+        .where(
+          and(
+            eq(employeeLeaveRequests.tenantId, tenantId),
+            eq(employeeLeaveRequests.companyId, companyId),
+            inArray(employeeLeaveRequests.employeeId, employeeIds),
+            inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
+            lte(employeeLeaveRequests.startDate, endDate),
+            gte(employeeLeaveRequests.endDate, startDate),
+          ),
+        )
+        .then((rows) => rows.map((r) => ({ ...r.request, leaveTypeCode: r.leaveTypeCode }))),
+      db
+        .select()
+        .from(attendanceRegularizations)
+        .where(
+          and(
+            eq(attendanceRegularizations.tenantId, tenantId),
+            eq(attendanceRegularizations.companyId, companyId),
+            inArray(attendanceRegularizations.employeeId, employeeIds),
+            gte(attendanceRegularizations.workday, startDate),
+            lte(attendanceRegularizations.workday, endDate),
+          ),
+        ),
+      db
+        .select()
+        .from(attendanceExceptions)
+        .where(
+          and(
+            eq(attendanceExceptions.tenantId, tenantId),
+            eq(attendanceExceptions.companyId, companyId),
+            inArray(attendanceExceptions.employeeId, employeeIds),
+            gte(attendanceExceptions.workday, startDate),
+            lte(attendanceExceptions.workday, endDate),
+          ),
+        ),
+      db
+        .select()
+        .from(employeeWorkSchedules)
+        .where(inArray(employeeWorkSchedules.employeeId, employeeIds)),
+      db
+        .select()
+        .from(attendancePeriods)
+        .where(
+          and(
+            eq(attendancePeriods.tenantId, tenantId),
+            eq(attendancePeriods.companyId, companyId),
+            lte(attendancePeriods.startDate, endDate),
+            gte(attendancePeriods.endDate, startDate),
+          ),
+        ),
+      db
+        .select()
+        .from(attendancePunches)
+        .where(
+          and(
+            eq(attendancePunches.tenantId, tenantId),
+            eq(attendancePunches.companyId, companyId),
+            inArray(attendancePunches.employeeId, employeeIds),
+            or(
+              and(
+                gte(attendancePunches.workday, startDate),
+                lte(attendancePunches.workday, endDate),
+              ),
+              and(
+                sql`${attendancePunches.workday} IS NULL`,
+                gte(attendancePunches.punchTime, new Date(`${startDate}T00:00:00.000Z`)),
+                lte(attendancePunches.punchTime, new Date(`${endDate}T23:59:59.999Z`)),
+              ),
+            )!,
+          ),
+        ),
+      db
+        .select()
+        .from(attendanceOvertimeRequests)
+        .where(
+          and(
+            eq(attendanceOvertimeRequests.tenantId, tenantId),
+            eq(attendanceOvertimeRequests.companyId, companyId),
+            inArray(attendanceOvertimeRequests.employeeId, employeeIds),
+            eq(attendanceOvertimeRequests.status, 'approved'),
+            gte(attendanceOvertimeRequests.workDate, startDate),
+            lte(attendanceOvertimeRequests.workDate, endDate),
+          ),
+        ),
+      db
+        .select()
+        .from(attendanceOvertimePolicies)
+        .where(
+          and(
+            eq(attendanceOvertimePolicies.tenantId, tenantId),
+            eq(attendanceOvertimePolicies.companyId, companyId),
+            eq(attendanceOvertimePolicies.status, 'published'),
+            eq(attendanceOvertimePolicies.isEnabled, true),
+          ),
+        )
+        .orderBy(
+          desc(attendanceOvertimePolicies.overridesPriority),
+          desc(attendanceOvertimePolicies.version),
+        ),
+      db
+        .select()
+        .from(hrmsShifts)
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+    ]);
+
+    const groupByEmployee = <T extends { employeeId: string | null }>(rows: T[]) => {
+      const map = new Map<string, T[]>();
+      for (const r of rows) {
+        if (!r.employeeId) continue;
+        const arr = map.get(r.employeeId);
+        if (arr) arr.push(r);
+        else map.set(r.employeeId, [r]);
+      }
+      return map;
+    };
+
+    const dailyByEmp = groupByEmployee(dailyRecords);
+    const odByEmp = groupByEmployee(odWorkdays);
+    const leaveByEmp = groupByEmployee(leaveRequests);
+    const regByEmp = groupByEmployee(regularizations);
+    const excByEmp = groupByEmployee(exceptions);
+    const punchByEmp = groupByEmployee(punches);
+    const otByEmp = groupByEmployee(overtimeRequests);
+    const scheduleByEmp = new Map<string, (typeof schedules)[number]>();
+    for (const s of schedules) {
+      if (!scheduleByEmp.has(s.employeeId)) scheduleByEmp.set(s.employeeId, s);
+    }
+
+    for (const empId of employeeIds) {
+      result.set(empId, {
+        dailyRecords: dailyByEmp.get(empId) ?? [],
+        odWorkdays: odByEmp.get(empId) ?? [],
+        leaveRequests: leaveByEmp.get(empId) ?? [],
+        regularizations: regByEmp.get(empId) ?? [],
+        exceptions: excByEmp.get(empId) ?? [],
+        schedule: this.overlayMatchedShiftSchedule(
+          tenantId,
+          companyId,
+          empId,
+          scheduleByEmp.get(empId) ?? null,
+          shiftTemplates,
+        ),
+        periods,
+        punches: punchByEmp.get(empId) ?? [],
+        overtimeRequests: otByEmp.get(empId) ?? [],
+        overtimePolicies,
+      });
+    }
+    return result;
+  }
+
+  private overlayMatchedShiftSchedule(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    rawSchedule: typeof employeeWorkSchedules.$inferSelect | null,
+    shiftTemplates: Array<typeof hrmsShifts.$inferSelect>,
+  ): typeof employeeWorkSchedules.$inferSelect | null {
+    const matchedShift = matchShiftTemplateForSchedule(shiftTemplates, rawSchedule?.workSchedule);
+    if (!matchedShift) return rawSchedule;
+    if (rawSchedule) {
+      return {
+        ...rawSchedule,
+        workingDays: matchedShift.workingDays,
+        startTime: matchedShift.startTime,
+        endTime: matchedShift.endTime,
+      };
+    }
+    return {
+      tenantId,
+      companyId,
+      employeeId,
+      workingCalendar: matchedShift.name,
+      workSchedule: matchedShift.name,
+      workingDays: matchedShift.workingDays,
+      startTime: matchedShift.startTime,
+      endTime: matchedShift.endTime,
+      breakMinutes: matchedShift.breakMinutes,
+      lunchMinutes: matchedShift.lunchMinutes,
+      timeZone: null,
+      updatedAt: new Date(),
     };
   }
 

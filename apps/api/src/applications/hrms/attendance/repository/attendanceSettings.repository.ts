@@ -28,6 +28,7 @@ import {
   type AttendanceSettingsAuditLog,
 } from '../../../../db/schema.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
+import { matchShiftTemplateForSchedule } from '../service/attendanceCalculation.service.js';
 import type {
   UpdateAttendancePolicyInput,
   GeneralSettingsInput,
@@ -1695,24 +1696,21 @@ export class AttendanceSettingsRepository {
       )
       .groupBy(employeeWorkSchedules.workSchedule);
 
-    const countMap = new Map<string, number>();
+    const countByShiftId = new Map<string, number>();
     for (const sc of scheduleCounts) {
-      if (sc.workSchedule) {
-        countMap.set(sc.workSchedule.toLowerCase(), Number(sc.count));
+      const matchedShift = matchShiftTemplateForSchedule(baseShifts, sc.workSchedule);
+      if (matchedShift) {
+        countByShiftId.set(
+          matchedShift.id,
+          (countByShiftId.get(matchedShift.id) ?? 0) + Number(sc.count),
+        );
       }
     }
 
-    const shiftsWithCounts = baseShifts.map((shift) => {
-      const assignedCount =
-        countMap.get(shift.name.toLowerCase()) ??
-        countMap.get(shift.code.toLowerCase()) ??
-        countMap.get(shift.id.toLowerCase()) ??
-        0;
-      return {
-        ...shift,
-        assignedEmployeesCount: assignedCount,
-      };
-    });
+    const shiftsWithCounts = baseShifts.map((shift) => ({
+      ...shift,
+      assignedEmployeesCount: countByShiftId.get(shift.id) ?? 0,
+    }));
 
     return {
       shifts: shiftsWithCounts,
@@ -1901,6 +1899,44 @@ export class AttendanceSettingsRepository {
           eq(hrmsShifts.id, shiftId),
           eq(hrmsShifts.tenantId, tenantId),
           eq(hrmsShifts.companyId, companyId),
+        ),
+      )
+      .catch(() => null);
+
+    const matchKeys = [existing.name, existing.code, existing.id];
+    if (
+      existing.name.toLowerCase() === 'general shift' ||
+      existing.code.toLowerCase().startsWith('gen')
+    ) {
+      matchKeys.push('General', 'general', 'work_schedule');
+    }
+    await db
+      .update(employeeWorkSchedules)
+      .set({
+        startTime: updated.startTime,
+        endTime: updated.endTime,
+        workingDays: updated.workingDays,
+        breakMinutes: updated.breakMinutes,
+        lunchMinutes: updated.lunchMinutes,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(employeeWorkSchedules.tenantId, tenantId),
+          eq(employeeWorkSchedules.companyId, companyId),
+          inArray(employeeWorkSchedules.workSchedule, matchKeys),
+        ),
+      )
+      .catch(() => null);
+
+    await db
+      .update(attendanceMonthlySummaries)
+      .set({ calculationState: 'stale', updatedAt: new Date() })
+      .where(
+        and(
+          eq(attendanceMonthlySummaries.tenantId, tenantId),
+          eq(attendanceMonthlySummaries.companyId, companyId),
+          eq(attendanceMonthlySummaries.isLocked, false),
         ),
       )
       .catch(() => null);

@@ -1,6 +1,9 @@
 import { eq, and, desc, asc, sql, gte, lte, or, ne, isNull, inArray, type SQL } from 'drizzle-orm';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
-import { isScheduledWorkingDay } from '../service/attendanceCalculation.service.js';
+import {
+  isScheduledWorkingDay,
+  matchShiftTemplateForSchedule,
+} from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
   employeeAttendance,
@@ -19,6 +22,7 @@ import {
   attendanceExceptions,
   attendanceExceptionAudits,
   mediaAssets,
+  hrmsShifts,
   type EmployeeAttendance,
   type AttendancePunch,
   type AttendanceOnDutyRequest,
@@ -1165,113 +1169,114 @@ export class AttendanceRepository {
       }
     }
 
-    const empList = await db
-      .select({
-        employeeId: employees.id,
-        employeeCode: employees.employeeNumber,
-        firstName: employees.firstName,
-        lastName: employees.lastName,
-        email: employees.email,
-        departmentId: employees.departmentId,
-        departmentName: departments.name,
-        designationId: employees.designationId,
-        designationName: designations.name,
-        locationId: employees.locationId,
-        locationName: locations.name,
-        locationTimezone: locations.timezone,
-        scheduleRef: employeeWorkSchedules.workSchedule,
-        scheduleStartTime: employeeWorkSchedules.startTime,
-        scheduleEndTime: employeeWorkSchedules.endTime,
-        scheduleWorkingDays: employeeWorkSchedules.workingDays,
-        scheduleBreakMinutes: employeeWorkSchedules.breakMinutes,
-        scheduleTimezone: employeeWorkSchedules.timeZone,
-      })
-      .from(employees)
-      .leftJoin(departments, eq(employees.departmentId, departments.id))
-      .leftJoin(designations, eq(employees.designationId, designations.id))
-      .leftJoin(locations, eq(employees.locationId, locations.id))
-      .leftJoin(employeeWorkSchedules, eq(employees.id, employeeWorkSchedules.employeeId))
-      .where(and(...conditions));
+    const dayStart = new Date(`${filter.date}T00:00:00.000Z`);
+    const dayEnd = new Date(`${filter.date}T23:59:59.999Z`);
 
-    // Fetch existing attendance records for date
-    const attRows = await db
-      .select()
-      .from(employeeAttendance)
-      .where(
-        and(
-          eq(employeeAttendance.tenantId, tenantId),
-          eq(employeeAttendance.companyId, companyId),
-          eq(employeeAttendance.date, filter.date),
+    const [empList, attRows, leaveRows, odRows, punchRows, shiftTemplates] = await Promise.all([
+      db
+        .select({
+          employeeId: employees.id,
+          employeeCode: employees.employeeNumber,
+          firstName: employees.firstName,
+          lastName: employees.lastName,
+          email: employees.email,
+          departmentId: employees.departmentId,
+          departmentName: departments.name,
+          designationId: employees.designationId,
+          designationName: designations.name,
+          locationId: employees.locationId,
+          locationName: locations.name,
+          locationTimezone: locations.timezone,
+          scheduleRef: employeeWorkSchedules.workSchedule,
+          scheduleStartTime: employeeWorkSchedules.startTime,
+          scheduleEndTime: employeeWorkSchedules.endTime,
+          scheduleWorkingDays: employeeWorkSchedules.workingDays,
+          scheduleBreakMinutes: employeeWorkSchedules.breakMinutes,
+          scheduleTimezone: employeeWorkSchedules.timeZone,
+        })
+        .from(employees)
+        .leftJoin(departments, eq(employees.departmentId, departments.id))
+        .leftJoin(designations, eq(employees.designationId, designations.id))
+        .leftJoin(locations, eq(employees.locationId, locations.id))
+        .leftJoin(employeeWorkSchedules, eq(employees.id, employeeWorkSchedules.employeeId))
+        .where(and(...conditions)),
+      db
+        .select()
+        .from(employeeAttendance)
+        .where(
+          and(
+            eq(employeeAttendance.tenantId, tenantId),
+            eq(employeeAttendance.companyId, companyId),
+            eq(employeeAttendance.date, filter.date),
+          ),
         ),
-      );
+      db
+        .select({
+          employeeId: employeeLeaveRequests.employeeId,
+          leaveId: employeeLeaveRequests.id,
+        })
+        .from(employeeLeaveRequests)
+        .where(
+          and(
+            eq(employeeLeaveRequests.tenantId, tenantId),
+            eq(employeeLeaveRequests.companyId, companyId),
+            inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
+            lte(employeeLeaveRequests.startDate, filter.date),
+            gte(employeeLeaveRequests.endDate, filter.date),
+          ),
+        ),
+      db
+        .select({
+          employeeId: attendanceOnDutyRequests.employeeId,
+          odId: attendanceOnDutyRequests.id,
+        })
+        .from(attendanceOnDutyRequests)
+        .where(
+          and(
+            eq(attendanceOnDutyRequests.tenantId, tenantId),
+            eq(attendanceOnDutyRequests.companyId, companyId),
+            eq(attendanceOnDutyRequests.status, 'approved'),
+            lte(attendanceOnDutyRequests.startDate, filter.date),
+            gte(attendanceOnDutyRequests.endDate, filter.date),
+          ),
+        ),
+      db
+        .select({
+          employeeId: attendancePunches.employeeId,
+          source: attendancePunches.source,
+          punchType: attendancePunches.punchType,
+          punchTime: attendancePunches.punchTime,
+        })
+        .from(attendancePunches)
+        .where(
+          and(
+            eq(attendancePunches.tenantId, tenantId),
+            eq(attendancePunches.companyId, companyId),
+            gte(attendancePunches.punchTime, dayStart),
+            lte(attendancePunches.punchTime, dayEnd),
+          ),
+        )
+        .orderBy(asc(attendancePunches.punchTime)),
+      db
+        .select()
+        .from(hrmsShifts)
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+    ]);
 
     const attMap = new Map<string, EmployeeAttendance>();
     for (const row of attRows) {
       attMap.set(row.employeeId, row);
     }
 
-    // Fetch approved leaves covering date
-    const leaveRows = await db
-      .select({
-        employeeId: employeeLeaveRequests.employeeId,
-        leaveId: employeeLeaveRequests.id,
-      })
-      .from(employeeLeaveRequests)
-      .where(
-        and(
-          eq(employeeLeaveRequests.tenantId, tenantId),
-          eq(employeeLeaveRequests.companyId, companyId),
-          inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
-          lte(employeeLeaveRequests.startDate, filter.date),
-          gte(employeeLeaveRequests.endDate, filter.date),
-        ),
-      );
     const leaveMap = new Map<string, string>();
     for (const l of leaveRows) {
       leaveMap.set(l.employeeId, l.leaveId);
     }
 
-    // Fetch approved On-Duty covering date
-    const odRows = await db
-      .select({
-        employeeId: attendanceOnDutyRequests.employeeId,
-        odId: attendanceOnDutyRequests.id,
-      })
-      .from(attendanceOnDutyRequests)
-      .where(
-        and(
-          eq(attendanceOnDutyRequests.tenantId, tenantId),
-          eq(attendanceOnDutyRequests.companyId, companyId),
-          eq(attendanceOnDutyRequests.status, 'approved'),
-          lte(attendanceOnDutyRequests.startDate, filter.date),
-          gte(attendanceOnDutyRequests.endDate, filter.date),
-        ),
-      );
     const odMap = new Map<string, string>();
     for (const od of odRows) {
       odMap.set(od.employeeId, od.odId);
     }
-
-    // Fetch punches on this date to extract punch source and break duration per employee
-    const dayStart = new Date(`${filter.date}T00:00:00.000Z`);
-    const dayEnd = new Date(`${filter.date}T23:59:59.999Z`);
-    const punchRows = await db
-      .select({
-        employeeId: attendancePunches.employeeId,
-        source: attendancePunches.source,
-        punchType: attendancePunches.punchType,
-        punchTime: attendancePunches.punchTime,
-      })
-      .from(attendancePunches)
-      .where(
-        and(
-          eq(attendancePunches.tenantId, tenantId),
-          eq(attendancePunches.companyId, companyId),
-          gte(attendancePunches.punchTime, dayStart),
-          lte(attendancePunches.punchTime, dayEnd),
-        ),
-      )
-      .orderBy(asc(attendancePunches.punchTime));
     const punchSourceMap = new Map<string, string>();
     const breakMinutesMap = new Map<string, number>();
     const openBreakStartMap = new Map<string, Date>();
@@ -1302,17 +1307,13 @@ export class AttendanceRepository {
       const isLeave = leaveMap.has(emp.employeeId);
       const isOd = odMap.has(emp.employeeId);
 
-      const workingDays = emp.scheduleWorkingDays ?? [
-        'Monday',
-        'Tuesday',
-        'Wednesday',
-        'Thursday',
-        'Friday',
-      ];
+      const matchedShift = matchShiftTemplateForSchedule(shiftTemplates, emp.scheduleRef);
+      const workingDays = matchedShift?.workingDays ??
+        emp.scheduleWorkingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
       const isWorkingDay = isScheduledWorkingDay(workingDays, filter.date);
 
-      const shiftStart = emp.scheduleStartTime || '09:00';
-      const shiftEnd = emp.scheduleEndTime || '18:00';
+      const shiftStart = matchedShift?.startTime || emp.scheduleStartTime || '09:00';
+      const shiftEnd = matchedShift?.endTime || emp.scheduleEndTime || '18:00';
       const shiftScheduleRef = emp.scheduleRef || `General ${shiftStart} - ${shiftEnd}`;
       const shiftName =
         (emp.scheduleRef || 'General')

@@ -1478,15 +1478,19 @@ export function AttendanceExceptionsPage() {
                       <p className="bezent-card__desc">
                         Transfer case ownership to an authorized attendance reviewer.
                       </p>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setAssignTargetCaseIds([drawerDetail.id]);
-                          setAssignModalOpen(true);
-                        }}
-                      >
-                        <BezentIcon name="person_add" size={16} /> Assign Case
-                      </Button>
+                      <Inline>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<BezentIcon name="person_add" size={15} />}
+                          onClick={() => {
+                            setAssignTargetCaseIds([drawerDetail.id]);
+                            setAssignModalOpen(true);
+                          }}
+                        >
+                          Assign Case
+                        </Button>
+                      </Inline>
                     </Stack>
                   </Card>
 
@@ -1499,12 +1503,16 @@ export function AttendanceExceptionsPage() {
                           <p className="bezent-card__desc">
                             Move case to In Review status to indicate investigation is underway.
                           </p>
-                          <Button
-                            variant="secondary"
-                            onClick={() => handleStartReview(drawerDetail.id)}
-                          >
-                            <BezentIcon name="play_arrow" size={16} /> Start Review
-                          </Button>
+                          <Inline>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              leftIcon={<BezentIcon name="play_arrow" size={15} />}
+                              onClick={() => handleStartReview(drawerDetail.id)}
+                            >
+                              Start Review
+                            </Button>
+                          </Inline>
                         </Stack>
                       </Card>
                     )}
@@ -1516,15 +1524,19 @@ export function AttendanceExceptionsPage() {
                         Pause investigation awaiting employee regularization, manager sign-off, or
                         device sync.
                       </p>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setPendingActionCaseIds([drawerDetail.id]);
-                          setPendingActionModalOpen(true);
-                        }}
-                      >
-                        <BezentIcon name="pending_actions" size={16} /> Mark Pending Action
-                      </Button>
+                      <Inline>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<BezentIcon name="clock" size={15} />}
+                          onClick={() => {
+                            setPendingActionCaseIds([drawerDetail.id]);
+                            setPendingActionModalOpen(true);
+                          }}
+                        >
+                          Mark Pending Action
+                        </Button>
+                      </Inline>
                     </Stack>
                   </Card>
 
@@ -1534,16 +1546,20 @@ export function AttendanceExceptionsPage() {
                       <p className="bezent-card__desc">
                         Escalate or de-escalate case priority with mandatory audit justification.
                       </p>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setSeverityCaseId(drawerDetail.id);
-                          setNewSeverity(drawerDetail.severity);
-                          setSeverityModalOpen(true);
-                        }}
-                      >
-                        <BezentIcon name="tune" size={16} /> Override Severity
-                      </Button>
+                      <Inline>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<BezentIcon name="tune" size={15} />}
+                          onClick={() => {
+                            setSeverityCaseId(drawerDetail.id);
+                            setNewSeverity(drawerDetail.severity);
+                            setSeverityModalOpen(true);
+                          }}
+                        >
+                          Override Severity
+                        </Button>
+                      </Inline>
                     </Stack>
                   </Card>
 
@@ -1555,17 +1571,21 @@ export function AttendanceExceptionsPage() {
                           Verifies underlying source records (e.g. punches added, regularization
                           approved) before marking resolved.
                         </p>
-                        <Button
-                          variant="primary"
-                          onClick={() => {
-                            setResolveCaseId(drawerDetail.id);
-                            setResolutionNotes('');
-                            setResolveFeedback(null);
-                            setResolveModalOpen(true);
-                          }}
-                        >
-                          <BezentIcon name="check_circle" size={16} /> Verify & Resolve Case
-                        </Button>
+                        <Inline>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            leftIcon={<BezentIcon name="check_circle" size={15} />}
+                            onClick={() => {
+                              setResolveCaseId(drawerDetail.id);
+                              setResolutionNotes('');
+                              setResolveFeedback(null);
+                              setResolveModalOpen(true);
+                            }}
+                          >
+                            Verify & Resolve Case
+                          </Button>
+                        </Inline>
                       </Stack>
                     </Card>
                   )}
@@ -1577,12 +1597,16 @@ export function AttendanceExceptionsPage() {
                         <p className="bezent-card__desc">
                           Finalize and archive this resolved exception case.
                         </p>
-                        <Button
-                          variant="secondary"
-                          onClick={() => handleCloseCase(drawerDetail.id)}
-                        >
-                          <BezentIcon name="archive" size={16} /> Close Case
-                        </Button>
+                        <Inline>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            leftIcon={<BezentIcon name="archive" size={15} />}
+                            onClick={() => handleCloseCase(drawerDetail.id)}
+                          >
+                            Close Case
+                          </Button>
+                        </Inline>
                       </Stack>
                     </Card>
                   )}
@@ -1594,12 +1618,16 @@ export function AttendanceExceptionsPage() {
                         <p className="bezent-card__desc">
                           Reopen case for re-investigation if new discrepancy is found.
                         </p>
-                        <Button
-                          variant="secondary"
-                          onClick={() => setReopenConfirmCaseId(drawerDetail.id)}
-                        >
-                          <BezentIcon name="refresh" size={16} /> Reopen Case
-                        </Button>
+                        <Inline>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            leftIcon={<BezentIcon name="refresh" size={15} />}
+                            onClick={() => setReopenConfirmCaseId(drawerDetail.id)}
+                          >
+                            Reopen Case
+                          </Button>
+                        </Inline>
                       </Stack>
                     </Card>
                   )}

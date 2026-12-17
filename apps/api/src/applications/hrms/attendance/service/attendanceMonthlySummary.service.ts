@@ -63,6 +63,81 @@ export class AttendanceMonthlySummaryService {
     const pageSize = normalizedFilter.pageSize!;
     const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
+    let daysBySummaryId: Record<string, MonthlySummaryDailyRecord[]> | undefined;
+    if (filter.includeDays && items.length > 0) {
+      const parts = month.split('-');
+      const year = Number.parseInt(parts[0] || '2026', 10);
+      const monthNum = Number.parseInt(parts[1] || '1', 10);
+      const daysInMonth = new Date(year, monthNum, 0).getDate();
+      const startDate = `${month}-01`;
+      const endDate = `${month}-${String(daysInMonth).padStart(2, '0')}`;
+      const employeeIds = [...new Set(items.map((r) => r.employeeId))];
+
+      const [sourcesByEmp, activeEmployees] = await Promise.all([
+        this.repo.getDailySourcesForEmployeesMonth(
+          tenantId,
+          companyId,
+          employeeIds,
+          startDate,
+          endDate,
+        ),
+        this.repo.getActiveEmployeesForMonth(tenantId, companyId, month),
+      ]);
+      const joiningByEmp = new Map(
+        activeEmployees.map((e) => [e.id, e.joiningDate ?? '1970-01-01']),
+      );
+
+      const entries = await Promise.all(
+        items.map(async (row) => {
+          try {
+            const calc = await this.engine.calculateEmployeeMonth(
+              tenantId,
+              companyId,
+              row.employeeId,
+              month,
+              {
+                timezone: row.timezone,
+                prefetchedSources: sourcesByEmp.get(row.employeeId),
+                prefetchedJoiningDate: joiningByEmp.get(row.employeeId) ?? '1970-01-01',
+              },
+            );
+            // Strip null/undefined optional fields to keep grid payload compact
+            const compactRecords = calc.dailyRecords.map((rec) => {
+              const out: Record<string, unknown> = {
+                date: rec.date,
+                scheduledMinutes: rec.scheduledMinutes,
+                classification: rec.classification,
+                actualWorkedMinutes: rec.actualWorkedMinutes,
+                policyCreditedMinutes: rec.policyCreditedMinutes,
+                onDutyMinutes: rec.onDutyMinutes,
+                isLate: rec.isLate,
+                lateMinutes: rec.lateMinutes,
+                isEarlyExit: rec.isEarlyExit,
+                earlyExitMinutes: rec.earlyExitMinutes,
+                hasException: rec.hasException,
+                hasPendingRegularization: rec.hasPendingRegularization,
+                isLocked: rec.isLocked,
+                isFuture: rec.isFuture,
+              };
+              if (rec.isOvertime) out.isOvertime = true;
+              if (rec.overtimeMinutes) out.overtimeMinutes = rec.overtimeMinutes;
+              if (rec.workLocation) out.workLocation = rec.workLocation;
+              if (rec.isWfh) out.isWfh = true;
+              if (rec.isMissingPunch) out.isMissingPunch = true;
+              if (rec.exceptionTypes && rec.exceptionTypes.length > 0) {
+                out.exceptionTypes = rec.exceptionTypes;
+              }
+              return out as unknown as MonthlySummaryDailyRecord;
+            });
+            return [row.id, compactRecords] as const;
+          } catch {
+            return [row.id, [] as MonthlySummaryDailyRecord[]] as const;
+          }
+        }),
+      );
+      daysBySummaryId = Object.fromEntries(entries);
+    }
+
     return {
       items,
       counters,
@@ -70,8 +145,11 @@ export class AttendanceMonthlySummaryService {
       page: normalizedFilter.page!,
       pageSize,
       totalPages,
+      ...(daysBySummaryId ? { daysBySummaryId } : {}),
     };
   }
+
+  private readonly ensuredMonthCache = new Map<string, number>();
 
   /**
    * Generates initial monthly summaries for active employees if not already generated
@@ -81,32 +159,53 @@ export class AttendanceMonthlySummaryService {
     companyId: string,
     month: string,
   ): Promise<void> {
+    const cacheKey = `${tenantId}:${companyId}:${month}`;
+    const lastChecked = this.ensuredMonthCache.get(cacheKey);
+    if (lastChecked && Date.now() - lastChecked < 30_000) {
+      return;
+    }
+
     try {
-      const activeEmployees = await this.repo.getActiveEmployeesForMonth(
-        tenantId,
-        companyId,
-        month,
-      );
-      for (const emp of activeEmployees) {
-        const existing = await this.repo.getSummaryByEmployeeMonth(
-          tenantId,
-          companyId,
-          emp.id,
-          month,
-        );
-        if (
+      const [activeEmployees, existingStates] = await Promise.all([
+        this.repo.getActiveEmployeesForMonth(tenantId, companyId, month),
+        this.repo.listSummaryStatesForMonth(tenantId, companyId, month),
+      ]);
+      const stateByEmp = new Map(existingStates.map((s) => [s.employeeId, s]));
+
+      const staleEmployees = activeEmployees.filter((emp) => {
+        const existing = stateByEmp.get(emp.id);
+        return (
           !existing ||
           (!existing.isLocked &&
             (existing.calculationState === 'stale' ||
               (existing.scheduledDays === 0 &&
                 Number(existing.presentDays) === 0 &&
                 existing.weeklyOffDays >= 28)))
-        ) {
+        );
+      });
+
+      if (staleEmployees.length > 0) {
+        const parts = month.split('-');
+        const year = Number.parseInt(parts[0] || '2026', 10);
+        const monthNum = Number.parseInt(parts[1] || '1', 10);
+        const daysInMonth = new Date(year, monthNum, 0).getDate();
+        const sourcesByEmp = await this.repo.getDailySourcesForEmployeesMonth(
+          tenantId,
+          companyId,
+          staleEmployees.map((e) => e.id),
+          `${month}-01`,
+          `${month}-${String(daysInMonth).padStart(2, '0')}`,
+        );
+        for (const emp of staleEmployees) {
           const calcResult = await this.engine.calculateEmployeeMonth(
             tenantId,
             companyId,
             emp.id,
             month,
+            {
+              prefetchedSources: sourcesByEmp.get(emp.id),
+              prefetchedJoiningDate: emp.joiningDate ?? '1970-01-01',
+            },
           );
           await this.repo.upsertSummary(calcResult.summaryData);
           await this.readiness.evaluateAndPersist(
@@ -115,6 +214,7 @@ export class AttendanceMonthlySummaryService {
           );
         }
       }
+      this.ensuredMonthCache.set(cacheKey, Date.now());
     } catch {
       // Non-blocking in case of isolated database failures
     }
@@ -161,6 +261,29 @@ export class AttendanceMonthlySummaryService {
     );
 
     return calcResult.dailyRecords;
+  }
+
+  /**
+   * Batch Daily Breakdown for Monthly Summary Grid View (avoids N+1 browser requests).
+   */
+  async getDailyBreakdownBatch(
+    tenantId: string,
+    companyId: string,
+    summaryIds: string[],
+    requestedMonth?: string,
+  ): Promise<Record<string, MonthlySummaryDailyRecord[]>> {
+    const uniqueIds = Array.from(new Set(summaryIds.filter(Boolean))).slice(0, 100);
+    const entries = await Promise.all(
+      uniqueIds.map(async (id) => {
+        try {
+          const days = await this.getDailyBreakdown(tenantId, companyId, id, requestedMonth);
+          return [id, days] as const;
+        } catch {
+          return [id, []] as const;
+        }
+      }),
+    );
+    return Object.fromEntries(entries);
   }
 
   /**
