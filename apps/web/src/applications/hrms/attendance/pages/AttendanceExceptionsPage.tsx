@@ -1528,7 +1528,7 @@ export function AttendanceExceptionsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          leftIcon={<BezentIcon name="pending_actions" size={15} />}
+                          leftIcon={<BezentIcon name="clock" size={15} />}
                           onClick={() => {
                             setPendingActionCaseIds([drawerDetail.id]);
                             setPendingActionModalOpen(true);
