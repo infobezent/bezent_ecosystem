@@ -751,9 +751,9 @@ export class AttendanceSettingsService {
       input.maxRequestsPerMonth !== undefined &&
       (!Number.isFinite(input.maxRequestsPerMonth) ||
         input.maxRequestsPerMonth < 1 ||
-        input.maxRequestsPerMonth > 31)
+        input.maxRequestsPerMonth > 100)
     ) {
-      throw new BadRequestError('Monthly request quota must be between 1 and 31');
+      throw new BadRequestError('Monthly request quota must be between 1 and 100');
     }
     if (
       input.autoApproveGraceMinutes !== undefined &&

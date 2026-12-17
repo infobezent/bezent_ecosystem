@@ -1214,6 +1214,8 @@ export function AttendanceOvertimePage() {
           isOpen={reviewModalOpen}
           onClose={() => setReviewModalOpen(false)}
           title="Review Overtime"
+          variant="drawer"
+          size="drawer"
         >
           <Stack gap="md">
             {/* Subtitle */}

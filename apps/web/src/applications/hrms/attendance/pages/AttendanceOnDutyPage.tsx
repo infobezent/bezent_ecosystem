@@ -1274,7 +1274,8 @@ export function AttendanceOnDutyPage() {
           }
           isOpen={true}
           onClose={handleCloseDrawer}
-          size="lg"
+          variant="drawer"
+          size="drawer"
         >
           {drawerLoading || !drawerDetail ? (
             <LoadingState label="Fetching request details and attendance context..." />
@@ -1412,36 +1413,38 @@ export function AttendanceOnDutyPage() {
                     <Card padding="sm">
                       <Stack gap="xs">
                         <span className="bezent-table-meta-title">Workdays Credit Breakdown</span>
-                        <Table compact>
-                          <TableHead>
-                            <TableRow>
-                              <TableHeaderCell>Workday</TableHeaderCell>
-                              <TableHeaderCell>Credit Status</TableHeaderCell>
-                              <TableHeaderCell>Credited Mins</TableHeaderCell>
-                              <TableHeaderCell>Processing Status</TableHeaderCell>
-                            </TableRow>
-                          </TableHead>
-                          <TableBody>
-                            {drawerDetail.workdays.map((w) => (
-                              <TableRow key={w.id}>
-                                <TableCell>{formatDate(w.workday)}</TableCell>
-                                <TableCell>
-                                  {w.creditedStatus
-                                    ? w.creditedStatus
-                                        .replace(/_/g, ' ')
-                                        .replace(/\b\w/g, (c) => c.toUpperCase())
-                                    : '—'}
-                                </TableCell>
-                                <TableCell>{w.creditedWorkedMinutes} min</TableCell>
-                                <TableCell>
-                                  {renderProcessingBadge(
-                                    w.processingStatus as OnDutyProcessingStatus,
-                                  )}
-                                </TableCell>
+                        <div className="bezent-table-scroll-container bezent-att-import-preview-scroll">
+                          <Table compact>
+                            <TableHead>
+                              <TableRow>
+                                <TableHeaderCell>Workday</TableHeaderCell>
+                                <TableHeaderCell>Credit Status</TableHeaderCell>
+                                <TableHeaderCell>Credited Mins</TableHeaderCell>
+                                <TableHeaderCell>Processing Status</TableHeaderCell>
                               </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
+                            </TableHead>
+                            <TableBody>
+                              {drawerDetail.workdays.map((w) => (
+                                <TableRow key={w.id}>
+                                  <TableCell>{formatDate(w.workday)}</TableCell>
+                                  <TableCell>
+                                    {w.creditedStatus
+                                      ? w.creditedStatus
+                                          .replace(/_/g, ' ')
+                                          .replace(/\b\w/g, (c) => c.toUpperCase())
+                                      : '—'}
+                                  </TableCell>
+                                  <TableCell>{w.creditedWorkedMinutes} min</TableCell>
+                                  <TableCell>
+                                    {renderProcessingBadge(
+                                      w.processingStatus as OnDutyProcessingStatus,
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
                       </Stack>
                     </Card>
                   )}

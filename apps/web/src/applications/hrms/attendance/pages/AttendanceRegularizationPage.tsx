@@ -1161,6 +1161,8 @@ export function AttendanceRegularizationPage() {
           title={`Regularization Details: ${drawerDetail?.requestNumber || drawerId}`}
           isOpen={true}
           onClose={handleCloseDrawer}
+          variant="drawer"
+          size="drawer"
         >
           {drawerLoading || !drawerDetail ? (
             <LoadingState label="Loading request intelligence..." />

@@ -1660,6 +1660,8 @@ export function AttendanceCompOffPage() {
           isOpen={detailModalOpen}
           onClose={() => setDetailModalOpen(false)}
           title="Comp-Off Details"
+          variant="drawer"
+          size="drawer"
         >
           <Stack gap="md">
             <p className="bezent-page-header__subtitle">
