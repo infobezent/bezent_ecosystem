@@ -35,6 +35,13 @@ import {
   WorkingDaysEditor,
   formatWorkingDayBadge,
 } from '../../../shifts/components/WorkingDaysEditor';
+import { WeeklyOffConfigSection } from '../../../shifts/components/WeeklyOffConfigSection';
+import {
+  isSaturdayToken,
+  parseWeeklyOffConfigFromWorkingDays,
+  syncWorkingDaysWithWeeklyOff,
+  type WeeklyOffConfig,
+} from '../../../shifts/utils/weeklyOff';
 
 const MATCHING_WINDOW_OPTIONS = [
   { value: '15', label: '± 15 Minutes' },
@@ -78,6 +85,10 @@ export function ShiftsTab() {
     'Thursday',
     'Friday',
   ]);
+  const [weeklyOffConfig, setWeeklyOffConfig] = useState<WeeklyOffConfig>({
+    saturdayRule: 'all_off',
+    sundayRule: 'every_off',
+  });
   const [breakMinutes, setBreakMinutes] = useState(60);
   const [lunchMinutes, setLunchMinutes] = useState(30);
   const [graceMinutes, setGraceMinutes] = useState(15);
@@ -123,6 +134,7 @@ export function ShiftsTab() {
     setEndTime('18:00');
     setIsOvernight(false);
     setWorkingDays(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+    setWeeklyOffConfig({ saturdayRule: 'all_off', sundayRule: 'every_off' });
     setBreakMinutes(60);
     setLunchMinutes(30);
     setGraceMinutes(15);
@@ -140,6 +152,9 @@ export function ShiftsTab() {
     setEndTime(shift.endTime);
     setIsOvernight(shift.isOvernight);
     setWorkingDays(shift.workingDays);
+    setWeeklyOffConfig(
+      parseWeeklyOffConfigFromWorkingDays(shift.workingDays, shift.weeklyOffConfig),
+    );
     setBreakMinutes(shift.breakMinutes);
     setLunchMinutes(shift.lunchMinutes);
     setGraceMinutes(shift.graceMinutes);
@@ -178,6 +193,7 @@ export function ShiftsTab() {
           endTime,
           isOvernight,
           workingDays,
+          weeklyOffConfig,
           breakMinutes: Number(breakMinutes),
           lunchMinutes: Number(lunchMinutes),
           graceMinutes: Number(graceMinutes),
@@ -193,6 +209,7 @@ export function ShiftsTab() {
           endTime,
           isOvernight,
           workingDays,
+          weeklyOffConfig,
           breakMinutes: Number(breakMinutes),
           lunchMinutes: Number(lunchMinutes),
           graceMinutes: Number(graceMinutes),
@@ -251,6 +268,12 @@ export function ShiftsTab() {
     }
   };
 
+  const handleWeeklyOffChange = (nextConfig: WeeklyOffConfig) => {
+    setWeeklyOffConfig(nextConfig);
+    setWorkingDays((prev) => syncWorkingDaysWithWeeklyOff(prev, nextConfig));
+  };
+
+  const selectedSaturdayToken = workingDays.find(isSaturdayToken) ?? null;
   if (loading) {
     return <LoadingState label="Loading company shift templates & roster settings..." />;
   }
@@ -577,7 +600,19 @@ export function ShiftsTab() {
               </Stack>
             </Inline>
 
-            <WorkingDaysEditor value={workingDays} onChange={setWorkingDays} />
+            <WorkingDaysEditor
+              value={workingDays}
+              onChange={(days) => {
+                setWorkingDays(days);
+                setWeeklyOffConfig(parseWeeklyOffConfigFromWorkingDays(days));
+              }}
+            />
+
+            <WeeklyOffConfigSection
+              value={weeklyOffConfig}
+              onChange={handleWeeklyOffChange}
+              saturdayExcluded={!selectedSaturdayToken}
+            />
 
             <Grid columns={3} gap="md">
               <Stack gap="xs">

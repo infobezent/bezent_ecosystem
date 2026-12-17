@@ -310,23 +310,36 @@ function skills(value: unknown, errors: Errors): SkillInput[] {
   });
 }
 
+const SATURDAY_TOKEN_REGEX = /^Saturday(?::(?:1st_3rd_off|2nd_4th_off|custom_off_[1-5](?:_[1-5])*))?$/;
+
+function isValidScheduleDayToken(day: unknown): day is string {
+  if (typeof day !== 'string') return false;
+  return WEEKDAYS.includes(day as Weekday) || SATURDAY_TOKEN_REGEX.test(day);
+}
+
 function workSchedule(value: unknown, errors: Errors): WorkScheduleInput | undefined {
   const raw = asObject(value, 'workSchedule', errors);
   if (!raw) return undefined;
   const p = 'workSchedule';
 
-  let workingDays: Weekday[] = [];
+  let workingDays: string[] = [];
   if (
     !Array.isArray(raw.workingDays) ||
     raw.workingDays.length === 0 ||
-    raw.workingDays.some((day) => !WEEKDAYS.includes(day as Weekday)) ||
+    raw.workingDays.some((day) => !isValidScheduleDayToken(day)) ||
     new Set(raw.workingDays).size !== raw.workingDays.length
   ) {
     errors[`${p}.workingDays`] =
       `Must be a non-empty list of distinct days: ${WEEKDAYS.join(', ')}`;
   } else {
     // Stored in calendar order regardless of input order.
-    workingDays = WEEKDAYS.filter((day) => (raw.workingDays as string[]).includes(day));
+    const rawDays = raw.workingDays as string[];
+    workingDays = WEEKDAYS.flatMap((day) => {
+      if (day === 'Saturday') {
+        return rawDays.filter((d) => d === 'Saturday' || d.startsWith('Saturday:'));
+      }
+      return rawDays.includes(day) ? [day] : [];
+    });
   }
 
   const startTime = text(raw, 'startTime', p, errors, { required: true, max: 5 });
@@ -340,6 +353,7 @@ function workSchedule(value: unknown, errors: Errors): WorkScheduleInput | undef
   return {
     workingCalendar: text(raw, 'workingCalendar', p, errors, { max: 100 }),
     workSchedule: text(raw, 'workSchedule', p, errors, { max: 100 }),
+    shiftId: text(raw, 'shiftId', p, errors, { max: 64 }),
     workingDays,
     startTime: startTime!,
     endTime: endTime!,

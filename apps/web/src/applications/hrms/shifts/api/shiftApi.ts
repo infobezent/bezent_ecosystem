@@ -1,5 +1,6 @@
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
+import type { WeeklyOffConfig } from '../utils/weeklyOff';
 
 const API_BASE = `${appConfig.apiBaseUrl}/hrms`;
 
@@ -11,6 +12,7 @@ export interface FrontendShift {
   startTime: string;
   endTime: string;
   workingDays: string[];
+  weeklyOffConfig?: WeeklyOffConfig | null;
   breakMinutes: number;
   lunchMinutes: number;
   graceMinutes: number;
@@ -28,6 +30,7 @@ export interface CreateShiftInput {
   startTime: string;
   endTime: string;
   workingDays: string[];
+  weeklyOffConfig?: WeeklyOffConfig | null;
   breakMinutes?: number;
   lunchMinutes?: number;
   graceMinutes?: number;

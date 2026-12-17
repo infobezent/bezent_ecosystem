@@ -1051,6 +1051,8 @@ export interface SettingsAuditFilter {
   offset?: number;
 }
 
+import type { WeeklyOffConfig } from '../../shifts/utils/weeklyOff.js';
+
 export interface CompanyShiftTemplate {
   id: string;
   name: string;
@@ -1058,6 +1060,7 @@ export interface CompanyShiftTemplate {
   startTime: string; // 'HH:mm'
   endTime: string; // 'HH:mm'
   workingDays: string[]; // ['Monday', 'Tuesday', ...]
+  weeklyOffConfig?: WeeklyOffConfig | null;
   breakMinutes: number;
   lunchMinutes: number;
   graceMinutes: number;

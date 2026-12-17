@@ -26,6 +26,11 @@ employeeRouter.get(
   controller.getNextEmployeeNumber,
 );
 employeeRouter.get(
+  '/hrms/employees/next-email',
+  requirePermission('hrms.employees.create'),
+  controller.getNextCompanyEmail,
+);
+employeeRouter.get(
   '/hrms/employees/resolve-referral/:code',
   requirePermission('hrms.employees.create'),
   controller.resolveReferral,

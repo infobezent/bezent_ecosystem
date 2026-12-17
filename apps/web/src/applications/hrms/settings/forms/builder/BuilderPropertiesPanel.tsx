@@ -111,7 +111,9 @@ export function BuilderPropertiesPanel({
 
   // Case 2: Field Properties Inspector
   if (selectedField && panelTab === 'field') {
-    const isChoiceType = ['dropdown', 'radio', 'checkbox'].includes(selectedField.type);
+    const isChoiceType = ['dropdown', 'radio', 'checkbox', 'multi_select'].includes(
+      selectedField.type,
+    );
     const isUploadType = ['file_upload', 'image_upload'].includes(selectedField.type);
     const isDateType = selectedField.type === 'date';
     const isTextType = ['single_line', 'multi_line', 'email', 'phone'].includes(selectedField.type);
@@ -435,7 +437,8 @@ export function BuilderPropertiesPanel({
                     {((selectedField.config?.options as FormFieldOption[]) || []).map((opt) => (
                       <span key={opt.value} className="bezent-cif-property-option-chip">
                         {opt.label}
-                        {isConfigEditable && (
+                        {(isConfigEditable ||
+                          ['checkbox', 'radio', 'multi_select'].includes(selectedField.type)) && (
                           <button
                             type="button"
                             onClick={() => handleRemoveOption(opt.value)}
@@ -448,7 +451,8 @@ export function BuilderPropertiesPanel({
                     ))}
                   </div>
 
-                  {isConfigEditable ? (
+                  {isConfigEditable ||
+                  ['checkbox', 'radio', 'multi_select'].includes(selectedField.type) ? (
                     <div className="bezent-cif-property-add-option-row">
                       <Input
                         type="text"

@@ -519,6 +519,13 @@
       "when": 1797314564635,
       "tag": "0073_known_lorna_dane",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "5",
+      "when": 1797507294999,
+      "tag": "0074_third_hercules",
+      "breakpoints": true
     }
   ]
 }

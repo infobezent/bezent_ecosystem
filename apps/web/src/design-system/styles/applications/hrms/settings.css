@@ -2574,10 +2574,17 @@
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-subtle, #e2e8f0);
   border-radius: var(--radius-sm, 7px);
-  cursor: pointer;
+  cursor: grab;
   text-align: left;
   transition: all 0.15s ease;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  user-select: none;
+}
+
+.bezent-cif-toolbox__item:active,
+.bezent-cif-toolbox__item--dragging {
+  cursor: grabbing;
+  opacity: 0.65;
 }
 
 .bezent-cif-toolbox__item:hover {
@@ -2935,7 +2942,9 @@
   border-radius: var(--radius-sm, 6px);
   border: 1px solid transparent;
   position: relative;
-  cursor: pointer;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
   transition: all 0.15s ease;
 }
 
@@ -2959,6 +2968,69 @@
   border-color: #0284c7;
   box-shadow: 0 6px 16px rgba(2, 132, 199, 0.18);
   cursor: grabbing;
+}
+
+.bezent-cif-canvas-field--drop-before::before,
+.bezent-cif-canvas-field--drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--action-blue, #0284c7);
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.bezent-cif-canvas-field--drop-before::before {
+  top: -6px;
+}
+
+.bezent-cif-canvas-field--drop-after::after {
+  bottom: -6px;
+}
+
+.bezent-cif-canvas-field--drop-inside {
+  background: #eff6ff !important;
+  border-color: var(--action-blue, #0284c7) !important;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.22);
+}
+
+.bezent-cif-canvas-field--drop-inside .bezent-cif-form-input-mock {
+  border-color: var(--action-blue, #0284c7);
+  border-style: dashed;
+  background: #ffffff;
+}
+
+.bezent-cif-canvas-section--drag-over {
+  border-color: #0284c7 !important;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
+}
+
+.bezent-cif-canvas-empty-section {
+  margin: 16px 24px;
+  padding: 36px 20px;
+  border: 2px dashed var(--border-subtle, #cbd5e1);
+  border-radius: var(--radius-md, 10px);
+  background: var(--bg-canvas, #f8fafc);
+  color: var(--text-secondary, #64748b);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.bezent-cif-canvas-empty-section--drag-over {
+  border-color: var(--action-blue, #0284c7);
+  background: #f0f9ff;
+  color: #0369a1;
 }
 
 .bezent-cif-field-drag-handle {
@@ -3085,6 +3157,81 @@
   background: #f8fafc;
   color: #94a3b8;
   font-style: italic;
+}
+
+.bezent-cif-form-input-mock--multiline {
+  height: auto;
+  min-height: 54px;
+  padding: 6px 10px;
+  align-items: flex-start;
+}
+
+.bezent-cif-form-live-input,
+.bezent-cif-form-live-textarea,
+.bezent-cif-form-live-select {
+  width: 100%;
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-primary, #1e293b);
+  font-family: inherit;
+  user-select: text;
+  cursor: text;
+}
+
+.bezent-cif-form-live-select {
+  cursor: pointer;
+}
+
+.bezent-cif-form-live-textarea {
+  resize: vertical;
+  min-height: 40px;
+  line-height: 1.4;
+}
+
+.bezent-cif-form-live-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary, #475569);
+  cursor: pointer;
+  user-select: none;
+}
+
+.bezent-cif-form-input-mock--choices {
+  height: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.bezent-cif-form-live-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  width: 100%;
+}
+
+.bezent-cif-form-live-add-option {
+  border: 1px dashed var(--border-subtle, #cbd5e1);
+  background: var(--bg-canvas, #f8fafc);
+  color: var(--action-blue, #0284c7);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bezent-cif-form-live-add-option:hover {
+  border-color: var(--action-blue, #0284c7);
+  background: #eff6ff;
 }
 
 .bezent-cif-form-input-mock__icon {

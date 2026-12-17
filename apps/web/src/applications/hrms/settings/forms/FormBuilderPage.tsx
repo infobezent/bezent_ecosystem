@@ -89,6 +89,10 @@ function FormBuilderPageInner({
   // Selection state
   const [selectedSectionKey, setSelectedSectionKey] = useState<string | null>(null);
   const [selectedFieldKey, setSelectedFieldKey] = useState<string | null>(null);
+  const [draggingToolboxField, setDraggingToolboxField] = useState<{
+    type: CustomFieldType;
+    label: string;
+  } | null>(null);
 
   // Modals state
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -281,7 +285,7 @@ function FormBuilderPageInner({
       if (secIdx === -1) return;
       const sec = sections[secIdx]!;
       const sourceField = sec.fields.find((f) => f.key === fKey);
-      if (!sourceField) return;
+      if (!sourceField || sourceField.protected) return;
 
       const newKey = generateCustomFieldKey();
       const duplicatedField: ResolvedFormField = {
@@ -309,10 +313,16 @@ function FormBuilderPageInner({
     [sections],
   );
 
-  // Add Field from Left Toolbox
+  // Add Field from Left Toolbox (via Drag-and-Drop or Add Field modal)
   const handleAddFieldFromToolbox = useCallback(
-    (type: CustomFieldType, label: string) => {
-      const targetSecKey = selectedSectionKey || sections[0]?.key;
+    (
+      type: CustomFieldType,
+      label: string,
+      explicitSectionKey?: string,
+      insertIndex?: number,
+      groupKey?: string,
+    ) => {
+      const targetSecKey = explicitSectionKey || selectedSectionKey || sections[0]?.key;
       if (!targetSecKey) return;
       const secIdx = sections.findIndex((s) => s.key === targetSecKey);
       if (secIdx === -1) return;
@@ -332,14 +342,25 @@ function FormBuilderPageInner({
         required: false,
         order: sec.fields.length + 1,
         width: type === 'address' ? 'full' : 'half',
-        config: {},
+        config: groupKey ? { groupKey } : {},
         defaults: null,
         overridden: false,
       };
 
+      const nextFields = [...sec.fields];
+      if (
+        typeof insertIndex === 'number' &&
+        insertIndex >= 0 &&
+        insertIndex <= nextFields.length
+      ) {
+        nextFields.splice(insertIndex, 0, newField);
+      } else {
+        nextFields.push(newField);
+      }
+
       const updatedSec: ResolvedFormSection = {
         ...sec,
-        fields: [...sec.fields, newField],
+        fields: nextFields.map((f, idx) => ({ ...f, order: idx + 1 })),
       };
 
       const updatedSections = [...sections];
@@ -664,8 +685,9 @@ function FormBuilderPageInner({
       <div className="bezent-cif-builder-body">
         {/* PANEL 1: Left Toolbox */}
         <BuilderFieldToolbox
-          onAddField={handleAddFieldFromToolbox}
           activeSectionLabel={selectedSection?.label}
+          onDragStartField={setDraggingToolboxField}
+          onDragEndField={() => setDraggingToolboxField(null)}
         />
 
         {/* PANEL 2: Center Interactive Form Canvas */}
@@ -687,6 +709,65 @@ function FormBuilderPageInner({
           onMoveFieldToSection={handleMoveFieldToSection}
           onDuplicateField={handleDuplicateField}
           onDeleteField={handleDeleteField}
+          draggingToolboxField={draggingToolboxField}
+          onDropToolboxField={(secKey, type, label, insertIndex, groupKey) => {
+            setDraggingToolboxField(null);
+            handleAddFieldFromToolbox(type, label, secKey, insertIndex, groupKey);
+          }}
+          onDropToolboxOnField={(secKey, fKey, type) => {
+            setDraggingToolboxField(null);
+            setSelectedSectionKey(secKey);
+            setSelectedFieldKey(fKey);
+            const targetSec = sections.find((s) => s.key === secKey);
+            const targetField = targetSec?.fields.find((f) => f.key === fKey);
+            const existingOptions = Array.isArray(targetField?.config?.options)
+              ? [...targetField.config.options]
+              : [];
+            const isChoice = ['checkbox', 'radio', 'multi_select', 'dropdown'].includes(type);
+            let nextOptions = existingOptions;
+            if (isChoice && targetField?.type === type) {
+              const nextNum = existingOptions.length + 1;
+              nextOptions = [
+                ...existingOptions,
+                { value: `option_${nextNum}`, label: `Option ${nextNum}` },
+              ];
+            } else if (isChoice && existingOptions.length === 0 && type !== 'dropdown') {
+              nextOptions = [
+                { value: 'option_1', label: 'Option 1' },
+                { value: 'option_2', label: 'Option 2' },
+              ];
+            }
+            handleUpdateField(fKey, {
+              type,
+              ...(type === 'address' ? { width: 'full' } : {}),
+              ...(isChoice
+                ? {
+                    config: {
+                      ...(targetField?.config ?? {}),
+                      options: nextOptions,
+                    },
+                  }
+                : {}),
+            });
+          }}
+          onAddFieldOption={(secKey, fKey) => {
+            const targetSec = sections.find((s) => s.key === secKey);
+            const targetField = targetSec?.fields.find((f) => f.key === fKey);
+            if (!targetField || targetField.protected) return;
+            const existingOptions = Array.isArray(targetField.config?.options)
+              ? [...targetField.config.options]
+              : [];
+            const nextNum = existingOptions.length + 1;
+            handleUpdateField(fKey, {
+              config: {
+                ...(targetField.config ?? {}),
+                options: [
+                  ...existingOptions,
+                  { value: `option_${nextNum}`, label: `Option ${nextNum}` },
+                ],
+              },
+            });
+          }}
           onOpenAddField={(secKey) => setAddFieldModalOpen({ sectionKey: secKey })}
           onOpenAddSection={() => setAddSectionModalOpen(true)}
           onOpenManageSections={() => setManageSectionsModalOpen(true)}
