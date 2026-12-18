@@ -305,7 +305,8 @@ export interface MonthlySummaryFilter {
 }
 
 export interface MonthlySummaryDayDetail {
-  status: AttendanceStatus | 'off';
+  /** `pending`: a working day that is today or later and has no record yet. */
+  status: AttendanceStatus | 'off' | 'pending';
   processingState?: AttendanceProcessingState;
   checkInTime: string | null;
   checkOutTime: string | null;
@@ -329,9 +330,18 @@ export interface MonthlySummaryEmployeeRow {
     onLeave: number;
     holiday: number;
     weeklyOff?: number;
+    /** Approved on-duty day equivalents on working days (half-day on-duty counts 0.5). */
+    onDutyDays?: number;
     totalWorkedMinutes: number;
     totalLateMinutes: number;
   };
+}
+
+export interface PeriodMatrixOptions {
+  /** Company-local date; days from this date on without a record are `pending`. Defaults to UTC today. */
+  today?: string;
+  /** Holiday dates within the range for a work location (null: no location). */
+  resolveHolidayDates?: (locationId: string | null) => Promise<ReadonlySet<string>>;
 }
 
 export interface PunchLogSummaryCounters {

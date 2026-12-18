@@ -1,6 +1,7 @@
 import { eq, and, desc, asc, sql, gte, lte, or, ne, isNull, inArray, type SQL } from 'drizzle-orm';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import {
+  DEFAULT_WORK_SCHEDULE,
   isScheduledWorkingDay,
   matchShiftTemplateForSchedule,
 } from '../service/attendanceCalculation.service.js';
@@ -61,6 +62,7 @@ import type {
   OverrideExceptionSeverityInput,
   BulkExceptionActionInput,
   MonthlySummaryEmployeeRow,
+  PeriodMatrixOptions,
   MonthlySummaryDayDetail,
   OnDutyFilter,
   OnDutyRequestItem,
@@ -3283,6 +3285,7 @@ export class AttendanceRepository {
     month: number,
     departmentId?: string,
     search?: string,
+    options?: PeriodMatrixOptions,
   ): Promise<MonthlySummaryEmployeeRow[]> {
     const monthStr = String(month).padStart(2, '0');
     const lastDay = new Date(year, month, 0).getDate();
@@ -3293,10 +3296,21 @@ export class AttendanceRepository {
       `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}`,
       departmentId,
       search,
+      options,
     );
   }
 
-  /** Per-employee daily matrix for any inclusive date range (calendar month or payroll cycle). */
+  /**
+   * Per-employee daily matrix for any inclusive date range (calendar month or
+   * payroll cycle).
+   *
+   * A day without an attendance record is resolved the way the Daily Log and
+   * Monthly Summary resolve it, not counted as absent (audit ATT-02): days
+   * outside the employee's employment are left out, holidays on the
+   * employee's calendar and non-working days of their schedule are off,
+   * approved leave is leave, today and later days are pending, and approved
+   * on-duty is credited. Only what remains is absent.
+   */
   async getPeriodMatrix(
     tenantId: string,
     companyId: string,
@@ -3304,52 +3318,140 @@ export class AttendanceRepository {
     endDate: string,
     departmentId?: string,
     search?: string,
+    options?: PeriodMatrixOptions,
   ): Promise<MonthlySummaryEmployeeRow[]> {
     const db = getDb();
+    const today = options?.today ?? new Date().toISOString().slice(0, 10);
     const dates: string[] = [];
     for (let day = startDate; day <= endDate; day = addDays(day, 1)) dates.push(day);
 
     const conditions = [
       eq(employees.tenantId, tenantId),
       eq(employees.companyId, companyId),
-      eq(employees.employmentStatus, 'active'),
+      // Everyone employed for part of the range: on probation or notice, and
+      // leavers up to their last working day, are still owed for those days.
+      or(
+        inArray(employees.employmentStatus, ['active', 'probation', 'notice', 'suspended']),
+        and(
+          inArray(employees.employmentStatus, ['resigned', 'terminated']),
+          gte(employees.lastWorkingDate, startDate),
+        ),
+      )!,
+      lte(employees.joiningDate, endDate),
+      or(isNull(employees.lastWorkingDate), gte(employees.lastWorkingDate, startDate))!,
     ];
 
     if (departmentId) {
       conditions.push(eq(employees.departmentId, departmentId));
     }
 
-    const empList = await db
-      .select({
-        employeeId: employees.id,
-        employeeCode: employees.employeeNumber,
-        firstName: employees.firstName,
-        lastName: employees.lastName,
-        departmentId: employees.departmentId,
-        departmentName: departments.name,
-        designationName: designations.name,
-      })
-      .from(employees)
-      .leftJoin(departments, eq(employees.departmentId, departments.id))
-      .leftJoin(designations, eq(employees.designationId, designations.id))
-      .where(and(...conditions));
-
-    const attRows = await db
-      .select()
-      .from(employeeAttendance)
-      .where(
-        and(
-          eq(employeeAttendance.tenantId, tenantId),
-          eq(employeeAttendance.companyId, companyId),
-          gte(employeeAttendance.date, startDate),
-          lte(employeeAttendance.date, endDate),
+    const [empList, attRows, leaveRows, odRows, scheduleRows] = await Promise.all([
+      db
+        .select({
+          employeeId: employees.id,
+          employeeCode: employees.employeeNumber,
+          firstName: employees.firstName,
+          lastName: employees.lastName,
+          departmentId: employees.departmentId,
+          departmentName: departments.name,
+          designationName: designations.name,
+          joiningDate: employees.joiningDate,
+          lastWorkingDate: employees.lastWorkingDate,
+          locationId: employees.locationId,
+        })
+        .from(employees)
+        .leftJoin(departments, eq(employees.departmentId, departments.id))
+        .leftJoin(designations, eq(employees.designationId, designations.id))
+        .where(and(...conditions)),
+      db
+        .select()
+        .from(employeeAttendance)
+        .where(
+          and(
+            eq(employeeAttendance.tenantId, tenantId),
+            eq(employeeAttendance.companyId, companyId),
+            gte(employeeAttendance.date, startDate),
+            lte(employeeAttendance.date, endDate),
+          ),
         ),
-      );
+      db
+        .select({
+          employeeId: employeeLeaveRequests.employeeId,
+          startDate: employeeLeaveRequests.startDate,
+          endDate: employeeLeaveRequests.endDate,
+        })
+        .from(employeeLeaveRequests)
+        .where(
+          and(
+            eq(employeeLeaveRequests.tenantId, tenantId),
+            eq(employeeLeaveRequests.companyId, companyId),
+            inArray(employeeLeaveRequests.status, ['approved', 'cancellation_pending']),
+            lte(employeeLeaveRequests.startDate, endDate),
+            gte(employeeLeaveRequests.endDate, startDate),
+          ),
+        ),
+      db
+        .select({
+          employeeId: attendanceOnDutyRequests.employeeId,
+          startDate: attendanceOnDutyRequests.startDate,
+          endDate: attendanceOnDutyRequests.endDate,
+          durationType: attendanceOnDutyRequests.durationType,
+        })
+        .from(attendanceOnDutyRequests)
+        .where(
+          and(
+            eq(attendanceOnDutyRequests.tenantId, tenantId),
+            eq(attendanceOnDutyRequests.companyId, companyId),
+            eq(attendanceOnDutyRequests.status, 'approved'),
+            lte(attendanceOnDutyRequests.startDate, endDate),
+            gte(attendanceOnDutyRequests.endDate, startDate),
+          ),
+        ),
+      db
+        .select({
+          employeeId: employeeWorkSchedules.employeeId,
+          workingDays: employeeWorkSchedules.workingDays,
+        })
+        .from(employeeWorkSchedules)
+        .where(
+          and(
+            eq(employeeWorkSchedules.tenantId, tenantId),
+            eq(employeeWorkSchedules.companyId, companyId),
+          ),
+        ),
+    ]);
 
     const attMap = new Map<string, EmployeeAttendance>();
     for (const row of attRows) {
       attMap.set(`${row.employeeId}_${row.date}`, row);
     }
+    const groupByEmployee = <T extends { employeeId: string }>(rows: T[]) => {
+      const map = new Map<string, T[]>();
+      for (const row of rows) map.set(row.employeeId, [...(map.get(row.employeeId) ?? []), row]);
+      return map;
+    };
+    const leaveByEmp = groupByEmployee(leaveRows);
+    const odByEmp = groupByEmployee(odRows);
+    const workingDaysByEmp = new Map(
+      scheduleRows.map((s) => [s.employeeId, s.workingDays as Array<string | number>]),
+    );
+
+    // Holidays come from each work location's calendar, looked up once per location.
+    const holidaysByLocation = new Map<string, ReadonlySet<string>>();
+    if (options?.resolveHolidayDates) {
+      for (const locationId of new Set(empList.map((e) => e.locationId ?? null))) {
+        holidaysByLocation.set(locationId ?? '', await options.resolveHolidayDates(locationId));
+      }
+    }
+
+    const emptyDay = (status: MonthlySummaryDayDetail['status']): MonthlySummaryDayDetail => ({
+      status,
+      checkInTime: null,
+      checkOutTime: null,
+      workedMinutes: 0,
+      isLate: false,
+      isMissingPunch: false,
+    });
 
     let rows: MonthlySummaryEmployeeRow[] = empList.map((emp) => {
       const days: Record<string, MonthlySummaryDayDetail> = {};
@@ -3360,12 +3462,33 @@ export class AttendanceRepository {
         onLeave: 0,
         holiday: 0,
         weeklyOff: 0,
+        onDutyDays: 0,
         totalWorkedMinutes: 0,
         totalLateMinutes: 0,
       };
+      const holidays = holidaysByLocation.get(emp.locationId ?? '') ?? new Set<string>();
+      const workingDays = workingDaysByEmp.get(emp.employeeId) ?? DEFAULT_WORK_SCHEDULE.workingDays;
+      const leaves = leaveByEmp.get(emp.employeeId) ?? [];
+      const ods = odByEmp.get(emp.employeeId) ?? [];
 
       for (const dayStr of dates) {
+        // Not yet joined or already left: not part of this employee's period.
+        if (dayStr < emp.joiningDate || (emp.lastWorkingDate && dayStr > emp.lastWorkingDate)) {
+          continue;
+        }
+
         const att = attMap.get(`${emp.employeeId}_${dayStr}`);
+        const isHoliday = holidays.has(dayStr);
+        const isWorkingDay = isScheduledWorkingDay(workingDays, dayStr);
+        const od = ods.find((o) => o.startDate <= dayStr && o.endDate >= dayStr);
+        const odShare = !od
+          ? 0
+          : od.durationType === 'half_day'
+            ? 0.5
+            : od.durationType === 'hourly'
+              ? 0
+              : 1;
+        if (odShare > 0 && isWorkingDay && !isHoliday) totals.onDutyDays += odShare;
 
         if (att) {
           days[dayStr] = {
@@ -3386,21 +3509,30 @@ export class AttendanceRepository {
 
           totals.totalWorkedMinutes += att.workedMinutes;
           totals.totalLateMinutes += att.lateMinutes;
-        } else {
-          // Unrecorded: check if weekend
-          const dayOfWeek = new Date(`${dayStr}T00:00:00Z`).getUTCDay();
-          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+          continue;
+        }
 
-          days[dayStr] = {
-            status: isWeekend ? 'off' : 'absent',
-            checkInTime: null,
-            checkOutTime: null,
-            workedMinutes: 0,
-            isLate: false,
-            isMissingPunch: false,
-          };
-          if (isWeekend) totals.weeklyOff++;
-          else totals.absent++;
+        if (isHoliday) {
+          days[dayStr] = emptyDay('holiday');
+          totals.holiday++;
+        } else if (!isWorkingDay) {
+          days[dayStr] = emptyDay('off');
+          totals.weeklyOff++;
+        } else if (leaves.some((l) => l.startDate <= dayStr && l.endDate >= dayStr)) {
+          days[dayStr] = emptyDay('on_leave');
+          totals.onLeave++;
+        } else if (dayStr >= today) {
+          // The day is not over yet: nothing to count.
+          days[dayStr] = emptyDay('pending');
+        } else if (odShare === 1) {
+          days[dayStr] = emptyDay('present');
+          totals.present++;
+        } else if (odShare === 0.5) {
+          days[dayStr] = emptyDay('half_day');
+          totals.halfDay++;
+        } else {
+          days[dayStr] = emptyDay('absent');
+          totals.absent++;
         }
       }
 

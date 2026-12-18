@@ -186,7 +186,7 @@ describe('BEZENT HRMS — Missing Punch Classification, Payroll Boundary & On-Du
           startDate: '2026-09-01',
           endDate: '2026-09-30',
           cutoffDate: '2026-09-25',
-          status: 'open',
+          status: 'locked', // a handover needs a locked period (ATT-05)
           canLock: true,
           unresolvedMissingPunches: 0,
           pendingRegularizations: 0,
@@ -209,7 +209,7 @@ describe('BEZENT HRMS — Missing Punch Classification, Payroll Boundary & On-Du
             startDate: '2026-09-01',
             endDate: '2026-09-30',
             cutoffDate: '2026-09-25',
-            status: 'open',
+            status: 'locked',
             canLock: true,
             unresolvedMissingPunches: 0,
             pendingRegularizations: 0,
@@ -225,6 +225,7 @@ describe('BEZENT HRMS — Missing Punch Classification, Payroll Boundary & On-Du
         ],
         getPublishedPolicies: async () => [basePolicy],
         listPolicies: async () => [basePolicy],
+        getEmployeeDepartmentId: async () => null,
         recordAuditLog: async () => {},
         createHandoverBatch: async (
           _t: string,
