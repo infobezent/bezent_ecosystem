@@ -68,6 +68,7 @@ export class AttendanceMonthlySummaryController {
             : undefined,
         page: req.query.page ? Number(req.query.page) : 1,
         pageSize: req.query.pageSize ? Number(req.query.pageSize) : 20,
+        includeDays: req.query.includeDays === 'true',
       };
 
       const result = await this.service.getWorkspace(tenantId, companyId, filter);
@@ -94,6 +95,25 @@ export class AttendanceMonthlySummaryController {
       const id = req.params.id as string;
       const month = typeof req.query.month === 'string' ? req.query.month : undefined;
       const data = await this.service.getDailyBreakdown(tenantId, companyId, id, month);
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getDailyBreakdownBatch = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const summaryIds = Array.isArray(req.body?.summaryIds)
+        ? (req.body.summaryIds as string[])
+        : [];
+      const month = typeof req.body?.month === 'string' ? req.body.month : undefined;
+      const data = await this.service.getDailyBreakdownBatch(
+        tenantId,
+        companyId,
+        summaryIds,
+        month,
+      );
       res.json({ data });
     } catch (err) {
       next(err);

@@ -42,8 +42,7 @@ import {
   type CreateShiftInput,
   type CreateShiftAssignmentInput,
 } from '../api/shiftApi';
-
-const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+import { WorkingDaysEditor, formatWorkingDayBadge } from '../components/WorkingDaysEditor';
 
 export interface ShiftsPageProps {
   initialShifts?: FrontendShift[];
@@ -566,11 +565,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                           <Inline gap="xs" wrap>
                             {(shift.workingDays ?? []).map((day) => (
                               <Badge key={day} variant="neutral" size="sm">
-                                {day === 'Saturday:2nd_4th_off'
-                                  ? 'Sat (1,3,5)'
-                                  : day === 'Saturday:1st_3rd_off'
-                                    ? 'Sat (2,4,5)'
-                                    : day.slice(0, 3)}
+                                {formatWorkingDayBadge(day)}
                               </Badge>
                             ))}
                           </Inline>
@@ -794,6 +789,8 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
         isOpen={isShiftModalOpen}
         onClose={() => setIsShiftModalOpen(false)}
         title={editingShiftId ? 'Edit Shift Template' : 'Create New Shift Template'}
+        variant="drawer"
+        size="drawer"
       >
         <Stack gap="md">
           {shiftModalError && <Alert variant="danger">{shiftModalError}</Alert>}
@@ -855,76 +852,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
             </Stack>
           </Grid>
 
-          <Stack gap="xs">
-            <label className="text-xs font-semibold text-slate-700">Working Days</label>
-            <Inline gap="sm" wrap>
-              {DAYS_OF_WEEK.map((day) => {
-                const satToken = workingDays.find(
-                  (d) => d === 'Saturday' || d.startsWith('Saturday:'),
-                );
-                const isSelected =
-                  day === 'Saturday' ? Boolean(satToken) : workingDays.includes(day);
-                return (
-                  <Checkbox
-                    key={day}
-                    label={day.slice(0, 3)}
-                    checked={isSelected}
-                    onChange={(checked) => {
-                      if (day === 'Saturday') {
-                        setWorkingDays(
-                          checked
-                            ? [
-                                ...workingDays.filter(
-                                  (d) => d !== 'Saturday' && !d.startsWith('Saturday:'),
-                                ),
-                                'Saturday',
-                              ]
-                            : workingDays.filter(
-                                (d) => d !== 'Saturday' && !d.startsWith('Saturday:'),
-                              ),
-                        );
-                        return;
-                      }
-                      if (checked) {
-                        setWorkingDays([...workingDays, day]);
-                      } else {
-                        setWorkingDays(workingDays.filter((d) => d !== day));
-                      }
-                    }}
-                  />
-                );
-              })}
-            </Inline>
-            {(() => {
-              const satToken = workingDays.find(
-                (d) => d === 'Saturday' || d.startsWith('Saturday:'),
-              );
-              if (!satToken) return null;
-              return (
-                <Select
-                  value={satToken}
-                  onChange={(e) => {
-                    const nextToken = e.target.value;
-                    setWorkingDays([
-                      ...workingDays.filter((d) => d !== 'Saturday' && !d.startsWith('Saturday:')),
-                      nextToken,
-                    ]);
-                  }}
-                  options={[
-                    { value: 'Saturday', label: 'All Saturdays Working' },
-                    {
-                      value: 'Saturday:2nd_4th_off',
-                      label: '2nd & 4th Saturday Off (1st, 3rd, 5th Working)',
-                    },
-                    {
-                      value: 'Saturday:1st_3rd_off',
-                      label: '1st & 3rd Saturday Off (2nd, 4th, 5th Working)',
-                    },
-                  ]}
-                />
-              );
-            })()}
-          </Stack>
+          <WorkingDaysEditor value={workingDays} onChange={setWorkingDays} />
 
           <Stack gap="xs">
             <label className="text-xs font-semibold text-slate-700">Description</label>

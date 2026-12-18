@@ -87,6 +87,10 @@ attendanceRouter.post(
   requirePermission('hrms.attendance.payroll_close'),
   attendanceMonthlySummaryController.bulkExecute,
 );
+attendanceRouter.post(
+  '/hrms/attendance/monthly-summary/days-batch',
+  attendanceMonthlySummaryController.getDailyBreakdownBatch,
+);
 attendanceRouter.get(
   '/hrms/attendance/monthly-summary/:id',
   attendanceMonthlySummaryController.getSummary,

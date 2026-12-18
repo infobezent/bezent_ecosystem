@@ -105,6 +105,7 @@ export interface MonthlySummaryFilter {
   pageSize?: number;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
+  includeDays?: boolean;
 }
 
 export interface MonthlySummaryDailyRecord {
@@ -244,4 +245,5 @@ export interface MonthlySummaryQueryResult {
   page: number;
   pageSize: number;
   totalPages: number;
+  daysBySummaryId?: Record<string, MonthlySummaryDailyRecord[]>;
 }

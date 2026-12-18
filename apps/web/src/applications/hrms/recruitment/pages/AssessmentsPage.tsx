@@ -64,11 +64,10 @@ export function AssessmentsPage({
     initialAssessments ?? cachedAssessments ?? [],
   );
   const [candidates, setCandidates] = useState<Candidate[]>(
-    initialCandidates ??
-      (cachedCands?.items.map((c) => adaptCandidateToFrontend(c)) ?? []),
+    initialCandidates ?? cachedCands?.items.map((c) => adaptCandidateToFrontend(c)) ?? [],
   );
   const [jobs, setJobs] = useState<JobOpening[]>(
-    initialJobs ?? (cachedReqs?.items.map((r) => adaptRequisitionToJobOpening(r)) ?? []),
+    initialJobs ?? cachedReqs?.items.map((r) => adaptRequisitionToJobOpening(r)) ?? [],
   );
   const [isLoading, setIsLoading] = useState<boolean>(!initialAssessments && !cachedAssessments);
   const [error, setError] = useState<string | null>(null);
@@ -329,9 +328,9 @@ export function AssessmentsPage({
             <Grid
               columns={
                 searchQuery.trim() ||
-                  jobFilter !== 'all' ||
-                  typeFilter !== 'all' ||
-                  tabFilter !== 'all'
+                jobFilter !== 'all' ||
+                typeFilter !== 'all' ||
+                tabFilter !== 'all'
                   ? 3
                   : 2
               }
@@ -366,21 +365,21 @@ export function AssessmentsPage({
                 jobFilter !== 'all' ||
                 typeFilter !== 'all' ||
                 tabFilter !== 'all') && (
-                  <Inline align="center">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setJobFilter('all');
-                        setTypeFilter('all');
-                        setTabFilter('all');
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  </Inline>
-                )}
+                <Inline align="center">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setJobFilter('all');
+                      setTypeFilter('all');
+                      setTabFilter('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </Inline>
+              )}
             </Grid>
           </Card>
         )}

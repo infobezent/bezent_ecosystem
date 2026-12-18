@@ -45,7 +45,9 @@ import {
   EmptyState,
   TableSkeleton,
   LocaleDatePicker,
+  Select,
 } from '../../../../design-system/components';
+import { fetchEmployees, type EmployeeRecord } from '../../employees/api/employeesApi';
 import { BezentIcon } from '../../../../design-system/icons';
 import { AttendanceSectionTabs } from '../components/AttendanceSectionTabs';
 import { RequestStatStrip } from '../components/RequestStatStrip';
@@ -287,6 +289,7 @@ export function AttendanceCompOffPage() {
   // ── 10. Manual Grant Modal State ───────────────────────────────────────────
   const [grantModalOpen, setGrantModalOpen] = useState(false);
   const [grantEmployeeId, setGrantEmployeeId] = useState('');
+  const [employeesList, setEmployeesList] = useState<EmployeeRecord[]>([]);
   const [grantWorkDate, setGrantWorkDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [grantDays, setGrantDays] = useState<number>(1.0);
   const [grantValidUntil, setGrantValidUntil] = useState(() => {
@@ -301,6 +304,12 @@ export function AttendanceCompOffPage() {
   // ── 11. Run Expiry Check Confirm Modal State ───────────────────────────────
   const [expiryCheckModalOpen, setExpiryCheckModalOpen] = useState(false);
   const [expiryCheckSubmitting, setExpiryCheckSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetchEmployees({ pageSize: 200 })
+      .then((res) => setEmployeesList(res.data || []))
+      .catch(() => setEmployeesList([]));
+  }, []);
 
   // ── Detail Modal State ─────────────────────────────────────────────────────
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -1526,18 +1535,19 @@ export function AttendanceCompOffPage() {
             {grantValidationError && <Alert variant="danger">{grantValidationError}</Alert>}
 
             <Stack gap="xs">
-              <label className="bezent-form-label" htmlFor="grant-employee-id">
-                Employee ID or Code
-              </label>
-              <div className="bezent-input-wrapper bezent-input-wrapper--md">
-                <input
-                  id="grant-employee-id"
-                  className="bezent-input-field"
-                  placeholder="e.g. EMP-101"
-                  value={grantEmployeeId}
-                  onChange={(e) => setGrantEmployeeId(e.target.value)}
-                />
-              </div>
+              <Select
+                id="grant-employee-id"
+                label="Employee"
+                value={grantEmployeeId}
+                onChange={(e) => setGrantEmployeeId(e.target.value)}
+                options={[
+                  { value: '', label: 'Select Employee' },
+                  ...employeesList.map((emp) => ({
+                    value: emp.id,
+                    label: `${emp.firstName} ${emp.lastName ?? ''} (${emp.employeeNumber})`.trim(),
+                  })),
+                ]}
+              />
             </Stack>
 
             <Stack gap="xs">

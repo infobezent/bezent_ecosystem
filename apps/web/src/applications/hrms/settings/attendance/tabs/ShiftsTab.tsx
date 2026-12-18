@@ -31,8 +31,10 @@ import type {
   ShiftRosterSettings,
 } from '../../../attendance/types/attendance.types';
 import { useToast } from '../../../../../platform/toast';
-
-const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+import {
+  WorkingDaysEditor,
+  formatWorkingDayBadge,
+} from '../../../shifts/components/WorkingDaysEditor';
 
 const MATCHING_WINDOW_OPTIONS = [
   { value: '15', label: '± 15 Minutes' },
@@ -247,28 +249,6 @@ export function ShiftsTab() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const toggleWorkingDay = (day: string) => {
-    if (day === 'Saturday') {
-      setWorkingDays((prev) => {
-        const hasSat = prev.some((d) => d === 'Saturday' || d.startsWith('Saturday:'));
-        return hasSat
-          ? prev.filter((d) => d !== 'Saturday' && !d.startsWith('Saturday:'))
-          : [...prev, 'Saturday'];
-      });
-      return;
-    }
-    setWorkingDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
-  };
-
-  const selectedSaturdayToken =
-    workingDays.find((d) => d === 'Saturday' || d.startsWith('Saturday:')) ?? null;
-
-  const formatWorkingDayBadge = (day: string) => {
-    if (day === 'Saturday:2nd_4th_off') return 'Sat (1,3,5)';
-    if (day === 'Saturday:1st_3rd_off') return 'Sat (2,4,5)';
-    return day.slice(0, 3);
   };
 
   if (loading) {
@@ -543,6 +523,8 @@ export function ShiftsTab() {
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           title={editingShiftId ? 'Edit Shift Template' : 'Create New Shift Template'}
+          variant="drawer"
+          size="drawer"
         >
           <Stack gap="md">
             {modalError && (
@@ -595,47 +577,7 @@ export function ShiftsTab() {
               </Stack>
             </Inline>
 
-            <Stack gap="xs">
-              <span className="bezent-label">Working Days *</span>
-              <Grid columns={4} gap="sm">
-                {DAYS_OF_WEEK.map((day) => {
-                  const isChecked =
-                    day === 'Saturday' ? Boolean(selectedSaturdayToken) : workingDays.includes(day);
-                  return (
-                    <Inline key={day} gap="xs" align="center">
-                      <Checkbox checked={isChecked} onChange={() => toggleWorkingDay(day)} />
-                      <span className="bezent-text-primary">{day.slice(0, 3)}</span>
-                    </Inline>
-                  );
-                })}
-              </Grid>
-              {selectedSaturdayToken && (
-                <Stack gap="xs">
-                  <span className="bezent-label">Saturday Schedule</span>
-                  <Select
-                    value={selectedSaturdayToken}
-                    onChange={(e) => {
-                      const nextToken = e.target.value;
-                      setWorkingDays((prev) => [
-                        ...prev.filter((d) => d !== 'Saturday' && !d.startsWith('Saturday:')),
-                        nextToken,
-                      ]);
-                    }}
-                    options={[
-                      { value: 'Saturday', label: 'All Saturdays Working' },
-                      {
-                        value: 'Saturday:2nd_4th_off',
-                        label: '2nd & 4th Saturday Off (1st, 3rd, 5th Working)',
-                      },
-                      {
-                        value: 'Saturday:1st_3rd_off',
-                        label: '1st & 3rd Saturday Off (2nd, 4th, 5th Working)',
-                      },
-                    ]}
-                  />
-                </Stack>
-              )}
-            </Stack>
+            <WorkingDaysEditor value={workingDays} onChange={setWorkingDays} />
 
             <Grid columns={3} gap="md">
               <Stack gap="xs">

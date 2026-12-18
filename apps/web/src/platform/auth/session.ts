@@ -43,7 +43,11 @@ export function getActiveCompanyId(): string | null {
 }
 
 export function setActiveCompanyId(companyId: string | null): void {
+  const prev = read(ACTIVE_COMPANY_KEY);
   write(ACTIVE_COMPANY_KEY, companyId);
+  if (prev !== companyId) {
+    clearAuthorizedFetchCache();
+  }
 }
 
 function toRecord(headers: HeadersInit | undefined): Record<string, string> {
@@ -58,11 +62,76 @@ function hasHeader(headers: Record<string, string>, name: string): boolean {
   return Object.keys(headers).some((key) => key.toLowerCase() === lower);
 }
 
+const MASTER_CACHE_TTL_MS = 60_000;
+const SHORT_CACHE_TTL_MS = 1_500;
+const MASTER_PATH_PREFIXES = [
+  '/platform/access',
+  '/ess/notifications',
+  '/ess/dashboard',
+  '/hrms/organization/',
+  '/hrms/shifts',
+  '/hrms/employees',
+  '/hrms/settings/',
+  '/hrms/attendance/settings',
+  '/hrms/attendance/reports/catalog',
+  '/hrms/attendance/on-duty/types',
+];
+
+const inFlightGets = new Map<string, Promise<Response>>();
+const getResponseCache = new Map<string, { response: Response; expiresAt: number }>();
+
+export function clearAuthorizedFetchCache(): void {
+  inFlightGets.clear();
+  getResponseCache.clear();
+}
+
+function getCacheTtlMs(url: string): number {
+  for (const prefix of MASTER_PATH_PREFIXES) {
+    if (url.includes(prefix)) return MASTER_CACHE_TTL_MS;
+  }
+  return SHORT_CACHE_TTL_MS;
+}
+
+function isTestEnvironment(): boolean {
+  try {
+    return (
+      (typeof import.meta !== 'undefined' &&
+        (import.meta as unknown as { env?: { MODE?: string } }).env?.MODE === 'test') ||
+      (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
  * `fetch` for BEZENT APIs: sends the HttpOnly session cookie, adds the
- * selected company (unless the caller supplies it), and reports a rejected
- * session so the app can return to sign-in. Never swallows errors and never
- * fabricates responses.
+ * selected company (unless the caller supplies it), deduplicates concurrent
+ * GETs, caches GET responses briefly (longer for master/shell data), and
+ * reports a rejected session so the app can return to sign-in.
  */
 export async function authorizedFetch(
   input: RequestInfo | URL,
@@ -72,6 +141,64 @@ export async function authorizedFetch(
   const companyId = getActiveCompanyId();
   if (companyId && !hasHeader(headers, 'X-Company-Id')) {
     headers['X-Company-Id'] = companyId;
+  }
+
+  const method = (init.method ?? 'GET').toUpperCase();
+  const url =
+    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  const cacheEnabled =
+    method === 'GET' &&
+    !isTestEnvironment() &&
+    init.cache !== 'no-store' &&
+    typeof window !== 'undefined';
+
+  if (method !== 'GET') {
+    clearAuthorizedFetchCache();
+  }
+
+  if (cacheEnabled) {
+    const cacheKey = `${companyId ?? ''}:${url}`;
+    const cached = getResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return raceWithAbort(Promise.resolve(cached.response.clone()), init.signal);
+    }
+    if (cached) {
+      getResponseCache.delete(cacheKey);
+    }
+
+    const existingInFlight = inFlightGets.get(cacheKey);
+    if (existingInFlight) {
+      const res = await raceWithAbort(existingInFlight, init.signal);
+      return res.clone();
+    }
+
+    const fetchInit: RequestInit = {
+      ...init,
+      headers,
+      credentials: init.credentials ?? 'include',
+    };
+    delete fetchInit.signal;
+
+    const promise = fetch(input, fetchInit)
+      .then((response) => {
+        if (response.status === 401 && typeof window !== 'undefined') {
+          clearAuthorizedFetchCache();
+          window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT));
+        } else if (response.ok && typeof response.clone === 'function') {
+          getResponseCache.set(cacheKey, {
+            response: response.clone(),
+            expiresAt: Date.now() + getCacheTtlMs(url),
+          });
+        }
+        return response;
+      })
+      .finally(() => {
+        inFlightGets.delete(cacheKey);
+      });
+
+    inFlightGets.set(cacheKey, promise);
+    const res = await raceWithAbort(promise, init.signal);
+    return res.clone();
   }
 
   const response = await fetch(input, {
