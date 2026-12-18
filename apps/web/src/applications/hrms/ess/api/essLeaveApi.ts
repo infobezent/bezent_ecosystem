@@ -75,6 +75,13 @@ export interface EssLeaveForecast {
     accruing: number;
     projected: number;
   }>;
+export interface EssLeaveDelegation {
+  id: string;
+  startDate: string;
+  endDate: string;
+  direction: 'given' | 'received';
+  delegatorName: string;
+  delegateName: string;
 }
 
 export interface EssLeaveApprovalItem {
@@ -153,6 +160,16 @@ export const essLeaveApi = {
     }>('/leave'),
   getForecast: (date: string) => essRequest<EssLeaveForecast>(`/leave/forecast?date=${date}`),
   getCalendarSubscription: () => essRequest<{ path: string }>('/leave/calendar-subscription'),
+  listDelegations: () => essRequest<EssLeaveDelegation[]>('/leave/delegations'),
+  listDelegationColleagues: () =>
+    essRequest<Array<{ id: string; name: string }>>('/leave/delegations/colleagues'),
+  createDelegation: (dto: { delegateEmployeeId: string; startDate: string; endDate: string }) =>
+    essRequest<{ id: string }>('/leave/delegations', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  revokeDelegation: (id: string) =>
+    essRequest<{ id: string }>(`/leave/delegations/${id}/revoke`, { method: 'POST' }),
   getLeaveApprovals: () => essRequest<EssLeaveApprovalItem[]>('/leave/approvals'),
   approveLeave: (approvalId: string, comment?: string) =>
     essRequest<{ status: string }>(`/leave/approvals/${approvalId}/approve`, {

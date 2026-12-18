@@ -32,6 +32,7 @@ import { LeaveForecastCard } from '../components/leave/LeaveForecastCard';
 import { LongWeekendCard } from '../components/leave/LongWeekendCard';
 import { CalendarSyncButton } from '../components/leave/CalendarSyncButton';
 import { buildIcs } from '../components/leave/leaveIcs';
+import { LeaveDelegationCard } from '../components/leave/LeaveDelegationCard';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
 import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
@@ -333,6 +334,7 @@ export function EssLeavePage({
           workingDays={workspace.workingDays}
           cycleEnd={workspace.cycle?.end}
         />
+        <LeaveDelegationCard />
 
         {/* ── Team Approvals (Conditional for Approvers) ── */}
         {approvals.length > 0 && (
