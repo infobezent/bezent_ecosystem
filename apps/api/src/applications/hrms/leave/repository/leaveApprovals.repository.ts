@@ -328,7 +328,7 @@ export class LeaveApprovalsRepository {
   async listPending(
     tenantId: string,
     companyId: string,
-    actor: { employeeId: string | null; roleIds: string[] } | null,
+    actor: { employeeId: string | null; roleIds: string[]; delegatorIds?: string[] } | null,
   ): Promise<ApprovalQueueItem[]> {
     const applicant = alias(employees, 'applicant');
     const conditions: SQL[] = [
@@ -342,6 +342,8 @@ export class LeaveApprovalsRepository {
         mine.push(eq(leaveRequestApprovals.approverEmployeeId, actor.employeeId));
       if (actor.roleIds.length > 0)
         mine.push(inArray(leaveRequestApprovals.approverRoleId, actor.roleIds));
+      if (actor.delegatorIds && actor.delegatorIds.length > 0)
+        mine.push(inArray(leaveRequestApprovals.approverEmployeeId, actor.delegatorIds));
       if (mine.length === 0) return [];
       conditions.push(or(...mine)!);
     }

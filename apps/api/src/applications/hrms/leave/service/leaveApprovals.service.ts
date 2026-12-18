@@ -1,3 +1,4 @@
+import { leaveDelegationsService } from './leaveDelegations.service.js';
 import {
   LeaveApprovalsRepository,
   leaveApprovalsRepository,
@@ -65,6 +66,8 @@ export interface ApprovalActor {
   userId: string;
   employeeId: string | null;
   roleIds: string[];
+  /** Approvers who have handed their approvals to this actor for today. */
+  delegatorIds?: string[];
   isHrOverride: boolean;
 }
 
@@ -339,7 +342,10 @@ export class LeaveApprovalsService {
       this.repo.getEmployeeIdForUser(tenantId, companyId, userId),
       this.repo.getUserRoleIds(companyId, userId),
     ]);
-    return { userId, employeeId, roleIds, isHrOverride };
+    const delegatorIds = employeeId
+      ? await leaveDelegationsService.delegatorsFor(tenantId, companyId, employeeId)
+      : [];
+    return { userId, employeeId, roleIds, delegatorIds, isHrOverride };
   }
 
   /** `mine`: steps assigned to the actor; `all`: every pending step (HR override only). */
@@ -357,6 +363,7 @@ export class LeaveApprovalsService {
     return this.repo.listPending(tenantId, companyId, {
       employeeId: actor.employeeId,
       roleIds: actor.roleIds,
+      delegatorIds: actor.delegatorIds,
     });
   }
 
@@ -382,6 +389,8 @@ export class LeaveApprovalsService {
 
     const isAssignee =
       (step.approverEmployeeId !== null && step.approverEmployeeId === actor.employeeId) ||
+      (step.approverEmployeeId !== null &&
+        (actor.delegatorIds ?? []).includes(step.approverEmployeeId)) ||
       (step.approverRoleId !== null && actor.roleIds.includes(step.approverRoleId));
     if (!isAssignee && !actor.isHrOverride) {
       throw new ForbiddenError('You are not the approver for this step.');
