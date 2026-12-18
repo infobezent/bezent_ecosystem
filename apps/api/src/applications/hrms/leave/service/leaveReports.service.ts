@@ -1,3 +1,4 @@
+import { departmentTrend } from '../rules/leaveDepartmentTrend.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import {
   LeaveOperationsRepository,
@@ -29,6 +30,7 @@ export const LEAVE_REPORT_IDS: LeaveReportId[] = [
   'lop',
   'liability',
   'absenteeism',
+  'department',
   'approval_sla',
   'audit',
 ];
@@ -107,6 +109,8 @@ export class LeaveReportsService {
         return this.liability(ctx);
       case 'absenteeism':
         return this.absenteeism(ctx);
+      case 'department':
+        return this.department(ctx);
       case 'approval_sla':
         return this.approvalSla(ctx);
       case 'audit':
@@ -383,6 +387,56 @@ export class LeaveReportsService {
           label: 'Mon/Fri share',
           value: total > 0 ? `${round((monFriTotal / total) * 100, 1)}%` : '—',
         },
+      ],
+    });
+  }
+
+  private async department(ctx: ReportContext): Promise<LeaveReport> {
+    const [leave, people] = await Promise.all([
+      this.leaveRows(ctx),
+      this.ops.listEmployees(ctx.tenantId, ctx.companyId, ctx.scopeIds, {
+        departmentId: ctx.departmentId,
+        locationId: ctx.locationId,
+        anyStatus: true,
+      }),
+    ]);
+    const departmentById = new Map(
+      people.items.map((p) => [p.id, p.departmentName || 'No department']),
+    );
+    const entries = leave.flatMap((row) =>
+      [...chargedWithin(row, ctx.from, ctx.to)].map(([date, days]) => ({
+        employeeId: row.employeeId,
+        date,
+        days,
+      })),
+    );
+    const rows: LeaveReportRow[] = departmentTrend(
+      entries,
+      (id) => departmentById.get(id) ?? 'No department',
+    ).map((r) => ({ ...r }));
+    const totals = new Map<string, number>();
+    for (const r of rows) {
+      totals.set(
+        String(r.department),
+        (totals.get(String(r.department)) ?? 0) + Number(r.leaveDays),
+      );
+    }
+    const top = [...totals.entries()].sort((a, b) => b[1] - a[1])[0];
+    return this.build(ctx, 'department', {
+      title: 'Absence by Department',
+      description: 'Leave days taken per department and month, busiest departments first.',
+      columns: [
+        col('department', 'Department'),
+        col('month', 'Month'),
+        col('leaveDays', 'Leave Days', true),
+        col('employees', 'Employees', true),
+        col('daysPerEmployee', 'Days / Employee', true),
+      ],
+      rows,
+      summary: [
+        { label: 'Leave days', value: round([...totals.values()].reduce((s, n) => s + n, 0)) },
+        { label: 'Departments', value: totals.size },
+        { label: 'Busiest department', value: top ? top[0] : '—' },
       ],
     });
   }
