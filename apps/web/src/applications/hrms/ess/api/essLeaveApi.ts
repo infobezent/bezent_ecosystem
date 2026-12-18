@@ -152,6 +152,7 @@ export const essLeaveApi = {
       optionalHolidayQuota: number;
     }>('/leave'),
   getForecast: (date: string) => essRequest<EssLeaveForecast>(`/leave/forecast?date=${date}`),
+  getCalendarSubscription: () => essRequest<{ path: string }>('/leave/calendar-subscription'),
   getLeaveApprovals: () => essRequest<EssLeaveApprovalItem[]>('/leave/approvals'),
   approveLeave: (approvalId: string, comment?: string) =>
     essRequest<{ status: string }>(`/leave/approvals/${approvalId}/approve`, {

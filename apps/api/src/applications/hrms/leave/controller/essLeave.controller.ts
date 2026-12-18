@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { EssLeaveService } from '../service/essLeave.service.js';
 import { leaveForecastService } from '../service/leaveForecast.service.js';
+import { leaveCalendarFeedService } from '../service/leaveCalendarFeed.service.js';
 import { requireRecordId } from '../../ess/shared/essRecordId.js';
 
 /** ESS endpoints of the Leave module: /leave*. */
@@ -20,6 +21,10 @@ export class EssLeaveController {
     try {
       const data = await leaveForecastService.forecast(req.employeeContext!, req.query.date);
       res.status(200).json({ data });
+  getCalendarSubscription = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const token = leaveCalendarFeedService.tokenFor(req.employeeContext!);
+      res.status(200).json({ data: { path: `/public/leave-calendar/${token}.ics` } });
     } catch (err) {
       next(err);
     }
