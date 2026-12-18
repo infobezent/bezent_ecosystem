@@ -352,6 +352,50 @@ describe.skipIf(!isDatabaseConfigured)('Attendance Settings V1.0 API', () => {
       expect(res.body.data.detectMockLocation).toBe(true);
       expect(res.body.data.geofenceConfigs).toHaveLength(1);
     });
+
+    const putSecurity = (body: Record<string, unknown>) =>
+      request(app).put('/api/v1/hrms/attendance/settings/security').set(headers).send(body);
+
+    it('rejects the invalid security values the audit could save (ATT-14)', async () => {
+      const invalidBodies = [
+        { ipAllowlist: ['not-a-cidr', '999.1.1.1/77'] },
+        { maxDevicesPerEmployee: -3 },
+        { rapidPunchThrottlingSeconds: -10 },
+        {
+          geofenceConfigs: [
+            {
+              locationId: 'loc_x',
+              name: 'Bad',
+              latitude: 999,
+              longitude: -500,
+              radiusMeters: -5,
+              enforceStrict: true,
+            },
+          ],
+        },
+      ];
+      for (const body of invalidBodies) {
+        const res = await putSecurity(body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+      }
+    });
+
+    it('refuses to enforce IP restriction with no allowed networks (ATT-17)', async () => {
+      const res = await putSecurity({ ipAllowlist: [], enforceIpRestriction: true });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('IP_ALLOWLIST_REQUIRED');
+    });
+
+    it('saves the IP allowlist trimmed, without blanks or repeats', async () => {
+      const res = await putSecurity({
+        ipAllowlist: [' 192.168.1.0/24 ', '', '192.168.1.0/24'],
+        enforceIpRestriction: false,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.ipAllowlist).toEqual(['192.168.1.0/24']);
+    });
   });
 
   /* ── 6. Payroll & Locking ── */

@@ -159,6 +159,24 @@ function ipv6ToBigInt(rawIp: string): bigint | null {
   return value;
 }
 
+/**
+ * True for an allowlist entry that ipMatchesAllowlist can match: an IPv4 or
+ * IPv6 address, or an IPv4 or IPv6 CIDR range (audit ATT-14).
+ */
+export function isValidAllowlistEntry(entry: string): boolean {
+  const rule = entry.trim();
+  if (!rule.includes('/')) {
+    const ip = normalizeIp(rule);
+    return ipv4ToInt(ip) !== null || ipv6ToBigInt(ip) !== null;
+  }
+  const [base, bitsRaw, extra] = rule.split('/');
+  if (extra !== undefined || !/^\d{1,3}$/.test(bitsRaw ?? '')) return false;
+  const bits = Number(bitsRaw);
+  const ip = normalizeIp(base ?? '');
+  if (ipv4ToInt(ip) !== null) return bits <= 32;
+  return ipv6ToBigInt(ip) !== null && bits <= 128;
+}
+
 /** Matches IPv4 and IPv6 addresses against exact entries and CIDR ranges. */
 export function ipMatchesAllowlist(clientIp: string, allowlist: string[]): boolean {
   const ip = normalizeIp(clientIp);

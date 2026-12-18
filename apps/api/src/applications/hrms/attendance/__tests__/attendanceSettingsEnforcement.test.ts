@@ -26,6 +26,7 @@ import {
 import {
   distanceMeters,
   ipMatchesAllowlist,
+  isValidAllowlistEntry,
   readCoordinates,
 } from '../service/attendanceSecurity.service.js';
 import { AttendanceService } from '../service/attendance.service.js';
@@ -71,6 +72,15 @@ describe('Attendance settings helpers (pure)', () => {
     expect(ipMatchesAllowlist('2404:8ec0:4:27ad:0:0:0:6', ['2404:8ec0:4:27ad::6'])).toBe(true);
     expect(ipMatchesAllowlist('::1', ['::1/128'])).toBe(true);
     expect(ipMatchesAllowlist('2404:8ec0:4:27ad::6', ['2404:8ec0:4:27ad::/129'])).toBe(false);
+    // Only entries the matcher can use may be saved (audit ATT-14).
+    expect(isValidAllowlistEntry('192.168.1.0/24')).toBe(true);
+    expect(isValidAllowlistEntry('203.0.113.9')).toBe(true);
+    expect(isValidAllowlistEntry('2001:db8::1')).toBe(true);
+    expect(isValidAllowlistEntry('not-a-cidr')).toBe(false);
+    expect(isValidAllowlistEntry('999.1.1.1/77')).toBe(false);
+    expect(isValidAllowlistEntry('10.0.0.0/33')).toBe(false);
+    expect(isValidAllowlistEntry('2001:db8::/32')).toBe(true);
+    expect(isValidAllowlistEntry('2001:db8::/129')).toBe(false);
   });
 
   it('computes great-circle distance and validates coordinates', () => {
