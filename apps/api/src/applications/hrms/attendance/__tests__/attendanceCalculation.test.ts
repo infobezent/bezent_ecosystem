@@ -117,8 +117,10 @@ describe('AttendanceCalculationService', () => {
     });
   });
 
-  describe('C1 regression: late arrival must not shrink the full-day threshold', () => {
-    // Shift 09:00-18:00, 60-min break, 15-min grace, 8h full-day threshold.
+  describe('Full-day hours (audit ATT-03/04; replaces the C1 rule)', () => {
+    // Shift 09:00-18:00, 60-min break, 15-min late grace, 8h full-day
+    // threshold, no early-exit grace. A day that clears the half-day floor
+    // but not the full-day hours is a half day, whatever made it short.
     it('09:15-18:00 (within grace): present, late 0', () => {
       const result = service.calculate({
         date: '2026-10-09',
@@ -133,7 +135,7 @@ describe('AttendanceCalculationService', () => {
       expect(result.lateMinutes).toBe(0);
     });
 
-    it('09:16-18:00 (1 min past grace): present, late 16 - not half_day', () => {
+    it('09:16-18:00 (1 min past grace): half_day, late 16', () => {
       const result = service.calculate({
         date: '2026-10-09',
         checkInTime: '09:16',
@@ -142,25 +144,37 @@ describe('AttendanceCalculationService', () => {
         policy: FALLBACK_ATTENDANCE_POLICY,
       });
 
-      expect(result.status).toBe('present');
+      // 18:00 - 09:16 = 524 min gross, minus 60 min break = 464 min worked;
+      // with the 15 grace minutes that is 479, one short of 480.
+      expect(result.workedMinutes).toBe(464);
+      expect(result.status).toBe('half_day');
       expect(result.isLate).toBe(true);
       expect(result.lateMinutes).toBe(16);
-      // 18:00 - 09:16 = 524 min gross, minus 60 min break = 464 min worked.
-      expect(result.workedMinutes).toBe(464);
     });
 
-    it('09:46-18:00 (31 min past grace): present, late 46', () => {
+    it('13:00-18:00 (audit example, late arrival): half_day', () => {
       const result = service.calculate({
         date: '2026-10-09',
-        checkInTime: '09:46',
+        checkInTime: '13:00',
         checkOutTime: '18:00',
         schedule: DEFAULT_WORK_SCHEDULE,
         policy: FALLBACK_ATTENDANCE_POLICY,
       });
 
-      expect(result.status).toBe('present');
-      expect(result.isLate).toBe(true);
-      expect(result.lateMinutes).toBe(46);
+      expect(result.status).toBe('half_day');
+    });
+
+    it('09:00-16:00 (6 of 8 hours): half_day', () => {
+      const result = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:00',
+        checkOutTime: '16:00',
+        schedule: DEFAULT_WORK_SCHEDULE,
+        policy: FALLBACK_ATTENDANCE_POLICY,
+      });
+
+      expect(result.workedMinutes).toBe(360);
+      expect(result.status).toBe('half_day');
     });
 
     it('09:00-13:00 (on time, short day): half_day, independent of lateness', () => {
@@ -176,7 +190,7 @@ describe('AttendanceCalculationService', () => {
       expect(result.isLate).toBe(false);
     });
 
-    it('09:00-14:00 (on time, early exit): half_day, unaffected by the C1 fix', () => {
+    it('09:00-14:00 (on time, early exit): half_day', () => {
       const result = service.calculate({
         date: '2026-10-09',
         checkInTime: '09:00',
@@ -189,7 +203,7 @@ describe('AttendanceCalculationService', () => {
       expect(result.isEarlyExit).toBe(true);
     });
 
-    it('09:00-23:59 (on time, overtime): present, unaffected by the C1 fix', () => {
+    it('09:00-23:59 (on time, overtime): present', () => {
       const result = service.calculate({
         date: '2026-10-09',
         checkInTime: '09:00',
@@ -202,13 +216,71 @@ describe('AttendanceCalculationService', () => {
       expect(result.isEarlyExit).toBe(false);
     });
 
+    it('minutes inside the late and early-exit grace periods count toward the full day', () => {
+      const policy = {
+        ...FALLBACK_ATTENDANCE_POLICY,
+        classificationRules: { earlyExitConfig: { graceMinutes: 10 } },
+      };
+      const result = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:10', // within the 15-min late grace
+        checkOutTime: '17:55', // within the 10-min early-exit grace
+        schedule: DEFAULT_WORK_SCHEDULE,
+        policy,
+      });
+
+      // 465 min worked + 10 + 5 grace minutes = 480.
+      expect(result.workedMinutes).toBe(465);
+      expect(result.status).toBe('present');
+      expect(result.isLate).toBe(false);
+      expect(result.isEarlyExit).toBe(false);
+    });
+
+    it('an early exit with the full-day hours worked is flagged but stays present (ATT-04)', () => {
+      const policy = { ...FALLBACK_ATTENDANCE_POLICY, fullDayThresholdHours: '7.50' };
+      const result = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:00',
+        checkOutTime: '17:55',
+        schedule: DEFAULT_WORK_SCHEDULE,
+        policy,
+      });
+
+      expect(result.status).toBe('present');
+      expect(result.isEarlyExit).toBe(true);
+      expect(result.earlyMinutes).toBe(5);
+    });
+
+    it('the extended early-exit action still changes the status', () => {
+      const policy = {
+        ...FALLBACK_ATTENDANCE_POLICY,
+        fullDayThresholdHours: '6.00',
+        classificationRules: {
+          earlyExitConfig: {
+            extendedEarlyExitThresholdMinutes: 60,
+            extendedEarlyExitAction: 'mark_absent',
+          },
+        },
+      };
+      const result = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:00',
+        checkOutTime: '16:00', // 6 h worked, 120 min early
+        schedule: DEFAULT_WORK_SCHEDULE,
+        policy,
+      });
+
+      expect(result.isEarlyExit).toBe(true);
+      expect(result.status).toBe('absent');
+    });
+
     it('a late arrival past the extended-late-action threshold can still be demoted by explicit policy opt-in', () => {
       const policy = {
         ...FALLBACK_ATTENDANCE_POLICY,
         classificationRules: {
           lateArrivalConfig: {
             extendedLateThresholdMinutes: 30,
-            extendedLateAction: 'half_day',
+            extendedLateAction: 'mark_absent',
           },
         },
       };
@@ -222,10 +294,41 @@ describe('AttendanceCalculationService', () => {
 
       expect(result.isLate).toBe(true);
       expect(result.lateMinutes).toBe(46);
-      // The default-off extended-late-action policy is the explicit opt-in the
-      // audit allows (unlike the removed implicit threshold-shrink), and it is
-      // unaffected by the C1 fix.
-      expect(result.status).toBe('half_day');
+      expect(result.status).toBe('absent');
+    });
+
+    it('percentage-of-shift thresholds work for an overnight shift', () => {
+      const policy = {
+        ...FALLBACK_ATTENDANCE_POLICY,
+        classificationRules: {
+          thresholdMode: 'percentage_of_shift',
+          fullDayPercentage: 100,
+          halfDayPercentage: 50,
+        },
+      };
+      const nightShift = {
+        ...DEFAULT_WORK_SCHEDULE,
+        startTime: '22:00',
+        endTime: '06:00',
+        scheduleRef: 'night_22_to_6',
+      };
+      const fullNight = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '22:00',
+        checkOutTime: '06:00',
+        schedule: nightShift,
+        policy,
+      });
+      const shortNight = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '01:00', // 3 h late, then to the end of the shift
+        checkOutTime: '06:00', // 4 h worked of the 7 h net shift
+        schedule: nightShift,
+        policy,
+      });
+
+      expect(fullNight.status).toBe('present');
+      expect(shortNight.status).toBe('half_day');
     });
   });
 
