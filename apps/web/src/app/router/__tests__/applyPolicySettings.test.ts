@@ -148,6 +148,9 @@ describe('applyPolicySettings', () => {
       'pol_new_2',
       expect.objectContaining({
         changeReason: 'Applied from BEZENT AI HR Policy upload',
+        // The published version took effect on 2026-01-01; changes apply from today
+        // instead of replacing that past version.
+        effectiveFrom: new Date().toISOString().slice(0, 10),
       }),
     );
   });

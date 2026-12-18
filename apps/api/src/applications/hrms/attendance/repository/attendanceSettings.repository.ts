@@ -28,6 +28,7 @@ import {
   type AttendanceSettingsAuditLog,
 } from '../../../../db/schema.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import { matchShiftTemplateForSchedule } from '../service/attendanceCalculation.service.js';
 import { parseWeeklyOffConfigFromWorkingDays } from '../../shifts/utils/weeklyOff.js';
 import type {
@@ -110,6 +111,173 @@ export const DEFAULT_COMPANY_SHIFTS: CompanyShiftTemplate[] = [
     isActive: true,
   },
 ];
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+function buildPolicyRow(
+  id: string,
+  tenantId: string,
+  companyId: string,
+  input: UpdateAttendancePolicyInput,
+): typeof attendancePolicies.$inferInsert {
+  const priority = input.scope === 'employee' ? 20 : input.scope === 'department' ? 10 : 0;
+  return {
+    id,
+    tenantId,
+    companyId,
+    policyName: input.policyName ?? 'Standard Corporate Attendance Policy',
+    version: input.version ?? 1,
+    // A new policy stays a draft until it is published (audit ATT-22).
+    status: input.status ?? 'draft',
+    description: input.description ?? null,
+    scope: input.scope ?? 'company',
+    scopeId: input.scopeId ?? null,
+    overridesPriority: input.overridesPriority ?? priority,
+    captureMethods: input.captureMethods ?? ['web', 'mobile', 'biometric'],
+    breakDeductionMethod: input.breakDeductionMethod ?? 'scheduled',
+    enableLateTracking: input.enableLateTracking ?? true,
+    gracePeriodMinutes: input.gracePeriodMinutes ?? 15,
+    enableEarlyExitTracking: input.enableEarlyExitTracking ?? true,
+    halfDayThresholdHours: String(input.halfDayThresholdHours ?? 4.0),
+    fullDayThresholdHours: String(input.fullDayThresholdHours ?? 8.0),
+    missingPunchPolicy: input.missingPunchPolicy ?? 'flag_exception',
+    allowRegularization: input.allowRegularization ?? true,
+    regularizationCutoffDays: input.regularizationCutoffDays ?? 7,
+    requiresApproval: input.requiresApproval ?? true,
+    effectiveFrom: input.effectiveFrom ?? new Date().toISOString().slice(0, 10),
+    penaltyRules: input.penaltyRules as Record<string, unknown> | undefined,
+    odRules: input.odRules as Record<string, unknown> | undefined,
+    classificationRules: input.classificationRules as Record<string, unknown> | undefined,
+    isActive: true,
+  };
+}
+
+/**
+ * Publishes a policy inside an open transaction.
+ *
+ * - Versions are numbered per scope (the company policy, or one department or
+ *   employee override): each publish gets one more than the highest version
+ *   that scope has published, so the number always moves (audit ATT-20).
+ * - A scope has one published version per effective date. Publishing on the
+ *   date of a version that takes effect today or later replaces it (the old
+ *   one is archived). A version from an earlier date is history that payroll
+ *   may already have used, so that publish is refused with 409 (audit ATT-06).
+ */
+async function publishPolicyInTx(
+  tx: Tx,
+  tenantId: string,
+  companyId: string,
+  policyId: string,
+  effectiveFrom?: string,
+): Promise<AttendancePolicy> {
+  const [target] = await tx
+    .select({ scope: attendancePolicies.scope, scopeId: attendancePolicies.scopeId })
+    .from(attendancePolicies)
+    .where(
+      and(
+        eq(attendancePolicies.tenantId, tenantId),
+        eq(attendancePolicies.companyId, companyId),
+        eq(attendancePolicies.id, policyId),
+      ),
+    );
+  if (!target) {
+    throw new NotFoundError(`Attendance policy ${policyId} not found`);
+  }
+
+  // Lock every version in the scope before reading versions and dates, so two
+  // publishes in the same scope run one after the other.
+  const scopeRows = await tx
+    .select()
+    .from(attendancePolicies)
+    .where(
+      and(
+        eq(attendancePolicies.tenantId, tenantId),
+        eq(attendancePolicies.companyId, companyId),
+        eq(attendancePolicies.scope, target.scope),
+        target.scopeId
+          ? eq(attendancePolicies.scopeId, target.scopeId)
+          : isNull(attendancePolicies.scopeId),
+      ),
+    )
+    .for('update');
+
+  const existing = scopeRows.find((p) => p.id === policyId);
+  if (!existing) {
+    throw new NotFoundError(`Attendance policy ${policyId} not found`);
+  }
+  if (existing.status === 'archived') {
+    throw new BadRequestError('Archived policies cannot be published', 'POLICY_ARCHIVED');
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const targetEffectiveFrom = effectiveFrom || existing.effectiveFrom || today;
+
+  if (existing.status === 'published' && targetEffectiveFrom < existing.effectiveFrom) {
+    throw new BadRequestError(
+      `New policy version effective date (${targetEffectiveFrom}) cannot precede current version effective date (${existing.effectiveFrom})`,
+      'POLICY_EFFECTIVE_DATE_INVALID',
+    );
+  }
+
+  const sameDate = scopeRows.filter(
+    (p) => p.status === 'published' && p.effectiveFrom === targetEffectiveFrom,
+  );
+  if (sameDate.length > 0) {
+    if (targetEffectiveFrom < today) {
+      throw new ConflictError(
+        `A published version of this policy already takes effect on ${targetEffectiveFrom}. Past versions cannot be replaced; publish with today's date or a later one.`,
+        'POLICY_EFFECTIVE_DATE_CONFLICT',
+      );
+    }
+    await tx
+      .update(attendancePolicies)
+      .set({ status: 'archived', isActive: false, updatedAt: new Date() })
+      .where(
+        inArray(
+          attendancePolicies.id,
+          sameDate.map((p) => p.id),
+        ),
+      );
+  }
+
+  const nextVersion =
+    Math.max(0, ...scopeRows.filter((p) => p.status !== 'draft').map((p) => p.version ?? 1)) + 1;
+
+  let publishedId = policyId;
+  if (existing.status === 'draft') {
+    await tx
+      .update(attendancePolicies)
+      .set({
+        status: 'published',
+        isActive: true,
+        version: nextVersion,
+        effectiveFrom: targetEffectiveFrom,
+        updatedAt: new Date(),
+      })
+      .where(eq(attendancePolicies.id, policyId));
+  } else {
+    // Republishing a published policy adds a version. Earlier versions stay
+    // published so dates before the new effective date still resolve to them.
+    publishedId = generateSurrogateId('att_pol');
+    await tx.insert(attendancePolicies).values({
+      ...existing,
+      id: publishedId,
+      version: nextVersion,
+      status: 'published',
+      isActive: true,
+      effectiveFrom: targetEffectiveFrom,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
+
+  const [published] = await tx
+    .select()
+    .from(attendancePolicies)
+    .where(eq(attendancePolicies.id, publishedId));
+  return published!;
+}
 
 export class AttendanceSettingsRepository {
   /* ── 1. General Settings ────────────────────────────────────────── */
@@ -487,38 +655,27 @@ export class AttendanceSettingsRepository {
   ): Promise<AttendancePolicy> {
     const db = getDb();
     const id = generateSurrogateId('att_pol');
-    const priority = input.scope === 'employee' ? 20 : input.scope === 'department' ? 10 : 0;
-
-    await db.insert(attendancePolicies).values({
-      id,
-      tenantId,
-      companyId,
-      policyName: input.policyName ?? 'Standard Corporate Attendance Policy',
-      version: input.version ?? 1,
-      status: input.status ?? 'published',
-      description: input.description ?? null,
-      scope: input.scope ?? 'company',
-      scopeId: input.scopeId ?? null,
-      overridesPriority: input.overridesPriority ?? priority,
-      captureMethods: input.captureMethods ?? ['web', 'mobile', 'biometric'],
-      breakDeductionMethod: input.breakDeductionMethod ?? 'scheduled',
-      enableLateTracking: input.enableLateTracking ?? true,
-      gracePeriodMinutes: input.gracePeriodMinutes ?? 15,
-      enableEarlyExitTracking: input.enableEarlyExitTracking ?? true,
-      halfDayThresholdHours: String(input.halfDayThresholdHours ?? 4.0),
-      fullDayThresholdHours: String(input.fullDayThresholdHours ?? 8.0),
-      missingPunchPolicy: input.missingPunchPolicy ?? 'flag_exception',
-      allowRegularization: input.allowRegularization ?? true,
-      regularizationCutoffDays: input.regularizationCutoffDays ?? 7,
-      requiresApproval: input.requiresApproval ?? true,
-      effectiveFrom: input.effectiveFrom ?? new Date().toISOString().slice(0, 10),
-      penaltyRules: input.penaltyRules as Record<string, unknown> | undefined,
-      odRules: input.odRules as Record<string, unknown> | undefined,
-      classificationRules: input.classificationRules as Record<string, unknown> | undefined,
-      isActive: true,
-    });
-
+    await db.insert(attendancePolicies).values(buildPolicyRow(id, tenantId, companyId, input));
     return (await this.getPolicyById(tenantId, companyId, id))!;
+  }
+
+  /**
+   * Creates a policy and publishes it in one transaction, with the same
+   * versioning and effective-date rules as publishing a draft.
+   */
+  async createAndPublishPolicy(
+    tenantId: string,
+    companyId: string,
+    input: UpdateAttendancePolicyInput,
+  ): Promise<AttendancePolicy> {
+    const db = getDb();
+    const id = generateSurrogateId('att_pol');
+    return db.transaction(async (tx) => {
+      await tx
+        .insert(attendancePolicies)
+        .values(buildPolicyRow(id, tenantId, companyId, { ...input, status: 'draft' }));
+      return publishPolicyInTx(tx, tenantId, companyId, id, input.effectiveFrom);
+    });
   }
 
   async updatePolicy(
@@ -606,106 +763,9 @@ export class AttendanceSettingsRepository {
     policyId: string,
     effectiveFrom?: string,
   ): Promise<AttendancePolicy> {
-    const db = getDb();
-    return db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select()
-        .from(attendancePolicies)
-        .where(
-          and(
-            eq(attendancePolicies.tenantId, tenantId),
-            eq(attendancePolicies.companyId, companyId),
-            eq(attendancePolicies.id, policyId),
-          ),
-        )
-        .for('update');
-
-      if (!existing) {
-        throw new Error(`Policy ${policyId} not found`);
-      }
-
-      if (existing.status === 'archived') {
-        throw new Error(`Archived policy ${policyId} cannot be published`);
-      }
-
-      const targetEffectiveFrom =
-        effectiveFrom || existing.effectiveFrom || new Date().toISOString().slice(0, 10);
-
-      // Check for overlapping/duplicate effectiveFrom among published policies in same scope
-      const scopeConditions = [
-        eq(attendancePolicies.tenantId, tenantId),
-        eq(attendancePolicies.companyId, companyId),
-        eq(attendancePolicies.scope, existing.scope),
-        eq(attendancePolicies.status, 'published'),
-        eq(attendancePolicies.effectiveFrom, targetEffectiveFrom),
-        ne(attendancePolicies.id, existing.id),
-      ];
-      if (existing.scopeId) {
-        scopeConditions.push(eq(attendancePolicies.scopeId, existing.scopeId));
-      } else {
-        scopeConditions.push(isNull(attendancePolicies.scopeId));
-      }
-
-      const [conflict] = await tx
-        .select({ id: attendancePolicies.id })
-        .from(attendancePolicies)
-        .where(and(...scopeConditions))
-        .limit(1);
-
-      if (conflict) {
-        throw new Error(
-          `A published policy for this scope with effective date ${targetEffectiveFrom} already exists`,
-        );
-      }
-
-      if (existing.status === 'draft') {
-        await tx
-          .update(attendancePolicies)
-          .set({
-            status: 'published',
-            isActive: true,
-            effectiveFrom: targetEffectiveFrom,
-            updatedAt: new Date(),
-          })
-          .where(eq(attendancePolicies.id, policyId));
-
-        const [published] = await tx
-          .select()
-          .from(attendancePolicies)
-          .where(eq(attendancePolicies.id, policyId));
-
-        return published!;
-      }
-
-      // Existing is already published: publish a new version while preserving existing version
-      if (targetEffectiveFrom < existing.effectiveFrom) {
-        throw new Error(
-          `New policy version effective date (${targetEffectiveFrom}) cannot precede current version effective date (${existing.effectiveFrom})`,
-        );
-      }
-
-      const nextVersion = (existing.version ?? 1) + 1;
-      const newId = generateSurrogateId('att_pol');
-
-      // Do NOT archive prior version so historical and pre-effective calculations remain accurate
-      await tx.insert(attendancePolicies).values({
-        ...existing,
-        id: newId,
-        version: nextVersion,
-        status: 'published',
-        isActive: true,
-        effectiveFrom: targetEffectiveFrom,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-
-      const [newVersionRow] = await tx
-        .select()
-        .from(attendancePolicies)
-        .where(eq(attendancePolicies.id, newId));
-
-      return newVersionRow!;
-    });
+    return getDb().transaction((tx) =>
+      publishPolicyInTx(tx, tenantId, companyId, policyId, effectiveFrom),
+    );
   }
 
   /* ── 3. Regularization Settings ─────────────────────────────────── */

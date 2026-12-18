@@ -539,11 +539,20 @@ export class AttendanceSettingsService {
   ): Promise<AttendancePolicy> {
     await this.validatePolicyInput(tenantId, companyId, input, true);
 
-    const created = await this.repo.createPolicy(tenantId, companyId, input);
+    // A policy is created as a draft unless the caller asks to publish it; a
+    // direct publish follows the same version and effective-date rules as
+    // publishing a draft (audit ATT-06/20/22).
+    const publishNow = input.status === 'published';
+    const created = publishNow
+      ? await this.repo.createAndPublishPolicy(tenantId, companyId, input)
+      : await this.repo.createPolicy(tenantId, companyId, {
+          ...input,
+          status: input.status ?? 'draft',
+        });
 
     await this.repo.recordAuditLog(tenantId, companyId, {
       category: 'policy',
-      action: input.status === 'draft' ? 'draft_created' : 'published',
+      action: publishNow ? 'published' : 'draft_created',
       entityId: created.id,
       entityType: 'attendance_policies',
       newValues: created as unknown as Record<string, unknown>,
@@ -575,11 +584,23 @@ export class AttendanceSettingsService {
     }
 
     await this.validatePolicyInput(tenantId, companyId, input, false, prev);
-    const updated = await this.repo.updatePolicy(tenantId, companyId, policyId, input);
+
+    // Saving a draft with status 'published' publishes it: save the edits as
+    // the draft, then publish under the normal version and date rules.
+    const publishNow = input.status === 'published';
+    let updated = await this.repo.updatePolicy(
+      tenantId,
+      companyId,
+      policyId,
+      publishNow ? { ...input, status: 'draft' } : input,
+    );
+    if (publishNow) {
+      updated = await this.repo.publishPolicy(tenantId, companyId, policyId, input.effectiveFrom);
+    }
 
     await this.repo.recordAuditLog(tenantId, companyId, {
       category: 'policy',
-      action: input.status === 'published' && prev.status === 'draft' ? 'published' : 'updated',
+      action: publishNow ? 'published' : 'updated',
       entityId: policyId,
       entityType: 'attendance_policies',
       previousValues: prev as unknown as Record<string, unknown>,
@@ -678,13 +699,11 @@ export class AttendanceSettingsService {
     clientIp?: string,
   ): Promise<AttendancePolicy> {
     const target = await this.getPolicyById(tenantId, companyId, targetPolicyId);
-    const all = await this.repo.listPolicies(tenantId, companyId);
-    const maxVersion = Math.max(...all.map((p) => p.version), 0);
 
-    // Rollback creates a new published version reflecting the old policy's config
-    const rolledBack = await this.repo.createPolicy(tenantId, companyId, {
+    // Rollback publishes a new version of the target's scope, effective today,
+    // that copies the old version's configuration.
+    const rolledBack = await this.repo.createAndPublishPolicy(tenantId, companyId, {
       policyName: `${target.policyName} (Restored v${target.version})`,
-      version: maxVersion + 1,
       status: 'published',
       description: `Rolled back from version ${target.version} (snapshot id: ${target.id})`,
       scope: target.scope as 'company' | 'department' | 'employee',
