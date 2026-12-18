@@ -49,6 +49,10 @@ export interface ApplyLeaveDrawerProps {
   holidays: Array<{ name: string; date: string; dayOfWeek: string; type: string }>;
   onSuccess: () => Promise<void> | void;
   initialDate?: string | null;
+  /** Last day to prefill; defaults to the initial date. */
+  initialEndDate?: string | null;
+  /** Word from a leave type name to select when the drawer opens, e.g. "sick". */
+  initialTypeHint?: string | null;
   precision?: BalancePrecision;
   /** The leave year the listed balances belong to. */
   cycle?: { start: string; end: string };
@@ -71,6 +75,8 @@ export function ApplyLeaveDrawer({
   existingRequests,
   onSuccess,
   initialDate,
+  initialEndDate,
+  initialTypeHint,
   precision,
   cycle,
 }: ApplyLeaveDrawerProps) {
@@ -96,12 +102,19 @@ export function ApplyLeaveDrawer({
   }, [isOpen, leaveTypeId, balances]);
 
   useEffect(() => {
+    if (!isOpen || !initialTypeHint) return;
+    const hint = initialTypeHint.toLowerCase();
+    const match = balances.find((b) => b.leaveTypeName.toLowerCase().includes(hint));
+    if (match) setLeaveTypeId(match.leaveTypeId);
+  }, [isOpen, initialTypeHint, balances]);
+
+  useEffect(() => {
     if (isOpen && initialDate) {
       setStartDate(initialDate);
-      setEndDate(initialDate);
+      setEndDate(initialEndDate && initialEndDate >= initialDate ? initialEndDate : initialDate);
       setSubmitError(null);
     }
-  }, [isOpen, initialDate]);
+  }, [isOpen, initialDate, initialEndDate]);
 
   const selectedBalance = useMemo(
     () => balances.find((b) => b.leaveTypeId === leaveTypeId) ?? null,
