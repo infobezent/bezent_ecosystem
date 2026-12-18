@@ -1,5 +1,5 @@
 export type LeaveReportId =
-  'utilisation' | 'lop' | 'liability' | 'absenteeism' | 'approval_sla' | 'audit';
+  'utilisation' | 'lop' | 'liability' | 'absenteeism' | 'payroll' | 'approval_sla' | 'audit';
 
 export interface LeaveReportColumn {
   key: string;
