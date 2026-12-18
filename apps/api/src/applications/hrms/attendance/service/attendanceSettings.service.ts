@@ -3,7 +3,10 @@ import {
   attendanceSettingsRepository,
 } from '../repository/attendanceSettings.repository.js';
 import { AttendanceRepository, attendanceRepository } from '../repository/attendance.repository.js';
-import { attendanceCalculationService } from './attendanceCalculation.service.js';
+import {
+  attendanceCalculationService,
+  normalizeInsufficientHoursAction,
+} from './attendanceCalculation.service.js';
 import { DEFAULT_DEVICE_PORT, probeTcp } from './attendanceDeviceProbe.js';
 import {
   computePeriodBounds,
@@ -42,6 +45,26 @@ import type {
 } from '../types/attendance.types.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import { normalizeWorkingDaysWithWeeklyOff } from '../../shifts/utils/weeklyOff.js';
+
+/**
+ * Stores the Below-Minimum Hours action in its canonical form ('mark_absent'
+ * from older clients becomes 'absent') and rejects values the engine cannot
+ * apply, so a saved policy always does what its label says.
+ */
+function withCanonicalBelowMinimumAction(
+  input: UpdateAttendancePolicyInput,
+): UpdateAttendancePolicyInput {
+  const rules = input.classificationRules;
+  const raw = rules?.insufficientHoursAction as unknown;
+  if (!rules || raw === undefined || raw === null) return input;
+  const action = normalizeInsufficientHoursAction(raw);
+  if (!action) {
+    throw new BadRequestError(
+      'Below-minimum hours action must be one of: absent, half_day, flag_exception',
+    );
+  }
+  return { ...input, classificationRules: { ...rules, insufficientHoursAction: action } };
+}
 
 export class AttendanceSettingsService {
   constructor(
@@ -537,6 +560,7 @@ export class AttendanceSettingsService {
     userId?: string,
     clientIp?: string,
   ): Promise<AttendancePolicy> {
+    input = withCanonicalBelowMinimumAction(input);
     await this.validatePolicyInput(tenantId, companyId, input, true);
 
     const created = await this.repo.createPolicy(tenantId, companyId, input);
@@ -574,6 +598,7 @@ export class AttendanceSettingsService {
       );
     }
 
+    input = withCanonicalBelowMinimumAction(input);
     await this.validatePolicyInput(tenantId, companyId, input, false, prev);
     const updated = await this.repo.updatePolicy(tenantId, companyId, policyId, input);
 

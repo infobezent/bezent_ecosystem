@@ -23,6 +23,24 @@ export function minutesToTime(totalMinutes: number): string {
   return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
 }
 
+export type InsufficientHoursAction = NonNullable<
+  ClassificationRulesConfig['insufficientHoursAction']
+>;
+
+/**
+ * Canonical Below-Minimum Hours action. The settings UI used to save
+ * 'mark_absent' for "Mark Absent", which the engine never recognised, so a
+ * short day silently became a half day (audit ATT-01). 'mark_absent' means
+ * 'absent'; any other unknown value returns undefined so callers can reject it.
+ */
+export function normalizeInsufficientHoursAction(
+  value: unknown,
+): InsufficientHoursAction | undefined {
+  if (value === 'absent' || value === 'mark_absent') return 'absent';
+  if (value === 'half_day' || value === 'flag_exception') return value;
+  return undefined;
+}
+
 export function getDayOfWeekName(dateStr: string): string {
   const [year, month, day] = dateStr.split('-').map(Number);
   const d = new Date(Date.UTC(year!, month! - 1, day!));
@@ -421,12 +439,21 @@ export class AttendanceCalculationService {
       processingState = 'finalized';
       isPayrollReady = true;
       if (workedHours < halfDayThresholdHours) {
-        if (classificationRules?.insufficientHoursAction === 'absent') {
+        const belowMinimumAction = normalizeInsufficientHoursAction(
+          classificationRules?.insufficientHoursAction,
+        );
+        if (belowMinimumAction === 'absent') {
           status = 'absent';
-        } else if (classificationRules?.insufficientHoursAction === 'half_day') {
+        } else if (belowMinimumAction === 'half_day') {
           status = 'half_day';
         } else {
           status = workedHours >= 1.0 ? 'half_day' : 'absent';
+          if (belowMinimumAction === 'flag_exception') {
+            // HR chose to review short days instead of deciding automatically:
+            // keep the provisional status but hold the day out of payroll.
+            processingState = 'pending_review';
+            isPayrollReady = false;
+          }
         }
       } else if (isEarlyExit) {
         // Cleared the half-day floor but left before the shift's scheduled end
