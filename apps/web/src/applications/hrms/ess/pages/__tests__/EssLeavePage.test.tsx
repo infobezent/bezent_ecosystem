@@ -192,7 +192,11 @@ describe('EssLeavePage Component — Render & Integration Tests', () => {
   ];
 
   it('renders loading state when initialLoading is true', () => {
-    const html = renderToStaticMarkup(<EssLeavePage initialLoading={true} />);
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <EssLeavePage initialLoading={true} />
+      </MemoryRouter>,
+    );
     expect(html).toContain('Loading leave workspace...');
   });
 

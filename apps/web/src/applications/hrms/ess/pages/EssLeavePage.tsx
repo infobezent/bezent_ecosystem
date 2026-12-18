@@ -33,6 +33,7 @@ import { LongWeekendCard } from '../components/leave/LongWeekendCard';
 import { CalendarSyncButton } from '../components/leave/CalendarSyncButton';
 import { buildIcs } from '../components/leave/leaveIcs';
 import { LeaveDelegationCard } from '../components/leave/LeaveDelegationCard';
+import { useSearchParams } from 'react-router-dom';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
 import { EssLeaveViewSwitch } from '../components/leave/EssLeaveViewSwitch';
@@ -77,6 +78,23 @@ export function EssLeavePage({
 
   // Drawers & Modals
   const [applyOpen, setApplyOpen] = useState(false);
+  // The assistant can link here with dates prefilled; it only opens the form.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [draftDates] = useState(() => {
+    const ok = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    return searchParams.get('apply') === '1'
+      ? {
+          from: ok(searchParams.get('from')),
+          to: ok(searchParams.get('to')),
+          type: (searchParams.get('type') ?? '').replace(/[^a-z ]/gi, '').slice(0, 30) || null,
+        }
+      : null;
+  });
+  useEffect(() => {
+    if (!draftDates) return;
+    setApplyOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [draftDates, setSearchParams]);
   const [selectedRequest, setSelectedRequest] = useState<EssLeaveRequest | null>(null);
   const [confirmCancelRequest, setConfirmCancelRequest] = useState<EssLeaveRequest | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -427,6 +445,9 @@ export function EssLeavePage({
       {/* ── Apply Leave Right-Side Drawer ── */}
       <ApplyLeaveDrawer
         isOpen={applyOpen}
+        initialDate={draftDates?.from}
+        initialEndDate={draftDates?.to}
+        initialTypeHint={draftDates?.type}
         onClose={() => setApplyOpen(false)}
         cycle={workspace.cycle}
         balances={workspace.balances}
