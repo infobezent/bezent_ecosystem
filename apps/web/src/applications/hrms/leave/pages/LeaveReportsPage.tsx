@@ -13,6 +13,7 @@ import {
   Page,
   PageHeader,
   Select,
+  ProgressBar,
   Stack,
   Table,
   TableBody,
@@ -211,6 +212,21 @@ export function LeaveReportsPage({ initialReport }: LeaveReportsPageProps = {}) 
                     </Stack>
                   </CardHeader>
                 </Card>
+                {report.reportId === 'absenteeism' && report.rows.length > 0 && (
+                  <Card variant="flat" padding="md">
+                    <Stack gap="sm">
+                      {report.rows.map((row) => (
+                        <ProgressBar
+                          key={String(row.month)}
+                          label={`${row.month} · ${row.leaveDays} days`}
+                          value={Number(row.leaveDays)}
+                          max={Math.max(...report.rows.map((r) => Number(r.leaveDays)), 1)}
+                          size="sm"
+                        />
+                      ))}
+                    </Stack>
+                  </Card>
+                )}
                 {report.rows.length === 0 ? (
                   <EmptyState
                     title="No data for this range"
