@@ -1,5 +1,5 @@
-import { departmentTrend } from '../rules/leaveDepartmentTrend.js';
 import { payrollRows } from '../rules/leavePayroll.js';
+import { departmentTrend } from '../rules/leaveDepartmentTrend.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import {
   LeaveOperationsRepository,
@@ -398,15 +398,6 @@ export class LeaveReportsService {
   private async department(ctx: ReportContext): Promise<LeaveReport> {
     const [leave, people] = await Promise.all([
       this.leaveRows(ctx),
-  private async payroll(ctx: ReportContext): Promise<LeaveReport> {
-    const [leave, encashed, people] = await Promise.all([
-      this.leaveRows(ctx),
-      this.repo.listEncashments(
-        ctx.tenantId,
-        ctx.companyId,
-        ctx.employeeIds,
-        this.instantRange(ctx),
-      ),
       this.ops.listEmployees(ctx.tenantId, ctx.companyId, ctx.scopeIds, {
         departmentId: ctx.departmentId,
         locationId: ctx.locationId,
@@ -450,6 +441,25 @@ export class LeaveReportsService {
         { label: 'Leave days', value: round([...totals.values()].reduce((s, n) => s + n, 0)) },
         { label: 'Departments', value: totals.size },
         { label: 'Busiest department', value: top ? top[0] : '—' },
+      ],
+    });
+  }
+
+  private async payroll(ctx: ReportContext): Promise<LeaveReport> {
+    const [leave, encashed, people] = await Promise.all([
+      this.leaveRows(ctx),
+      this.repo.listEncashments(
+        ctx.tenantId,
+        ctx.companyId,
+        ctx.employeeIds,
+        this.instantRange(ctx),
+      ),
+      this.ops.listEmployees(ctx.tenantId, ctx.companyId, ctx.scopeIds, {
+        departmentId: ctx.departmentId,
+        locationId: ctx.locationId,
+        anyStatus: true,
+      }),
+    ]);
     const lop = leave
       .filter((r) => r.payrollImpact === 'unpaid')
       .flatMap((row) =>

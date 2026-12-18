@@ -19,7 +19,6 @@ const REPORTS = [
   'liability',
   'absenteeism',
   'department',
-  'payroll',
   'approval_sla',
   'audit',
 ];

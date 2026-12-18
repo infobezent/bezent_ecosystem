@@ -22,10 +22,20 @@ export class EssLeaveController {
     try {
       const data = await leaveForecastService.forecast(req.employeeContext!, req.query.date);
       res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getCalendarSubscription = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const token = leaveCalendarFeedService.tokenFor(req.employeeContext!);
       res.status(200).json({ data: { path: `/public/leave-calendar/${token}.ics` } });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   listDelegations = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = await leaveDelegationsService.list(req.employeeContext!);

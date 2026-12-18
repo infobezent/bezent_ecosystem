@@ -75,6 +75,8 @@ export interface EssLeaveForecast {
     accruing: number;
     projected: number;
   }>;
+}
+
 export interface EssLeaveDelegation {
   id: string;
   startDate: string;
