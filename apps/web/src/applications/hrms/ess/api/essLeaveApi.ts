@@ -137,6 +137,7 @@ export const essLeaveApi = {
       holidayCalendarMissing: boolean;
       optionalHolidayQuota: number;
     }>('/leave'),
+  getCalendarSubscription: () => essRequest<{ path: string }>('/leave/calendar-subscription'),
   getLeaveApprovals: () => essRequest<EssLeaveApprovalItem[]>('/leave/approvals'),
   approveLeave: (approvalId: string, comment?: string) =>
     essRequest<{ status: string }>(`/leave/approvals/${approvalId}/approve`, {

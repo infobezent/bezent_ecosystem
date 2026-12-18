@@ -27,6 +27,7 @@ import {
   type EssLeaveRequest,
   type EssLeaveTransactionItem,
 } from '../api/essLeaveApi';
+import { CalendarSyncButton } from '../components/leave/CalendarSyncButton';
 import { buildIcs } from '../components/leave/leaveIcs';
 import { ApplyLeaveDrawer } from '../components/leave/ApplyLeaveDrawer';
 import { LeaveBalancesCard } from '../components/leave/LeaveBalancesCard';
@@ -293,6 +294,7 @@ export function EssLeavePage({
             <Button variant="secondary" onClick={downloadCalendar}>
               Add to calendar
             </Button>
+            <CalendarSyncButton />
           </div>
         </header>
 
