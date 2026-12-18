@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { EssLeaveService } from '../service/essLeave.service.js';
+import { leaveForecastService } from '../service/leaveForecast.service.js';
 import { requireRecordId } from '../../ess/shared/essRecordId.js';
 
 /** ESS endpoints of the Leave module: /leave*. */
@@ -9,6 +10,15 @@ export class EssLeaveController {
   getLeaveWorkspace = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = await this.service.getLeaveWorkspace(req.employeeContext!);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getForecast = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await leaveForecastService.forecast(req.employeeContext!, req.query.date);
       res.status(200).json({ data });
     } catch (err) {
       next(err);
