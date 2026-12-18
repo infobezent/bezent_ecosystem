@@ -391,6 +391,7 @@ export interface YearEndView {
 
 export type LeaveReportId =
   'utilisation' | 'lop' | 'liability' | 'absenteeism' | 'department' | 'approval_sla' | 'audit';
+  'utilisation' | 'lop' | 'liability' | 'absenteeism' | 'payroll' | 'approval_sla' | 'audit';
 
 export interface LeaveReport {
   reportId: LeaveReportId;

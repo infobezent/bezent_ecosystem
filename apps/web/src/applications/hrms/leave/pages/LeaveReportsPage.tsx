@@ -35,6 +35,7 @@ type Option = { id: string; name: string };
 const REPORT_TABS: Array<{ id: LeaveReportId; label: string }> = [
   { id: 'utilisation', label: 'Utilisation' },
   { id: 'lop', label: 'LOP for Payroll' },
+  { id: 'payroll', label: 'Payroll Hand-off' },
   { id: 'liability', label: 'Balance Liability' },
   { id: 'absenteeism', label: 'Absenteeism Trend' },
   { id: 'department', label: 'By Department' },
