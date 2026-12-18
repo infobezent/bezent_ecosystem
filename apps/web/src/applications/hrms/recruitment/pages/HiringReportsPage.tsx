@@ -15,7 +15,7 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
-import { fetchHiringReports, type HiringReportsData } from '../api';
+import { fetchHiringReports, peekHiringReports, type HiringReportsData } from '../api';
 import type {
   HiringKpiSummary,
   RecruiterWorkloadItem,
@@ -53,7 +53,9 @@ export function HiringReportsPage({
   const [fromDate, setFromDate] = useState(`${currentYear}-01-01`);
   const [toDate, setToDate] = useState(new Date().toISOString().slice(0, 10));
   const [deptFilter, setDeptFilter] = useState('all');
-  const [reportData, setReportData] = useState<HiringReportsData | null>(null);
+  const [reportData, setReportData] = useState<HiringReportsData | null>(() =>
+    initialKpis ? null : peekHiringReports(),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const loadReports = useCallback(async () => {

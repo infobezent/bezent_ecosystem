@@ -26,13 +26,77 @@ import {
   fetchApplications,
   fetchCandidates,
   fetchJobRequisitions,
+  peekApplications,
+  peekCandidates,
+  peekJobRequisitions,
   changeApplicationStage,
   createCandidate,
   createApplication,
   adaptCandidateToFrontend,
   adaptRequisitionToJobOpening,
   adaptFrontendToCreateCandidateDto,
+  type BackendApplication,
+  type BackendCandidate,
+  type BackendJobRequisition,
 } from '../api';
+
+function buildPipelineState(
+  appItems: BackendApplication[],
+  candItems: BackendCandidate[],
+  reqItems: BackendJobRequisition[],
+): { candidates: Candidate[]; jobs: JobOpening[] } {
+  const candMap: Record<string, BackendCandidate> = {};
+  for (const c of candItems) {
+    candMap[c.id] = c;
+  }
+
+  const adaptedCands: Candidate[] = appItems.map((app) => {
+    const c = app.candidate || candMap[app.candidateId];
+    if (c) {
+      return adaptCandidateToFrontend(c, app);
+    }
+    return {
+      id: app.candidateId,
+      candidateNumber: app.applicationNumber,
+      fullName: 'Applicant',
+      email: 'applicant@bezent.internal',
+      phone: '',
+      location: 'HQ - Chennai',
+      source: 'direct',
+      tags: [],
+      skills: [],
+      appliedJobId: app.requisitionId,
+      appliedJobTitle: app.requisition?.jobTitle || 'Role',
+      appliedJobCode: app.requisition?.requisitionCode || '',
+      currentStage: (app.stage as CandidateStage) || 'applied',
+      rating: app.rating || 4,
+      appliedDate: (app.appliedAt ? app.appliedAt.split('T')[0] : '2026-10-01') || '2026-10-01',
+      resumeFileName: 'Resume.pdf',
+      summary: '',
+      noticePeriodDays: 30,
+      totalExperienceYears: 0,
+      relevantExperienceYears: 0,
+      experienceHistory: [],
+      educationHistory: [],
+      applicationHistory: [
+        {
+          id: app.id,
+          jobTitle: app.requisition?.jobTitle || 'Role',
+          jobCode: app.requisition?.requisitionCode || '',
+          department: app.requisition?.departmentName || 'Engineering',
+          appliedDate: (app.appliedAt ? app.appliedAt.split('T')[0] : '2026-10-01') || '2026-10-01',
+          stage: (app.stage as CandidateStage) || 'applied',
+          rating: app.rating || 4,
+        },
+      ],
+    };
+  });
+
+  return {
+    candidates: adaptedCands,
+    jobs: reqItems.map((r) => adaptRequisitionToJobOpening(r)),
+  };
+}
 
 export interface HiringPipelinePageProps {
   initialCandidates?: Candidate[];
@@ -46,10 +110,32 @@ export function HiringPipelinePage({
   const navigate = useNavigate();
   const toast = useToast();
 
+  const cachedApps = useMemo(
+    () => (initialCandidates ? null : peekApplications({ limit: 1000 })),
+    [initialCandidates],
+  );
+  const cachedCands = useMemo(
+    () => (initialCandidates ? null : peekCandidates({ limit: 1000 })),
+    [initialCandidates],
+  );
+  const cachedReqs = useMemo(
+    () => (initialCandidates ? null : peekJobRequisitions({ limit: 100 })),
+    [initialCandidates],
+  );
+  const cachedState = useMemo(
+    () =>
+      cachedApps
+        ? buildPipelineState(cachedApps.items, cachedCands?.items ?? [], cachedReqs?.items ?? [])
+        : null,
+    [cachedApps, cachedCands, cachedReqs],
+  );
+
   // State
-  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
-  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialCandidates);
+  const [candidates, setCandidates] = useState<Candidate[]>(
+    initialCandidates ?? cachedState?.candidates ?? [],
+  );
+  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? cachedState?.jobs ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialCandidates && !cachedApps);
   const [error, setError] = useState<string | null>(null);
 
   const [selectedJobId, setSelectedJobId] = useState<string>('all');
@@ -60,7 +146,10 @@ export function HiringPipelinePage({
   const [showArchived, setShowArchived] = useState(false);
 
   const loadPipelineData = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekApplications({ limit: 1000 }));
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [appsRes, candsRes, reqsRes] = await Promise.all([
@@ -69,62 +158,13 @@ export function HiringPipelinePage({
         fetchJobRequisitions({ limit: 100 }).catch(() => ({ items: [] })),
       ]);
 
-      const candItems = candsRes?.items ?? [];
-      const candMap: Record<string, (typeof candItems)[0]> = {};
-      for (const c of candItems) {
-        candMap[c.id] = c;
-      }
-
-      const appItems = appsRes?.items ?? [];
-      const adaptedCands: Candidate[] = appItems.map((app) => {
-        const c = app.candidate || candMap[app.candidateId];
-        if (c) {
-          return adaptCandidateToFrontend(c, app);
-        }
-        // Fallback placeholder if candidate record is standalone
-        return {
-          id: app.candidateId,
-          candidateNumber: app.applicationNumber,
-          fullName: 'Applicant',
-          email: 'applicant@bezent.internal',
-          phone: '',
-          location: 'HQ - Chennai',
-          source: 'direct',
-          tags: [],
-          skills: [],
-          appliedJobId: app.requisitionId,
-          appliedJobTitle: app.requisition?.jobTitle || 'Role',
-          appliedJobCode: app.requisition?.requisitionCode || '',
-          currentStage: (app.stage as CandidateStage) || 'applied',
-          rating: app.rating || 4,
-          appliedDate: (app.appliedAt ? app.appliedAt.split('T')[0] : '2026-10-01') || '2026-10-01',
-          resumeFileName: 'Resume.pdf',
-          summary: '',
-          noticePeriodDays: 30,
-          totalExperienceYears: 0,
-          relevantExperienceYears: 0,
-          experienceHistory: [],
-          educationHistory: [],
-          applicationHistory: [
-            {
-              id: app.id,
-              jobTitle: app.requisition?.jobTitle || 'Role',
-              jobCode: app.requisition?.requisitionCode || '',
-              department: app.requisition?.departmentName || 'Engineering',
-              appliedDate:
-                (app.appliedAt ? app.appliedAt.split('T')[0] : '2026-10-01') || '2026-10-01',
-              stage: (app.stage as CandidateStage) || 'applied',
-              rating: app.rating || 4,
-            },
-          ],
-        };
-      });
-
-      const reqItems = reqsRes?.items ?? [];
-      const adaptedJobs = reqItems.map((r) => adaptRequisitionToJobOpening(r));
-
-      setCandidates(adaptedCands);
-      setJobs(adaptedJobs);
+      const next = buildPipelineState(
+        appsRes?.items ?? [],
+        candsRes?.items ?? [],
+        reqsRes?.items ?? [],
+      );
+      setCandidates(next.candidates);
+      setJobs(next.jobs);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load pipeline';
       setError(msg);

@@ -20,6 +20,9 @@ import {
   gradeAssessment,
   fetchCandidates,
   fetchJobRequisitions,
+  peekAssessments,
+  peekCandidates,
+  peekJobRequisitions,
   adaptCandidateToFrontend,
   adaptRequisitionToJobOpening,
 } from '../api';
@@ -44,10 +47,29 @@ export function AssessmentsPage({
   initialJobs,
 }: AssessmentsPageProps = {}) {
   const toast = useToast();
-  const [assessments, setAssessments] = useState<AssessmentAssignment[]>(initialAssessments ?? []);
-  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
-  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialAssessments);
+  const cachedAssessments = useMemo(
+    () => (initialAssessments ? null : peekAssessments()),
+    [initialAssessments],
+  );
+  const cachedCands = useMemo(
+    () => (initialAssessments ? null : peekCandidates({ limit: 100 })),
+    [initialAssessments],
+  );
+  const cachedReqs = useMemo(
+    () => (initialAssessments ? null : peekJobRequisitions({ limit: 100 })),
+    [initialAssessments],
+  );
+
+  const [assessments, setAssessments] = useState<AssessmentAssignment[]>(
+    initialAssessments ?? cachedAssessments ?? [],
+  );
+  const [candidates, setCandidates] = useState<Candidate[]>(
+    initialCandidates ?? cachedCands?.items.map((c) => adaptCandidateToFrontend(c)) ?? [],
+  );
+  const [jobs, setJobs] = useState<JobOpening[]>(
+    initialJobs ?? cachedReqs?.items.map((r) => adaptRequisitionToJobOpening(r)) ?? [],
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(!initialAssessments && !cachedAssessments);
   const [error, setError] = useState<string | null>(null);
   const [tabFilter, setTabFilter] = useState<
     'all' | 'in_progress' | 'under_review' | 'passed' | 'failed'
@@ -62,7 +84,10 @@ export function AssessmentsPage({
   const [isAssignOpen, setIsAssignOpen] = useState(false);
 
   const loadAssessmentsData = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekAssessments());
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [asmtData, candsRes, reqsRes] = await Promise.all([

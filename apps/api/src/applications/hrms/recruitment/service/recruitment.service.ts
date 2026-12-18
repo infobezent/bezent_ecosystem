@@ -1,11 +1,16 @@
+import { and, eq, sql } from 'drizzle-orm';
+import { getDb } from '../../../../db/connection.js';
 import {
   RecruitmentRepository,
   recruitmentRepository,
 } from '../repository/recruitment.repository.js';
 import { AuditService, auditService } from '../../../../platform/audit/service/audit.service.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
+import { getMalwareScanner } from '../../../../platform/data/files/malwareScanner.js';
 import { isDuplicateKeyError, normalizeEmail, normalizePhone } from './candidateNormalization.js';
 import { resumeStorageService } from './resumeStorage.service.js';
+import { resumeParseWorkerService } from './resumeParseWorker.service.js';
+import { candidateRetentionService } from './candidateRetention.service.js';
 import { recruitmentExtendedService } from './recruitmentExtended.service.js';
 import {
   HiringNotificationService,
@@ -44,15 +49,17 @@ import type {
   ApplicationStatus,
   EnrichedJobRequisition,
 } from '../types/recruitment.types.js';
-import type {
-  JobRequisition,
-  JobPosting,
-  Candidate,
-  CandidateApplication,
-  RecruitmentStage,
-  RecruitmentActivity,
-  RecruitmentInterview,
-  RecruitmentSettingsRow,
+import {
+  candidates as candTable,
+  companyAiSettings,
+  type JobRequisition,
+  type JobPosting,
+  type Candidate,
+  type CandidateApplication,
+  type RecruitmentStage,
+  type RecruitmentActivity,
+  type RecruitmentInterview,
+  type RecruitmentSettingsRow,
 } from '../../../../db/schema.js';
 import {
   validateCreateJobRequisition,
@@ -198,67 +205,82 @@ export class RecruitmentService {
     );
     const currency = validated.currency ?? settings.defaultCurrency;
 
-    const id = generateSurrogateId('req');
-    const requisitionNumber = await this.repo.getNextRequisitionNumber(
-      tenantId,
-      companyId,
-      settings.requisitionCodePrefix,
-    );
-
-    return this.repo.transaction(async (tx) => {
-      const created = await this.repo.createRequisition(
-        {
-          id,
-          tenantId,
-          companyId,
-          requisitionNumber,
-          jobTitle: validated.jobTitle,
-          departmentId: validated.departmentId,
-          designationId: validated.designationId,
-          locationId: validated.locationId,
-          locationName: validated.locationName,
-          workplaceType: validated.workplaceType,
-          employmentType: validated.employmentType,
-          experienceLevel: validated.experienceLevel,
-          openings: validated.openings,
-          description: validated.description,
-          requirements: validated.requirements,
-          responsibilities: validated.responsibilities,
-          skills: validated.skills,
-          experienceMin: validated.experienceMin,
-          experienceMax: validated.experienceMax,
-          salaryMin: validated.salaryMin !== null ? String(validated.salaryMin) : null,
-          salaryMax: validated.salaryMax !== null ? String(validated.salaryMax) : null,
-          currency,
-          hiringManagerId: validated.hiringManagerId,
-          recruiterId: validated.recruiterId,
-          priority: validated.priority,
-          status: validated.status,
-          targetCloseDate: validated.targetCloseDate,
-        },
-        tx,
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const id = generateSurrogateId('req');
+      const baseNumber = await this.repo.getNextRequisitionNumber(
+        tenantId,
+        companyId,
+        settings.requisitionCodePrefix,
       );
+      const requisitionNumber =
+        attempt === 0
+          ? baseNumber
+          : baseNumber.replace(/(\d+)$/, (digits) =>
+              String(Number(digits) + attempt).padStart(digits.length, '0'),
+            );
 
-      await this.audit.logEvent(
-        {
-          actorUserId: actor?.userId ?? null,
-          actorEmail: actor?.email ?? null,
-          action: 'requisition_created',
-          targetType: 'job_requisition',
-          targetId: id,
-          tenantId,
-          companyId,
-          metadata: {
-            requisitionNumber,
-            jobTitle: validated.jobTitle,
-            status: validated.status,
-          },
-        },
-        tx,
-      );
+      try {
+        return await this.repo.transaction(async (tx) => {
+          const created = await this.repo.createRequisition(
+            {
+              id,
+              tenantId,
+              companyId,
+              requisitionNumber,
+              jobTitle: validated.jobTitle,
+              departmentId: validated.departmentId,
+              designationId: validated.designationId,
+              locationId: validated.locationId,
+              locationName: validated.locationName,
+              workplaceType: validated.workplaceType,
+              employmentType: validated.employmentType,
+              experienceLevel: validated.experienceLevel,
+              openings: validated.openings,
+              description: validated.description,
+              requirements: validated.requirements,
+              responsibilities: validated.responsibilities,
+              skills: validated.skills,
+              experienceMin: validated.experienceMin,
+              experienceMax: validated.experienceMax,
+              salaryMin: validated.salaryMin !== null ? String(validated.salaryMin) : null,
+              salaryMax: validated.salaryMax !== null ? String(validated.salaryMax) : null,
+              currency,
+              hiringManagerId: validated.hiringManagerId,
+              recruiterId: validated.recruiterId,
+              priority: validated.priority,
+              status: validated.status,
+              targetCloseDate: validated.targetCloseDate,
+            },
+            tx,
+          );
 
-      return created;
-    });
+          await this.audit.logEvent(
+            {
+              actorUserId: actor?.userId ?? null,
+              actorEmail: actor?.email ?? null,
+              action: 'requisition_created',
+              targetType: 'job_requisition',
+              targetId: id,
+              tenantId,
+              companyId,
+              metadata: {
+                requisitionNumber,
+                jobTitle: validated.jobTitle,
+                status: validated.status,
+              },
+            },
+            tx,
+          );
+
+          return created;
+        });
+      } catch (err) {
+        if (isDuplicateKeyError(err) && attempt < 3) continue;
+        throw err;
+      }
+    }
+
+    throw new ConflictError('Failed to allocate unique job requisition number');
   }
 
   async getRequisitionById(
@@ -270,9 +292,11 @@ export class RecruitmentService {
     if (!req) {
       throw new NotFoundError(`Job requisition with ID '${id}' not found`);
     }
+    const deptIds = req.departmentId ? [req.departmentId] : [];
+    const empIds = [req.hiringManagerId, req.recruiterId].filter((v): v is string => Boolean(v));
     const [deptMap, empMap] = await Promise.all([
-      this.repo.getDepartmentNameMap(tenantId, companyId),
-      this.repo.getEmployeeNameMap(tenantId, companyId),
+      this.repo.getDepartmentNameMap(tenantId, companyId, deptIds),
+      this.repo.getEmployeeNameMap(tenantId, companyId, empIds),
     ]);
     return this.enrichRequisition(req, deptMap, empMap);
   }
@@ -286,9 +310,19 @@ export class RecruitmentService {
     if (result.items.length === 0) {
       return { ...result, items: [] };
     }
+    const deptIds = [
+      ...new Set(result.items.map((r) => r.departmentId).filter((v): v is string => Boolean(v))),
+    ];
+    const empIds = [
+      ...new Set(
+        result.items
+          .flatMap((r) => [r.hiringManagerId, r.recruiterId])
+          .filter((v): v is string => Boolean(v)),
+      ),
+    ];
     const [deptMap, empMap] = await Promise.all([
-      this.repo.getDepartmentNameMap(tenantId, companyId),
-      this.repo.getEmployeeNameMap(tenantId, companyId),
+      this.repo.getDepartmentNameMap(tenantId, companyId, deptIds),
+      this.repo.getEmployeeNameMap(tenantId, companyId, empIds),
     ]);
     return {
       ...result,
@@ -763,63 +797,33 @@ export class RecruitmentService {
   }
 
   async getAtsHealth(tenantId: string, companyId: string) {
-    const { candidates: candTable, companyAiSettings } = await import('../../../../db/schema.js');
-    const { and, eq, sql } = await import('drizzle-orm');
-    const { getMalwareScanner } = await import('../../../../platform/data/files/malwareScanner.js');
-    const { resumeParseWorkerService } = await import('./resumeParseWorker.service.js');
-    const { candidateRetentionService } = await import('./candidateRetention.service.js');
-
-    const { getDb } = await import('../../../../db/connection.js');
     const db = getDb();
 
-    const scanRows = await db
-      .select({
-        scanStatus: candTable.scanStatus,
-        cnt: sql<number>`COUNT(*)`,
-      })
-      .from(candTable)
-      .where(and(eq(candTable.tenantId, tenantId), eq(candTable.companyId, companyId)))
-      .groupBy(candTable.scanStatus);
-
-    const parseRows = await db
-      .select({
-        parseStatus: candTable.parseStatus,
-        cnt: sql<number>`COUNT(*)`,
-      })
-      .from(candTable)
-      .where(and(eq(candTable.tenantId, tenantId), eq(candTable.companyId, companyId)))
-      .groupBy(candTable.parseStatus);
-
-    const [reviewRow] = await db
-      .select({ cnt: sql<number>`COUNT(*)` })
-      .from(candTable)
-      .where(
-        and(
-          eq(candTable.tenantId, tenantId),
-          eq(candTable.companyId, companyId),
-          eq(candTable.needsReview, true),
-        ),
-      );
-
-    const [aiRow] = await db
-      .select({
-        enabled: companyAiSettings.enabled,
-        strictLocalOnly: companyAiSettings.strictLocalOnly,
-        model: companyAiSettings.model,
-      })
-      .from(companyAiSettings)
-      .where(
-        and(eq(companyAiSettings.tenantId, tenantId), eq(companyAiSettings.companyId, companyId)),
-      )
-      .limit(1);
+    const [groupedRows, [aiRow]] = await Promise.all([
+      db
+        .select({
+          scanStatus: candTable.scanStatus,
+          parseStatus: candTable.parseStatus,
+          needsReview: candTable.needsReview,
+          cnt: sql<number>`COUNT(*)`,
+        })
+        .from(candTable)
+        .where(and(eq(candTable.tenantId, tenantId), eq(candTable.companyId, companyId)))
+        .groupBy(candTable.scanStatus, candTable.parseStatus, candTable.needsReview),
+      db
+        .select({
+          enabled: companyAiSettings.enabled,
+          strictLocalOnly: companyAiSettings.strictLocalOnly,
+          model: companyAiSettings.model,
+        })
+        .from(companyAiSettings)
+        .where(
+          and(eq(companyAiSettings.tenantId, tenantId), eq(companyAiSettings.companyId, companyId)),
+        )
+        .limit(1),
+    ]);
 
     const scanCounts = { pending: 0, clean: 0, infected: 0, scan_failed: 0 };
-    for (const r of scanRows) {
-      if (r.scanStatus in scanCounts) {
-        scanCounts[r.scanStatus as keyof typeof scanCounts] = Number(r.cnt ?? 0);
-      }
-    }
-
     const parseCounts = {
       pending: 0,
       processing: 0,
@@ -828,9 +832,18 @@ export class RecruitmentService {
       failed_no_text: 0,
       skipped: 0,
     };
-    for (const r of parseRows) {
+    let needsReviewCount = 0;
+
+    for (const r of groupedRows) {
+      const countVal = Number(r.cnt ?? 0);
+      if (r.scanStatus in scanCounts) {
+        scanCounts[r.scanStatus as keyof typeof scanCounts] += countVal;
+      }
       if (r.parseStatus in parseCounts) {
-        parseCounts[r.parseStatus as keyof typeof parseCounts] = Number(r.cnt ?? 0);
+        parseCounts[r.parseStatus as keyof typeof parseCounts] += countVal;
+      }
+      if (r.needsReview) {
+        needsReviewCount += countVal;
       }
     }
 
@@ -845,7 +858,7 @@ export class RecruitmentService {
       scannerEngine,
       scanCounts,
       parseCounts,
-      needsReviewCount: Number(reviewRow?.cnt ?? 0),
+      needsReviewCount,
       parseWorker: {
         activeCount: resumeParseWorkerService.getActiveParseCount(),
         maxConcurrency: 2,
@@ -1428,14 +1441,40 @@ export class RecruitmentService {
       return { ...result, items: [] };
     }
 
+    const includeDetails =
+      query.includeDetails !== false &&
+      String(query.includeDetails ?? 'true').toLowerCase() !== 'false';
+    if (!includeDetails) {
+      return {
+        ...result,
+        items: result.items.map((a) => ({
+          ...a,
+          candidate: null,
+          requisition: null,
+        })),
+      };
+    }
+
     const candidateIds = [...new Set(result.items.map((a) => a.candidateId))];
     const requisitionIds = [...new Set(result.items.map((a) => a.requisitionId))];
 
-    const [candidateRows, requisitionRows, deptMap, empMap] = await Promise.all([
+    const [candidateRows, requisitionRows] = await Promise.all([
       this.repo.getCandidatesByIds(tenantId, candidateIds),
       this.repo.getRequisitionsByIds(tenantId, companyId, requisitionIds),
-      this.repo.getDepartmentNameMap(tenantId, companyId),
-      this.repo.getEmployeeNameMap(tenantId, companyId),
+    ]);
+    const deptIds = [
+      ...new Set(requisitionRows.map((r) => r.departmentId).filter((v): v is string => Boolean(v))),
+    ];
+    const empIds = [
+      ...new Set(
+        requisitionRows
+          .flatMap((r) => [r.hiringManagerId, r.recruiterId])
+          .filter((v): v is string => Boolean(v)),
+      ),
+    ];
+    const [deptMap, empMap] = await Promise.all([
+      this.repo.getDepartmentNameMap(tenantId, companyId, deptIds),
+      this.repo.getEmployeeNameMap(tenantId, companyId, empIds),
     ]);
     const candidateMap = new Map(candidateRows.map((c) => [c.id, c]));
     const requisitionMap = new Map(requisitionRows.map((r) => [r.id, r]));

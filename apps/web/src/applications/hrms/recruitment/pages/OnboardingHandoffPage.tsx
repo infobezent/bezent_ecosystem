@@ -23,6 +23,7 @@ import { HandoffDetailDrawer } from '../components/HandoffDetailDrawer';
 import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchOnboardings,
+  peekOnboardings,
   confirmOnboarding,
   updateOnboarding,
   adaptOnboardingToHandoffItem,
@@ -37,8 +38,17 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
   const [searchParams] = useSearchParams();
   const toast = useToast();
 
-  const [handoffs, setHandoffs] = useState<OnboardingHandoffItem[]>(initialHandoffs ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialHandoffs);
+  const cachedHandoffs = useMemo(
+    () => (initialHandoffs ? null : peekOnboardings({ limit: 100 })),
+    [initialHandoffs],
+  );
+
+  const [handoffs, setHandoffs] = useState<OnboardingHandoffItem[]>(
+    initialHandoffs ??
+      cachedHandoffs?.items.map((item) => adaptOnboardingToHandoffItem(item)) ??
+      [],
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(!initialHandoffs && !cachedHandoffs);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -54,7 +64,10 @@ export function OnboardingHandoffPage({ initialHandoffs }: OnboardingHandoffPage
   const [isConvertOpen, setIsConvertOpen] = useState(false);
 
   const loadHandoffData = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekOnboardings({ limit: 100 }));
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const res = await fetchOnboardings({ limit: 100 });

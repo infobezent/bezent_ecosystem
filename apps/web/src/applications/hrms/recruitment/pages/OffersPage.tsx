@@ -25,6 +25,8 @@ import {
   declineOffer,
   initiateOnboarding,
   fetchCandidates,
+  peekOffers,
+  peekCandidates,
   adaptCandidateToFrontend,
 } from '../api';
 import type { Candidate } from '../types/candidate';
@@ -44,9 +46,17 @@ export interface OffersPageProps {
 export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps = {}) {
   const navigate = useNavigate();
   const toast = useToast();
-  const [offers, setOffers] = useState<JobOffer[]>(initialOffers ?? []);
-  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialOffers);
+  const cachedOffers = useMemo(() => (initialOffers ? null : peekOffers()), [initialOffers]);
+  const cachedCands = useMemo(
+    () => (initialOffers ? null : peekCandidates({ limit: 100 })),
+    [initialOffers],
+  );
+
+  const [offers, setOffers] = useState<JobOffer[]>(initialOffers ?? cachedOffers ?? []);
+  const [candidates, setCandidates] = useState<Candidate[]>(
+    initialCandidates ?? cachedCands?.items.map((c) => adaptCandidateToFrontend(c)) ?? [],
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(!initialOffers && !cachedOffers);
   const [error, setError] = useState<string | null>(null);
   const [tabFilter, setTabFilter] = useState<'all' | 'pending' | 'sent' | 'accepted' | 'declined'>(
     'all',
@@ -61,7 +71,10 @@ export function OffersPage({ initialOffers, initialCandidates }: OffersPageProps
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   const loadOffersData = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekOffers());
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [offersData, candsRes] = await Promise.all([

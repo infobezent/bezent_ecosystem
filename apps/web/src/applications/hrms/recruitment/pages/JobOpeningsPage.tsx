@@ -31,6 +31,8 @@ import { RecruitmentSectionTabs } from '../components/RecruitmentSectionTabs';
 import {
   fetchJobRequisitions,
   fetchApplications,
+  peekJobRequisitions,
+  peekApplications,
   createJobRequisition,
   updateJobRequisition,
   closeJobRequisition,
@@ -42,8 +44,32 @@ import {
   adaptBackendStatusToJobStatus,
   adaptRequisitionToJobOpening,
   adaptFrontendToCreateJobDto,
+  type BackendApplication,
+  type BackendJobRequisition,
 } from '../api';
 import type { CreateJobInput } from '../types/jobOpening';
+
+function buildJobOpeningsList(
+  reqItems: BackendJobRequisition[],
+  appItems: BackendApplication[],
+): JobOpening[] {
+  const appCounts: Record<string, { total: number; pipeline: Record<string, number> }> = {};
+  for (const app of appItems) {
+    const reqId = app.requisitionId;
+    const entry = appCounts[reqId] ?? { total: 0, pipeline: {} };
+    entry.total += 1;
+    const stage = app.stage || 'applied';
+    entry.pipeline[stage] = (entry.pipeline[stage] || 0) + 1;
+    appCounts[reqId] = entry;
+  }
+
+  return reqItems.map((req) =>
+    adaptRequisitionToJobOpening(req, {
+      totalApplicants: appCounts[req.id]?.total ?? 0,
+      pipeline: appCounts[req.id]?.pipeline,
+    }),
+  );
+}
 
 export interface JobOpeningsPageProps {
   initialJobs?: JobOpening[];
@@ -53,9 +79,22 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   const navigate = useNavigate();
   const toast = useToast();
 
+  const cachedReqs = useMemo(
+    () => (initialJobs ? null : peekJobRequisitions({ limit: 100 })),
+    [initialJobs],
+  );
+  const cachedApps = useMemo(
+    () => (initialJobs ? null : peekApplications({ limit: 1000, includeDetails: false })),
+    [initialJobs],
+  );
+
   // State
-  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialJobs);
+  const [jobs, setJobs] = useState<JobOpening[]>(
+    () =>
+      initialJobs ??
+      (cachedReqs ? buildJobOpeningsList(cachedReqs.items, cachedApps?.items ?? []) : []),
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(!initialJobs && !cachedReqs);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<JobStatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,34 +109,18 @@ export function JobOpeningsPage({ initialJobs }: JobOpeningsPageProps = {}) {
   const [isActionPending, setIsActionPending] = useState(false);
 
   const loadJobOpenings = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekJobRequisitions({ limit: 100 }));
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [reqsResponse, appsResponse] = await Promise.all([
         fetchJobRequisitions({ limit: 100 }),
-        fetchApplications({ limit: 1000 }).catch(() => ({ items: [] })),
+        fetchApplications({ limit: 1000, includeDetails: false }).catch(() => ({ items: [] })),
       ]);
 
-      const appCounts: Record<string, { total: number; pipeline: Record<string, number> }> = {};
-      const appItems = appsResponse?.items ?? [];
-      for (const app of appItems) {
-        const reqId = app.requisitionId;
-        const entry = appCounts[reqId] ?? { total: 0, pipeline: {} };
-        entry.total += 1;
-        const stage = app.stage || 'applied';
-        entry.pipeline[stage] = (entry.pipeline[stage] || 0) + 1;
-        appCounts[reqId] = entry;
-      }
-
-      const reqItems = reqsResponse?.items ?? [];
-      const adaptedJobs = reqItems.map((req) =>
-        adaptRequisitionToJobOpening(req, {
-          totalApplicants: appCounts[req.id]?.total ?? 0,
-          pipeline: appCounts[req.id]?.pipeline,
-        }),
-      );
-
-      setJobs(adaptedJobs);
+      setJobs(buildJobOpeningsList(reqsResponse?.items ?? [], appsResponse?.items ?? []));
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load job openings';
       setError(msg);

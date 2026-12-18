@@ -1,5 +1,11 @@
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
+import {
+  cachedRecruitmentFetch,
+  getRecruitmentCacheKey,
+  invalidateRecruitmentCache,
+  peekRecruitmentCache,
+} from './recruitmentCache';
 import type { JobOffer, OfferApprovalStep, OfferStatus, SalaryBreakdown } from '../types/offer';
 import type {
   AssessmentAssignment,
@@ -106,21 +112,35 @@ function adaptOffer(b: BackendOffer): JobOffer {
   };
 }
 
+function buildOffersQs(params?: { status?: string; department?: string; search?: string }): string {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.department) qs.set('department', params.department);
+  if (params?.search) qs.set('search', params.search);
+  return qs.toString();
+}
+
+export function peekOffers(params?: {
+  status?: string;
+  department?: string;
+  search?: string;
+}): JobOffer[] | null {
+  return peekRecruitmentCache<JobOffer[]>(getRecruitmentCacheKey('offers', buildOffersQs(params)));
+}
+
 export async function fetchOffers(params?: {
   status?: string;
   department?: string;
   search?: string;
 }): Promise<JobOffer[]> {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.set('status', params.status);
-  if (params?.department) qs.set('department', params.department);
-  if (params?.search) qs.set('search', params.search);
-  const query = qs.toString();
-  const res = await authorizedFetch(
-    `${appConfig.apiBaseUrl}/hrms/recruitment/offers${query ? `?${query}` : ''}`,
-  );
-  const data = await handleResponse<BackendOffer[]>(res, 'Failed to fetch offers');
-  return data.map(adaptOffer);
+  const query = buildOffersQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('offers', query), async () => {
+    const res = await authorizedFetch(
+      `${appConfig.apiBaseUrl}/hrms/recruitment/offers${query ? `?${query}` : ''}`,
+    );
+    const data = await handleResponse<BackendOffer[]>(res, 'Failed to fetch offers');
+    return data.map(adaptOffer);
+  });
 }
 
 export async function createOffer(payload: {
@@ -152,6 +172,7 @@ export async function createOffer(payload: {
     }),
   });
   const data = await handleResponse<BackendOffer>(res, 'Failed to create offer');
+  invalidateRecruitmentCache();
   return adaptOffer(data);
 }
 
@@ -169,6 +190,7 @@ export async function approveOffer(
     },
   );
   const data = await handleResponse<BackendOffer>(res, 'Failed to review offer');
+  invalidateRecruitmentCache();
   return adaptOffer(data);
 }
 
@@ -179,6 +201,7 @@ export async function submitOfferForApproval(offerId: string): Promise<JobOffer>
     { method: 'POST' },
   );
   const data = await handleResponse<BackendOffer>(res, 'Failed to resubmit offer');
+  invalidateRecruitmentCache();
   return adaptOffer(data);
 }
 
@@ -188,6 +211,7 @@ export async function sendOffer(offerId: string): Promise<JobOffer> {
     { method: 'POST' },
   );
   const data = await handleResponse<BackendOffer>(res, 'Failed to send offer');
+  invalidateRecruitmentCache();
   return adaptOffer(data);
 }
 
@@ -197,6 +221,7 @@ export async function acceptOffer(offerId: string): Promise<JobOffer> {
     { method: 'POST' },
   );
   const data = await handleResponse<BackendOffer>(res, 'Failed to accept offer');
+  invalidateRecruitmentCache();
   return adaptOffer(data);
 }
 
@@ -210,6 +235,7 @@ export async function declineOffer(offerId: string, reason?: string): Promise<Jo
     },
   );
   const data = await handleResponse<BackendOffer>(res, 'Failed to decline offer');
+  invalidateRecruitmentCache();
   return adaptOffer(data);
 }
 
@@ -277,23 +303,45 @@ function adaptAssessment(b: BackendAssessment): AssessmentAssignment {
   };
 }
 
+function buildAssessmentsQs(params?: {
+  status?: string;
+  type?: string;
+  jobRequisitionId?: string;
+  search?: string;
+}): string {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.type) qs.set('type', params.type);
+  if (params?.jobRequisitionId) qs.set('jobRequisitionId', params.jobRequisitionId);
+  if (params?.search) qs.set('search', params.search);
+  return qs.toString();
+}
+
+export function peekAssessments(params?: {
+  status?: string;
+  type?: string;
+  jobRequisitionId?: string;
+  search?: string;
+}): AssessmentAssignment[] | null {
+  return peekRecruitmentCache<AssessmentAssignment[]>(
+    getRecruitmentCacheKey('assessments', buildAssessmentsQs(params)),
+  );
+}
+
 export async function fetchAssessments(params?: {
   status?: string;
   type?: string;
   jobRequisitionId?: string;
   search?: string;
 }): Promise<AssessmentAssignment[]> {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.set('status', params.status);
-  if (params?.type) qs.set('type', params.type);
-  if (params?.jobRequisitionId) qs.set('jobRequisitionId', params.jobRequisitionId);
-  if (params?.search) qs.set('search', params.search);
-  const query = qs.toString();
-  const res = await authorizedFetch(
-    `${appConfig.apiBaseUrl}/hrms/recruitment/assessments${query ? `?${query}` : ''}`,
-  );
-  const data = await handleResponse<BackendAssessment[]>(res, 'Failed to fetch assessments');
-  return data.map(adaptAssessment);
+  const query = buildAssessmentsQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('assessments', query), async () => {
+    const res = await authorizedFetch(
+      `${appConfig.apiBaseUrl}/hrms/recruitment/assessments${query ? `?${query}` : ''}`,
+    );
+    const data = await handleResponse<BackendAssessment[]>(res, 'Failed to fetch assessments');
+    return data.map(adaptAssessment);
+  });
 }
 
 export async function assignAssessment(payload: {
@@ -316,6 +364,7 @@ export async function assignAssessment(payload: {
     body: JSON.stringify(payload),
   });
   const data = await handleResponse<BackendAssessment>(res, 'Failed to assign assessment');
+  invalidateRecruitmentCache();
   return adaptAssessment(data);
 }
 
@@ -337,6 +386,7 @@ export async function gradeAssessment(
     },
   );
   const data = await handleResponse<BackendAssessment>(res, 'Failed to grade assessment');
+  invalidateRecruitmentCache();
   return adaptAssessment(data);
 }
 
@@ -406,23 +456,45 @@ function adaptTalent(b: BackendTalentProfile): TalentProfile {
   };
 }
 
+function buildTalentPoolQs(params?: {
+  status?: string;
+  source?: string;
+  skill?: string;
+  search?: string;
+}): string {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.source) qs.set('source', params.source);
+  if (params?.skill) qs.set('skill', params.skill);
+  if (params?.search) qs.set('search', params.search);
+  return qs.toString();
+}
+
+export function peekTalentPool(params?: {
+  status?: string;
+  source?: string;
+  skill?: string;
+  search?: string;
+}): TalentProfile[] | null {
+  return peekRecruitmentCache<TalentProfile[]>(
+    getRecruitmentCacheKey('talent-pool', buildTalentPoolQs(params)),
+  );
+}
+
 export async function fetchTalentPool(params?: {
   status?: string;
   source?: string;
   skill?: string;
   search?: string;
 }): Promise<TalentProfile[]> {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.set('status', params.status);
-  if (params?.source) qs.set('source', params.source);
-  if (params?.skill) qs.set('skill', params.skill);
-  if (params?.search) qs.set('search', params.search);
-  const query = qs.toString();
-  const res = await authorizedFetch(
-    `${appConfig.apiBaseUrl}/hrms/recruitment/talent-pool${query ? `?${query}` : ''}`,
-  );
-  const data = await handleResponse<BackendTalentProfile[]>(res, 'Failed to fetch talent pool');
-  return data.map(adaptTalent);
+  const query = buildTalentPoolQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('talent-pool', query), async () => {
+    const res = await authorizedFetch(
+      `${appConfig.apiBaseUrl}/hrms/recruitment/talent-pool${query ? `?${query}` : ''}`,
+    );
+    const data = await handleResponse<BackendTalentProfile[]>(res, 'Failed to fetch talent pool');
+    return data.map(adaptTalent);
+  });
 }
 
 export async function reEngageTalentProfile(input: ReEngageInput): Promise<TalentProfile> {
@@ -440,6 +512,7 @@ export async function reEngageTalentProfile(input: ReEngageInput): Promise<Talen
     },
   );
   const data = await handleResponse<BackendTalentProfile>(res, 'Failed to re-engage talent');
+  invalidateRecruitmentCache();
   return adaptTalent(data);
 }
 
@@ -456,6 +529,7 @@ export async function addTalentTouchpoint(
     },
   );
   const data = await handleResponse<BackendTalentProfile>(res, 'Failed to log touchpoint');
+  invalidateRecruitmentCache();
   return adaptTalent(data);
 }
 
@@ -536,20 +610,36 @@ export interface HiringOverviewData {
   requisitionCount: number;
 }
 
+function buildOverviewQs(params?: { departmentId?: string; from?: string; to?: string }): string {
+  const qs = new URLSearchParams();
+  if (params?.departmentId) qs.set('departmentId', params.departmentId);
+  if (params?.from) qs.set('from', params.from);
+  if (params?.to) qs.set('to', params.to);
+  return qs.toString();
+}
+
+export function peekHiringOverview(params?: {
+  departmentId?: string;
+  from?: string;
+  to?: string;
+}): HiringOverviewData | null {
+  return peekRecruitmentCache<HiringOverviewData>(
+    getRecruitmentCacheKey('overview', buildOverviewQs(params)),
+  );
+}
+
 export async function fetchHiringOverview(params?: {
   departmentId?: string;
   from?: string;
   to?: string;
 }): Promise<HiringOverviewData> {
-  const qs = new URLSearchParams();
-  if (params?.departmentId) qs.set('departmentId', params.departmentId);
-  if (params?.from) qs.set('from', params.from);
-  if (params?.to) qs.set('to', params.to);
-  const query = qs.toString();
-  const res = await authorizedFetch(
-    `${appConfig.apiBaseUrl}/hrms/recruitment/overview${query ? `?${query}` : ''}`,
-  );
-  return handleResponse<HiringOverviewData>(res, 'Failed to fetch hiring overview');
+  const query = buildOverviewQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('overview', query), async () => {
+    const res = await authorizedFetch(
+      `${appConfig.apiBaseUrl}/hrms/recruitment/overview${query ? `?${query}` : ''}`,
+    );
+    return handleResponse<HiringOverviewData>(res, 'Failed to fetch hiring overview');
+  });
 }
 
 export interface HiringReportsData {
@@ -591,9 +681,15 @@ export interface HiringReportsData {
   }>;
 }
 
+export function peekHiringReports(): HiringReportsData | null {
+  return peekRecruitmentCache<HiringReportsData>(getRecruitmentCacheKey('reports'));
+}
+
 export async function fetchHiringReports(): Promise<HiringReportsData> {
-  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/reports`);
-  return handleResponse<HiringReportsData>(res, 'Failed to fetch hiring reports');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('reports'), async () => {
+    const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/reports`);
+    return handleResponse<HiringReportsData>(res, 'Failed to fetch hiring reports');
+  });
 }
 
 // ============================================================================
@@ -650,9 +746,21 @@ export interface RecruitmentStageConfig {
 
 export type StageBadgeVariant = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
 
-export async function fetchRecruitmentSettings(): Promise<RecruitmentSettings> {
-  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/settings`);
-  return handleResponse<RecruitmentSettings>(res, 'Failed to fetch hiring settings');
+export function peekRecruitmentSettings(): RecruitmentSettings | null {
+  return peekRecruitmentCache<RecruitmentSettings>(getRecruitmentCacheKey('settings'));
+}
+
+export async function fetchRecruitmentSettings(options?: {
+  force?: boolean;
+}): Promise<RecruitmentSettings> {
+  return cachedRecruitmentFetch(
+    getRecruitmentCacheKey('settings'),
+    async () => {
+      const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/settings`);
+      return handleResponse<RecruitmentSettings>(res, 'Failed to fetch hiring settings');
+    },
+    { force: options?.force },
+  );
 }
 
 export async function updateRecruitmentSettings(
@@ -663,12 +771,26 @@ export async function updateRecruitmentSettings(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return handleResponse<RecruitmentSettings>(res, 'Failed to save hiring settings');
+  const data = await handleResponse<RecruitmentSettings>(res, 'Failed to save hiring settings');
+  invalidateRecruitmentCache();
+  return data;
 }
 
-export async function fetchHiringStageConfigs(): Promise<RecruitmentStageConfig[]> {
-  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/stages`);
-  return handleResponse<RecruitmentStageConfig[]>(res, 'Failed to fetch pipeline stages');
+export function peekHiringStageConfigs(): RecruitmentStageConfig[] | null {
+  return peekRecruitmentCache<RecruitmentStageConfig[]>(getRecruitmentCacheKey('stages-config'));
+}
+
+export async function fetchHiringStageConfigs(options?: {
+  force?: boolean;
+}): Promise<RecruitmentStageConfig[]> {
+  return cachedRecruitmentFetch(
+    getRecruitmentCacheKey('stages-config'),
+    async () => {
+      const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/recruitment/stages`);
+      return handleResponse<RecruitmentStageConfig[]>(res, 'Failed to fetch pipeline stages');
+    },
+    { force: options?.force },
+  );
 }
 
 export async function updateRecruitmentStage(
@@ -680,5 +802,10 @@ export async function updateRecruitmentStage(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return handleResponse<RecruitmentStageConfig[]>(res, 'Failed to update pipeline stage');
+  const data = await handleResponse<RecruitmentStageConfig[]>(
+    res,
+    'Failed to update pipeline stage',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }
