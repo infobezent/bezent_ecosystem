@@ -1,4 +1,5 @@
 import { formatBalance } from '../../leave/components/leaveDisplay';
+import { TeamClashNote } from '../../leave/components/TeamClashNote';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -326,7 +327,10 @@ export function EssLeavePage({
                         <Badge variant="warning">Cancellation request</Badge>
                       )}
                     </TableCell>
-                    <TableCell>{formatRangeLabel(item.startDate, item.endDate)}</TableCell>
+                    <TableCell>
+                      {formatRangeLabel(item.startDate, item.endDate)}
+                      <TeamClashNote members={item.teamOnLeave} />
+                    </TableCell>
                     <TableCell>{item.totalDays} day(s)</TableCell>
                     <TableCell>{item.reason}</TableCell>
                     <TableCell align="right">

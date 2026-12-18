@@ -1,4 +1,18 @@
-import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { getDb } from '../../../../db/connection.js';
 import { insertNotifications, type LeaveNotification } from './leave.repository.js';
@@ -15,6 +29,11 @@ import {
   type LeaveRequestApprovalRecord,
   type NewLeaveApprovalWorkflowRecord,
 } from '../../../../db/schema.js';
+import {
+  findTeamClashes,
+  type TeamLeaveCandidate,
+  type TeamMemberOnLeave,
+} from '../rules/leaveTeamClash.js';
 
 export interface ApprovalQueueItem {
   approvalId: string;
@@ -38,6 +57,8 @@ export interface ApprovalQueueItem {
   reason: string;
   requestStatus: string;
   submittedAt: Date;
+  /** Teammates also off during these dates. */
+  teamOnLeave: TeamMemberOnLeave[];
 }
 
 export class LeaveApprovalsRepository {
@@ -359,6 +380,8 @@ export class LeaveApprovalsRepository {
         firstName: applicant.firstName,
         lastName: applicant.lastName,
         employeeNumber: applicant.employeeNumber,
+        reportingManagerId: applicant.reportingManagerId,
+        departmentId: applicant.departmentId,
         leaveTypeName: leaveTypes.name,
         leaveTypeCode: leaveTypes.code,
         colorToken: leaveTypes.colorToken,
@@ -379,10 +402,52 @@ export class LeaveApprovalsRepository {
       .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveRequests.leaveTypeId))
       .where(and(...conditions))
       .orderBy(asc(leaveRequestApprovals.slaDueAt), asc(employeeLeaveRequests.createdAt));
-    return rows.map(({ firstName, lastName, totalDays, ...r }) => ({
+    if (rows.length === 0) return [];
+    const from = rows.map((r) => r.startDate).reduce((a, b) => (a < b ? a : b));
+    const to = rows.map((r) => r.endDate).reduce((a, b) => (a > b ? a : b));
+    const candidates = await this.listLeaveBetween(tenantId, companyId, from, to);
+    return rows.map(
+      ({ firstName, lastName, totalDays, reportingManagerId, departmentId, ...r }) => ({
+        ...r,
+        employeeName: `${firstName} ${lastName ?? ''}`.trim(),
+        totalDays: Number(totalDays),
+        teamOnLeave: findTeamClashes({ ...r, reportingManagerId, departmentId }, candidates),
+      }),
+    );
+  }
+
+  /** Every live leave request in the company touching the date range. */
+  private async listLeaveBetween(
+    tenantId: string,
+    companyId: string,
+    from: string,
+    to: string,
+  ): Promise<TeamLeaveCandidate[]> {
+    const rows = await getDb()
+      .select({
+        employeeId: employeeLeaveRequests.employeeId,
+        firstName: employees.firstName,
+        lastName: employees.lastName,
+        reportingManagerId: employees.reportingManagerId,
+        departmentId: employees.departmentId,
+        startDate: employeeLeaveRequests.startDate,
+        endDate: employeeLeaveRequests.endDate,
+        status: employeeLeaveRequests.status,
+      })
+      .from(employeeLeaveRequests)
+      .innerJoin(employees, eq(employees.id, employeeLeaveRequests.employeeId))
+      .where(
+        and(
+          eq(employeeLeaveRequests.tenantId, tenantId),
+          eq(employeeLeaveRequests.companyId, companyId),
+          inArray(employeeLeaveRequests.status, ['pending', 'approved', 'cancellation_pending']),
+          lte(employeeLeaveRequests.startDate, to),
+          gte(employeeLeaveRequests.endDate, from),
+        ),
+      );
+    return rows.map(({ firstName, lastName, ...r }) => ({
       ...r,
       employeeName: `${firstName} ${lastName ?? ''}`.trim(),
-      totalDays: Number(totalDays),
     }));
   }
 
