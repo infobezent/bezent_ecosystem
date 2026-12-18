@@ -246,13 +246,22 @@ export class RecruitmentRepository {
     prefix = 'REQ-',
     executor: DbExecutor = getDb(),
   ): Promise<string> {
-    const [row] = await executor
-      .select({ count: count() })
+    const rows = await executor
+      .select({ requisitionNumber: jobRequisitions.requisitionNumber })
       .from(jobRequisitions)
       .where(and(eq(jobRequisitions.tenantId, tenantId), eq(jobRequisitions.companyId, companyId)));
-    const nextSeq = (row?.count ?? 0) + 1;
     const year = new Date().getFullYear();
-    return `${prefix}${year}-${String(nextSeq).padStart(4, '0')}`;
+    const stem = `${prefix}${year}-`;
+    let maxSeq = rows.length;
+    for (const row of rows) {
+      if (row.requisitionNumber.startsWith(stem)) {
+        const suffix = Number.parseInt(row.requisitionNumber.slice(stem.length), 10);
+        if (Number.isFinite(suffix) && suffix > maxSeq) {
+          maxSeq = suffix;
+        }
+      }
+    }
+    return `${stem}${String(maxSeq + 1).padStart(4, '0')}`;
   }
 
   async createRequisition(
@@ -342,20 +351,18 @@ export class RecruitmentRepository {
 
     const whereClause = and(...conditions);
 
-    const [totalRow] = await executor
-      .select({ total: count() })
-      .from(jobRequisitions)
-      .where(whereClause);
+    const [[totalRow], items] = await Promise.all([
+      executor.select({ total: count() }).from(jobRequisitions).where(whereClause),
+      executor
+        .select()
+        .from(jobRequisitions)
+        .where(whereClause)
+        .orderBy(desc(jobRequisitions.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
     const total = totalRow?.total ?? 0;
-
-    const items = await executor
-      .select()
-      .from(jobRequisitions)
-      .where(whereClause)
-      .orderBy(desc(jobRequisitions.createdAt))
-      .limit(limit)
-      .offset(offset);
 
     return {
       items,
@@ -660,20 +667,18 @@ export class RecruitmentRepository {
 
     const whereClause = and(...conditions);
 
-    const [totalRow] = await executor
-      .select({ total: count() })
-      .from(candidates)
-      .where(whereClause);
+    const [[totalRow], items] = await Promise.all([
+      executor.select({ total: count() }).from(candidates).where(whereClause),
+      executor
+        .select()
+        .from(candidates)
+        .where(whereClause)
+        .orderBy(desc(candidates.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
     const total = totalRow?.total ?? 0;
-
-    const items = await executor
-      .select()
-      .from(candidates)
-      .where(whereClause)
-      .orderBy(desc(candidates.createdAt))
-      .limit(limit)
-      .offset(offset);
 
     return {
       items,
@@ -912,20 +917,18 @@ export class RecruitmentRepository {
 
     const whereClause = and(...conditions);
 
-    const [totalRow] = await executor
-      .select({ total: count() })
-      .from(candidateApplications)
-      .where(whereClause);
+    const [[totalRow], items] = await Promise.all([
+      executor.select({ total: count() }).from(candidateApplications).where(whereClause),
+      executor
+        .select()
+        .from(candidateApplications)
+        .where(whereClause)
+        .orderBy(desc(candidateApplications.appliedAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
     const total = totalRow?.total ?? 0;
-
-    const items = await executor
-      .select()
-      .from(candidateApplications)
-      .where(whereClause)
-      .orderBy(desc(candidateApplications.appliedAt))
-      .limit(limit)
-      .offset(offset);
 
     return {
       items,
@@ -1301,29 +1304,42 @@ export class RecruitmentRepository {
 
     const whereClause = and(...conditions);
 
-    const [totalRow] = await executor
-      .select({ total: count() })
-      .from(recruitmentInterviews)
-      .where(whereClause);
+    const [[totalRow], items] = await Promise.all([
+      executor.select({ total: count() }).from(recruitmentInterviews).where(whereClause),
+      executor
+        .select()
+        .from(recruitmentInterviews)
+        .where(whereClause)
+        .orderBy(desc(recruitmentInterviews.scheduledDate), desc(recruitmentInterviews.startTime))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
     const total = totalRow?.total ?? 0;
 
-    const items = await executor
-      .select()
-      .from(recruitmentInterviews)
-      .where(whereClause)
-      .orderBy(desc(recruitmentInterviews.scheduledDate), desc(recruitmentInterviews.startTime))
-      .limit(limit)
-      .offset(offset);
-
-    // Fetch panels for these interviews
-    const results: RecruitmentInterviewWithPanel[] = [];
-    for (const item of items) {
-      const panel = await executor
+    // Fetch panels for these interviews in a single batched query (eliminates N+1)
+    let results: RecruitmentInterviewWithPanel[] = [];
+    if (items.length > 0) {
+      const interviewIds = items.map((item) => item.id);
+      const allPanels = await executor
         .select()
         .from(recruitmentInterviewInterviewers)
-        .where(eq(recruitmentInterviewInterviewers.interviewId, item.id));
-      results.push({ ...item, panel });
+        .where(inArray(recruitmentInterviewInterviewers.interviewId, interviewIds));
+
+      const panelsByInterview = new Map<string, RecruitmentInterviewInterviewer[]>();
+      for (const panelMember of allPanels) {
+        const list = panelsByInterview.get(panelMember.interviewId);
+        if (list) {
+          list.push(panelMember);
+        } else {
+          panelsByInterview.set(panelMember.interviewId, [panelMember]);
+        }
+      }
+
+      results = items.map((item) => ({
+        ...item,
+        panel: panelsByInterview.get(item.id) ?? [],
+      }));
     }
 
     return {
@@ -1472,20 +1488,18 @@ export class RecruitmentRepository {
 
     const whereClause = and(...conditions);
 
-    const [totalRow] = await executor
-      .select({ total: count() })
-      .from(recruitmentOnboardings)
-      .where(whereClause);
+    const [[totalRow], items] = await Promise.all([
+      executor.select({ total: count() }).from(recruitmentOnboardings).where(whereClause),
+      executor
+        .select()
+        .from(recruitmentOnboardings)
+        .where(whereClause)
+        .orderBy(desc(recruitmentOnboardings.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
     const total = totalRow?.total ?? 0;
-
-    const items = await executor
-      .select()
-      .from(recruitmentOnboardings)
-      .where(whereClause)
-      .orderBy(desc(recruitmentOnboardings.createdAt))
-      .limit(limit)
-      .offset(offset);
 
     return {
       items,
@@ -1565,24 +1579,42 @@ export class RecruitmentRepository {
   async getDepartmentNameMap(
     tenantId: string,
     companyId: string,
+    ids?: string[],
     executor: DbExecutor = getDb(),
   ): Promise<Map<string, string>> {
+    if (ids && ids.length === 0) return new Map();
+    const conditions: SQL[] = [
+      eq(departments.tenantId, tenantId),
+      eq(departments.companyId, companyId),
+    ];
+    if (ids && ids.length > 0) {
+      conditions.push(inArray(departments.id, ids));
+    }
     const rows = await executor
       .select({ id: departments.id, name: departments.name })
       .from(departments)
-      .where(and(eq(departments.tenantId, tenantId), eq(departments.companyId, companyId)));
+      .where(and(...conditions));
     return new Map(rows.map((r) => [r.id, r.name]));
   }
 
   async getEmployeeNameMap(
     tenantId: string,
     companyId: string,
+    ids?: string[],
     executor: DbExecutor = getDb(),
   ): Promise<Map<string, string>> {
+    if (ids && ids.length === 0) return new Map();
+    const conditions: SQL[] = [
+      eq(employees.tenantId, tenantId),
+      eq(employees.companyId, companyId),
+    ];
+    if (ids && ids.length > 0) {
+      conditions.push(inArray(employees.id, ids));
+    }
     const rows = await executor
       .select({ id: employees.id, firstName: employees.firstName, lastName: employees.lastName })
       .from(employees)
-      .where(and(eq(employees.tenantId, tenantId), eq(employees.companyId, companyId)));
+      .where(and(...conditions));
     return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
   }
 

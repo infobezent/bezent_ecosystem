@@ -393,7 +393,7 @@ export interface UpdateRecruitmentSettingsInput {
   defaultCurrency?: string;
   publicCareersEnabled?: boolean;
   publicDailyApplicationCap?: number;
-  companySlug?: string;
+  companySlug?: string | null;
   stageInactivityDays?: number;
   requireScorecardBeforeMove?: boolean;
   requireRejectionReason?: boolean;
@@ -449,17 +449,51 @@ export function validateUpdateRecruitmentSettings(body: unknown): UpdateRecruitm
   if (mode !== undefined && mode !== 'video' && mode !== 'in_person' && mode !== 'phone') {
     throw new ValidationError("defaultInterviewMode must be 'video', 'in_person', or 'phone'.");
   }
+  if (typeof r.requisitionCodePrefix === 'string' && r.requisitionCodePrefix.trim() === '') {
+    throw new ValidationError('requisitionCodePrefix cannot be empty.');
+  }
   const reqPrefix = optionalString(r.requisitionCodePrefix);
   if (reqPrefix !== undefined && reqPrefix.length > 16) {
     throw new ValidationError('requisitionCodePrefix must be at most 16 characters.');
+  }
+  if (typeof r.offerCodePrefix === 'string' && r.offerCodePrefix.trim() === '') {
+    throw new ValidationError('offerCodePrefix cannot be empty.');
   }
   const offerPrefix = optionalString(r.offerCodePrefix);
   if (offerPrefix !== undefined && offerPrefix.length > 16) {
     throw new ValidationError('offerCodePrefix must be at most 16 characters.');
   }
+  if (typeof r.defaultCurrency === 'string' && r.defaultCurrency.trim() === '') {
+    throw new ValidationError('defaultCurrency cannot be empty.');
+  }
   const currency = optionalString(r.defaultCurrency);
   if (currency !== undefined && currency.length > 8) {
     throw new ValidationError('defaultCurrency must be at most 8 characters.');
+  }
+
+  let normalizedSlug: string | null | undefined = undefined;
+  if (r.companySlug !== undefined) {
+    if (
+      r.companySlug === null ||
+      (typeof r.companySlug === 'string' && r.companySlug.trim() === '')
+    ) {
+      normalizedSlug = null;
+    } else if (typeof r.companySlug === 'string') {
+      const cleaned = r.companySlug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 100);
+      if (!cleaned) {
+        throw new ValidationError(
+          'Public Careers URL Slug must contain at least one letter or number.',
+        );
+      }
+      normalizedSlug = cleaned;
+    } else {
+      throw new ValidationError('companySlug must be a string or null.');
+    }
   }
 
   return {
@@ -474,15 +508,7 @@ export function validateUpdateRecruitmentSettings(body: unknown): UpdateRecruitm
       1,
       5000,
     ),
-    companySlug:
-      typeof r.companySlug === 'string' && r.companySlug.trim()
-        ? r.companySlug
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9-]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-            .slice(0, 100)
-        : undefined,
+    companySlug: normalizedSlug,
     stageInactivityDays: optionalIntRange(r.stageInactivityDays, 'stageInactivityDays', 1, 180),
     requireScorecardBeforeMove: optionalBool(
       r.requireScorecardBeforeMove,

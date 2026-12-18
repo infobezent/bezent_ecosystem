@@ -19,6 +19,8 @@ import {
   reEngageTalentProfile,
   addTalentTouchpoint,
   fetchJobRequisitions,
+  peekTalentPool,
+  peekJobRequisitions,
   adaptRequisitionToJobOpening,
 } from '../api';
 import type { JobOpening } from '../types/jobOpening';
@@ -36,9 +38,17 @@ export interface TalentPoolPageProps {
 
 export function TalentPoolPage({ initialTalent, initialJobs }: TalentPoolPageProps = {}) {
   const toast = useToast();
-  const [talent, setTalent] = useState<TalentProfile[]>(initialTalent ?? []);
-  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialTalent);
+  const cachedTalent = useMemo(() => (initialTalent ? null : peekTalentPool()), [initialTalent]);
+  const cachedReqs = useMemo(
+    () => (initialTalent ? null : peekJobRequisitions({ limit: 100 })),
+    [initialTalent],
+  );
+
+  const [talent, setTalent] = useState<TalentProfile[]>(initialTalent ?? cachedTalent ?? []);
+  const [jobs, setJobs] = useState<JobOpening[]>(
+    initialJobs ?? cachedReqs?.items.map((r) => adaptRequisitionToJobOpening(r)) ?? [],
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(!initialTalent && !cachedTalent);
   const [error, setError] = useState<string | null>(null);
   const [tabFilter, setTabFilter] = useState<
     'all' | 'silver_medalists' | 'available' | 'consent_due'
@@ -52,7 +62,10 @@ export function TalentPoolPage({ initialTalent, initialJobs }: TalentPoolPagePro
   const [isReEngageOpen, setIsReEngageOpen] = useState(false);
 
   const loadTalentData = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekTalentPool());
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [talentData, reqsRes] = await Promise.all([

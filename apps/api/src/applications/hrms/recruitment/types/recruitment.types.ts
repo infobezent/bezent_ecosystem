@@ -247,6 +247,7 @@ export interface ApplicationFilterQuery {
   candidateId?: string;
   stage?: string;
   status?: ApplicationStatus;
+  includeDetails?: boolean | string;
 }
 
 export interface AddActivityNoteDto {

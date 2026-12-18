@@ -139,17 +139,23 @@ export const hrmsRoutes: RouteObject[] = [
               ) : isAttendance && child.id === 'reports' ? (
                 lazyRoute(() => import('../attendance'), 'AttendanceReportsPage')
               ) : isRecruitment && child.id === 'overview' ? (
-                lazyRoute(() => import('../recruitment'), 'HiringOverviewPage')
+                lazyRoute(
+                  () => import('../recruitment/pages/HiringOverviewPage'),
+                  'HiringOverviewPage',
+                )
               ) : isRecruitment && child.id === 'job-openings' ? (
-                lazyRoute(() => import('../recruitment'), 'JobOpeningsPage')
+                lazyRoute(() => import('../recruitment/pages/JobOpeningsPage'), 'JobOpeningsPage')
               ) : isRecruitment && child.id === 'candidates' ? (
-                lazyRoute(() => import('../recruitment'), 'CandidatesPage')
+                lazyRoute(() => import('../recruitment/pages/CandidatesPage'), 'CandidatesPage')
               ) : isRecruitment && child.id === 'interviews' ? (
-                lazyRoute(() => import('../recruitment'), 'InterviewsPage')
+                lazyRoute(() => import('../recruitment/pages/InterviewsPage'), 'InterviewsPage')
               ) : isRecruitment && child.id === 'offers' ? (
-                lazyRoute(() => import('../recruitment'), 'OffersPage')
+                lazyRoute(() => import('../recruitment/pages/OffersPage'), 'OffersPage')
               ) : isRecruitment && child.id === 'reports' ? (
-                lazyRoute(() => import('../recruitment'), 'HiringReportsPage')
+                lazyRoute(
+                  () => import('../recruitment/pages/HiringReportsPage'),
+                  'HiringReportsPage',
+                )
               ) : isLeave && child.id === 'overview' ? (
                 lazyRoute(() => import('../leave'), 'LeaveOverviewPage')
               ) : isLeave && child.id === 'requests' ? (
@@ -185,19 +191,25 @@ export const hrmsRoutes: RouteObject[] = [
       // are unchanged.
       {
         path: 'recruitment/pipeline',
-        element: lazyRoute(() => import('../recruitment'), 'HiringPipelinePage'),
+        element: lazyRoute(
+          () => import('../recruitment/pages/HiringPipelinePage'),
+          'HiringPipelinePage',
+        ),
       },
       {
         path: 'recruitment/assessments',
-        element: lazyRoute(() => import('../recruitment'), 'AssessmentsPage'),
+        element: lazyRoute(() => import('../recruitment/pages/AssessmentsPage'), 'AssessmentsPage'),
       },
       {
         path: 'recruitment/talent-pool',
-        element: lazyRoute(() => import('../recruitment'), 'TalentPoolPage'),
+        element: lazyRoute(() => import('../recruitment/pages/TalentPoolPage'), 'TalentPoolPage'),
       },
       {
         path: 'recruitment/onboarding-handoff',
-        element: lazyRoute(() => import('../recruitment'), 'OnboardingHandoffPage'),
+        element: lazyRoute(
+          () => import('../recruitment/pages/OnboardingHandoffPage'),
+          'OnboardingHandoffPage',
+        ),
       },
       // Attendance sub-nav consolidation (10 -> 5 flyout items): monthly-summary,
       // punch-logs, on-duty, overtime and comp-off are no longer entries in
