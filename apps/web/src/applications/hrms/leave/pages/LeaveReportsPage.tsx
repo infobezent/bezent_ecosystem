@@ -37,6 +37,7 @@ const REPORT_TABS: Array<{ id: LeaveReportId; label: string }> = [
   { id: 'lop', label: 'LOP for Payroll' },
   { id: 'liability', label: 'Balance Liability' },
   { id: 'absenteeism', label: 'Absenteeism Trend' },
+  { id: 'department', label: 'By Department' },
   { id: 'approval_sla', label: 'Approval SLA' },
   { id: 'audit', label: 'Audit Trail' },
 ];
