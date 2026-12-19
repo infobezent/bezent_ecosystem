@@ -9,6 +9,7 @@ import { attendanceOverviewController } from '../controller/attendanceOverview.c
 import { attendanceOvertimeController } from '../controller/attendanceOvertime.controller.js';
 import { attendanceCompOffController } from '../controller/attendanceCompOff.controller.js';
 import {
+  requireAnyPermission,
   requireReadWrite,
   requirePermission,
 } from '../../../../platform/access/middleware/access.middleware.js';
@@ -135,6 +136,8 @@ attendanceRouter.post(
 );
 attendanceRouter.post(
   '/hrms/attendance/monthly-summary/:id/recalculate',
+  // Same right as recalculating the daily log; not a manager action (audit ATT-19).
+  requirePermission('hrms.attendance.correct'),
   attendanceMonthlySummaryController.recalculateSummary,
 );
 
@@ -182,6 +185,8 @@ attendanceRouter.post(
 );
 attendanceRouter.post(
   '/hrms/attendance/missing-punch/sweep',
+  // A company-wide job: HR only (audit ATT-19).
+  requireAnyPermission('hrms.attendance.policy_manage', 'hrms.settings.manage'),
   attendanceController.triggerMissingPunchSweep,
 );
 
@@ -430,6 +435,8 @@ attendanceRouter.post(
 );
 attendanceRouter.post(
   '/hrms/attendance/comp-off/entitlements/auto-lapse',
+  // A company-wide job: HR only (audit ATT-19).
+  requirePermission('hrms.attendance.policy_manage'),
   attendanceCompOffController.triggerAutoLapse,
 );
 attendanceRouter.post(
@@ -530,6 +537,17 @@ attendanceRouter.use(
     'hrms.settings.manage',
   ),
 );
+
+// Security, devices and the settings audit trail are HR-only, even to read
+// (audit ATT-18): line managers hold hrms.attendance.view but not these.
+const requireSettingsAccess = requireAnyPermission(
+  'hrms.settings.view',
+  'hrms.settings.read',
+  'hrms.settings.manage',
+);
+attendanceRouter.use('/hrms/attendance/settings/security', requireSettingsAccess);
+attendanceRouter.use('/hrms/attendance/settings/devices', requireSettingsAccess);
+attendanceRouter.use('/hrms/attendance/settings/audit', requireSettingsAccess);
 
 // General
 attendanceRouter.get(
