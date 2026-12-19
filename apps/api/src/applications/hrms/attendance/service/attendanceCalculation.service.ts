@@ -241,6 +241,9 @@ export class AttendanceCalculationService {
     let earlyMinutes = 0;
     let isMissingPunch = false;
     let workedMinutes = 0;
+    // Lateness and early exit inside their grace periods: counted as worked
+    // when checking the full-day hours.
+    let graceCoveredMinutes = 0;
 
     const startMinutes = timeToMinutes(schedule.startTime);
     const endMinutes = timeToMinutes(schedule.endTime);
@@ -270,14 +273,15 @@ export class AttendanceCalculationService {
       { netOrGross?: 'net' | 'gross'; workingHoursMode?: string } | undefined;
 
     if (checkInTime) {
-      if (policy.enableLateTracking !== false) {
-        const checkInMinutes = timeToMinutes(checkInTime);
-        let arrivalMinutes = checkInMinutes;
-        // Overnight shift normalization: arrival after midnight on overnight shift
-        if (isOvernightShift && checkInMinutes < startMinutes && checkInMinutes <= endMinutes) {
-          arrivalMinutes = checkInMinutes + 1440;
-        }
+      const checkInMinutes = timeToMinutes(checkInTime);
+      let arrivalMinutes = checkInMinutes;
+      // Overnight shift normalization: arrival after midnight on overnight shift
+      if (isOvernightShift && checkInMinutes < startMinutes && checkInMinutes <= endMinutes) {
+        arrivalMinutes = checkInMinutes + 1440;
+      }
+      graceCoveredMinutes += Math.min(Math.max(0, arrivalMinutes - startMinutes), gracePeriod);
 
+      if (policy.enableLateTracking !== false) {
         if (arrivalMinutes > startMinutes + gracePeriod) {
           isLate = true;
           // Count late minutes either from start or only excess after grace
@@ -297,22 +301,17 @@ export class AttendanceCalculationService {
     const earlyExitGrace = earlyConfig?.graceMinutes ?? 0;
     if (checkOutTime) {
       const checkOutMinutes = timeToMinutes(checkOutTime);
+      const scheduledEndMinutes = isOvernightShift ? endMinutes + 1440 : endMinutes;
+      const departureMinutes =
+        isOvernightShift && checkOutMinutes < startMinutes
+          ? checkOutMinutes + 1440
+          : checkOutMinutes;
+      const leftEarlyBy = Math.max(0, scheduledEndMinutes - departureMinutes);
+      graceCoveredMinutes += Math.min(leftEarlyBy, earlyExitGrace);
 
-      if (policy.enableEarlyExitTracking !== false) {
-        if (isOvernightShift) {
-          const normalizedEnd = endMinutes + 1440;
-          const normalizedCheckOut =
-            checkOutMinutes < startMinutes ? checkOutMinutes + 1440 : checkOutMinutes;
-          if (normalizedCheckOut < normalizedEnd - earlyExitGrace) {
-            isEarlyExit = true;
-            earlyMinutes = normalizedEnd - normalizedCheckOut;
-          }
-        } else {
-          if (checkOutMinutes < endMinutes - earlyExitGrace) {
-            isEarlyExit = true;
-            earlyMinutes = endMinutes - checkOutMinutes;
-          }
-        }
+      if (policy.enableEarlyExitTracking !== false && leftEarlyBy > earlyExitGrace) {
+        isEarlyExit = true;
+        earlyMinutes = leftEarlyBy;
       }
 
       if (checkInTime) {
@@ -401,17 +400,16 @@ export class AttendanceCalculationService {
 
     const classificationRules = policy.classificationRules as Record<string, unknown> | null;
     if (classificationRules?.thresholdMode === 'percentage_of_shift') {
-      const shiftGrossHours = Math.max(
-        1,
-        (endMinutes - startMinutes - (schedule.breakMinutes ?? 0)) / 60,
-      );
+      // Scheduled net hours, so an overnight shift is not read as negative.
+      const shiftNetHours = Math.max(1, scheduledNetHours);
       const fullPct = Number(classificationRules.fullDayPercentage ?? 100);
       const halfPct = Number(classificationRules.halfDayPercentage ?? 50);
-      fullDayThresholdHours = (fullPct / 100) * shiftGrossHours;
-      halfDayThresholdHours = (halfPct / 100) * shiftGrossHours;
+      fullDayThresholdHours = (fullPct / 100) * shiftNetHours;
+      halfDayThresholdHours = (halfPct / 100) * shiftNetHours;
     }
 
     const workedHours = workedMinutes / 60;
+    const fullDayThresholdMinutes = Math.round(fullDayThresholdHours * 60);
 
     let status: AttendanceStatus = 'present';
     let processingState: AttendanceProcessingState = 'finalized';
@@ -455,18 +453,15 @@ export class AttendanceCalculationService {
             isPayrollReady = false;
           }
         }
-      } else if (isEarlyExit) {
-        // Cleared the half-day floor but left before the shift's scheduled end
-        // (beyond any configured early-exit grace): a genuinely short day.
+      } else if (workedMinutes + graceCoveredMinutes < fullDayThresholdMinutes) {
+        // Cleared the half-day floor but not the full-day hours (audit
+        // ATT-03), whatever the reason: late arrival, early exit or a long
+        // break. Arriving or leaving within grace never costs the full day.
         status = 'half_day';
       } else {
-        // Late arrival never shrinks the full-day bar (audit finding C1):
-        // lateness is reported independently via isLate/lateMinutes above.
-        // Full-day status instead depends on completing the shift through to
-        // its scheduled end (not flagged early exit) plus clearing the
-        // half-day floor just above — not on raw workedHours vs
-        // fullDayThresholdHours, which a late arrival would otherwise fail
-        // through no fault of its own.
+        // An early exit on its own only flags the day (isEarlyExit); the
+        // status changes through the hours above or the extended early-exit
+        // action below (audit ATT-04).
         status = 'present';
       }
 
@@ -520,6 +515,7 @@ export class AttendanceCalculationService {
         workedHours: Math.round(workedHours * 100) / 100,
         halfDayThresholdHours,
         fullDayThresholdHours,
+        graceCoveredMinutes,
         dayName,
       },
     };

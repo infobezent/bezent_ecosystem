@@ -921,7 +921,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Stack gap="xs">
             <SettingsRow
               label="Full Day Minimum Threshold (Hours)"
-              tooltip="Minimum net worked hours required for full day credit."
+              tooltip="Minimum net worked hours required for full day credit. Fewer hours, down to the half day minimum, count as a half day. Late arrival and early exit within grace count as worked."
               control={
                 <Input
                   type="number"
