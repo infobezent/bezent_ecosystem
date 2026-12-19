@@ -22,7 +22,6 @@ import { getDb } from '../../../../db/connection.js';
 import {
   employees,
   employeeAttendance,
-  attendancePolicies,
   attendanceOvertimeSettlements,
   attendanceCompOffHandoffs,
   attendanceCompOffEntitlements,
@@ -34,6 +33,11 @@ import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { AttendanceCompOffRepository } from '../repository/attendanceCompOff.repository.js';
 import { AttendanceCompOffCalculationService } from './attendanceCompOffCalculation.service.js';
 import { LeaveCompOffService } from '../../leave/service/leaveCompOff.service.js';
+import {
+  attendancePolicyService,
+  type AttendancePolicyService,
+} from './attendancePolicy.service.js';
+import { UNRESOLVED_ATTENDANCE_POLICY_ID } from './attendanceCalculation.service.js';
 import type {
   CreateCompOffRequestInput,
   DecideCompOffRequestInput,
@@ -52,6 +56,10 @@ export class AttendanceCompOffService {
     private readonly repo = new AttendanceCompOffRepository(),
     private readonly calculationService = new AttendanceCompOffCalculationService(),
     private readonly leaveCompOff = new LeaveCompOffService(),
+    private readonly policyService: Pick<
+      AttendancePolicyService,
+      'getEffectivePolicy'
+    > = attendancePolicyService,
   ) {}
 
   /**
@@ -157,25 +165,17 @@ export class AttendanceCompOffService {
       if (typeof attMeta?.scheduledMinutes === 'number' && attMeta.scheduledMinutes > 0) {
         scheduledMinutes = attMeta.scheduledMinutes;
       } else {
-        const [publishedAttPolicy] = await db
-          .select({
-            fullDayThresholdHours: attendancePolicies.fullDayThresholdHours,
-          })
-          .from(attendancePolicies)
-          .where(
-            and(
-              eq(attendancePolicies.tenantId, tenantId),
-              eq(attendancePolicies.companyId, companyId),
-              eq(attendancePolicies.status, 'published'),
-              eq(attendancePolicies.isActive, true),
-            ),
-          )
-          .limit(1);
+        // The employee's effective policy on the work date, not whichever
+        // published policy the database returns first (audit ATT-31).
+        const attPolicy = await this.policyService.getEffectivePolicy(
+          tenantId,
+          companyId,
+          workDate,
+          employeeId,
+        );
 
-        if (publishedAttPolicy) {
-          scheduledMinutes = Math.round(
-            parseFloat(publishedAttPolicy.fullDayThresholdHours || '8') * 60,
-          );
+        if (attPolicy.id !== UNRESOLVED_ATTENDANCE_POLICY_ID) {
+          scheduledMinutes = Math.round((Number(attPolicy.fullDayThresholdHours) || 8) * 60);
         } else if (att?.shiftScheduleRef) {
           scheduledMinutes = 480;
         } else {

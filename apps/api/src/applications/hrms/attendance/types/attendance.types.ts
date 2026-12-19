@@ -107,6 +107,8 @@ export interface CalculationInput {
   isOnApprovedOd?: boolean;
   isHoliday?: boolean;
   holidayName?: string | null;
+  /** The holiday calendar could not be read; isHoliday is a guess (audit ATT-32). */
+  holidayLookupFailed?: boolean;
   isToday?: boolean;
 }
 

@@ -11,6 +11,11 @@ export interface HolidayResolutionResult {
   holidayName: string | null;
   holidayType: string | null;
   calendarId: string | null;
+  /**
+   * The calendar could not be read (an error, not a missing calendar), so the
+   * day is treated as a working day and should be reviewed (audit ATT-32).
+   */
+  lookupFailed?: boolean;
 }
 
 export class AttendanceHolidayService {
@@ -58,8 +63,19 @@ export class AttendanceHolidayService {
           calendarId: resolvedCalendar.calendarId,
         };
       }
-    } catch {
-      // If leave settings/calendar unconfigured, fail safely to non-holiday
+    } catch (err) {
+      // A missing calendar returns null above; reaching here is a failure.
+      console.error(
+        `[attendance] Holiday lookup failed for employee ${employeeId} on ${date}; treating it as a working day:`,
+        err,
+      );
+      return {
+        isHoliday: false,
+        holidayName: null,
+        holidayType: null,
+        calendarId: null,
+        lookupFailed: true,
+      };
     }
 
     return { isHoliday: false, holidayName: null, holidayType: null, calendarId: null };
@@ -109,8 +125,12 @@ export class AttendanceHolidayService {
         for (const holiday of calendar?.holidays ?? []) {
           if (holiday.date >= startDate && holiday.date <= endDate) dates.add(holiday.date);
         }
-      } catch {
-        // Leave settings or calendar not configured: no holidays.
+      } catch (err) {
+        // A missing calendar returns null; reaching here is a failure.
+        console.error(
+          `[attendance] Holiday lookup failed for location ${locationId ?? '(none)'} around ${anchor}; showing no holidays:`,
+          err,
+        );
       }
     }
     return dates;

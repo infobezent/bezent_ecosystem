@@ -20,13 +20,17 @@ import { getDb } from '../../../../db/connection.js';
 import {
   employees,
   employeeAttendance,
-  attendancePolicies,
   type AttendanceOvertimePolicy,
 } from '../../../../db/schema.js';
 import { and, eq } from 'drizzle-orm';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { AttendanceOvertimeRepository } from '../repository/attendanceOvertime.repository.js';
 import { AttendanceOvertimeCalculationService } from './attendanceOvertimeCalculation.service.js';
+import {
+  attendancePolicyService,
+  type AttendancePolicyService,
+} from './attendancePolicy.service.js';
+import { UNRESOLVED_ATTENDANCE_POLICY_ID } from './attendanceCalculation.service.js';
 import type {
   CreateOvertimeRequestInput,
   DecideOvertimeRequestInput,
@@ -45,6 +49,10 @@ export class AttendanceOvertimeService {
   constructor(
     private readonly repo = new AttendanceOvertimeRepository(),
     private readonly calculationService = new AttendanceOvertimeCalculationService(),
+    private readonly policyService: Pick<
+      AttendancePolicyService,
+      'getEffectivePolicy'
+    > = attendancePolicyService,
   ) {}
 
   /**
@@ -155,29 +163,18 @@ export class AttendanceOvertimeService {
         scheduledMinutes = attMeta.scheduledMinutes;
         hasAuthoritativeBaseline = true;
       } else {
-        const [publishedAttPolicy] = await db
-          .select({
-            fullDayThresholdHours: attendancePolicies.fullDayThresholdHours,
-            halfDayThresholdHours: attendancePolicies.halfDayThresholdHours,
-          })
-          .from(attendancePolicies)
-          .where(
-            and(
-              eq(attendancePolicies.tenantId, tenantId),
-              eq(attendancePolicies.companyId, companyId),
-              eq(attendancePolicies.status, 'published'),
-              eq(attendancePolicies.isActive, true),
-            ),
-          )
-          .limit(1);
+        // The employee's effective policy on the work date, not whichever
+        // published policy the database returns first (audit ATT-31).
+        const attPolicy = await this.policyService.getEffectivePolicy(
+          tenantId,
+          companyId,
+          workDate,
+          employeeId,
+        );
 
-        if (publishedAttPolicy) {
-          const fullDayMins = Math.round(
-            parseFloat(publishedAttPolicy.fullDayThresholdHours || '8') * 60,
-          );
-          const halfDayMins = Math.round(
-            parseFloat(publishedAttPolicy.halfDayThresholdHours || '4') * 60,
-          );
+        if (attPolicy.id !== UNRESOLVED_ATTENDANCE_POLICY_ID) {
+          const fullDayMins = Math.round((Number(attPolicy.fullDayThresholdHours) || 8) * 60);
+          const halfDayMins = Math.round((Number(attPolicy.halfDayThresholdHours) || 4) * 60);
           scheduledMinutes = att?.status === 'half_day' ? halfDayMins : fullDayMins;
           hasAuthoritativeBaseline = true;
         } else if (att?.shiftScheduleRef) {

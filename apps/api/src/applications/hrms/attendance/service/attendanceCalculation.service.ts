@@ -147,12 +147,49 @@ export function matchShiftTemplateForSchedule<T extends ShiftTemplateMatchCandid
   );
 }
 
+/**
+ * The id of the built-in default policy used when the effective policy could
+ * not be resolved (an error, not a company without a policy). Days calculated
+ * with it are held for review (audit ATT-32).
+ */
+export const UNRESOLVED_ATTENDANCE_POLICY_ID = 'att_pol_unresolved';
+
 export class AttendanceCalculationService {
   /**
    * Deterministically calculates daily worked duration, late/early flags,
    * missing punches, and attendance status based on schedule and policy.
+   * A day calculated on a guess (the policy or the holiday calendar could not
+   * be read) is held for review instead of being finalized (audit ATT-32).
    */
   calculate(input: CalculationInput): CalculationResult {
+    const result = this.calculateDay(input);
+    const problems: string[] = [];
+    if (input.policy.id === UNRESOLVED_ATTENDANCE_POLICY_ID) {
+      problems.push('Attendance policy could not be loaded; calculated with built-in defaults');
+    }
+    if (
+      input.holidayLookupFailed &&
+      result.status !== 'on_leave' &&
+      result.status !== 'weekly_off'
+    ) {
+      problems.push('Holiday calendar could not be read; treated as a working day');
+    }
+    if (problems.length === 0) return result;
+
+    const earlier = result.calculationMetadata.reviewReason;
+    const reviewReason = [...(typeof earlier === 'string' ? [earlier] : []), ...problems].join(
+      '; ',
+    );
+    return {
+      ...result,
+      // An open day today stays provisional; it is recalculated at check-out.
+      processingState: result.processingState === 'provisional' ? 'provisional' : 'pending_review',
+      isPayrollReady: false,
+      calculationMetadata: { ...result.calculationMetadata, reviewReason },
+    };
+  }
+
+  private calculateDay(input: CalculationInput): CalculationResult {
     const { date, checkInTime, checkOutTime, schedule, policy, isOnApprovedLeave } = input;
     const isToday = Boolean(input.isToday);
 

@@ -213,6 +213,7 @@ export class AttendanceService {
           policy,
           isOnApprovedLeave: onLeave,
           isHoliday: holidayRes.isHoliday,
+          holidayLookupFailed: holidayRes.lookupFailed,
           holidayName: holidayRes.holidayName,
           isToday: true,
         });
@@ -422,6 +423,7 @@ export class AttendanceService {
           actualBreakMinutes,
           isOnApprovedLeave: onLeave,
           isHoliday: holidayRes.isHoliday,
+          holidayLookupFailed: holidayRes.lookupFailed,
           holidayName: holidayRes.holidayName,
           isToday: true,
         });
@@ -809,6 +811,7 @@ export class AttendanceService {
           actualBreakMinutes,
           isOnApprovedLeave: onLeave,
           isHoliday: holidayRes.isHoliday,
+          holidayLookupFailed: holidayRes.lookupFailed,
           holidayName: holidayRes.holidayName,
           isToday,
         });
@@ -1325,6 +1328,7 @@ export class AttendanceService {
       policy,
       isOnApprovedLeave: onLeave,
       isHoliday: holidayRes.isHoliday,
+      holidayLookupFailed: holidayRes.lookupFailed,
       holidayName: holidayRes.holidayName,
       isToday: false,
     });

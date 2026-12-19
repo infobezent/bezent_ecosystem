@@ -37,6 +37,7 @@ export const FALLBACK_ATTENDANCE_POLICY: AttendancePolicy = {
 };
 
 import { attendanceSettingsService } from './attendanceSettings.service.js';
+import { UNRESOLVED_ATTENDANCE_POLICY_ID } from './attendanceCalculation.service.js';
 
 export class AttendancePolicyService {
   async getEffectivePolicy(
@@ -55,9 +56,16 @@ export class AttendancePolicyService {
         date,
       );
       return resolution.policy;
-    } catch {
+    } catch (err) {
+      // Calculate with the built-in defaults but say so: the engine holds
+      // days calculated this way for review (audit ATT-32).
+      console.error(
+        `[attendance] Policy resolution failed for company ${companyId}, employee ${employeeId ?? '(any)'}, date ${date ?? '(today)'}; using built-in defaults:`,
+        err,
+      );
       return {
         ...FALLBACK_ATTENDANCE_POLICY,
+        id: UNRESOLVED_ATTENDANCE_POLICY_ID,
         tenantId,
         companyId,
       };
@@ -76,6 +84,9 @@ export class AttendancePolicyService {
   ): Promise<AttendancePolicy> {
     const existing = await this.getPolicy(tenantId, companyId);
 
+    if (existing.id === UNRESOLVED_ATTENDANCE_POLICY_ID) {
+      throw new Error('The attendance policy could not be loaded. Try again.');
+    }
     if (existing.id && existing.id !== 'att_pol_default') {
       // Route through attendanceSettingsService to strictly enforce policy immutability on published/archived policies (P0)
       return attendanceSettingsService.updatePolicy(

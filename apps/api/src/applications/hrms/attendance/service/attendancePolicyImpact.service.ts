@@ -335,6 +335,7 @@ export class AttendancePolicyImpactService {
       actualBreakMinutes,
       isOnApprovedLeave: onLeave,
       isHoliday: holiday.isHoliday,
+      holidayLookupFailed: holiday.lookupFailed,
       holidayName: holiday.holidayName,
       isToday: false,
     });
