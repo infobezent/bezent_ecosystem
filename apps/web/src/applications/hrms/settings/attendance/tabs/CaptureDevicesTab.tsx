@@ -408,6 +408,7 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
                           variant="ghost"
                           size="sm"
                           loading={revokingDeviceId === reg.id}
+                          disabled={readOnly}
                           onClick={() => handleRevokeRegisteredDevice(reg)}
                         >
                           Reset Device

@@ -52,6 +52,21 @@ vi.mock('../../attendance/api/attendanceApi', () => ({
   fetchAttendancePolicyImpact: vi.fn(async () => null),
   recalculateAttendanceFromDate: vi.fn(),
   fetchAttendanceGeneralSettings: vi.fn(() => new Promise(() => {})),
+  fetchAttendanceDevices: vi.fn(async () => []),
+  fetchImportBatches: vi.fn(async () => []),
+  fetchRegisteredDevices: vi.fn(async () => [
+    {
+      id: 'erd_1',
+      employeeId: 'emp_1',
+      employeeName: 'Asha Kumar',
+      employeeNumber: 'EMP-001',
+      deviceLabel: 'Chrome on Windows',
+      status: 'active',
+      registeredAt: '2026-12-01T09:00:00.000Z',
+      lastUsedAt: '2026-12-18T09:00:00.000Z',
+    },
+  ]),
+  revokeRegisteredDevice: vi.fn(),
 }));
 vi.mock('../../api/organizationMastersApi', () => ({
   fetchDepartments: vi.fn(async () => [{ id: 'dept_ops', name: 'Operations' }]),
@@ -63,6 +78,7 @@ vi.mock('../../employees/api/employeesApi', () => ({
 const { AttendanceSettingsSection } = await import('../attendance/AttendanceSettingsSection');
 const { GeneralTab } = await import('../attendance/tabs/GeneralTab');
 const { PoliciesTab } = await import('../attendance/tabs/PoliciesTab');
+const { CaptureDevicesTab } = await import('../attendance/tabs/CaptureDevicesTab');
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -163,6 +179,18 @@ describe('Attendance settings without the permission to change them (ATT-42)', (
     const inputs = [...document.querySelectorAll('input')];
     expect(inputs.length).toBeGreaterThan(0);
     expect(inputs.every((i) => i.matches(':disabled'))).toBe(true);
+  });
+
+  it('disables resetting a registered employee device', async () => {
+    render(<CaptureDevicesTab readOnly />);
+    await flush();
+    expect(button('Reset Device').matches(':disabled')).toBe(true);
+  });
+
+  it('lets a settings manager reset a registered device', async () => {
+    render(<CaptureDevicesTab />);
+    await flush();
+    expect(button('Reset Device').matches(':disabled')).toBe(false);
   });
 
   it('keeps the policy scope picker usable but disables changes', async () => {
