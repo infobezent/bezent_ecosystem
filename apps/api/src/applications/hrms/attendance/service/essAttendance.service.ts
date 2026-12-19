@@ -39,10 +39,9 @@ export class EssAttendanceService {
   ) {}
 
   async getAttendanceWorkspace(ctx: EmployeeContext, month?: string) {
-    const today = await attendanceWorkdayService.currentWorkday(
+    const today = await attendanceWorkdayService.openShiftWorkday(
       ctx.tenantId,
       ctx.companyId,
-      new Date(),
       ctx.id,
     );
     const [todayAtt, history, rawPunches, employeeView] = await Promise.all([
@@ -367,10 +366,9 @@ export class EssAttendanceService {
   }
 
   async startBreak(ctx: EmployeeContext, input: BreakPunchInput) {
-    const today = await attendanceWorkdayService.currentWorkday(
+    const today = await attendanceWorkdayService.openShiftWorkday(
       ctx.tenantId,
       ctx.companyId,
-      new Date(),
       ctx.id,
     );
     const result = await attendanceService.recordBreakStart(
@@ -413,10 +411,9 @@ export class EssAttendanceService {
       strictChannelValidation?: boolean;
     },
   ) {
-    const today = await attendanceWorkdayService.currentWorkday(
+    const today = await attendanceWorkdayService.openShiftWorkday(
       ctx.tenantId,
       ctx.companyId,
-      new Date(),
       ctx.id,
     );
     const result = await attendanceService.recordBreakEnd(
@@ -475,10 +472,9 @@ export class EssAttendanceService {
   }
 
   async checkOut(ctx: EmployeeContext, input?: CheckOutInput) {
-    const today = await attendanceWorkdayService.currentWorkday(
+    const today = await attendanceWorkdayService.openShiftWorkday(
       ctx.tenantId,
       ctx.companyId,
-      new Date(),
       ctx.id,
     );
     const { updated, checkOutTime } = await attendanceService.recordCheckOut(

@@ -49,7 +49,7 @@ export class AttendanceMissingPunchDetectorService {
     private readonly alertService: AttendanceAlertService = attendanceAlertService,
     private readonly workdayService: Pick<
       AttendanceWorkdayService,
-      'currentWorkday'
+      'openShiftWorkday'
     > = attendanceWorkdayService,
   ) {}
 
@@ -129,10 +129,12 @@ export class AttendanceMissingPunchDetectorService {
         .limit(200);
 
       for (const rec of recordsToEvaluate) {
-        // Resolve the employee's current workday using Shift TZ -> General Settings TZ -> UTC + dayBoundaryTime
+        // The employee's open workday (Shift TZ -> General Settings TZ -> UTC +
+        // dayBoundaryTime). A night shift still open past the cutoff is not yet
+        // a missing punch while a check-out would be accepted (audit ATT-12).
         const employeeWorkday = options.targetDate
           ? options.targetDate
-          : await this.workdayService.currentWorkday(tenantId, companyId, now, rec.employeeId);
+          : await this.workdayService.openShiftWorkday(tenantId, companyId, rec.employeeId, now);
 
         // Skip records for today's active workday unless targetDate was explicitly specified
         if (!options.targetDate && rec.date >= employeeWorkday) {

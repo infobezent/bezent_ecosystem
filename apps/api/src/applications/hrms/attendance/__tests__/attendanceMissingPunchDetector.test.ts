@@ -298,7 +298,7 @@ describe.skipIf(!isDatabaseConfigured)(
         undefined,
         undefined,
         undefined,
-        { currentWorkday: async () => '2026-10-12' },
+        { openShiftWorkday: async () => '2026-10-12' },
       );
       const prematureSweep = await sameDayDetector.runSweep({
         tenantId,
@@ -319,7 +319,7 @@ describe.skipIf(!isDatabaseConfigured)(
         undefined,
         undefined,
         undefined,
-        { currentWorkday: async () => '2026-10-13' },
+        { openShiftWorkday: async () => '2026-10-13' },
       );
       const rolledSweep = await nextDayDetector.runSweep({
         tenantId,

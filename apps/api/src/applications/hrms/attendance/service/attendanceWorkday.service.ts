@@ -2,6 +2,9 @@ import {
   attendanceSettingsRepository,
   type AttendanceSettingsRepository,
 } from '../repository/attendanceSettings.repository.js';
+import { and, eq } from 'drizzle-orm';
+import { getDb } from '../../../../db/connection.js';
+import { employeeAttendance } from '../../../../db/schema.js';
 import { defaultShiftScheduleProvider } from './shiftSchedule.provider.js';
 
 /**
@@ -81,6 +84,56 @@ export function resolveWorkday(
   return `${shifted.getFullYear()}-${month}-${day}`;
 }
 
+function clockMinutes(hhmm: string | null | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? '');
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+function previousDate(date: string): string {
+  const d = new Date(`${date}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Lookups for {@link AttendanceWorkdayService.openShiftWorkday}; replaceable in tests. */
+export interface OpenShiftLookup {
+  attendanceOn(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    date: string,
+  ): Promise<{ checkInTime: string | null; checkOutTime: string | null } | null>;
+  scheduleOn(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    date: string,
+  ): Promise<{ startTime: string; endTime: string } | null>;
+}
+
+const defaultOpenShiftLookup: OpenShiftLookup = {
+  async attendanceOn(tenantId, companyId, employeeId, date) {
+    const [row] = await getDb()
+      .select({
+        checkInTime: employeeAttendance.checkInTime,
+        checkOutTime: employeeAttendance.checkOutTime,
+      })
+      .from(employeeAttendance)
+      .where(
+        and(
+          eq(employeeAttendance.tenantId, tenantId),
+          eq(employeeAttendance.companyId, companyId),
+          eq(employeeAttendance.employeeId, employeeId),
+          eq(employeeAttendance.date, date),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  },
+  scheduleOn: (tenantId, companyId, employeeId, date) =>
+    defaultShiftScheduleProvider.getEmployeeSchedule(tenantId, companyId, employeeId, date),
+};
+
 export class AttendanceWorkdayService {
   constructor(
     private readonly settingsRepo: AttendanceSettingsRepository = attendanceSettingsRepository,
@@ -129,6 +182,43 @@ export class AttendanceWorkdayService {
       this.resolveTimezone(tenantId, companyId, employeeId),
     ]);
     return resolveWorkday(now, settings?.dayBoundaryTime, timezone);
+  }
+
+  /**
+   * Workday a check-out, break or "today" view belongs to. Like
+   * {@link currentWorkday}, except that a night shift checked in on the
+   * previous workday stays open past the day-boundary cutoff until the next
+   * shift would start: a 22:00-06:00 shift can check out at 06:15 with a 04:00
+   * cutoff (audit ATT-12). Check-ins keep using currentWorkday.
+   */
+  async openShiftWorkday(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    now: Date = new Date(),
+    lookup: OpenShiftLookup = defaultOpenShiftLookup,
+  ): Promise<string> {
+    const [settings, timezone] = await Promise.all([
+      this.settingsRepo.getGeneralSettings(tenantId, companyId),
+      this.resolveTimezone(tenantId, companyId, employeeId),
+    ]);
+    const workday = resolveWorkday(now, settings?.dayBoundaryTime, timezone);
+
+    const current = await lookup.attendanceOn(tenantId, companyId, employeeId, workday);
+    if (current?.checkInTime) return workday;
+
+    const previous = previousDate(workday);
+    const prior = await lookup.attendanceOn(tenantId, companyId, employeeId, previous);
+    if (!prior?.checkInTime || prior.checkOutTime) return workday;
+
+    const schedule = await lookup.scheduleOn(tenantId, companyId, employeeId, previous);
+    const start = clockMinutes(schedule?.startTime);
+    const end = clockMinutes(schedule?.endTime);
+    if (start === null || end === null || end > start) return workday; // not overnight
+
+    const localDate = formatDateInTimezone(now, timezone);
+    const localMinutes = clockMinutes(formatTimeInTimezone(now, timezone)) ?? 0;
+    return localDate === workday && localMinutes < start ? previous : workday;
   }
 }
 
