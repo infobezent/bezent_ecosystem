@@ -49,6 +49,9 @@ export interface CheckInInput {
   deviceMetadata?: Record<string, unknown>;
   /** Set by the server from the request, never from the client body. */
   clientIp?: string;
+  deviceToken?: string;
+  userAgent?: string;
+  onDeviceRegistered?: (token: string) => void;
   verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
   strictChannelValidation?: boolean;
 }
@@ -989,6 +992,7 @@ export interface SecuritySettingsInput {
   geofenceConfigs?: GeofenceConfigItem[];
   ipAllowlist?: string[];
   enforceIpRestriction?: boolean;
+  enforceDeviceBinding?: boolean;
   maxDevicesPerEmployee?: number;
   allowSharedKiosk?: boolean;
   detectMockLocation?: boolean;
@@ -1009,6 +1013,7 @@ export interface AttendanceSecuritySettingsWithRemote {
   geofenceConfigs?: GeofenceConfigItem[] | null;
   ipAllowlist?: string[] | null;
   enforceIpRestriction: boolean;
+  enforceDeviceBinding: boolean;
   maxDevicesPerEmployee: number;
   allowSharedKiosk: boolean;
   detectMockLocation: boolean;
@@ -1021,6 +1026,24 @@ export interface AttendanceSecuritySettingsWithRemote {
   allowPunchOutsideGeofence?: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface EmployeeRegisteredDeviceRecord {
+  id: string;
+  tenantId: string;
+  companyId: string;
+  employeeId: string;
+  employeeName: string;
+  employeeNumber: string;
+  departmentName?: string | null;
+  deviceLabel: string;
+  platform?: string | null;
+  status: 'active' | 'revoked';
+  registeredAt: Date;
+  lastUsedAt: Date;
+  revokedAt?: Date | null;
+  revokedBy?: string | null;
+  revokeReason?: string | null;
 }
 
 export interface PayrollSettingsInput {

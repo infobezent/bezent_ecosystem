@@ -142,11 +142,16 @@ export class AttendanceService {
         punchType: 'in',
         workLocation: input.workLocation,
         clientIp: input.clientIp,
+        deviceToken: input.deviceToken,
+        userAgent: input.userAgent,
         deviceMetadata: input.deviceMetadata,
         verifiedSource: input.verifiedSource,
         strictChannelValidation: input.strictChannelValidation,
       },
     );
+    if (security.registeredDeviceToken) {
+      input.onDeviceRegistered?.(security.registeredDeviceToken);
+    }
 
     try {
       const executeTx = async <T>(cb: (tx?: any) => Promise<T>): Promise<T> => {
@@ -287,6 +292,9 @@ export class AttendanceService {
       source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
       notes?: string;
       clientIp?: string;
+      deviceToken?: string;
+      userAgent?: string;
+      onDeviceRegistered?: (token: string) => void;
       deviceMetadata?: Record<string, unknown>;
       verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
       strictChannelValidation?: boolean;
@@ -318,11 +326,16 @@ export class AttendanceService {
         punchType: 'out',
         workLocation: existingAtt?.workLocation ?? undefined,
         clientIp: input?.clientIp,
+        deviceToken: input?.deviceToken,
+        userAgent: input?.userAgent,
         deviceMetadata: input?.deviceMetadata,
         verifiedSource: input?.verifiedSource,
         strictChannelValidation: input?.strictChannelValidation,
       },
     );
+    if (security.registeredDeviceToken) {
+      input?.onDeviceRegistered?.(security.registeredDeviceToken);
+    }
 
     try {
       const db = getDb();
@@ -497,6 +510,9 @@ export class AttendanceService {
       source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
       deviceMetadata?: Record<string, unknown>;
       clientIp?: string;
+      deviceToken?: string;
+      userAgent?: string;
+      onDeviceRegistered?: (token: string) => void;
       verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
       strictChannelValidation?: boolean;
     },
@@ -525,11 +541,16 @@ export class AttendanceService {
         punchType: 'break_out',
         workLocation: existingAtt?.workLocation ?? undefined,
         clientIp: securityInput?.clientIp,
+        deviceToken: securityInput?.deviceToken,
+        userAgent: securityInput?.userAgent,
         deviceMetadata: securityInput?.deviceMetadata,
         verifiedSource: securityInput?.verifiedSource,
         strictChannelValidation: securityInput?.strictChannelValidation,
       },
     );
+    if (security.registeredDeviceToken) {
+      securityInput?.onDeviceRegistered?.(security.registeredDeviceToken);
+    }
 
     const db = getDb();
     const breakPunch = await db.transaction(async (tx) => {
@@ -593,6 +614,9 @@ export class AttendanceService {
       source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
       deviceMetadata?: Record<string, unknown>;
       clientIp?: string;
+      deviceToken?: string;
+      userAgent?: string;
+      onDeviceRegistered?: (token: string) => void;
       verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
       strictChannelValidation?: boolean;
     },
@@ -621,11 +645,16 @@ export class AttendanceService {
         punchType: 'break_in',
         workLocation: existingAtt?.workLocation ?? undefined,
         clientIp: securityInput?.clientIp,
+        deviceToken: securityInput?.deviceToken,
+        userAgent: securityInput?.userAgent,
         deviceMetadata: securityInput?.deviceMetadata,
         verifiedSource: securityInput?.verifiedSource,
         strictChannelValidation: securityInput?.strictChannelValidation,
       },
     );
+    if (security.registeredDeviceToken) {
+      securityInput?.onDeviceRegistered?.(security.registeredDeviceToken);
+    }
 
     const db = getDb();
     const breakPunch = await db.transaction(async (tx) => {
