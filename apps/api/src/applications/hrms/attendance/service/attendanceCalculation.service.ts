@@ -345,7 +345,7 @@ export class AttendanceCalculationService {
           } else {
             breakDeduction =
               schedule.lunchMinutes ||
-              (grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0);
+              (grossMinutes >= 240 ? Math.min(grossMinutes, schedule.breakMinutes ?? 0) : 0);
           }
         } else if (autoBreak?.enableScheduledWindows && autoBreak.scheduledWindows?.length) {
           const windowSum = autoBreak.scheduledWindows.reduce((sum, win) => {
@@ -366,8 +366,10 @@ export class AttendanceCalculationService {
               : (schedule.breakMinutes ?? 0);
           breakDeduction = grossMinutes >= minMins ? Math.min(grossMinutes, deductMins) : 0;
         } else {
-          // 'scheduled'
-          breakDeduction = grossMinutes >= 240 ? Math.min(schedule.breakMinutes ?? 0, 60) : 0;
+          // 'scheduled': the shift's whole configured break, on days of 4 hours
+          // or more (it was capped at 60 minutes; audit ATT-29).
+          breakDeduction =
+            grossMinutes >= 240 ? Math.min(grossMinutes, schedule.breakMinutes ?? 0) : 0;
         }
 
         if (workingConfig?.netOrGross === 'gross') {
@@ -419,6 +421,15 @@ export class AttendanceCalculationService {
     let status: AttendanceStatus = 'present';
     let processingState: AttendanceProcessingState = 'finalized';
     let isPayrollReady = true;
+    let reviewReason: string | undefined;
+    // "Flag for review" keeps the status but holds the day for HR (audit ATT-30).
+    const flagForReview = (reason: string) => {
+      processingState = 'pending_review';
+      isPayrollReady = false;
+      reviewReason = reviewReason ? `${reviewReason}; ${reason}` : reason;
+    };
+    const isReviewAction = (action: string | undefined) =>
+      action === 'flag_review' || action === 'flag_exception';
 
     if (isMissingPunch) {
       if (policy.missingPunchPolicy === 'mark_absent') {
@@ -480,6 +491,10 @@ export class AttendanceCalculationService {
           status = 'half_day';
         } else if (lateConfig.extendedLateAction === 'mark_absent') {
           status = 'absent';
+        } else if (isReviewAction(lateConfig.extendedLateAction)) {
+          flagForReview(
+            `Late by ${lateMinutes} min (review threshold ${lateConfig.extendedLateThresholdMinutes} min)`,
+          );
         }
       }
 
@@ -493,6 +508,10 @@ export class AttendanceCalculationService {
           status = 'half_day';
         } else if (earlyConfig.extendedEarlyExitAction === 'mark_absent') {
           status = 'absent';
+        } else if (isReviewAction(earlyConfig.extendedEarlyExitAction)) {
+          flagForReview(
+            `Left ${earlyMinutes} min early (review threshold ${earlyConfig.extendedEarlyExitThresholdMinutes} min)`,
+          );
         }
       }
     } else if (checkInTime && !checkOutTime) {
@@ -523,6 +542,7 @@ export class AttendanceCalculationService {
         fullDayThresholdHours,
         graceCoveredMinutes,
         dayName,
+        ...(reviewReason ? { reviewReason } : {}),
       },
     };
   }

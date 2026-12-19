@@ -1350,13 +1350,11 @@ export class AttendanceService {
       if (finalCheckInTime === '09:00' && finalCheckOutTime === '18:00') {
         finalCheckOutTime = '13:00';
       }
-    } else if (
-      finalStatus === 'absent' ||
-      finalStatus === 'on_leave' ||
-      finalStatus === 'holiday'
-    ) {
+    } else if (finalStatus === 'on_leave' || finalStatus === 'holiday') {
       finalWorkedMinutes = 0;
     }
+    // An absent day keeps the time actually worked so it stays visible; the
+    // status alone makes it unpaid (audit ATT-41).
 
     const recordData = {
       tenantId,
