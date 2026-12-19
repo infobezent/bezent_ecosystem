@@ -58,13 +58,7 @@ import { useToast } from '../../../../../platform/toast';
  * and the policy fields each one holds (audit ATT-09).
  */
 type OverrideSection =
-  | 'workingHours'
-  | 'lateArrival'
-  | 'earlyExit'
-  | 'classification'
-  | 'latePenalty'
-  | 'regularization'
-  | 'onDuty';
+  'workingHours' | 'lateArrival' | 'earlyExit' | 'classification' | 'latePenalty' | 'onDuty';
 
 const OVERRIDE_SECTION_FIELDS: Record<OverrideSection, string[]> = {
   workingHours: [
@@ -82,7 +76,6 @@ const OVERRIDE_SECTION_FIELDS: Record<OverrideSection, string[]> = {
   earlyExit: ['enableEarlyExitTracking', 'classificationRules.earlyExitConfig'],
   classification: ['missingPunchPolicy', 'classificationRules'],
   latePenalty: ['penaltyRules'],
-  regularization: ['allowRegularization', 'regularizationCutoffDays', 'requiresApproval'],
   onDuty: ['odRules'],
 };
 
@@ -431,7 +424,9 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         }
       }
 
-      if (want('regularization')) {
+      // Kept as loaded and saved unchanged: the Regularization tab's rules
+      // apply (audit ATT-26).
+      if (!only) {
         setAllowRegularization(pol.allowRegularization ?? true);
         setRegularizationCutoffDays(pol.regularizationCutoffDays ?? 7);
         setRequiresApproval(pol.requiresApproval ?? true);
@@ -1185,90 +1180,10 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 }
               />
               {workingHoursMode === 'shift_based' && (
-                <>
-                  <Divider spacing="sm" />
-                  <SettingsRow
-                    label="Shift Assignment Strategy"
-                    tooltip="Assign shift from predefined roster or automatically detect closest shift matching punch-in time."
-                    control={
-                      <Select
-                        value={shiftAssignmentMode}
-                        onChange={(e) => {
-                          const val = e.target.value as 'roster_assigned' | 'auto_detect_punch';
-                          setShiftAssignmentMode(val);
-                          handleFieldChange();
-                        }}
-                        options={[
-                          {
-                            value: 'roster_assigned',
-                            label: 'Fixed Roster (Pre-Assigned Shift Schedule)',
-                          },
-                          {
-                            value: 'auto_detect_punch',
-                            label: 'Auto-Shift Allocation (Punch Time Matching)',
-                          },
-                        ]}
-                      />
-                    }
-                  />
-
-                  {shiftAssignmentMode === 'auto_detect_punch' && (
-                    <>
-                      <Divider spacing="sm" />
-                      <SettingsRow
-                        label="Shift Matching Window (Minutes)"
-                        tooltip="Threshold window around shift start time to allocate the shift."
-                        control={
-                          <Select
-                            value={String(shiftMatchingWindowMinutes)}
-                            onChange={(e) => {
-                              setShiftMatchingWindowMinutes(Number(e.target.value));
-                              handleFieldChange();
-                            }}
-                            options={[
-                              { value: '30', label: '±30 Minutes' },
-                              { value: '45', label: '±45 Minutes' },
-                              { value: '60', label: '±60 Minutes (Recommended)' },
-                              { value: '90', label: '±90 Minutes' },
-                              { value: '120', label: '±120 Minutes (2 Hours)' },
-                            ]}
-                          />
-                        }
-                      />
-
-                      <Divider spacing="sm" />
-                      <SettingsRow
-                        label="Unscheduled Fallback Shift"
-                        tooltip="Fallback shift allocated when employee punches outside all matching windows."
-                        control={
-                          <Input
-                            value={fallbackShiftName}
-                            onChange={(e) => {
-                              setFallbackShiftName(e.target.value);
-                              handleFieldChange();
-                            }}
-                            placeholder="e.g. Standard General Shift (09:00 - 18:00)"
-                          />
-                        }
-                      />
-
-                      <Divider spacing="sm" />
-                      <SettingsRow
-                        label="Allow Overnight Shift Spanning"
-                        tooltip="Permits automatic matching of night shifts that cross midnight."
-                        control={
-                          <Switch
-                            checked={allowOvernightSpanning}
-                            onChange={(e) => {
-                              setAllowOvernightSpanning(e.target.checked);
-                              handleFieldChange();
-                            }}
-                          />
-                        }
-                      />
-                    </>
-                  )}
-                </>
+                <span className="bezent-text-hint">
+                  Shifts come from the roster assignment of each employee. Automatic shift matching
+                  by punch time is not available yet.
+                </span>
               )}
               <Divider spacing="sm" />
 
@@ -2060,71 +1975,10 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
 
         {expandedSections.assignment && (
           <Stack gap="md">
-            <Inline justify="between" align="center">
-              <span className="bezent-text-secondary">Regularization</span>
-              {renderSectionSource('regularization', 'allowRegularization')}
-            </Inline>
-            <fieldset
-              className="bezent-settings-inherited-fields"
-              disabled={inheritsSection('regularization')}
-            >
-              <Stack gap="xs">
-                <SettingsRow
-                  label="Regularization Allowed"
-                  tooltip="Allow employees to submit punch correction requests."
-                  control={
-                    <Select
-                      value={allowRegularization ? 'yes' : 'no'}
-                      onChange={(e) => {
-                        setAllowRegularization(e.target.value === 'yes');
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'yes', label: 'Yes — Allow Correction Requests' },
-                        { value: 'no', label: 'No — Disallow Corrections' },
-                      ]}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
-
-                <SettingsRow
-                  label="Submission Cutoff Window (Days)"
-                  tooltip="Days allowed post-occurrence to submit regularization."
-                  control={
-                    <Input
-                      type="number"
-                      min="1"
-                      max="30"
-                      value={String(regularizationCutoffDays)}
-                      onChange={(e) => {
-                        setRegularizationCutoffDays(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
-
-                <SettingsRow
-                  label="Approval Routing"
-                  tooltip="Workflow routing for regularization requests."
-                  control={
-                    <Select
-                      value={requiresApproval ? 'approval_required' : 'direct'}
-                      onChange={(e) => {
-                        setRequiresApproval(e.target.value === 'approval_required');
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'approval_required', label: 'Manager / HR Approval Required' },
-                        { value: 'direct', label: 'Direct Auto-Finalization' },
-                      ]}
-                    />
-                  }
-                />
-              </Stack>
-            </fieldset>
+            <span className="bezent-text-hint">
+              Regularization rules (whether employees can request corrections, how many days back,
+              and approval) are set in the Regularization tab and apply to every employee.
+            </span>
 
             <Divider spacing="sm" />
 

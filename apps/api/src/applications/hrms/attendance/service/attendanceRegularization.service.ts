@@ -10,6 +10,7 @@ import {
   employees,
   attendancePunches,
   employeeNotifications,
+  attendanceRegularizationSettings,
   type AttendanceRegularization,
 } from '../../../../db/schema.js';
 import { and, eq } from 'drizzle-orm';
@@ -408,10 +409,25 @@ export class AttendanceRegularizationService {
       reg.workday,
     );
 
-    // Fetch effective policy
+    const [regSettings] = await getDb()
+      .select({
+        isEnabled: attendanceRegularizationSettings.isEnabled,
+        submissionWindowDays: attendanceRegularizationSettings.submissionWindowDays,
+      })
+      .from(attendanceRegularizationSettings)
+      .where(
+        and(
+          eq(attendanceRegularizationSettings.tenantId, tenantId),
+          eq(attendanceRegularizationSettings.companyId, companyId),
+        ),
+      )
+      .limit(1);
+
+    // The employee's policy on the workday (the employee id was passed as the date).
     const policy = await attendancePolicyService.getEffectivePolicy(
       tenantId,
       companyId,
+      reg.workday,
       reg.employeeId,
     );
 
@@ -515,8 +531,10 @@ export class AttendanceRegularizationService {
           // The grace the calculation applies: the shift's, else the policy's.
           gracePeriodMinutes: shift.graceMinutes ?? policy.gracePeriodMinutes,
           missingPunchPolicy: policy.missingPunchPolicy,
-          allowRegularization: policy.allowRegularization,
-          submissionWindowDays: policy.regularizationCutoffDays,
+          // The rules eligibility applies come from the Regularization tab, not
+          // the attendance policy's own fields (audit ATT-26).
+          allowRegularization: regSettings?.isEnabled ?? true,
+          submissionWindowDays: regSettings?.submissionWindowDays ?? 7,
         },
         leaveConflict: {
           hasConflict: false,
@@ -1051,9 +1069,11 @@ export class AttendanceRegularizationService {
       reg.workday,
     );
 
+    // The employee's policy on the workday (the employee id was passed as the date).
     const policy = await attendancePolicyService.getEffectivePolicy(
       tenantId,
       companyId,
+      reg.workday,
       reg.employeeId,
     );
 

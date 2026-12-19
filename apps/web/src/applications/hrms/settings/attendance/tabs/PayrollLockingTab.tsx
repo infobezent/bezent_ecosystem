@@ -290,16 +290,16 @@ export function PayrollLockingTab() {
 
           <Divider spacing="sm" />
 
-          {/* Require HR Approval Before Lock */}
+          {/* Require reviewed monthly summaries before lock (audit ATT-38) */}
           <SettingsRow
-            label="Require Dual HR Sign-Off Before Lock"
+            label="Require Reviewed Monthly Summaries Before Lock"
             icon="task_alt"
-            info="Enforces dual managerial sign-off before closing attendance cycle."
+            info="The period cannot be locked until every monthly attendance summary in it is marked reviewed."
           >
             <Switch
               checked={requireApprovalBeforeLock}
               onChange={(e) => setRequireApprovalBeforeLock(e.target.checked)}
-              aria-label="Require Dual HR Sign-Off Before Lock"
+              aria-label="Require Reviewed Monthly Summaries Before Lock"
             />
           </SettingsRow>
 

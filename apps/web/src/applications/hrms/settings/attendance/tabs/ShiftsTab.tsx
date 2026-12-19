@@ -5,7 +5,6 @@ import {
   CardTitle,
   Grid,
   Input,
-  Select,
   Switch,
   Checkbox,
   Stack,
@@ -15,10 +14,8 @@ import {
   Badge,
   LoadingState,
   Modal,
-  Divider,
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
-import { SettingsRow } from '../components/SettingsRow';
 import {
   fetchShiftRosterSettings,
   updateShiftRosterSettings,
@@ -42,15 +39,6 @@ import {
   syncWorkingDaysWithWeeklyOff,
   type WeeklyOffConfig,
 } from '../../../shifts/utils/weeklyOff';
-
-const MATCHING_WINDOW_OPTIONS = [
-  { value: '15', label: '± 15 Minutes' },
-  { value: '30', label: '± 30 Minutes' },
-  { value: '45', label: '± 45 Minutes' },
-  { value: '60', label: '± 60 Minutes (Standard)' },
-  { value: '90', label: '± 90 Minutes' },
-  { value: '120', label: '± 120 Minutes' },
-];
 
 export function ShiftsTab() {
   const toast = useToast();
@@ -331,13 +319,9 @@ export function ShiftsTab() {
         </Card>
         <Card>
           <Stack gap="xs">
-            <span className="bezent-text-secondary">Auto-Assignment</span>
-            <span className="bezent-heading-lg">{autoAllocationEnabled ? 'Active' : 'Manual'}</span>
-            <Badge variant={autoAllocationEnabled ? 'info' : 'warning'}>
-              {autoAllocationEnabled
-                ? `±${matchingWindowMinutes}m window`
-                : 'Fixed assignments only'}
-            </Badge>
+            <span className="bezent-text-secondary">Shift Assignment</span>
+            <span className="bezent-heading-lg">Roster</span>
+            <Badge variant="neutral">Assigned per employee</Badge>
           </Stack>
         </Card>
         <Card>
@@ -427,108 +411,10 @@ export function ShiftsTab() {
         </Stack>
       </Card>
 
-      {/* Auto-Shift Allocation Rules */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Auto-Shift Assignment & Allocation Rules</CardTitle>
-        </CardHeader>
-        <Stack gap="md">
-          <SettingsRow
-            label="Enable Dynamic Auto-Shift Allocation"
-            info="Automatically matches punches against company shifts based on punch-in timestamp without requiring static manual scheduling."
-            control={
-              <Switch
-                checked={autoAllocationEnabled}
-                onChange={(e) => setAutoAllocationEnabled(e.target.checked)}
-              />
-            }
-          />
-          <Divider />
-
-          <SettingsRow
-            label="Punch-In Matching Window"
-            info="How close an employee's check-in punch must be to a shift's scheduled start time to be auto-assigned."
-            control={
-              <Select
-                value={String(matchingWindowMinutes)}
-                onChange={(e) => setMatchingWindowMinutes(Number(e.target.value))}
-                options={MATCHING_WINDOW_OPTIONS}
-              />
-            }
-          />
-          <Divider />
-
-          <SettingsRow
-            label="Default Fallback Shift"
-            info="The baseline shift assigned when an employee's punch does not match any shift window."
-            control={
-              <Select
-                value={fallbackShiftId}
-                onChange={(e) => setFallbackShiftId(e.target.value)}
-                options={shifts.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))}
-              />
-            }
-          />
-          <Divider />
-
-          <SettingsRow
-            label="Allow Overnight Spanning Shifts"
-            info="Permit shifts that begin in the evening and cross midnight into the subsequent day boundary."
-            control={
-              <Switch
-                checked={allowOvernightSpanning}
-                onChange={(e) => setAllowOvernightSpanning(e.target.checked)}
-              />
-            }
-          />
-        </Stack>
-      </Card>
-
-      {/* Shift Swap & Request Rules */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Shift Swap & Roster Change Policy</CardTitle>
-        </CardHeader>
-        <Stack gap="md">
-          <SettingsRow
-            label="Allow Employee Shift Swap Requests"
-            info="Permits employees to request swapping shifts with a colleague or requesting a shift reassignment via Self-Service."
-            control={
-              <Switch
-                checked={allowSwapRequests}
-                onChange={(e) => setAllowSwapRequests(e.target.checked)}
-              />
-            }
-          />
-          <Divider />
-
-          <SettingsRow
-            label="Advance Notice Cutoff (Hours)"
-            info="Minimum number of hours prior to shift commencement that a swap request must be submitted."
-            control={
-              <Input
-                type="number"
-                min={1}
-                max={168}
-                value={String(swapCutoffHours)}
-                onChange={(e) => setSwapCutoffHours(Number(e.target.value))}
-              />
-            }
-          />
-          <Divider />
-
-          <SettingsRow
-            label="Require Manager Approval"
-            info="Whether the reporting manager must approve the swap request before roster changes become active."
-            control={
-              <Switch
-                checked={requireManagerApproval}
-                onChange={(e) => setRequireManagerApproval(e.target.checked)}
-              />
-            }
-          />
-        </Stack>
-      </Card>
+      <Alert variant="info">
+        Shifts come from roster assignments. Automatic shift allocation by punch time and employee
+        shift swap requests are not available yet.
+      </Alert>
 
       {/* Global Save Button */}
       <Inline justify="end">

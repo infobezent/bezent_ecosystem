@@ -77,13 +77,17 @@ describe('Manual Attendance Entry UI/UX Refinement', () => {
     expect(html).toContain('bezent-grid--cols-2');
   });
 
-  it('4. Second Configuration Row renders 3-column layout with Approval Mode, Justification, and Attachment toggles', () => {
+  it('4. Second Configuration Row renders 3-column layout with Approval Mode, Justification, and the attachment note', () => {
     const html = renderToStaticMarkup(<GeneralTab initialSettings={mockSettings} />);
 
     // Group titles
     expect(html).toContain('Approval Mode');
     expect(html).toContain('Require Justification Reason');
-    expect(html).toContain('Require Supporting Attachment');
+    // Files cannot be attached to manual entries, so requiring one is not
+    // offered (audit ATT-36).
+    expect(html).toContain('Supporting Attachment');
+    expect(html).toContain('Files cannot be attached to manual entries yet');
+    expect(html).not.toContain('manual-require-attachment');
 
     // Approval Mode dropdown options
     expect(html).toContain('Approval Required');

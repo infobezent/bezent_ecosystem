@@ -634,8 +634,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
             <Stack gap="none">
               <CardTitle>Processing Engine & History Rules</CardTitle>
               <CardDescription>
-                Configure real-time vs batch calculation engines and default portal history rolling
-                windows.
+                How attendance is processed, and the default history window on attendance pages.
               </CardDescription>
             </Stack>
           </Inline>
@@ -647,27 +646,11 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
           {/* Column 1: Processing Mode */}
           <Stack gap="sm">
             <span className="bezent-label">Processing Mode</span>
-            <p className="bezent-form-field__helper">
-              Automatically calculate and finalize valid records according to policy.
-            </p>
-            <Select
-              value={processingMode}
-              onChange={(e) =>
-                setProcessingMode(e.target.value as 'automatic' | 'manual' | 'daily_batch')
-              }
-              aria-label="Processing Mode"
-              options={[
-                { value: 'automatic', label: 'Automatic Processing' },
-                { value: 'manual', label: 'Manual Review' },
-                { value: 'daily_batch', label: 'Daily Batch' },
-              ]}
-            />
+            <span className="bezent-text-secondary">Automatic</span>
             <Alert variant="info">
-              {processingMode === 'automatic'
-                ? 'The system will automatically calculate attendance and route exceptions for authorized review based on your policies.'
-                : processingMode === 'daily_batch'
-                  ? 'Attendance calculations run once nightly via scheduled daemon; unreviewed punches remain pending until batch execution.'
-                  : 'Attendance is calculated only upon explicit administrative trigger; no automated status calculations will execute.'}
+              Attendance is calculated as punches arrive and finalized by your policies; days that
+              need a decision are held for review. Manual and daily batch processing are not
+              available yet.
             </Alert>
           </Stack>
 
@@ -868,18 +851,10 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                   </Stack>
 
                   <Stack gap="xs">
-                    <Inline justify="between" align="center">
-                      <Label htmlFor="manual-require-attachment" weight="semibold">
-                        Require Supporting Attachment
-                      </Label>
-                      <Switch
-                        id="manual-require-attachment"
-                        checked={manualRequireAttachment}
-                        onChange={(e) => setManualRequireAttachment(e.target.checked)}
-                      />
-                    </Inline>
+                    <span className="bezent-label">Supporting Attachment</span>
                     <p className="bezent-form-field__helper">
-                      Mandates uploading documentation or proof of attendance.
+                      Files cannot be attached to manual entries yet, so an attachment cannot be
+                      required.
                     </p>
                   </Stack>
                 </Grid>
