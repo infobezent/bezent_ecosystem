@@ -43,10 +43,12 @@ import type {
   AttendancePayrollHandoverBatch,
   PeriodLockReadiness,
 } from '../../../attendance/types/attendance.types';
+import { useSettingsChanges } from '../components/SettingsChanges';
 import { useToast } from '../../../../../platform/toast';
 
 export function PayrollLockingTab({ readOnly = false }: AttendanceSettingsTabProps) {
   const toast = useToast();
+  const { markSaved } = useSettingsChanges();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +134,7 @@ export function PayrollLockingTab({ readOnly = false }: AttendanceSettingsTabPro
         blockingSeverity,
       });
       toast.success('Attendance payroll & locking rules saved.');
+      markSaved();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useOptionalAuth } from '../../../../platform/auth/AuthProvider';
 import {
   Alert,
@@ -16,6 +16,8 @@ import { PayrollLockingTab } from './tabs/PayrollLockingTab';
 import { AuditHistoryTab } from './tabs/AuditHistoryTab';
 import { OvertimeCompOffTab } from './tabs/OvertimeCompOffTab';
 import { ShiftsTab } from './tabs/ShiftsTab';
+import { ConfirmActionModal } from './components/ConfirmActionModal';
+import { SettingsChangesProvider } from './components/SettingsChanges';
 
 export type AttendanceCategoryId =
   | 'general'
@@ -129,10 +131,45 @@ export function AttendanceSettingsSection({
   // Outside an AuthProvider nothing is known: leave the server to decide.
   const readOnly = auth ? !auth.canAll(ATTENDANCE_SETTINGS_EDIT_PERMISSIONS) : false;
 
+  // Unsaved changes on the open tab (audit ATT-40): an edit in its form marks
+  // them; a save clears them. Edits in dialogs save on their own, and view
+  // controls (scope picker, filters) change nothing.
+  const [unsaved, setUnsaved] = useState(false);
+  const [pendingCategory, setPendingCategory] = useState<AttendanceCategoryId | null>(null);
+  const changes = useMemo(() => ({ markSaved: () => setUnsaved(false) }), []);
+
+  const handleFormChange = (event: FormEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (activeCategory === 'audit_history') return;
+    if (target.closest('[role="dialog"], [data-settings-view-control]')) return;
+    setUnsaved(true);
+  };
+
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
+
+  const openCategory = (category: AttendanceCategoryId) => {
+    setUnsaved(false);
+    setPendingCategory(null);
+    setActiveCategory(category);
+    writeCategoryToUrl(category);
+  };
+
   const handleCategoryChange = (categoryId: string) => {
     const normalized = normalizeCategoryId(categoryId);
-    setActiveCategory(normalized);
-    writeCategoryToUrl(normalized);
+    if (normalized === activeCategory) return;
+    if (unsaved) {
+      setPendingCategory(normalized);
+      return;
+    }
+    openCategory(normalized);
   };
 
   const renderCategory = () => {
@@ -175,7 +212,19 @@ export function AttendanceSettingsSection({
           You can view these settings. Changing them needs the permission to manage settings.
         </Alert>
       )}
-      {renderCategory()}
+      <SettingsChangesProvider value={changes}>
+        <div onChange={handleFormChange}>{renderCategory()}</div>
+      </SettingsChangesProvider>
+      <ConfirmActionModal
+        isOpen={pendingCategory !== null}
+        title="Leave without saving?"
+        confirmLabel="Leave"
+        confirmVariant="danger"
+        onConfirm={() => pendingCategory && openCategory(pendingCategory)}
+        onCancel={() => setPendingCategory(null)}
+      >
+        You changed settings on this tab and did not save them. If you leave, the changes are lost.
+      </ConfirmActionModal>
     </Stack>
   );
 }

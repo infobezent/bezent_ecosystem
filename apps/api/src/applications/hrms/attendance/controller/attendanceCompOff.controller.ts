@@ -347,7 +347,7 @@ export class AttendanceCompOffController {
   createPolicy = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { tenantId, companyId } = req.companyContext!;
-      const data = await this.service.createPolicy(tenantId, companyId, req.body);
+      const data = await this.service.createPolicy(tenantId, companyId, req.body, req.user?.id);
       res.status(201).json({ success: true, data });
     } catch (err) {
       next(err);
@@ -369,7 +369,13 @@ export class AttendanceCompOffController {
     try {
       const { tenantId, companyId } = req.companyContext!;
       const policyId = req.params.id as string;
-      const data = await this.service.updatePolicy(tenantId, companyId, policyId, req.body);
+      const data = await this.service.updatePolicy(
+        tenantId,
+        companyId,
+        policyId,
+        req.body,
+        req.user?.id,
+      );
       res.json({ success: true, data });
     } catch (err) {
       next(err);

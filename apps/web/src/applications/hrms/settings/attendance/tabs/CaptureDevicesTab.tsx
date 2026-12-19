@@ -21,6 +21,7 @@ import {
   Modal,
 } from '../../../../../design-system/components';
 import type { AttendanceSettingsTabProps } from '../components/SettingsFieldset';
+import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import {
   fetchAttendanceDevices,
   registerAttendanceDevice,
@@ -74,6 +75,8 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
   const [csvContent, setCsvContent] = useState('');
   const [fileName, setFileName] = useState('attendance_import.csv');
   const [importing, setImporting] = useState(false);
+  const [revertBatchId, setRevertBatchId] = useState<string | null>(null);
+  const [reverting, setReverting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -181,7 +184,7 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
   };
 
   const handleRollbackBatch = async (batchId: string) => {
-    if (!window.confirm('Are you sure you want to rollback and reverse this import batch?')) return;
+    setReverting(true);
     setError(null);
     try {
       await rollbackImportBatch(batchId);
@@ -189,6 +192,9 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
       await loadData();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to rollback batch');
+    } finally {
+      setReverting(false);
+      setRevertBatchId(null);
     }
   };
 
@@ -413,7 +419,7 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleRollbackBatch(b.id)}
+                            onClick={() => setRevertBatchId(b.id)}
                             disabled={readOnly}
                           >
                             Revert Batch
@@ -602,6 +608,17 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
           </div>
         </Stack>
       </Modal>
+      <ConfirmActionModal
+        isOpen={revertBatchId !== null}
+        title="Revert this import batch?"
+        confirmLabel={reverting ? 'Reverting...' : 'Revert Batch'}
+        confirmVariant="danger"
+        busy={reverting}
+        onConfirm={() => revertBatchId && void handleRollbackBatch(revertBatchId)}
+        onCancel={() => setRevertBatchId(null)}
+      >
+        The punches and the daily attendance records this batch created are deleted.
+      </ConfirmActionModal>
     </Stack>
   );
 }

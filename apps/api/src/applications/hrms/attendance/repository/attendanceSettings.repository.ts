@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   attendancePolicies,
@@ -280,6 +280,31 @@ async function publishPolicyInTx(
     .where(eq(attendancePolicies.id, publishedId));
   return published!;
 }
+
+const AUDIT_CATEGORIES = [
+  'general',
+  'policy',
+  'regularization',
+  'capture_device',
+  'location_security',
+  'payroll_locking',
+] as const;
+
+/**
+ * Audit filter topics stored under another category and told apart by entity
+ * type: shift changes are logged as general settings, overtime and comp-off
+ * policies as policies (audit ATT-40).
+ */
+const AUDIT_TOPICS: Record<
+  string,
+  { category: (typeof AUDIT_CATEGORIES)[number]; entityTypes: readonly string[] }
+> = {
+  shifts: { category: 'general', entityTypes: ['company_shifts', 'shift_roster_settings'] },
+  overtime_compoff: {
+    category: 'policy',
+    entityTypes: ['overtime_policies', 'comp_off_policies'],
+  },
+};
 
 export class AttendanceSettingsRepository {
   /* ── 1. General Settings ────────────────────────────────────────── */
@@ -1692,23 +1717,30 @@ export class AttendanceSettingsRepository {
       eq(attendanceSettingsAuditLogs.tenantId, tenantId),
       eq(attendanceSettingsAuditLogs.companyId, companyId),
     ];
-    if (
-      filter?.category &&
-      [
-        'general',
-        'policy',
-        'regularization',
-        'capture_device',
-        'location_security',
-        'payroll_locking',
-      ].includes(filter.category)
-    ) {
+    const topic = filter?.category ? AUDIT_TOPICS[filter.category] : undefined;
+    if (topic) {
       conditions.push(
-        eq(
-          attendanceSettingsAuditLogs.category,
-          filter.category as AttendanceSettingsAuditLog['category'],
-        ),
+        eq(attendanceSettingsAuditLogs.category, topic.category),
+        inArray(attendanceSettingsAuditLogs.entityType, [...topic.entityTypes]),
       );
+    } else if (
+      filter?.category &&
+      (AUDIT_CATEGORIES as readonly string[]).includes(filter.category)
+    ) {
+      const category = filter.category as AttendanceSettingsAuditLog['category'];
+      conditions.push(eq(attendanceSettingsAuditLogs.category, category));
+      // Rows of a topic stored under this category have their own filter.
+      const topicTypes = Object.values(AUDIT_TOPICS)
+        .filter((t) => t.category === category)
+        .flatMap((t) => [...t.entityTypes]);
+      if (topicTypes.length > 0) {
+        conditions.push(
+          or(
+            isNull(attendanceSettingsAuditLogs.entityType),
+            notInArray(attendanceSettingsAuditLogs.entityType, topicTypes),
+          )!,
+        );
+      }
     }
     if (filter?.startDate) {
       conditions.push(

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Card,
   CardHeader,
@@ -55,6 +55,8 @@ import type {
   OnDutyRulesConfig,
 } from '../../../attendance/types/attendance.types';
 import { SettingsRow } from '../components/SettingsRow';
+import { useSettingsChanges, SETTINGS_VIEW_CONTROL } from '../components/SettingsChanges';
+import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { useToast } from '../../../../../platform/toast';
 
 /**
@@ -108,6 +110,7 @@ export interface PoliciesTabProps extends AttendanceSettingsTabProps {
 
 export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProps = {}) {
   const toast = useToast();
+  const { markSaved } = useSettingsChanges();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,12 +125,49 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
   // Departments & Employees for Scope selection
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; fullName: string }>>([]);
+  // Read by loadData without reloading the policy on every employee search.
+  const employeesRef = useRef(employees);
+  employeesRef.current = employees;
 
   // Selected Scope View filter
   const [selectedScope, setSelectedScope] = useState<'company' | 'department' | 'employee'>(
     'company',
   );
   const [selectedScopeId, setSelectedScopeId] = useState<string>('');
+  const [employeeSearch, setEmployeeSearch] = useState('');
+
+  // Employee overrides: search the server rather than offering only the first
+  // 100 employees (audit ATT-33). The chosen employee stays in the list.
+  useEffect(() => {
+    if (selectedScope !== 'employee') return;
+    let active = true;
+    const timer = setTimeout(
+      async () => {
+        try {
+          const res = await fetchEmployees({
+            search: employeeSearch.trim() || undefined,
+            pageSize: 50,
+          });
+          if (!active) return;
+          const found = (res.data ?? []).map((e) => ({
+            id: e.id,
+            fullName: `${e.firstName} ${e.lastName || ''}`.trim(),
+          }));
+          setEmployees((prev) => {
+            const chosen = prev.find((e) => e.id === selectedScopeId);
+            return chosen && !found.some((e) => e.id === chosen.id) ? [chosen, ...found] : found;
+          });
+        } catch {
+          // Keep the current list; the picker still works with it.
+        }
+      },
+      employeeSearch ? 300 : 0,
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [selectedScope, selectedScopeId, employeeSearch]);
 
   // Accordion Expand/Collapse state (Working hours open by default)
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
@@ -265,6 +305,11 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
 
   // Dirty State Detection
   const [isDirty, setIsDirty] = useState(false);
+  // The policy is saved, published or reloaded: nothing left to lose (audit ATT-40).
+  useEffect(() => {
+    if (!isDirty) markSaved();
+  }, [isDirty, markSaved]);
+  const [rollbackTarget, setRollbackTarget] = useState<AttendancePolicy | null>(null);
 
   // Review & Publish Modal
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
@@ -480,10 +525,9 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
     setLoading(true);
     setError(null);
     try {
-      const [policiesList, deptsRes, empsRes] = await Promise.all([
+      const [policiesList, deptsRes] = await Promise.all([
         fetchAttendancePoliciesList(),
         fetchDepartments({ status: 'all' }).catch(() => []),
-        fetchEmployees({ pageSize: 100 }).catch(() => ({ data: [] })),
       ]);
 
       setPolicies(policiesList);
@@ -495,14 +539,6 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
         }),
       );
       setDepartments(deptList);
-
-      const empList = (empsRes.data ?? []).map(
-        (e: { id: string; firstName: string; lastName?: string | null }) => ({
-          id: e.id,
-          fullName: `${e.firstName} ${e.lastName || ''}`.trim(),
-        }),
-      );
-      setEmployees(empList);
 
       // Resolve effective policy based on current selected scope
       const empId = selectedScope === 'employee' ? selectedScopeId : undefined;
@@ -539,8 +575,7 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
           selectedScope === 'department'
             ? deptList.find((d: { id: string; name: string }) => d.id === selectedScopeId)?.name ||
               'Department'
-            : empList.find((e: { id: string; fullName: string }) => e.id === selectedScopeId)
-                ?.fullName || 'Employee';
+            : employeesRef.current.find((e) => e.id === selectedScopeId)?.fullName || 'Employee';
         setPolicyName(`${entityName} Attendance Policy`);
         setDescription(`Custom attendance policy override for ${entityName}`);
         setEffectiveFrom(new Date().toISOString().slice(0, 10));
@@ -864,13 +899,7 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
 
   // Handle Rollback
   const handleRollback = async (target: AttendancePolicy) => {
-    if (
-      !window.confirm(
-        `Rollback to policy snapshot v${target.version}? This creates a new published version reflecting this snapshot.`,
-      )
-    ) {
-      return;
-    }
+    setRollbackTarget(null);
     setSaving(true);
     setError(null);
     try {
@@ -1039,7 +1068,7 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
             </Inline>
           </Alert>
           <Grid columns={3} gap="md">
-            <div>
+            <div {...SETTINGS_VIEW_CONTROL}>
               <label className="bezent-label">Effective Scope</label>
               <SettingsSelect
                 value={selectedScope}
@@ -1056,7 +1085,7 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
             </div>
 
             {selectedScope === 'department' && (
-              <div>
+              <div {...SETTINGS_VIEW_CONTROL}>
                 <label className="bezent-label">Department Target</label>
                 <SettingsSelect
                   value={selectedScopeId}
@@ -1070,8 +1099,15 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
             )}
 
             {selectedScope === 'employee' && (
-              <div>
+              <div {...SETTINGS_VIEW_CONTROL}>
                 <label className="bezent-label">Employee Target</label>
+                <Input
+                  type="search"
+                  aria-label="Search employees"
+                  placeholder="Search employees"
+                  value={employeeSearch}
+                  onChange={(e) => setEmployeeSearch(e.target.value)}
+                />
                 <SettingsSelect
                   value={selectedScopeId}
                   onChange={(e) => setSelectedScopeId(e.target.value)}
@@ -2028,7 +2064,7 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
                           variant="outline"
                           size="sm"
                           disabled={readOnly || saving || p.id === activePolicyId}
-                          onClick={() => handleRollback(p)}
+                          onClick={() => setRollbackTarget(p)}
                         >
                           Restore
                         </Button>
@@ -2292,6 +2328,18 @@ export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProp
       {/* ─────────────────────────────────────────────────────────────
           DELETE DRAFT OVERRIDE MODAL
       ───────────────────────────────────────────────────────────── */}
+      <ConfirmActionModal
+        isOpen={rollbackTarget !== null}
+        title="Roll back this policy?"
+        confirmLabel={rollbackTarget ? `Roll back to v${rollbackTarget.version}` : 'Roll back'}
+        busy={saving}
+        onConfirm={() => rollbackTarget && void handleRollback(rollbackTarget)}
+        onCancel={() => setRollbackTarget(null)}
+      >
+        A new published version is created with the settings of v{rollbackTarget?.version}. The
+        current version stays in the history.
+      </ConfirmActionModal>
+
       {isDeleteModalOpen && (
         <Modal
           isOpen={isDeleteModalOpen}

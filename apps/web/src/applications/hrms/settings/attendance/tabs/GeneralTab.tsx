@@ -36,12 +36,17 @@ import {
   fetchGeneralSettings,
   updateGeneralSettings,
   triggerMissingPunchSweep,
+  fetchAttendanceJobStatus,
 } from '../../../attendance/api/attendanceApi';
 import type {
   AttendanceGeneralSettings,
+  BackgroundJobStatus,
   ManualEntryConfig,
   AttendanceAlertSettings,
 } from '../../../attendance/types/attendance.types';
+import { useSettingsChanges } from '../components/SettingsChanges';
+import { ConfirmActionModal } from '../components/ConfirmActionModal';
+import { JobStatusBadge, describeJobInterval } from '../components/JobStatusBadge';
 import { useToast } from '../../../../../platform/toast';
 
 export interface GeneralTabProps extends AttendanceSettingsTabProps {
@@ -50,10 +55,47 @@ export interface GeneralTabProps extends AttendanceSettingsTabProps {
 
 export function GeneralTab({ initialSettings, readOnly = false }: GeneralTabProps = {}) {
   const toast = useToast();
+  const { markSaved } = useSettingsChanges();
   const [loading, setLoading] = useState(!initialSettings);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sweepingMissingPunches, setSweepingMissingPunches] = useState(false);
+  const [confirmSweep, setConfirmSweep] = useState(false);
+  const [sweepStatus, setSweepStatus] = useState<BackgroundJobStatus | null | undefined>();
+
+  // The scheduled sweep's real state, not a fixed badge (audit ATT-40).
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const jobs = await fetchAttendanceJobStatus();
+        if (active) setSweepStatus(jobs.missingPunchSweep);
+      } catch {
+        if (active) setSweepStatus(null);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const runMissingPunchSweep = async () => {
+    setConfirmSweep(false);
+    setSweepingMissingPunches(true);
+    setError(null);
+    try {
+      const res = await triggerMissingPunchSweep();
+      toast.info(
+        res.detectedCount > 0
+          ? `Missing punch sweep completed: detected ${res.detectedCount} missing punch(es) and dispatched ${res.alertCount} notification(s).`
+          : 'Missing punch sweep completed: no pending missing punches detected.',
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to execute missing punch sweep');
+    } finally {
+      setSweepingMissingPunches(false);
+    }
+  };
 
   // Section 1: Timezone & Day Boundary
   const [timezone, setTimezone] = useState(initialSettings?.timezone || 'UTC');
@@ -467,6 +509,7 @@ export function GeneralTab({ initialSettings, readOnly = false }: GeneralTabProp
       setIsStartDateModalOpen(false);
       setStartDateReason('');
       toast.success('Attendance settings successfully saved and synchronized.');
+      markSaved();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save general settings');
     } finally {
@@ -935,34 +978,16 @@ export function GeneralTab({ initialSettings, readOnly = false }: GeneralTabProp
                     <span className="bezent-label">Automated Missing Punch Sweeper</span>
                   </Inline>
                   <p className="bezent-form-field__helper">
-                    Background daemon runs periodically to detect unclosed past workdays, enforce
-                    missing punch policy, and alert employees.
+                    Runs {describeJobInterval(sweepStatus) || 'on a schedule'} to find past days
+                    with a check-in but no check-out, apply the missing punch rule, and notify
+                    employees.
                   </p>
                   <Inline gap="sm" align="center">
-                    <Badge variant="success">Active (Periodic Daemon)</Badge>
+                    <JobStatusBadge status={sweepStatus} />
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={async () => {
-                        setSweepingMissingPunches(true);
-                        setError(null);
-                        try {
-                          const res = await triggerMissingPunchSweep();
-                          toast.info(
-                            res.detectedCount > 0
-                              ? `Missing punch sweep completed: detected ${res.detectedCount} missing punch(es) and dispatched ${res.alertCount} notification(s).`
-                              : 'Missing punch sweep completed: no pending missing punches detected.',
-                          );
-                        } catch (err: unknown) {
-                          setError(
-                            err instanceof Error
-                              ? err.message
-                              : 'Failed to execute missing punch sweep',
-                          );
-                        } finally {
-                          setSweepingMissingPunches(false);
-                        }
-                      }}
+                      onClick={() => setConfirmSweep(true)}
                       disabled={sweepingMissingPunches}
                     >
                       {sweepingMissingPunches ? 'Sweeping...' : 'Run Sweep Now'}
@@ -1122,6 +1147,17 @@ export function GeneralTab({ initialSettings, readOnly = false }: GeneralTabProp
             </div>
           </Stack>
         </Modal>
+        <ConfirmActionModal
+          isOpen={confirmSweep}
+          title="Run the missing punch sweep now?"
+          confirmLabel="Run Sweep"
+          busy={sweepingMissingPunches}
+          onConfirm={() => void runMissingPunchSweep()}
+          onCancel={() => setConfirmSweep(false)}
+        >
+          Past days with a check-in but no check-out are marked by your missing punch rule, and the
+          employees are notified.
+        </ConfirmActionModal>
       </Stack>
     </SettingsFieldset>
   );

@@ -26,6 +26,7 @@ import {
   updateRegularizationSettings,
 } from '../../../attendance/api/attendanceApi';
 import type { AttendanceRegularizationSettings } from '../../../attendance/types/attendance.types';
+import { useSettingsChanges } from '../components/SettingsChanges';
 import { useToast } from '../../../../../platform/toast';
 
 const CORRECTION_OPTIONS = [
@@ -39,6 +40,7 @@ const CORRECTION_OPTIONS = [
 
 export function RegularizationTab({ readOnly = false }: AttendanceSettingsTabProps) {
   const toast = useToast();
+  const { markSaved } = useSettingsChanges();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +146,7 @@ export function RegularizationTab({ readOnly = false }: AttendanceSettingsTabPro
         allowWithdrawal,
       });
       toast.success('Regularization policies successfully saved.');
+      markSaved();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save regularization settings');
     } finally {

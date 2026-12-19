@@ -39,6 +39,7 @@ import {
   fetchHrmsWorkLocations,
   type WorkLocationRecord,
 } from '../../../api/organizationMastersApi';
+import { useSettingsChanges } from '../components/SettingsChanges';
 import { useToast } from '../../../../../platform/toast';
 
 function parseCoordinatesInput(raw: string): { lat: string; lng: string } | null {
@@ -70,6 +71,7 @@ function parseCoordinatesInput(raw: string): { lat: string; lng: string } | null
 
 export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabProps) {
   const toast = useToast();
+  const { markSaved } = useSettingsChanges();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -225,6 +227,7 @@ export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabP
         allowPunchOutsideGeofence,
       });
       toast.success('Location & Security settings updated successfully.');
+      markSaved();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save security settings');
     } finally {

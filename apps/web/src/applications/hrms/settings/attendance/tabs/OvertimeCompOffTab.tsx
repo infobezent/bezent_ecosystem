@@ -30,15 +30,39 @@ import {
   triggerCompOffAutoLapse,
   type CompOffPolicyItem,
 } from '../../../attendance/api/attendanceCompOffApi';
+import { useSettingsChanges } from '../components/SettingsChanges';
+import { ConfirmActionModal } from '../components/ConfirmActionModal';
+import { JobStatusBadge, describeJobInterval } from '../components/JobStatusBadge';
+import { fetchAttendanceJobStatus } from '../../../attendance/api/attendanceApi';
+import type { BackgroundJobStatus } from '../../../attendance/types/attendance.types';
 import { useToast } from '../../../../../platform/toast';
 
 export function OvertimeCompOffTab() {
   const toast = useToast();
+  const { markSaved } = useSettingsChanges();
   const { can } = useAuthorization();
   const canManagePolicy = can('hrms.attendance.policy_manage');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [lapsing, setLapsing] = useState(false);
+  const [confirmLapse, setConfirmLapse] = useState(false);
+  const [expiryStatus, setExpiryStatus] = useState<BackgroundJobStatus | null | undefined>();
+
+  // The scheduled expiry sweep's real state, not a fixed badge (audit ATT-40).
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const jobs = await fetchAttendanceJobStatus();
+        if (active) setExpiryStatus(jobs.compOffExpiry);
+      } catch {
+        if (active) setExpiryStatus(null);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   // Overtime Policy State
@@ -266,6 +290,7 @@ export function OvertimeCompOffTab() {
       }
 
       toast.success('Overtime and Comp-Off policies have been successfully saved.');
+      markSaved();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save policies');
     } finally {
@@ -274,6 +299,7 @@ export function OvertimeCompOffTab() {
   };
 
   const handleRunAutoLapse = async () => {
+    setConfirmLapse(false);
     setLapsing(true);
     setError(null);
     try {
@@ -668,11 +694,16 @@ export function OvertimeCompOffTab() {
 
           <SettingsRow
             label="Automated Expiry Sweeper"
-            description="Background daemon runs hourly to auto-expire comp-off entitlements past their validity date and log an audit trail."
+            description={`Runs ${describeJobInterval(expiryStatus) || 'on a schedule'} to expire comp-off credits past their validity date, with an audit trail.`}
           >
             <Inline gap="sm" align="center">
-              <Badge variant="success">Active (Hourly Daemon)</Badge>
-              <Button variant="outline" size="sm" onClick={handleRunAutoLapse} disabled={lapsing}>
+              <JobStatusBadge status={expiryStatus} />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setConfirmLapse(true)}
+                disabled={lapsing}
+              >
                 {lapsing ? 'Sweeping...' : 'Run Sweep Now'}
               </Button>
             </Inline>
@@ -681,13 +712,31 @@ export function OvertimeCompOffTab() {
       </Card>
 
       <Inline justify="end" gap="sm">
-        <Button variant="secondary" onClick={loadSettings} disabled={saving}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            void loadSettings();
+            markSaved();
+          }}
+          disabled={saving}
+        >
           Reset Changes
         </Button>
         <Button variant="primary" onClick={handleSave} disabled={saving || !canManagePolicy}>
           {saving ? 'Saving Policies...' : 'Save Overtime & Comp-Off Settings'}
         </Button>
       </Inline>
+
+      <ConfirmActionModal
+        isOpen={confirmLapse}
+        title="Run the comp-off expiry sweep now?"
+        confirmLabel="Run Sweep"
+        busy={lapsing}
+        onConfirm={() => void handleRunAutoLapse()}
+        onCancel={() => setConfirmLapse(false)}
+      >
+        Comp-off credits past their validity date are marked expired and can no longer be used.
+      </ConfirmActionModal>
     </Stack>
   );
 }

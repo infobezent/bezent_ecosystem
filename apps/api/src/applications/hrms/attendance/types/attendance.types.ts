@@ -1056,6 +1056,16 @@ export interface PeriodUnlockInput {
   reason: string;
 }
 
+/** A scheduled background job, as this server last ran it (audit ATT-40). */
+export interface BackgroundJobStatus {
+  /** Minutes between scheduled runs; null when the job is not scheduled on this server. */
+  intervalMinutes: number | null;
+  /** When the scheduled run last finished on this server, or null if not yet. */
+  lastRunAt: string | null;
+  /** Whether that run worked; null if it has not run yet. */
+  lastRunOk: boolean | null;
+}
+
 export interface SettingsAuditFilter {
   category?:
     | 'general'

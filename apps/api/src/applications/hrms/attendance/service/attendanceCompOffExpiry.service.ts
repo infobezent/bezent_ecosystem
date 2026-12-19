@@ -1,3 +1,4 @@
+import type { BackgroundJobStatus } from '../types/attendance.types.js';
 import {
   attendanceCompOffService,
   type AttendanceCompOffService,
@@ -15,6 +16,8 @@ export const COMP_OFF_EXPIRY_INTERVAL_MS = 60 * 60 * 1000; // Sweep every 1 hour
 
 export class AttendanceCompOffExpiryService {
   private timer: NodeJS.Timeout | null = null;
+  private intervalMs: number | null = null;
+  private lastRun: { at: Date; ok: boolean } | null = null;
 
   constructor(
     private readonly compOffService: AttendanceCompOffService = attendanceCompOffService,
@@ -40,9 +43,15 @@ export class AttendanceCompOffExpiryService {
   start(intervalMs: number = COMP_OFF_EXPIRY_INTERVAL_MS): void {
     if (this.timer) return;
     const tick = () =>
-      void this.runSweep().catch((err: unknown) => {
-        console.error('[attendance] comp-off expiry auto-lapse sweep failed:', err);
-      });
+      void this.runSweep()
+        .then(() => {
+          this.lastRun = { at: new Date(), ok: true };
+        })
+        .catch((err: unknown) => {
+          this.lastRun = { at: new Date(), ok: false };
+          console.error('[attendance] comp-off expiry auto-lapse sweep failed:', err);
+        });
+    this.intervalMs = intervalMs;
     this.timer = setInterval(tick, intervalMs);
     this.timer.unref();
     tick(); // Run immediately on startup
@@ -51,6 +60,16 @@ export class AttendanceCompOffExpiryService {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.intervalMs = null;
+  }
+
+  /** The scheduled sweep on this server: how often, and its last run (audit ATT-40). */
+  status(): BackgroundJobStatus {
+    return {
+      intervalMinutes: this.intervalMs === null ? null : Math.round(this.intervalMs / 60000),
+      lastRunAt: this.lastRun ? this.lastRun.at.toISOString() : null,
+      lastRunOk: this.lastRun ? this.lastRun.ok : null,
+    };
   }
 }
 

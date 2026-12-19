@@ -1317,6 +1317,19 @@ export interface AttendancePayrollHandoverBatch {
   createdAt: string;
 }
 
+/** A scheduled background job, as the server last ran it (audit ATT-40). */
+export interface BackgroundJobStatus {
+  /** Minutes between scheduled runs; null when the job is not scheduled on the server. */
+  intervalMinutes: number | null;
+  lastRunAt: string | null;
+  lastRunOk: boolean | null;
+}
+
+export interface AttendanceJobStatuses {
+  missingPunchSweep: BackgroundJobStatus;
+  compOffExpiry: BackgroundJobStatus;
+}
+
 export interface AttendanceSettingsAuditLog {
   id: string;
   tenantId: string;

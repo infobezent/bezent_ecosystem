@@ -25,6 +25,10 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { AttendanceOvertimeRepository } from '../repository/attendanceOvertime.repository.js';
+import {
+  attendanceSettingsRepository,
+  type AttendanceSettingsRepository,
+} from '../repository/attendanceSettings.repository.js';
 import { AttendanceOvertimeCalculationService } from './attendanceOvertimeCalculation.service.js';
 import {
   attendancePolicyService,
@@ -53,6 +57,10 @@ export class AttendanceOvertimeService {
       AttendancePolicyService,
       'getEffectivePolicy'
     > = attendancePolicyService,
+    private readonly auditLog: Pick<
+      AttendanceSettingsRepository,
+      'recordAuditLog'
+    > = attendanceSettingsRepository,
   ) {}
 
   /**
@@ -914,9 +922,10 @@ export class AttendanceOvertimeService {
     tenantId: string,
     companyId: string,
     input: Partial<NewAttendanceOvertimePolicy>,
+    actorUserId?: string,
   ) {
     const policyId = generateSurrogateId('att_ot_pol_');
-    return this.repo.createPolicy({
+    const created = await this.repo.createPolicy({
       id: policyId,
       tenantId,
       companyId,
@@ -951,6 +960,16 @@ export class AttendanceOvertimeService {
       statutoryRules: input.statutoryRules || {},
       isActive: true,
     });
+    // Overtime policy changes belong in the settings audit trail (audit ATT-40).
+    await this.auditLog.recordAuditLog(tenantId, companyId, {
+      category: 'policy',
+      action: 'overtime_policy_created',
+      entityId: created.id,
+      entityType: 'overtime_policies',
+      newValues: { ...input },
+      changedByUserId: actorUserId,
+    });
+    return created;
   }
 
   private validateOvertimePolicyInput(input: Partial<NewAttendanceOvertimePolicy>) {
@@ -988,10 +1007,21 @@ export class AttendanceOvertimeService {
     companyId: string,
     id: string,
     patch: Partial<NewAttendanceOvertimePolicy>,
+    actorUserId?: string,
   ) {
     this.validateOvertimePolicyInput(patch);
+    const previous = await this.repo.getPolicyById(tenantId, companyId, id);
     const updated = await this.repo.updatePolicy(tenantId, companyId, id, patch);
     if (!updated) throw new NotFoundError(`Overtime policy with ID '${id}' not found.`);
+    await this.auditLog.recordAuditLog(tenantId, companyId, {
+      category: 'policy',
+      action: 'overtime_policy_updated',
+      entityId: id,
+      entityType: 'overtime_policies',
+      previousValues: previous ? { ...previous } : undefined,
+      newValues: { ...patch },
+      changedByUserId: actorUserId,
+    });
     return updated;
   }
 

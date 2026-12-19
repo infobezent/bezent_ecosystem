@@ -31,6 +31,10 @@ import {
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { AttendanceCompOffRepository } from '../repository/attendanceCompOff.repository.js';
+import {
+  attendanceSettingsRepository,
+  type AttendanceSettingsRepository,
+} from '../repository/attendanceSettings.repository.js';
 import { AttendanceCompOffCalculationService } from './attendanceCompOffCalculation.service.js';
 import { LeaveCompOffService } from '../../leave/service/leaveCompOff.service.js';
 import {
@@ -60,6 +64,10 @@ export class AttendanceCompOffService {
       AttendancePolicyService,
       'getEffectivePolicy'
     > = attendancePolicyService,
+    private readonly auditLog: Pick<
+      AttendanceSettingsRepository,
+      'recordAuditLog'
+    > = attendanceSettingsRepository,
   ) {}
 
   /**
@@ -1073,6 +1081,7 @@ export class AttendanceCompOffService {
     tenantId: string,
     companyId: string,
     input: Partial<AttendanceCompOffPolicy> & { policyName: string; effectiveFrom: string },
+    actorUserId?: string,
   ) {
     // An empty or partial body used to reach the database and fail with 500
     // (audit ATT-39).
@@ -1093,7 +1102,7 @@ export class AttendanceCompOffService {
     }
     input = { ...input, policyName, effectiveFrom };
     const policyId = generateSurrogateId('att_co_pol_');
-    return this.repo.createPolicy({
+    const created = await this.repo.createPolicy({
       id: policyId,
       tenantId,
       companyId,
@@ -1128,6 +1137,16 @@ export class AttendanceCompOffService {
       statutoryRules: input.statutoryRules || {},
       isActive: true,
     });
+    // Comp-off policy changes belong in the settings audit trail (audit ATT-40).
+    await this.auditLog.recordAuditLog(tenantId, companyId, {
+      category: 'policy',
+      action: 'comp_off_policy_created',
+      entityId: created.id,
+      entityType: 'comp_off_policies',
+      newValues: { ...input },
+      changedByUserId: actorUserId,
+    });
+    return created;
   }
 
   async getPolicyById(tenantId: string, companyId: string, policyId: string) {
@@ -1141,6 +1160,7 @@ export class AttendanceCompOffService {
     companyId: string,
     policyId: string,
     input: Partial<AttendanceCompOffPolicy>,
+    actorUserId?: string,
   ) {
     const existing = await this.repo.getPolicyById(tenantId, companyId, policyId);
     if (!existing) throw new NotFoundError('Comp-off policy not found');
@@ -1160,7 +1180,17 @@ export class AttendanceCompOffService {
         'Comp-off full-day threshold hours must be greater than half-day threshold hours',
       );
     }
-    return this.repo.updatePolicy(tenantId, companyId, policyId, input);
+    const updated = await this.repo.updatePolicy(tenantId, companyId, policyId, input);
+    await this.auditLog.recordAuditLog(tenantId, companyId, {
+      category: 'policy',
+      action: 'comp_off_policy_updated',
+      entityId: policyId,
+      entityType: 'comp_off_policies',
+      previousValues: { ...existing },
+      newValues: { ...input },
+      changedByUserId: actorUserId,
+    });
+    return updated;
   }
 
   async getAuditsForRequest(tenantId: string, companyId: string, requestId: string) {

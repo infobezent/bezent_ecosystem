@@ -707,3 +707,6 @@ attendanceRouter.post(
 
 // Audit & History
 attendanceRouter.get('/hrms/attendance/settings/audit', attendanceSettingsController.getAuditLogs);
+
+// Scheduled sweeps: how often they run and their last run on this server
+attendanceRouter.get('/hrms/attendance/settings/jobs', attendanceSettingsController.getJobStatus);

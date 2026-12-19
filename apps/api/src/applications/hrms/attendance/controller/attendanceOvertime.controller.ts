@@ -267,7 +267,7 @@ export class AttendanceOvertimeController {
   createPolicy = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { tenantId, companyId } = req.companyContext!;
-      const data = await this.service.createPolicy(tenantId, companyId, req.body);
+      const data = await this.service.createPolicy(tenantId, companyId, req.body, req.user?.id);
       res.status(201).json({ success: true, data });
     } catch (err) {
       next(err);
@@ -278,7 +278,7 @@ export class AttendanceOvertimeController {
     try {
       const { tenantId, companyId } = req.companyContext!;
       const id = req.params.id as string;
-      const data = await this.service.updatePolicy(tenantId, companyId, id, req.body);
+      const data = await this.service.updatePolicy(tenantId, companyId, id, req.body, req.user?.id);
       res.json({ success: true, data });
     } catch (err) {
       next(err);

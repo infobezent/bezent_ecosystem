@@ -9,6 +9,8 @@ import {
 } from '../service/attendanceImport.service.js';
 import type { SettingsAuditFilter } from '../types/attendance.types.js';
 import { BadRequestError } from '../../../../app/errors/AppError.js';
+import { attendanceMissingPunchDetectorService } from '../service/attendanceMissingPunchDetector.service.js';
+import { attendanceCompOffExpiryService } from '../service/attendanceCompOffExpiry.service.js';
 
 export class AttendanceSettingsController {
   constructor(
@@ -467,6 +469,16 @@ export class AttendanceSettingsController {
   };
 
   /* ── 7. Audit & History ─────────────────────────────────────────── */
+
+  /** The scheduled attendance sweeps on this server (audit ATT-40). */
+  getJobStatus = (_req: Request, res: Response) => {
+    res.json({
+      data: {
+        missingPunchSweep: attendanceMissingPunchDetectorService.status(),
+        compOffExpiry: attendanceCompOffExpiryService.status(),
+      },
+    });
+  };
 
   getAuditLogs = async (req: Request, res: Response, next: NextFunction) => {
     try {

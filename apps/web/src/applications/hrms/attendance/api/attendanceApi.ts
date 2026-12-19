@@ -50,6 +50,7 @@ import type {
   PeriodLockReadiness,
   AttendancePayrollHandoverBatch,
   AttendanceSettingsAuditLog,
+  AttendanceJobStatuses,
   SettingsAuditFilter,
   OnDutyRequestItem,
   OnDutyTypeConfig,
@@ -2079,6 +2080,16 @@ export interface MissingPunchSweepResponse {
   updatedAttendanceCount: number;
   alertCount: number;
   companiesEvaluated: number;
+}
+
+/** How often the scheduled sweeps run and how their last run went (audit ATT-40). */
+export async function fetchAttendanceJobStatus(): Promise<AttendanceJobStatuses> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/attendance/settings/jobs`);
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to fetch job status: ${res.status}`);
+  }
+  return body.data;
 }
 
 export async function triggerMissingPunchSweep(

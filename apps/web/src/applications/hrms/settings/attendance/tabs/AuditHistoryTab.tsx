@@ -102,6 +102,8 @@ export function AuditHistoryTab() {
                   { value: 'general', label: 'General Configuration' },
                   { value: 'policy', label: 'Attendance Policies' },
                   { value: 'regularization', label: 'Regularization Settings' },
+                  { value: 'overtime_compoff', label: 'Overtime & Comp-Off' },
+                  { value: 'shifts', label: 'Shifts & Rosters' },
                   { value: 'capture_device', label: 'Devices & Imports' },
                   { value: 'location_security', label: 'Location & Security' },
                   { value: 'payroll_locking', label: 'Payroll & Locking' },
