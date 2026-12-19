@@ -63,6 +63,14 @@ describe('Attendance settings helpers (pure)', () => {
     expect(ipMatchesAllowlist('203.0.113.9', ['203.0.113.9'])).toBe(true);
     expect(ipMatchesAllowlist('203.0.113.10', ['203.0.113.9'])).toBe(false);
     expect(ipMatchesAllowlist('1.2.3.4', ['not-an-ip/99'])).toBe(false);
+    // IPv6 exact (compressed vs expanded) and IPv6 CIDR ranges
+    expect(
+      ipMatchesAllowlist('2404:8ec0:4:27ad:cd04:e15e:e5ce:821c', ['2404:8ec0:4:27ad::/64']),
+    ).toBe(true);
+    expect(ipMatchesAllowlist('2404:8ec0:4:27ae::6', ['2404:8ec0:4:27ad::/64'])).toBe(false);
+    expect(ipMatchesAllowlist('2404:8ec0:4:27ad:0:0:0:6', ['2404:8ec0:4:27ad::6'])).toBe(true);
+    expect(ipMatchesAllowlist('::1', ['::1/128'])).toBe(true);
+    expect(ipMatchesAllowlist('2404:8ec0:4:27ad::6', ['2404:8ec0:4:27ad::/129'])).toBe(false);
   });
 
   it('computes great-circle distance and validates coordinates', () => {

@@ -132,23 +132,82 @@ function ipv4ToInt(ip: string): number | null {
   return value;
 }
 
-/** Matches an IPv4 address against exact entries and IPv4 CIDR ranges. IPv6 matches exactly only. */
+function ipv6ToBigInt(rawIp: string): bigint | null {
+  const ip = rawIp.split('%')[0]?.trim().toLowerCase() ?? '';
+  if (!ip || !ip.includes(':')) return null;
+
+  const doubleColonParts = ip.split('::');
+  if (doubleColonParts.length > 2) return null;
+
+  let groups: string[];
+  if (doubleColonParts.length === 2) {
+    const left = doubleColonParts[0] ? doubleColonParts[0].split(':') : [];
+    const right = doubleColonParts[1] ? doubleColonParts[1].split(':') : [];
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    groups = [...left, ...Array<string>(missing).fill('0'), ...right];
+  } else {
+    groups = ip.split(':');
+    if (groups.length !== 8) return null;
+  }
+
+  let value = 0n;
+  for (const group of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    value = (value << 16n) | BigInt(parseInt(group, 16));
+  }
+  return value;
+}
+
+/** Matches IPv4 and IPv6 addresses against exact entries and CIDR ranges. */
 export function ipMatchesAllowlist(clientIp: string, allowlist: string[]): boolean {
   const ip = normalizeIp(clientIp);
-  const ipInt = ipv4ToInt(ip);
+  const ip4Int = ipv4ToInt(ip);
+  const ip6Int = ip4Int === null ? ipv6ToBigInt(ip) : null;
+
   return allowlist.some((entry) => {
     const rule = entry.trim();
     if (!rule) return false;
-    if (!rule.includes('/')) return normalizeIp(rule) === ip;
-    const [base, bitsRaw] = rule.split('/');
-    const bits = Number(bitsRaw);
-    const baseInt = ipv4ToInt(normalizeIp(base ?? ''));
-    if (ipInt === null || baseInt === null || !Number.isInteger(bits) || bits < 0 || bits > 32) {
-      return false;
+
+    if (!rule.includes('/')) {
+      const normalizedRule = normalizeIp(rule);
+      if (ip4Int !== null) {
+        const rule4Int = ipv4ToInt(normalizedRule);
+        return rule4Int !== null ? rule4Int === ip4Int : normalizedRule === ip;
+      }
+      if (ip6Int !== null) {
+        const rule6Int = ipv6ToBigInt(normalizedRule);
+        return rule6Int !== null
+          ? rule6Int === ip6Int
+          : normalizedRule.toLowerCase() === ip.toLowerCase();
+      }
+      return normalizedRule === ip;
     }
-    if (bits === 0) return true;
-    const mask = bits === 32 ? 0xffffffff : (~0 << (32 - bits)) >>> 0;
-    return (ipInt & mask) >>> 0 === (baseInt & mask) >>> 0;
+
+    const slashParts = rule.split('/');
+    if (slashParts.length !== 2) return false;
+    const [base, bitsRaw] = slashParts;
+    if (!bitsRaw || !/^\d+$/.test(bitsRaw.trim())) return false;
+    const bits = Number(bitsRaw.trim());
+    const normalizedBase = normalizeIp(base ?? '');
+
+    if (ip4Int !== null) {
+      const base4Int = ipv4ToInt(normalizedBase);
+      if (base4Int === null || bits < 0 || bits > 32) return false;
+      if (bits === 0) return true;
+      const mask = bits === 32 ? 0xffffffff : (~0 << (32 - bits)) >>> 0;
+      return (ip4Int & mask) >>> 0 === (base4Int & mask) >>> 0;
+    }
+
+    if (ip6Int !== null) {
+      const base6Int = ipv6ToBigInt(normalizedBase);
+      if (base6Int === null || bits < 0 || bits > 128) return false;
+      if (bits === 0) return true;
+      const shift = BigInt(128 - bits);
+      return ip6Int >> shift === base6Int >> shift;
+    }
+
+    return false;
   });
 }
 
