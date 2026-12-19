@@ -247,7 +247,12 @@ export class AttendanceCalculationService {
 
     const startMinutes = timeToMinutes(schedule.startTime);
     const endMinutes = timeToMinutes(schedule.endTime);
-    const gracePeriod = policy.gracePeriodMinutes ?? 15;
+    // A shift that sets its own grace overrides the policy grace (audit ATT-08).
+    const graceSource = typeof schedule.graceMinutes === 'number' ? 'shift' : 'policy';
+    const gracePeriod =
+      typeof schedule.graceMinutes === 'number'
+        ? schedule.graceMinutes
+        : (policy.gracePeriodMinutes ?? 15);
 
     const isOvernightShift = endMinutes < startMinutes;
 
@@ -512,6 +517,7 @@ export class AttendanceCalculationService {
         scheduledStart: schedule.startTime,
         scheduledEnd: schedule.endTime,
         gracePeriodApplied: gracePeriod,
+        graceSource,
         workedHours: Math.round(workedHours * 100) / 100,
         halfDayThresholdHours,
         fullDayThresholdHours,

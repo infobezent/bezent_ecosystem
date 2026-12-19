@@ -716,6 +716,47 @@ describe('BEZENT HRMS — Phase 3.4: Database-backed Shift Management & Attendan
       expect(resolved.resolutionSource).toBe('auto_allocated');
       expect(resolved.schedule.isOvernight).toBe(true);
     });
+
+    it('3.6 A shift template carries its own grace; other schedules leave grace to the policy (ATT-08)', async () => {
+      vi.mocked(mockRepo.getActiveAssignmentsForDate)!.mockResolvedValue([]);
+      vi.mocked(mockRepo.listShifts)!.mockResolvedValue({ items: [sampleNightShift], total: 1 });
+      const fromShift = await resolutionService.resolveEmployeeShift(
+        tenantId,
+        companyId,
+        empId,
+        '2026-11-05',
+      );
+      expect(fromShift.resolutionSource).toBe('default_shift');
+      expect(fromShift.schedule.graceMinutes).toBe(10);
+
+      vi.mocked(mockRepo.listShifts)!.mockResolvedValue({ items: [], total: 0 });
+      const systemFallback = await resolutionService.resolveEmployeeShift(
+        tenantId,
+        companyId,
+        empId,
+        '2026-11-05',
+      );
+      expect(systemFallback.shift).toBeNull();
+      expect(systemFallback.schedule.graceMinutes).toBeUndefined();
+
+      vi.mocked(mockRepo.getLegacySchedule)!.mockResolvedValue({
+        workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+        startTime: '09:00',
+        endTime: '18:00',
+        breakMinutes: 60,
+        lunchMinutes: 0,
+        timeZone: 'UTC',
+        workSchedule: 'General',
+      } as never);
+      const legacy = await resolutionService.resolveEmployeeShift(
+        tenantId,
+        companyId,
+        empId,
+        '2026-11-05',
+      );
+      expect(legacy.resolutionSource).toBe('legacy_schedule');
+      expect(legacy.schedule.graceMinutes).toBeUndefined();
+    });
   });
 
   // ===========================================================================

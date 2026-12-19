@@ -352,7 +352,11 @@ export class EssAttendanceService {
         breakAllowanceMinutes,
         scheduledBreakLabel,
         nextScheduledBreak,
-        shift,
+        // Without a shift template, the policy grace is the one applied (ATT-08).
+        shift:
+          shift.graceSource === 'policy' && shift.isAssigned
+            ? { ...shift, graceMinutes: effectivePolicy.gracePeriodMinutes ?? shift.graceMinutes }
+            : shift,
         punches,
       },
       summary,

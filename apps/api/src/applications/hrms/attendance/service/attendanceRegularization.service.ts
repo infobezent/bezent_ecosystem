@@ -512,7 +512,8 @@ export class AttendanceRegularizationService {
         },
         policyRules: {
           policyName: policy.policyName,
-          gracePeriodMinutes: policy.gracePeriodMinutes,
+          // The grace the calculation applies: the shift's, else the policy's.
+          gracePeriodMinutes: shift.graceMinutes ?? policy.gracePeriodMinutes,
           missingPunchPolicy: policy.missingPunchPolicy,
           allowRegularization: policy.allowRegularization,
           submissionWindowDays: policy.regularizationCutoffDays,

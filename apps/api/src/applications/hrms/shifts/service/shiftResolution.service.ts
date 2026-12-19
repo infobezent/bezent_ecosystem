@@ -114,7 +114,7 @@ export class ShiftResolutionService {
         timeZone: legacySchedule.timeZone ?? DEFAULT_WORK_SCHEDULE.timeZone,
         scheduleRef:
           legacySchedule.workSchedule || legacySchedule.workingCalendar || 'work_schedule',
-        graceMinutes: 15,
+        // No shift template: the attendance policy grace applies.
         isOvernight:
           timeToMinutes(legacySchedule.endTime) < timeToMinutes(legacySchedule.startTime),
       };
@@ -151,7 +151,6 @@ export class ShiftResolutionService {
       date,
       schedule: {
         ...DEFAULT_WORK_SCHEDULE,
-        graceMinutes: 15,
         isOvernight: false,
       },
     };
@@ -211,7 +210,7 @@ export class ShiftResolutionService {
       scheduleRef: scheduleRef || shift.name || shift.code,
       shiftId: shift.id,
       shiftCode: shift.code,
-      graceMinutes: shift.graceMinutes ?? 15,
+      graceMinutes: shift.graceMinutes ?? undefined,
       isOvernight: shift.isOvernight,
     };
   }

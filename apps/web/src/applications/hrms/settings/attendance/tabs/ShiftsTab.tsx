@@ -643,6 +643,7 @@ export function ShiftsTab() {
                   max={60}
                   value={String(graceMinutes)}
                   onChange={(e) => setGraceMinutes(Number(e.target.value))}
+                  helperText="Applies to employees on this shift instead of the attendance policy grace."
                 />
               </Stack>
             </Grid>

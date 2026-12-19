@@ -17,6 +17,8 @@ export interface AssignedShiftDetails {
   endTime: string | null;
   requiredHours: number;
   graceMinutes: number;
+  /** shift: the shift template sets the grace; policy: the attendance policy grace applies. */
+  graceSource: 'shift' | 'policy';
   breakAllowanceMinutes: number;
   timeZone: string | null;
   effectiveTimezone: string | null;
@@ -91,6 +93,7 @@ export class DefaultShiftScheduleProvider implements ShiftScheduleProvider {
           endTime: shift.endTime,
           requiredHours,
           graceMinutes: shift.graceMinutes ?? graceMinutes,
+          graceSource: typeof shift.graceMinutes === 'number' ? 'shift' : 'policy',
           breakAllowanceMinutes: shift.breakMinutes ?? 60,
           timeZone: effectiveCompanyTimezone,
           effectiveTimezone: effectiveCompanyTimezone,
@@ -110,6 +113,7 @@ export class DefaultShiftScheduleProvider implements ShiftScheduleProvider {
         endTime: null,
         requiredHours: 0,
         graceMinutes: 0,
+        graceSource: 'policy',
         breakAllowanceMinutes: 0,
         timeZone: effectiveCompanyTimezone,
         effectiveTimezone: effectiveCompanyTimezone,
@@ -134,6 +138,7 @@ export class DefaultShiftScheduleProvider implements ShiftScheduleProvider {
       endTime: raw.endTime,
       requiredHours,
       graceMinutes,
+      graceSource: 'policy',
       breakAllowanceMinutes: raw.breakMinutes ?? 60,
       timeZone: effectiveTz,
       effectiveTimezone: effectiveTz,

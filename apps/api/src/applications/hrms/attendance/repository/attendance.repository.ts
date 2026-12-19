@@ -1819,7 +1819,12 @@ export class AttendanceRepository {
               id: policy.id,
               policyName: policy.policyName,
               version: policy.version,
-              gracePeriodMinutes: policy.gracePeriodMinutes,
+              // The grace the calculation applied (a shift grace overrides the
+              // policy grace), else the policy grace.
+              gracePeriodMinutes:
+                typeof att?.calculationMetadata?.gracePeriodApplied === 'number'
+                  ? att.calculationMetadata.gracePeriodApplied
+                  : policy.gracePeriodMinutes,
               missingPunchPolicy: policy.missingPunchPolicy,
             }
           : null,

@@ -333,6 +333,51 @@ describe('AttendanceCalculationService', () => {
     });
   });
 
+  describe('Shift grace (audit ATT-08)', () => {
+    it('a shift grace of 30 min overrides the 15-min policy grace', () => {
+      const result = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:20',
+        checkOutTime: '18:00',
+        schedule: { ...DEFAULT_WORK_SCHEDULE, graceMinutes: 30 },
+        policy: FALLBACK_ATTENDANCE_POLICY,
+      });
+
+      expect(result.isLate).toBe(false);
+      expect(result.lateMinutes).toBe(0);
+      expect(result.status).toBe('present');
+      expect(result.calculationMetadata.gracePeriodApplied).toBe(30);
+      expect(result.calculationMetadata.graceSource).toBe('shift');
+    });
+
+    it('a shift grace of 0 is applied, not replaced by the policy grace', () => {
+      const result = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:05',
+        checkOutTime: '18:00',
+        schedule: { ...DEFAULT_WORK_SCHEDULE, graceMinutes: 0 },
+        policy: FALLBACK_ATTENDANCE_POLICY,
+      });
+
+      expect(result.isLate).toBe(true);
+      expect(result.lateMinutes).toBe(5);
+    });
+
+    it('without a shift grace, the policy grace applies', () => {
+      const result = service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:20',
+        checkOutTime: '18:00',
+        schedule: DEFAULT_WORK_SCHEDULE,
+        policy: FALLBACK_ATTENDANCE_POLICY,
+      });
+
+      expect(result.isLate).toBe(true);
+      expect(result.lateMinutes).toBe(20);
+      expect(result.calculationMetadata.graceSource).toBe('policy');
+    });
+  });
+
   describe('Missing Punches & Weekend Rules', () => {
     it('detects missing checkout for a past date', () => {
       const result = service.calculate({

@@ -1332,7 +1332,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 <Divider spacing="sm" />
                 <SettingsRow
                   label="Grace Period (Minutes)"
-                  tooltip="Check-ins within grace are marked on-time without penalties."
+                  tooltip="Check-ins within grace are marked on-time without penalties. Used for employees without a shift template; a shift template's own grace takes precedence."
                   control={
                     <Input
                       type="number"
