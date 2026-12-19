@@ -72,7 +72,7 @@ export function LocationSecurityTab() {
 
   const [enableGps, setEnableGps] = useState(true);
   const [geofences, setGeofences] = useState<GeofenceConfigItem[]>([]);
-  const [ipAllowlist, setIpAllowlist] = useState('192.168.1.0/24, 10.0.0.0/16');
+  const [ipAllowlist, setIpAllowlist] = useState('');
   const [enforceIpRestriction, setEnforceIpRestriction] = useState(false);
   const [maxDevicesPerEmployee, setMaxDevicesPerEmployee] = useState(2);
   const [allowSharedKiosk, setAllowSharedKiosk] = useState(true);
@@ -457,7 +457,7 @@ export function LocationSecurityTab() {
           <SettingsRow
             label="Office IP Networks (CIDR)"
             icon="hub"
-            info="Comma separated IPv4/IPv6 networks."
+            info="Comma separated IPv4 or IPv6 addresses, or ranges (CIDR) such as 192.168.1.0/24."
           >
             <Input
               value={ipAllowlist}

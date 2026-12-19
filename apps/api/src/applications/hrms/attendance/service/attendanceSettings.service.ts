@@ -46,6 +46,7 @@ import type {
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import { normalizeWorkingDaysWithWeeklyOff } from '../../shifts/utils/weeklyOff.js';
 import { isDuplicateKeyError } from '../../leave/rules/leaveValidation.js';
+import { isValidAllowlistEntry } from './attendanceSecurity.service.js';
 
 /**
  * Stores the Below-Minimum Hours action in its canonical form ('mark_absent'
@@ -65,6 +66,91 @@ function withCanonicalBelowMinimumAction(
     );
   }
   return { ...input, classificationRules: { ...rules, insufficientHoursAction: action } };
+}
+
+function assertIntegerInRange(value: unknown, min: number, max: number, label: string): void {
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new BadRequestError(`${label} must be a whole number between ${min} and ${max}`);
+  }
+}
+
+/**
+ * Rejects security values the punch checks cannot apply (audit ATT-14) and
+ * stores the IP allowlist trimmed, without blanks or repeats. Enforcing IP
+ * restriction needs at least one network, otherwise the check silently does
+ * nothing (ATT-17).
+ */
+function validateSecurityInput(
+  input: SecuritySettingsInput,
+  prev: AttendanceSecuritySettingsWithRemote,
+): SecuritySettingsInput {
+  const out: SecuritySettingsInput = { ...input };
+
+  if (input.ipAllowlist !== undefined) {
+    if (!Array.isArray(input.ipAllowlist) || input.ipAllowlist.some((e) => typeof e !== 'string')) {
+      throw new BadRequestError('IP allowlist must be a list of IP addresses or ranges');
+    }
+    const entries = [...new Set(input.ipAllowlist.map((e) => e.trim()).filter(Boolean))];
+    const invalid = entries.filter((e) => !isValidAllowlistEntry(e));
+    if (invalid.length > 0) {
+      throw new BadRequestError(
+        `Invalid IP address or range: ${invalid.join(', ')}. Use IPv4 or IPv6 addresses, or ranges such as 192.168.1.0/24 or 2001:db8::/32.`,
+        'INVALID_IP_ALLOWLIST',
+      );
+    }
+    out.ipAllowlist = entries;
+  }
+
+  if (input.enforceIpRestriction !== undefined || input.ipAllowlist !== undefined) {
+    const enforce = input.enforceIpRestriction ?? prev.enforceIpRestriction;
+    const list = out.ipAllowlist ?? (prev.ipAllowlist ?? []).filter(Boolean);
+    if (enforce && list.length === 0) {
+      throw new BadRequestError(
+        'Add at least one office IP address or range before enforcing IP restriction',
+        'IP_ALLOWLIST_REQUIRED',
+      );
+    }
+  }
+
+  assertIntegerInRange(input.maxDevicesPerEmployee, 1, 10, 'Device binding limit');
+  assertIntegerInRange(input.rapidPunchThrottlingSeconds, 0, 3600, 'Rapid punch throttle seconds');
+
+  if (input.geofenceConfigs !== undefined) {
+    if (!Array.isArray(input.geofenceConfigs)) {
+      throw new BadRequestError('Geofences must be a list');
+    }
+    for (const g of input.geofenceConfigs) {
+      if (!g || typeof g.name !== 'string' || !g.name.trim()) {
+        throw new BadRequestError('Each geofence needs a name');
+      }
+      const { latitude, longitude, radiusMeters } = g;
+      if (
+        typeof latitude !== 'number' ||
+        typeof longitude !== 'number' ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        Math.abs(latitude) > 90 ||
+        Math.abs(longitude) > 180
+      ) {
+        throw new BadRequestError(
+          `Geofence "${g.name}" needs a latitude between -90 and 90 and a longitude between -180 and 180`,
+        );
+      }
+      if (
+        typeof radiusMeters !== 'number' ||
+        !Number.isFinite(radiusMeters) ||
+        radiusMeters <= 0 ||
+        radiusMeters > 100000
+      ) {
+        throw new BadRequestError(
+          `Geofence "${g.name}" radius must be greater than 0 and at most 100000 meters`,
+        );
+      }
+    }
+  }
+
+  return out;
 }
 
 export class AttendanceSettingsService {
@@ -962,6 +1048,7 @@ export class AttendanceSettingsService {
     clientIp?: string,
   ): Promise<AttendanceSecuritySettingsWithRemote> {
     const prev = await this.getSecuritySettings(tenantId, companyId);
+    input = validateSecurityInput(input, prev);
     const updated = await this.repo.upsertSecuritySettings(tenantId, companyId, input);
 
     await this.repo.recordAuditLog(tenantId, companyId, {

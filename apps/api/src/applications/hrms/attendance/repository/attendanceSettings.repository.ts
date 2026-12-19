@@ -1214,7 +1214,8 @@ export class AttendanceSettingsRepository {
         companyId,
         enableGps: input.enableGps ?? true,
         geofenceConfigs: input.geofenceConfigs ?? [],
-        ipAllowlist: input.ipAllowlist ?? ['192.168.1.0/24'],
+        // No networks until HR adds their own; a sample range flagged every punch (ATT-17).
+        ipAllowlist: input.ipAllowlist ?? [],
         enforceIpRestriction: input.enforceIpRestriction ?? false,
         maxDevicesPerEmployee: input.maxDevicesPerEmployee ?? 2,
         allowSharedKiosk: input.allowSharedKiosk ?? true,
