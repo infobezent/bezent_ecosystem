@@ -166,8 +166,8 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
   const [fullDayPercentage, setFullDayPercentage] = useState(100);
   const [halfDayPercentage, setHalfDayPercentage] = useState(50);
   const [belowMinimumAction, setBelowMinimumAction] = useState<
-    'absent' | 'mark_absent' | 'half_day' | 'flag_exception'
-  >('mark_absent');
+    'absent' | 'half_day' | 'flag_exception'
+  >('absent');
   const [missingPunchPolicy, setMissingPunchPolicy] = useState<
     'mark_absent' | 'half_day' | 'flag_exception' | 'none'
   >('flag_exception');
@@ -364,7 +364,12 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         setThresholdMode(pol.classificationRules.thresholdMode || 'fixed_hours');
         setFullDayPercentage(pol.classificationRules.fullDayPercentage ?? 100);
         setHalfDayPercentage(pol.classificationRules.halfDayPercentage ?? 50);
-        setBelowMinimumAction(pol.classificationRules.insufficientHoursAction || 'mark_absent');
+        // Policies saved before the value was aligned with the API store
+        // 'mark_absent'; it means the same as 'absent'.
+        const storedAction = pol.classificationRules.insufficientHoursAction;
+        setBelowMinimumAction(
+          !storedAction || storedAction === 'mark_absent' ? 'absent' : storedAction,
+        );
         if (pol.classificationRules.autoBreakConfig) {
           const ab = pol.classificationRules.autoBreakConfig;
           setEnableAutoDeduction(ab.enableAutoDeduction ?? false);
@@ -1598,12 +1603,12 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                       value={belowMinimumAction}
                       onChange={(e) => {
                         setBelowMinimumAction(
-                          e.target.value as 'mark_absent' | 'half_day' | 'flag_exception',
+                          e.target.value as 'absent' | 'half_day' | 'flag_exception',
                         );
                         handleFieldChange();
                       }}
                       options={[
-                        { value: 'mark_absent', label: 'Mark Absent Automatically' },
+                        { value: 'absent', label: 'Mark Absent Automatically' },
                         { value: 'flag_exception', label: 'Flag as Exception for Review' },
                         { value: 'half_day', label: 'Credit Half Day' },
                       ]}

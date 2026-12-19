@@ -5,6 +5,7 @@ import {
   minutesToTime,
   getDayOfWeekName,
   isScheduledWorkingDay,
+  normalizeInsufficientHoursAction,
   DEFAULT_WORK_SCHEDULE,
 } from '../service/attendanceCalculation.service.js';
 import { FALLBACK_ATTENDANCE_POLICY } from '../service/attendancePolicy.service.js';
@@ -347,6 +348,59 @@ describe('AttendanceCalculationService', () => {
         policy: FALLBACK_ATTENDANCE_POLICY,
       });
       expect(calc1stSat.status).toBe('absent');
+    });
+  });
+
+  describe('Below-minimum hours action (audit ATT-01)', () => {
+    // 09:00–11:00 = 2 h worked, below the 4 h half-day floor.
+    const shortDay = (insufficientHoursAction: unknown) =>
+      service.calculate({
+        date: '2026-10-09',
+        checkInTime: '09:00',
+        checkOutTime: '11:00',
+        schedule: DEFAULT_WORK_SCHEDULE,
+        policy: {
+          ...FALLBACK_ATTENDANCE_POLICY,
+          enableEarlyExitTracking: false,
+          classificationRules: { insufficientHoursAction } as never,
+        },
+      });
+
+    it('normalises the legacy and canonical values', () => {
+      expect(normalizeInsufficientHoursAction('mark_absent')).toBe('absent');
+      expect(normalizeInsufficientHoursAction('absent')).toBe('absent');
+      expect(normalizeInsufficientHoursAction('half_day')).toBe('half_day');
+      expect(normalizeInsufficientHoursAction('flag_exception')).toBe('flag_exception');
+      expect(normalizeInsufficientHoursAction('mark_present')).toBeUndefined();
+      expect(normalizeInsufficientHoursAction(undefined)).toBeUndefined();
+    });
+
+    it('marks the day absent for the settings UI value "mark_absent"', () => {
+      const result = shortDay('mark_absent');
+      expect(result.status).toBe('absent');
+      expect(result.isPayrollReady).toBe(true);
+    });
+
+    it('marks the day absent for the API value "absent"', () => {
+      expect(shortDay('absent').status).toBe('absent');
+    });
+
+    it('credits a half day for "half_day"', () => {
+      expect(shortDay('half_day').status).toBe('half_day');
+    });
+
+    it('holds the day for HR review for "flag_exception"', () => {
+      const result = shortDay('flag_exception');
+      expect(result.status).toBe('half_day');
+      expect(result.processingState).toBe('pending_review');
+      expect(result.isPayrollReady).toBe(false);
+    });
+
+    it('keeps the built-in fallback when no action is configured', () => {
+      const result = shortDay(undefined);
+      expect(result.status).toBe('half_day');
+      expect(result.processingState).toBe('finalized');
+      expect(result.isPayrollReady).toBe(true);
     });
   });
 });

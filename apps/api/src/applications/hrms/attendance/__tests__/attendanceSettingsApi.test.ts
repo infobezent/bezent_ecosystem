@@ -462,6 +462,36 @@ describe.skipIf(!isDatabaseConfigured)('Attendance Settings V1.0 API', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.message).toMatch(/does not exist/i);
     });
+
+    it('stores the legacy below-minimum value "mark_absent" as "absent" (ATT-01)', async () => {
+      const res = await request(app)
+        .post('/api/v1/hrms/attendance/settings/policies')
+        .set(headers)
+        .send({
+          policyName: 'Below-minimum legacy value draft',
+          scope: 'company',
+          status: 'draft',
+          classificationRules: { insufficientHoursAction: 'mark_absent' },
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.classificationRules.insufficientHoursAction).toBe('absent');
+    });
+
+    it('rejects an unknown below-minimum hours action with 400 (ATT-01)', async () => {
+      const res = await request(app)
+        .post('/api/v1/hrms/attendance/settings/policies')
+        .set(headers)
+        .send({
+          policyName: 'Below-minimum invalid value draft',
+          scope: 'company',
+          status: 'draft',
+          classificationRules: { insufficientHoursAction: 'mark_present' },
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toMatch(/below-minimum hours action/i);
+    });
   });
 
   afterAll(async () => {
