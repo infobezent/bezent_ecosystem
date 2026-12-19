@@ -526,6 +526,13 @@
       "when": 1797507294999,
       "tag": "0074_third_hercules",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "5",
+      "when": 1797670722146,
+      "tag": "0075_aberrant_exodus",
+      "breakpoints": true
     }
   ]
 }
