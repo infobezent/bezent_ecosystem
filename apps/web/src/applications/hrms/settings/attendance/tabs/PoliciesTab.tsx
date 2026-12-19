@@ -799,7 +799,10 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 size="sm"
                 disabled={saving}
                 onClick={() => {
-                  setPublishEffectiveDate(effectiveFrom);
+                  // A version that already took effect cannot be replaced, so
+                  // suggest today unless this policy starts later.
+                  const today = new Date().toISOString().slice(0, 10);
+                  setPublishEffectiveDate(effectiveFrom > today ? effectiveFrom : today);
                   setIsPublishModalOpen(true);
                 }}
               >
@@ -2236,8 +2239,8 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         >
           <Stack gap="md">
             <span className="bezent-text-secondary">
-              Publishing will create an immutable version snapshot (v{version + 1}) and activate
-              this configuration across the designated scope.
+              Publishing will create a new immutable version snapshot and activate this
+              configuration across the designated scope from the effective date.
             </span>
 
             <Alert variant="info">

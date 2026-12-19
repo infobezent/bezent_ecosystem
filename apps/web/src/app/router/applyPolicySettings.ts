@@ -104,6 +104,13 @@ export async function applyPolicySettings(
               changeReason: 'Applied from BEZENT AI HR Policy upload',
             });
           } else {
+            // A published version is never edited in place: publish the changes as
+            // a new version from today, or from its own date if that is still ahead.
+            const today = new Date().toISOString().slice(0, 10);
+            const effectiveFrom =
+              targetPolicy.effectiveFrom && targetPolicy.effectiveFrom > today
+                ? targetPolicy.effectiveFrom
+                : today;
             const created = await createAttendancePolicy({
               policyName: targetPolicy.policyName,
               scope: targetPolicy.scope,
@@ -135,7 +142,7 @@ export async function applyPolicySettings(
                   ? policyPatch.regularizationCutoffDays
                   : targetPolicy.regularizationCutoffDays,
               requiresApproval: targetPolicy.requiresApproval,
-              effectiveFrom: targetPolicy.effectiveFrom ?? new Date().toISOString().slice(0, 10),
+              effectiveFrom,
               classificationRules:
                 (policyPatch.classificationRules as typeof targetPolicy.classificationRules) ??
                 targetPolicy.classificationRules,
@@ -145,7 +152,7 @@ export async function applyPolicySettings(
             });
             await publishAttendancePolicy(created.id, {
               changeReason: 'Applied from BEZENT AI HR Policy upload',
-              effectiveFrom: targetPolicy.effectiveFrom ?? new Date().toISOString().slice(0, 10),
+              effectiveFrom,
             });
           }
         }
