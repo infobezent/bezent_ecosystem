@@ -7,6 +7,9 @@ import { attendanceEmployeeViewService } from './attendanceEmployeeView.service.
 import { defaultShiftScheduleProvider } from './shiftSchedule.provider.js';
 import { attendanceRegularizationService } from './attendanceRegularization.service.js';
 import { attendanceRegularizationEligibilityService } from './attendanceRegularizationEligibility.service.js';
+import { payableDays } from './attendancePayableDays.js';
+import { attendanceSettingsRepository } from '../repository/attendanceSettings.repository.js';
+import { attendanceRegularizationRepository } from '../repository/attendanceRegularization.repository.js';
 import {
   essNotificationRepository,
   type EssNotificationWriter,
@@ -177,8 +180,31 @@ export class EssAttendanceService {
     const absentDays = currentMonthRecords.filter((r) => r.status === 'absent').length;
     const halfDays = currentMonthRecords.filter((r) => r.status === 'half_day').length;
     const leaveDays = currentMonthRecords.filter((r) => r.status === 'on_leave').length;
+    // Holidays so far this month: recorded ones, and calendar holidays with no
+    // record, as the payroll matrix counts them (audit ATT-27).
+    const recordedHolidays = new Set(
+      currentMonthRecords.filter((r) => r.status === 'holiday').map((r) => r.date),
+    );
+    for (const h of leaveWorkspace?.holidays ?? []) {
+      if (h.date.startsWith(targetMonthPrefix) && h.date <= today && !recordsMap.has(h.date)) {
+        recordedHolidays.add(h.date);
+      }
+    }
+    const holidayDays = recordedHolidays.size;
     const lateMarksCount = currentMonthRecords.filter((r) => r.isLate).length;
-    const regularizationQuotaUsed = currentMonthRecords.filter((r) => r.isRegularized).length;
+    // The company's monthly request limit and the requests counted against it,
+    // as the eligibility check counts them (audit ATT-27).
+    const [quotaYear, quotaMonth] = targetMonthPrefix.split('-').map(Number);
+    const [regSettings, regularizationQuotaUsed] = await Promise.all([
+      attendanceSettingsRepository.getRegularizationSettings(ctx.tenantId, ctx.companyId),
+      attendanceRegularizationRepository.countMonthlyRequestsForEmployee(
+        ctx.tenantId,
+        ctx.companyId,
+        ctx.id,
+        quotaYear!,
+        quotaMonth!,
+      ),
+    ]);
     const workedMinutes = currentMonthRecords.reduce((acc, r) => acc + (r.workedMinutes || 0), 0);
     const missingPunchesCount = currentMonthRecords.filter((r) => r.isMissingPunch).length;
 
@@ -193,10 +219,11 @@ export class EssAttendanceService {
       absentDays,
       halfDays,
       leaveDays,
-      payableDays: presentDays + leaveDays + halfDays * 0.5,
+      holidayDays,
+      payableDays: payableDays({ presentDays, halfDays, leaveDays, holidayDays }),
       lateMarksCount,
       regularizationQuotaUsed,
-      regularizationQuotaLimit: 3,
+      regularizationQuotaLimit: regSettings?.maxRequestsPerMonth ?? 3,
       workedMinutes,
       missingPunchesCount,
       attendancePercent,

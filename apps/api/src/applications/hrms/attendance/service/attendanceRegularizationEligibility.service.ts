@@ -10,6 +10,7 @@ import {
 import { and, eq, lte, gte } from 'drizzle-orm';
 import { attendanceRepository } from '../repository/attendance.repository.js';
 import { attendanceRegularizationRepository } from '../repository/attendanceRegularization.repository.js';
+import { attendanceWorkdayService, formatDateInTimezone } from './attendanceWorkday.service.js';
 import type {
   RegularizationEligibilityCheckInput,
   RegularizationEligibilityCheckResult,
@@ -171,7 +172,12 @@ export class AttendanceRegularizationEligibilityService {
     }
 
     // 4. Rule: Future Workday restriction
-    const todayStr = new Date().toISOString().slice(0, 10);
+    // Today in the employee's (else the company's) time zone, not UTC: just
+    // after local midnight east of UTC it was still yesterday (audit ATT-37).
+    const todayStr = formatDateInTimezone(
+      new Date(),
+      await attendanceWorkdayService.resolveTimezone(tenantId, companyId, input.employeeId),
+    );
     if (input.workday > todayStr) {
       reasons.push(
         `Cannot submit regularization for future date (${input.workday}). Today is ${todayStr}.`,

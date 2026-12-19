@@ -27,6 +27,8 @@ export interface EssAttendanceSummaryCounters {
   absentDays: number;
   halfDays: number;
   leaveDays: number;
+  /** Holidays so far in the month, counted as payable. */
+  holidayDays?: number;
   payableDays: number;
   lateMarksCount: number;
   regularizationQuotaUsed: number;

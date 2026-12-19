@@ -50,6 +50,7 @@ import { isValidAllowlistEntry } from './attendanceSecurity.service.js';
 import { attendanceHolidayService } from './attendanceHoliday.service.js';
 import { attendanceWorkdayService, formatDateInTimezone } from './attendanceWorkday.service.js';
 import { listLockedPeriodsFrom } from '../repository/attendanceLockedPeriods.repository.js';
+import { payableDays } from './attendancePayableDays.js';
 
 /** Policy fields a department or employee override can set or inherit (audit ATT-09). */
 export const INHERITABLE_POLICY_FIELDS = [
@@ -1551,9 +1552,14 @@ export class AttendanceSettingsService {
           };
       const penaltyDays = penalty.penaltyUnits ?? 0;
 
-      // Eligible work days based strictly on attendance facts:
-      const eligibleWorkDays =
-        r.totals.present + r.totals.halfDay * 0.5 + r.totals.onLeave + r.totals.holiday;
+      // Eligible work days based strictly on attendance facts, by the payable
+      // day rule ESS also shows (audit ATT-27).
+      const eligibleWorkDays = payableDays({
+        presentDays: r.totals.present,
+        halfDays: r.totals.halfDay,
+        leaveDays: r.totals.onLeave,
+        holidayDays: r.totals.holiday,
+      });
       const readinessStatus: 'ready' | 'blocked' | 'requires_review' =
         unresolvedExceptions > 0 ? 'requires_review' : 'ready';
 
