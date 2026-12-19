@@ -8,6 +8,7 @@ import {
   attendanceDevices,
   attendanceImportBatches,
   attendanceSecuritySettings,
+  employeeRegisteredDevices,
   attendancePayrollSettings,
   attendancePeriods,
   attendanceMonthlySummaries,
@@ -37,6 +38,7 @@ import type {
   RegularizationSettingsInput,
   DeviceInput,
   SecuritySettingsInput,
+  EmployeeRegisteredDeviceRecord,
   PayrollSettingsInput,
   SettingsAuditFilter,
   AttendanceGeneralSettingsWithV1,
@@ -1127,6 +1129,9 @@ export class AttendanceSettingsRepository {
           ...(typeof input.enforceIpRestriction === 'boolean'
             ? { enforceIpRestriction: input.enforceIpRestriction }
             : {}),
+          ...(typeof input.enforceDeviceBinding === 'boolean'
+            ? { enforceDeviceBinding: input.enforceDeviceBinding }
+            : {}),
           ...(typeof input.maxDevicesPerEmployee === 'number'
             ? { maxDevicesPerEmployee: input.maxDevicesPerEmployee }
             : {}),
@@ -1156,6 +1161,7 @@ export class AttendanceSettingsRepository {
         geofenceConfigs: input.geofenceConfigs ?? [],
         ipAllowlist: input.ipAllowlist ?? ['192.168.1.0/24'],
         enforceIpRestriction: input.enforceIpRestriction ?? false,
+        enforceDeviceBinding: input.enforceDeviceBinding ?? false,
         maxDevicesPerEmployee: input.maxDevicesPerEmployee ?? 2,
         allowSharedKiosk: input.allowSharedKiosk ?? true,
         detectMockLocation: input.detectMockLocation ?? true,
@@ -1228,6 +1234,220 @@ export class AttendanceSettingsRepository {
     }
 
     return (await this.getSecuritySettings(tenantId, companyId))!;
+  }
+
+  /* ── Employee Registered Devices (1:1 Device Binding) ───────────── */
+
+  async findActiveRegisteredDeviceByTokenHash(
+    tenantId: string,
+    companyId: string,
+    deviceTokenHash: string,
+  ) {
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(employeeRegisteredDevices)
+      .where(
+        and(
+          eq(employeeRegisteredDevices.tenantId, tenantId),
+          eq(employeeRegisteredDevices.companyId, companyId),
+          eq(employeeRegisteredDevices.deviceTokenHash, deviceTokenHash),
+          eq(employeeRegisteredDevices.status, 'active'),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async countActiveRegisteredDevicesForEmployee(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+  ): Promise<number> {
+    const db = getDb();
+    const rows = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(employeeRegisteredDevices)
+      .where(
+        and(
+          eq(employeeRegisteredDevices.tenantId, tenantId),
+          eq(employeeRegisteredDevices.companyId, companyId),
+          eq(employeeRegisteredDevices.employeeId, employeeId),
+          eq(employeeRegisteredDevices.status, 'active'),
+        ),
+      );
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  async registerEmployeeDevice(input: {
+    tenantId: string;
+    companyId: string;
+    employeeId: string;
+    deviceTokenHash: string;
+    deviceLabel: string;
+    userAgent?: string | null;
+    platform?: string | null;
+  }) {
+    const db = getDb();
+    const id = generateSurrogateId('emp_dev');
+    const now = new Date();
+    await db.insert(employeeRegisteredDevices).values({
+      id,
+      tenantId: input.tenantId,
+      companyId: input.companyId,
+      employeeId: input.employeeId,
+      deviceTokenHash: input.deviceTokenHash,
+      deviceLabel: input.deviceLabel,
+      userAgent: input.userAgent ?? null,
+      platform: input.platform ?? null,
+      status: 'active',
+      registeredAt: now,
+      lastUsedAt: now,
+    });
+    return { id };
+  }
+
+  async touchEmployeeDeviceLastUsed(id: string): Promise<void> {
+    const db = getDb();
+    await db
+      .update(employeeRegisteredDevices)
+      .set({ lastUsedAt: new Date() })
+      .where(eq(employeeRegisteredDevices.id, id));
+  }
+
+  async listEmployeeRegisteredDevices(
+    tenantId: string,
+    companyId: string,
+    filter?: { employeeId?: string; status?: 'active' | 'revoked' | 'all' },
+  ): Promise<EmployeeRegisteredDeviceRecord[]> {
+    const db = getDb();
+    const conditions = [
+      eq(employeeRegisteredDevices.tenantId, tenantId),
+      eq(employeeRegisteredDevices.companyId, companyId),
+    ];
+    if (filter?.employeeId) {
+      conditions.push(eq(employeeRegisteredDevices.employeeId, filter.employeeId));
+    }
+    if (filter?.status && filter.status !== 'all') {
+      conditions.push(eq(employeeRegisteredDevices.status, filter.status));
+    }
+
+    const rows = await db
+      .select({
+        id: employeeRegisteredDevices.id,
+        tenantId: employeeRegisteredDevices.tenantId,
+        companyId: employeeRegisteredDevices.companyId,
+        employeeId: employeeRegisteredDevices.employeeId,
+        firstName: employees.firstName,
+        lastName: employees.lastName,
+        employeeNumber: employees.employeeNumber,
+        departmentName: departments.name,
+        deviceLabel: employeeRegisteredDevices.deviceLabel,
+        platform: employeeRegisteredDevices.platform,
+        status: employeeRegisteredDevices.status,
+        registeredAt: employeeRegisteredDevices.registeredAt,
+        lastUsedAt: employeeRegisteredDevices.lastUsedAt,
+        revokedAt: employeeRegisteredDevices.revokedAt,
+        revokedBy: employeeRegisteredDevices.revokedBy,
+        revokeReason: employeeRegisteredDevices.revokeReason,
+      })
+      .from(employeeRegisteredDevices)
+      .innerJoin(employees, eq(employeeRegisteredDevices.employeeId, employees.id))
+      .leftJoin(departments, eq(employees.departmentId, departments.id))
+      .where(and(...conditions))
+      .orderBy(desc(employeeRegisteredDevices.lastUsedAt));
+
+    return rows.map((r) => ({
+      id: r.id,
+      tenantId: r.tenantId,
+      companyId: r.companyId,
+      employeeId: r.employeeId,
+      employeeName: [r.firstName, r.lastName].filter(Boolean).join(' ').trim() || r.employeeNumber,
+      employeeNumber: r.employeeNumber,
+      departmentName: r.departmentName ?? null,
+      deviceLabel: r.deviceLabel,
+      platform: r.platform ?? null,
+      status: r.status === 'revoked' ? 'revoked' : 'active',
+      registeredAt: r.registeredAt,
+      lastUsedAt: r.lastUsedAt,
+      revokedAt: r.revokedAt ?? null,
+      revokedBy: r.revokedBy ?? null,
+      revokeReason: r.revokeReason ?? null,
+    }));
+  }
+
+  async revokeEmployeeDevice(
+    tenantId: string,
+    companyId: string,
+    deviceId: string,
+    revokedBy: string | null,
+    reason?: string | null,
+  ): Promise<boolean> {
+    const db = getDb();
+    const existing = await db
+      .select({ id: employeeRegisteredDevices.id })
+      .from(employeeRegisteredDevices)
+      .where(
+        and(
+          eq(employeeRegisteredDevices.id, deviceId),
+          eq(employeeRegisteredDevices.tenantId, tenantId),
+          eq(employeeRegisteredDevices.companyId, companyId),
+          eq(employeeRegisteredDevices.status, 'active'),
+        ),
+      )
+      .limit(1);
+    if (!existing[0]) return false;
+
+    await db
+      .update(employeeRegisteredDevices)
+      .set({
+        status: 'revoked',
+        revokedAt: new Date(),
+        revokedBy: revokedBy ?? null,
+        revokeReason: reason ?? null,
+      })
+      .where(eq(employeeRegisteredDevices.id, deviceId));
+    return true;
+  }
+
+  async resetEmployeeDevices(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    revokedBy: string | null,
+    reason?: string | null,
+  ): Promise<number> {
+    const db = getDb();
+    const activeRows = await db
+      .select({ id: employeeRegisteredDevices.id })
+      .from(employeeRegisteredDevices)
+      .where(
+        and(
+          eq(employeeRegisteredDevices.tenantId, tenantId),
+          eq(employeeRegisteredDevices.companyId, companyId),
+          eq(employeeRegisteredDevices.employeeId, employeeId),
+          eq(employeeRegisteredDevices.status, 'active'),
+        ),
+      );
+    if (activeRows.length === 0) return 0;
+
+    await db
+      .update(employeeRegisteredDevices)
+      .set({
+        status: 'revoked',
+        revokedAt: new Date(),
+        revokedBy: revokedBy ?? null,
+        revokeReason: reason ?? 'Admin device reset',
+      })
+      .where(
+        and(
+          eq(employeeRegisteredDevices.tenantId, tenantId),
+          eq(employeeRegisteredDevices.companyId, companyId),
+          eq(employeeRegisteredDevices.employeeId, employeeId),
+          eq(employeeRegisteredDevices.status, 'active'),
+        ),
+      );
+    return activeRows.length;
   }
 
   /* ── 7. Payroll & Locking ───────────────────────────────────────── */
@@ -1681,6 +1901,54 @@ export class AttendanceSettingsRepository {
 
   /* ── 9. Shift & Roster Configuration ────────────────────────────── */
 
+  async listEffectiveShiftTemplates(
+    tenantId: string,
+    companyId: string,
+  ): Promise<CompanyShiftTemplate[]> {
+    const db = getDb();
+    const [settingsRows, dbShifts] = await Promise.all([
+      db
+        .select({ alertPreferences: attendanceGeneralSettings.alertPreferences })
+        .from(attendanceGeneralSettings)
+        .where(
+          and(
+            eq(attendanceGeneralSettings.tenantId, tenantId),
+            eq(attendanceGeneralSettings.companyId, companyId),
+          ),
+        )
+        .limit(1),
+      db
+        .select()
+        .from(hrmsShifts)
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .catch(() => []),
+    ]);
+
+    if (dbShifts.length > 0) {
+      return dbShifts.map((s) => ({
+        id: s.id,
+        name: s.name,
+        code: s.code,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        workingDays: s.workingDays,
+        breakMinutes: s.breakMinutes,
+        lunchMinutes: s.lunchMinutes,
+        graceMinutes: s.graceMinutes,
+        isOvernight: s.isOvernight,
+        color: s.color ?? '#2563EB',
+        description: s.description ?? undefined,
+        isActive: s.isActive,
+      }));
+    }
+
+    const prefs = (settingsRows[0]?.alertPreferences ?? {}) as Record<string, unknown>;
+    const rawRoster = prefs.shiftRosterConfig as Partial<ShiftRosterSettings> | undefined;
+    return rawRoster?.shifts && rawRoster.shifts.length > 0
+      ? rawRoster.shifts
+      : DEFAULT_COMPANY_SHIFTS;
+  }
+
   async getShiftRosterSettings(tenantId: string, companyId: string): Promise<ShiftRosterSettings> {
     const db = getDb();
     const rows = await db
@@ -1729,20 +1997,32 @@ export class AttendanceSettingsRepository {
           : DEFAULT_COMPANY_SHIFTS;
     }
 
-    // Retrieve active employee counts assigned to each shift from employeeWorkSchedules
-    const scheduleCounts = await db
-      .select({
-        workSchedule: employeeWorkSchedules.workSchedule,
-        count: sql<number>`count(*)`,
-      })
-      .from(employeeWorkSchedules)
-      .where(
-        and(
-          eq(employeeWorkSchedules.tenantId, tenantId),
-          eq(employeeWorkSchedules.companyId, companyId),
+    // Retrieve active employee counts assigned to each shift from employeeWorkSchedules + active workforce fallback
+    const [scheduleCounts, activeEmpCountRows] = await Promise.all([
+      db
+        .select({
+          workSchedule: employeeWorkSchedules.workSchedule,
+          count: sql<number>`count(*)`,
+        })
+        .from(employeeWorkSchedules)
+        .where(
+          and(
+            eq(employeeWorkSchedules.tenantId, tenantId),
+            eq(employeeWorkSchedules.companyId, companyId),
+          ),
+        )
+        .groupBy(employeeWorkSchedules.workSchedule),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, tenantId),
+            eq(employees.companyId, companyId),
+            eq(employees.employmentStatus, 'active'),
+          ),
         ),
-      )
-      .groupBy(employeeWorkSchedules.workSchedule);
+    ]);
 
     const countByShiftId = new Map<string, number>();
     for (const sc of scheduleCounts) {
