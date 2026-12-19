@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { EssAttendanceService } from '../service/essAttendance.service.js';
 import { attendanceOnDutyService } from '../service/attendanceOnDuty.service.js';
+import { readDeviceCookie, setDeviceCookie } from '../../../../platform/auth/cookies.js';
 
 /** ESS endpoints of the Attendance module: /attendance*. */
 export class EssAttendanceController {
@@ -43,9 +44,14 @@ export class EssAttendanceController {
 
   checkIn = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const userAgent =
+        typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
       const record = await this.service.checkIn(req.employeeContext!, {
         ...req.body,
         clientIp: req.ip,
+        deviceToken: readDeviceCookie(req),
+        userAgent,
+        onDeviceRegistered: (token) => setDeviceCookie(res, token),
         verifiedSource: this.resolveEssClientChannel(req),
         strictChannelValidation: true,
       });
@@ -57,11 +63,16 @@ export class EssAttendanceController {
 
   checkOut = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const userAgent =
+        typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
       const record = await this.service.checkOut(req.employeeContext!, {
         notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
         source: req.body?.source,
         deviceMetadata: req.body?.deviceMetadata,
         clientIp: req.ip,
+        deviceToken: readDeviceCookie(req),
+        userAgent,
+        onDeviceRegistered: (token) => setDeviceCookie(res, token),
         verifiedSource: this.resolveEssClientChannel(req),
         strictChannelValidation: true,
       });
@@ -73,9 +84,14 @@ export class EssAttendanceController {
 
   startBreak = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const userAgent =
+        typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
       const result = await this.service.startBreak(req.employeeContext!, {
         ...req.body,
         clientIp: req.ip,
+        deviceToken: readDeviceCookie(req),
+        userAgent,
+        onDeviceRegistered: (token) => setDeviceCookie(res, token),
         verifiedSource: this.resolveEssClientChannel(req),
         strictChannelValidation: true,
       });
@@ -87,9 +103,14 @@ export class EssAttendanceController {
 
   endBreak = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const userAgent =
+        typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
       const result = await this.service.endBreak(req.employeeContext!, {
         ...req.body,
         clientIp: req.ip,
+        deviceToken: readDeviceCookie(req),
+        userAgent,
+        onDeviceRegistered: (token) => setDeviceCookie(res, token),
         verifiedSource: this.resolveEssClientChannel(req),
         strictChannelValidation: true,
       });

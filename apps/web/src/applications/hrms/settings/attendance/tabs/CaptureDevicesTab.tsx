@@ -29,12 +29,15 @@ import {
   fetchImportBatches,
   submitBulkImport,
   rollbackImportBatch,
+  fetchRegisteredDevices,
+  revokeRegisteredDevice,
 } from '../../../attendance/api/attendanceApi';
 import type {
   AttendanceDevice,
   AttendanceImportBatch,
   DeviceInput,
   DeviceTestResult,
+  EmployeeRegisteredDeviceRecord,
 } from '../../../attendance/types/attendance.types';
 import { useToast } from '../../../../../platform/toast';
 
@@ -52,6 +55,8 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
+  const [registeredDevices, setRegisteredDevices] = useState<EmployeeRegisteredDeviceRecord[]>([]);
+  const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null);
   const [importBatches, setImportBatches] = useState<AttendanceImportBatch[]>([]);
   const [devicesPage, setDevicesPage] = useState(1);
   const [batchesPage, setBatchesPage] = useState(1);
@@ -82,12 +87,14 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
     setLoading(true);
     setError(null);
     try {
-      const [devList, batches] = await Promise.all([
+      const [devList, batches, empDevices] = await Promise.all([
         fetchAttendanceDevices(),
         fetchImportBatches(),
+        fetchRegisteredDevices({ status: 'all' }).catch(() => []),
       ]);
       setDevices(devList);
       setImportBatches(batches);
+      setRegisteredDevices(empDevices);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load capture & devices data');
     } finally {
@@ -125,6 +132,22 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
       setError(err instanceof Error ? err.message : 'Failed to register device');
     } finally {
       setRegistering(false);
+    }
+  };
+
+  const handleRevokeRegisteredDevice = async (device: EmployeeRegisteredDeviceRecord) => {
+    setRevokingDeviceId(device.id);
+    setError(null);
+    try {
+      await revokeRegisteredDevice(device.id, 'Reset by HR/Admin');
+      toast.success(
+        `Device reset for ${device.employeeName}. Their next punch will bind their new system.`,
+      );
+      await loadData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to revoke registered device');
+    } finally {
+      setRevokingDeviceId(null);
     }
   };
 
@@ -217,7 +240,7 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
             </Button>
           </Inline>
         </CardHeader>
-        <Table hoverable>
+        <Table hoverable compact>
           <TableHead>
             <TableRow>
               <TableHeaderCell>Terminal</TableHeaderCell>
@@ -334,6 +357,79 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
         )}
       </Card>
 
+      {/* Employee Registered Devices (1:1 Device Binding) */}
+      <Card variant="flat">
+        <CardHeader>
+          <Inline justify="between" align="center">
+            <CardTitle>Employee Registered Devices (1:1 Binding)</CardTitle>
+            <Badge variant="neutral">
+              {registeredDevices.filter((d) => d.status === 'active').length} Active
+            </Badge>
+          </Inline>
+        </CardHeader>
+        <Table hoverable compact>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Employee</TableHeaderCell>
+              <TableHeaderCell>Device / Browser</TableHeaderCell>
+              <TableHeaderCell>Registered</TableHeaderCell>
+              <TableHeaderCell>Last Used</TableHeaderCell>
+              <TableHeaderCell>Status</TableHeaderCell>
+              <TableHeaderCell>Action</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          {loading ? (
+            <TableSkeleton rows={4} columns={6} label="Loading employee registered devices..." />
+          ) : (
+            <TableBody>
+              {registeredDevices.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <div className="bezent-text-center bezent-text-secondary">
+                      No employee devices registered yet. Devices auto-bind on first ESS punch when
+                      1:1 Device Binding is enabled.
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                registeredDevices.slice(0, PAGE_SIZE).map((reg) => (
+                  <TableRow key={reg.id}>
+                    <TableCell>
+                      <div>
+                        <strong>{reg.employeeName}</strong>
+                        <div className="bezent-text-secondary">{reg.employeeNumber}</div>
+                      </div>
+                    </TableCell>
+                    <TableCell>{reg.deviceLabel}</TableCell>
+                    <TableCell>{new Date(reg.registeredAt).toLocaleDateString()}</TableCell>
+                    <TableCell>{new Date(reg.lastUsedAt).toLocaleString()}</TableCell>
+                    <TableCell>
+                      <Badge variant={reg.status === 'active' ? 'success' : 'neutral'} size="sm">
+                        {reg.status === 'active' ? 'Active' : 'Revoked'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {reg.status === 'active' ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={revokingDeviceId === reg.id}
+                          onClick={() => handleRevokeRegisteredDevice(reg)}
+                        >
+                          Reset Device
+                        </Button>
+                      ) : (
+                        <span className="bezent-text-secondary">—</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          )}
+        </Table>
+      </Card>
+
       {/* Migration & Ingestion Batches */}
       <Card variant="flat">
         <CardHeader>
@@ -349,7 +445,7 @@ export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabPro
             </Button>
           </Inline>
         </CardHeader>
-        <Table hoverable>
+        <Table hoverable compact>
           <TableHead>
             <TableRow>
               <TableHeaderCell>File & Type</TableHeaderCell>

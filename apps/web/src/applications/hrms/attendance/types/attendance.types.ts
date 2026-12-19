@@ -1209,6 +1209,24 @@ export interface BulkImportPayload {
   columnMapping?: Record<string, string>;
 }
 
+export interface EmployeeRegisteredDeviceRecord {
+  id: string;
+  tenantId: string;
+  companyId: string;
+  employeeId: string;
+  employeeName: string;
+  employeeNumber: string;
+  departmentName?: string | null;
+  deviceLabel: string;
+  platform?: string | null;
+  status: 'active' | 'revoked';
+  registeredAt: string;
+  lastUsedAt: string;
+  revokedAt?: string | null;
+  revokedBy?: string | null;
+  revokeReason?: string | null;
+}
+
 export interface GeofenceConfigItem {
   locationId: string;
   name: string;
@@ -1226,6 +1244,7 @@ export interface AttendanceSecuritySettings {
   geofenceConfigs?: GeofenceConfigItem[] | null;
   ipAllowlist?: string[] | null;
   enforceIpRestriction: boolean;
+  enforceDeviceBinding?: boolean;
   maxDevicesPerEmployee: number;
   allowSharedKiosk: boolean;
   detectMockLocation: boolean;
@@ -1245,6 +1264,7 @@ export interface SecuritySettingsInput {
   geofenceConfigs?: GeofenceConfigItem[];
   ipAllowlist?: string[];
   enforceIpRestriction?: boolean;
+  enforceDeviceBinding?: boolean;
   maxDevicesPerEmployee?: number;
   allowSharedKiosk?: boolean;
   detectMockLocation?: boolean;
