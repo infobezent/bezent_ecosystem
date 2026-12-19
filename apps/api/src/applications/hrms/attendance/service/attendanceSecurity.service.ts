@@ -177,7 +177,9 @@ export function ipMatchesAllowlist(clientIp: string, allowlist: string[]): boole
       }
       if (ip6Int !== null) {
         const rule6Int = ipv6ToBigInt(normalizedRule);
-        return rule6Int !== null ? rule6Int === ip6Int : normalizedRule.toLowerCase() === ip.toLowerCase();
+        return rule6Int !== null
+          ? rule6Int === ip6Int
+          : normalizedRule.toLowerCase() === ip.toLowerCase();
       }
       return normalizedRule === ip;
     }
