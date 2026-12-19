@@ -77,6 +77,9 @@ export interface CheckInInput {
   deviceMetadata?: Record<string, unknown>;
   /** Set by the server from the request, never from the client body. */
   clientIp?: string;
+  deviceToken?: string;
+  userAgent?: string;
+  onDeviceRegistered?: (token: string) => void;
   verifiedSource?: 'web' | 'mobile';
   strictChannelValidation?: boolean;
 }
@@ -86,6 +89,9 @@ export interface CheckOutInput {
   source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
   deviceMetadata?: Record<string, unknown>;
   clientIp?: string;
+  deviceToken?: string;
+  userAgent?: string;
+  onDeviceRegistered?: (token: string) => void;
   verifiedSource?: 'web' | 'mobile';
   strictChannelValidation?: boolean;
 }
@@ -96,6 +102,9 @@ export interface BreakPunchInput {
   source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
   deviceMetadata?: Record<string, unknown>;
   clientIp?: string;
+  deviceToken?: string;
+  userAgent?: string;
+  onDeviceRegistered?: (token: string) => void;
   verifiedSource?: 'web' | 'mobile';
   strictChannelValidation?: boolean;
 }
