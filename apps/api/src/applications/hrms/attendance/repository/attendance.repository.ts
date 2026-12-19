@@ -63,6 +63,7 @@ import type {
   BulkExceptionActionInput,
   MonthlySummaryEmployeeRow,
   PeriodMatrixOptions,
+  DailyStatusOptions,
   MonthlySummaryDayDetail,
   OnDutyFilter,
   OnDutyRequestItem,
@@ -1134,6 +1135,7 @@ export class AttendanceRepository {
     tenantId: string,
     companyId: string,
     filter: DailyLogFilter,
+    options?: DailyStatusOptions,
   ): Promise<DailyLogResult> {
     const db = getDb();
     const conditions = [
@@ -1304,6 +1306,14 @@ export class AttendanceRepository {
     const isToday = filter.date === todayStr;
     const isFuture = filter.date > todayStr;
 
+    // A public holiday of the employee's location is not an absence (audit ATT-16).
+    const holidaysByLocation = new Map<string, ReadonlySet<string>>();
+    if (options?.resolveHolidayDates) {
+      for (const locationId of new Set(empList.map((e) => e.locationId ?? null))) {
+        holidaysByLocation.set(locationId ?? '', await options.resolveHolidayDates(locationId));
+      }
+    }
+
     const allItems: (DailyAttendanceItem & { isScheduledDay: boolean })[] = empList.map((emp) => {
       const att = attMap.get(emp.employeeId);
       const isLeave = leaveMap.has(emp.employeeId);
@@ -1312,7 +1322,8 @@ export class AttendanceRepository {
       const matchedShift = matchShiftTemplateForSchedule(shiftTemplates, emp.scheduleRef);
       const workingDays = matchedShift?.workingDays ??
         emp.scheduleWorkingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-      const isWorkingDay = isScheduledWorkingDay(workingDays, filter.date);
+      const isHoliday = holidaysByLocation.get(emp.locationId ?? '')?.has(filter.date) ?? false;
+      const isWorkingDay = !isHoliday && isScheduledWorkingDay(workingDays, filter.date);
 
       const shiftStart = matchedShift?.startTime || emp.scheduleStartTime || '09:00';
       const shiftEnd = matchedShift?.endTime || emp.scheduleEndTime || '18:00';
@@ -1595,6 +1606,7 @@ export class AttendanceRepository {
     companyId: string,
     employeeId: string,
     date: string,
+    options?: DailyStatusOptions,
   ): Promise<DailyLogEmployeeDetail | null> {
     const db = getDb();
 
@@ -1608,6 +1620,7 @@ export class AttendanceRepository {
         email: employees.email,
         departmentName: departments.name,
         designationName: designations.name,
+        locationId: employees.locationId,
         locationName: locations.name,
         locationTimezone: locations.timezone,
         scheduleRef: employeeWorkSchedules.workSchedule,
@@ -1636,6 +1649,26 @@ export class AttendanceRepository {
 
     // 2. Attendance summary
     const att = await this.getTodayAttendance(tenantId, companyId, employeeId, date);
+
+    // With no record, a holiday or weekly off is not an absence (audit ATT-16).
+    let isNonWorkingDay = false;
+    if (!att) {
+      const holidayDates = options?.resolveHolidayDates
+        ? await options.resolveHolidayDates(emp.locationId ?? null)
+        : new Set<string>();
+      if (holidayDates.has(date)) {
+        isNonWorkingDay = true;
+      } else {
+        const shiftTemplates = await db
+          .select()
+          .from(hrmsShifts)
+          .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)));
+        const matchedShift = matchShiftTemplateForSchedule(shiftTemplates, emp.scheduleRef);
+        const workingDays = matchedShift?.workingDays ??
+          emp.scheduleWorkingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+        isNonWorkingDay = !isScheduledWorkingDay(workingDays, date);
+      }
+    }
 
     // 3. Raw punch timeline
     const dayStart = new Date(`${date}T00:00:00.000Z`);
@@ -1805,7 +1838,9 @@ export class AttendanceRepository {
             ? 'on_leave'
             : odRows[0]
               ? 'on_duty'
-              : 'absent')) as DailyAttendanceItem['status'],
+              : isNonWorkingDay
+                ? 'holiday'
+                : 'absent')) as DailyAttendanceItem['status'],
         processingState: att?.processingState ?? 'finalized',
         indicators,
         isLate: att?.isLate ?? false,

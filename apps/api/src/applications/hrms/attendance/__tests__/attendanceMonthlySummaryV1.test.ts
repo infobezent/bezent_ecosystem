@@ -70,6 +70,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        locationId: null,
       }),
       getSummaryByEmployeeMonth: async (_t, _c, empId, m) => {
         return summariesMap.get(`${empId}_${m}`) ?? null;
@@ -239,6 +240,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        locationId: null,
       });
 
       const result = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
@@ -310,6 +312,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        locationId: null,
       });
 
       const result = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
@@ -391,6 +394,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        locationId: null,
       });
 
       // Step 4: Recalculate
@@ -935,6 +939,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
           periods: [],
           overtimeRequests: [],
           overtimePolicies: [],
+          locationId: null,
         } as unknown as Awaited<
           ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
         >;
@@ -1057,6 +1062,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
           periods: [],
           overtimeRequests: [],
           overtimePolicies: [],
+          locationId: null,
         }) as unknown as Awaited<
           ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
         >;

@@ -10,6 +10,48 @@ import type {
 } from '../types/attendanceMonthlySummary.types.js';
 import type { NewAttendanceMonthlySummary } from '../../../../db/schema.js';
 import { isScheduledWorkingDay } from './attendanceCalculation.service.js';
+import { attendanceHolidayService } from './attendanceHoliday.service.js';
+
+/** Holiday dates for one location in a date range; see AttendanceHolidayService. */
+export type HolidayDatesResolver = (locationId: string | null) => Promise<ReadonlySet<string>>;
+
+const DEFAULT_SCHEDULED_MINUTES = 480;
+
+function toMinutes(hhmm: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/**
+ * Net scheduled minutes of one working day: shift length minus break, the
+ * same rule as the daily calculation. 480 when there is no usable schedule.
+ */
+export function scheduledNetMinutes(
+  schedule:
+    | { startTime?: string | null; endTime?: string | null; breakMinutes?: number | null }
+    | null
+    | undefined,
+): number {
+  const start = schedule?.startTime ? toMinutes(schedule.startTime) : null;
+  const end = schedule?.endTime ? toMinutes(schedule.endTime) : null;
+  if (start === null || end === null || start === end) return DEFAULT_SCHEDULED_MINUTES;
+  const gross = end > start ? end - start : end + 1440 - start;
+  const net = gross - (schedule?.breakMinutes ?? 0);
+  return net > 0 ? net : DEFAULT_SCHEDULED_MINUTES;
+}
+
+/** Share of a day covered by leave: a one-day request with a session is half a day. */
+export function leavePortionForDay(
+  leaves: ReadonlyArray<{ startDate: string; endDate: string; session?: string | null }>,
+  date: string,
+): number {
+  let portion = 0;
+  for (const l of leaves) {
+    if (l.startDate > date || l.endDate < date) continue;
+    portion += l.session && l.startDate === l.endDate ? 0.5 : 1;
+  }
+  return Math.min(1, portion);
+}
 
 export interface CalculatedEmployeeMonth {
   summaryData: NewAttendanceMonthlySummary;
@@ -20,6 +62,13 @@ export interface CalculatedEmployeeMonth {
 export class AttendanceMonthlySummaryEngineService {
   constructor(
     private readonly repo: AttendanceMonthlySummaryRepository = attendanceMonthlySummaryRepository,
+    private readonly holidayResolverFor: (
+      tenantId: string,
+      companyId: string,
+      startDate: string,
+      endDate: string,
+    ) => HolidayDatesResolver = (tenantId, companyId, startDate, endDate) =>
+      attendanceHolidayService.holidayDatesResolver(tenantId, companyId, startDate, endDate),
   ) {}
 
   /**
@@ -37,6 +86,8 @@ export class AttendanceMonthlySummaryEngineService {
         ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
       >;
       prefetchedJoiningDate?: string;
+      /** Share one resolver across a batch so each location's calendar loads once. */
+      resolveHolidayDates?: HolidayDatesResolver;
     },
   ): Promise<CalculatedEmployeeMonth> {
     const tz = options?.timezone ?? 'UTC';
@@ -59,6 +110,13 @@ export class AttendanceMonthlySummaryEngineService {
         endDate,
       ));
 
+    // Public holidays of the employee's location, so a holiday with no
+    // attendance row is not counted as an absence (audit ATT-10/16).
+    const resolveHolidayDates =
+      options?.resolveHolidayDates ??
+      this.holidayResolverFor(tenantId, companyId, startDate, endDate);
+    const holidayDates = await resolveHolidayDates(sources.locationId ?? null);
+
     // Get employee details to check joining/exit date
     let joiningDate = options?.prefetchedJoiningDate;
     if (joiningDate === undefined) {
@@ -78,7 +136,9 @@ export class AttendanceMonthlySummaryEngineService {
     // Schedule shift times
     const shiftStartTime = sources.schedule?.startTime ?? '09:00';
     const shiftEndTime = sources.schedule?.endTime ?? '18:00';
-    const standardDailyScheduledMinutes = 480; // 8 hours
+    // The shift's net minutes, not a fixed 8 hours (audit ATT-10).
+    const standardDailyScheduledMinutes = scheduledNetMinutes(sources.schedule);
+    const halfDayScheduledMinutes = Math.round(standardDailyScheduledMinutes / 2);
 
     // 2. Iterate each day of the month
     const dailyRecords: MonthlySummaryDailyRecord[] = [];
@@ -222,9 +282,13 @@ export class AttendanceMonthlySummaryEngineService {
       const dayExceptions = exceptionsByDate.get(dateStr) ?? [];
       const dayRegularizations = regularizationsByDate.get(dateStr) ?? [];
 
-      // Check leave coverage
+      // Check leave coverage; a half-day session counts 0.5 (audit ATT-10)
       const leaveRequest = sources.leaveRequests.find(
         (l) => l.startDate <= dateStr && l.endDate >= dateStr,
+      );
+      const leavePortion = Math.max(
+        leavePortionForDay(sources.leaveRequests, dateStr),
+        dailyAtt?.status === 'on_leave' ? 1 : 0,
       );
 
       // Count open exceptions
@@ -247,7 +311,7 @@ export class AttendanceMonthlySummaryEngineService {
         processingIssues++;
       }
 
-      if (dailyAtt?.status === 'holiday') {
+      if (dailyAtt?.status === 'holiday' || (!dailyAtt && holidayDates.has(dateStr))) {
         holidayDays++;
         dailyRecords.push({
           date: dateStr,
@@ -332,8 +396,8 @@ export class AttendanceMonthlySummaryEngineService {
       scheduledMinutes += standardDailyScheduledMinutes;
 
       if (isFuture) {
-        if (leaveRequest && !dailyAtt?.checkInTime) {
-          leaveDays += 1.0;
+        if (leavePortion > 0 && !dailyAtt?.checkInTime) {
+          leaveDays += leavePortion;
           dailyRecords.push({
             date: dateStr,
             dayOfWeek: dayOfWeekName,
@@ -411,22 +475,31 @@ export class AttendanceMonthlySummaryEngineService {
       if (odWorkday && odWorkday.processingStatus === 'applied') {
         if (odWorkday.durationType === 'half_day') {
           dayOdPortion = 0.5;
-          dayOdMins = odWorkday.creditedWorkedMinutes || 240;
+          dayOdMins = odWorkday.creditedWorkedMinutes || halfDayScheduledMinutes;
         } else {
           dayOdPortion = 1.0;
-          dayOdMins = odWorkday.creditedWorkedMinutes || 480;
+          dayOdMins = odWorkday.creditedWorkedMinutes || standardDailyScheduledMinutes;
         }
       }
 
       // Leave coverage
       let dayLeavePortion = 0;
       let dayLeaveMins = 0;
-      if (leaveRequest) {
-        // Check if half day leave or full day
-        // Default to full day (1.0) unless specified
-        dayLeavePortion = 1.0;
-        dayLeaveMins = standardDailyScheduledMinutes;
+      if (leavePortion > 0) {
+        dayLeavePortion = leavePortion;
+        dayLeaveMins = Math.round(standardDailyScheduledMinutes * leavePortion);
       }
+
+      // The stored daily status already applies the effective policy (grace,
+      // thresholds, below-minimum action), so it decides the day. Minutes are
+      // a fallback only for a day the daily calculation has not classified.
+      const storedStatus = dailyAtt?.status;
+      const unclassified = !dailyAtt || storedStatus === 'incomplete';
+      const workedFullDay =
+        storedStatus === 'present' ||
+        (unclassified && rawWorkedMins >= standardDailyScheduledMinutes);
+      const workedHalfDay =
+        storedStatus === 'half_day' || (unclassified && rawWorkedMins >= halfDayScheduledMinutes);
 
       // Attendance classification & non-overlapping day equivalents
       let dayClassification: 'present' | 'absent' | 'half_day' | 'on_leave' | 'on_duty' = 'absent';
@@ -436,11 +509,11 @@ export class AttendanceMonthlySummaryEngineService {
         dayClassification = 'on_duty';
         onDutyDays += 1.0;
         presentDays += 1.0; // credited as present equivalent
-      } else if (rawWorkedMins >= 480 || dailyAtt?.status === 'present') {
+      } else if (workedFullDay) {
         // Full day present
         dayClassification = 'present';
         presentDays += 1.0;
-      } else if (rawWorkedMins >= 240 || dailyAtt?.status === 'half_day') {
+      } else if (workedHalfDay) {
         // Half day present
         if (dayOdPortion > 0) {
           // Half day OD + half day present = 1.0 day equivalent

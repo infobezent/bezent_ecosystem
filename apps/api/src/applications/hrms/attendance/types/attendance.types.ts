@@ -344,6 +344,12 @@ export interface PeriodMatrixOptions {
   resolveHolidayDates?: (locationId: string | null) => Promise<ReadonlySet<string>>;
 }
 
+/** Options for the Daily Log reads (audit ATT-16). */
+export interface DailyStatusOptions {
+  /** Holiday dates for the requested day, by work location (null: no location). */
+  resolveHolidayDates?: (locationId: string | null) => Promise<ReadonlySet<string>>;
+}
+
 export interface PunchLogSummaryCounters {
   total: number;
   totalEvents?: number;

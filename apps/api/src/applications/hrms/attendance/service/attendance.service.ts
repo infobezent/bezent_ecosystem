@@ -702,7 +702,14 @@ export class AttendanceService {
     companyId: string,
     filter: DailyLogFilter,
   ): Promise<DailyLogResult> {
-    return this.repo.getDailyAttendanceLog(tenantId, companyId, filter);
+    return this.repo.getDailyAttendanceLog(tenantId, companyId, filter, {
+      resolveHolidayDates: this.holidayService.holidayDatesResolver(
+        tenantId,
+        companyId,
+        filter.date,
+        filter.date,
+      ),
+    });
   }
 
   async getEmployeeDailyDetail(
@@ -711,7 +718,14 @@ export class AttendanceService {
     employeeId: string,
     date: string,
   ): Promise<DailyLogEmployeeDetail | null> {
-    return this.repo.getEmployeeDailyDetail(tenantId, companyId, employeeId, date);
+    return this.repo.getEmployeeDailyDetail(tenantId, companyId, employeeId, date, {
+      resolveHolidayDates: this.holidayService.holidayDatesResolver(
+        tenantId,
+        companyId,
+        date,
+        date,
+      ),
+    });
   }
 
   async recalculateEmployeeAttendance(

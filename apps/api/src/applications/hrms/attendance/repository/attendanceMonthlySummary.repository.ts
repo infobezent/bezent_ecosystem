@@ -670,6 +670,7 @@ export class AttendanceMonthlySummaryRepository {
       overtimeRequests,
       overtimePolicies,
       shiftTemplates,
+      employeeLocation,
     ] = await Promise.all([
       db
         .select()
@@ -803,6 +804,17 @@ export class AttendanceMonthlySummaryRepository {
         .select()
         .from(hrmsShifts)
         .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+      db
+        .select({ locationId: employees.locationId })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, tenantId),
+            eq(employees.companyId, companyId),
+            eq(employees.id, employeeId),
+          ),
+        )
+        .limit(1),
     ]);
 
     const resolvedSchedule = this.overlayMatchedShiftSchedule(
@@ -824,6 +836,8 @@ export class AttendanceMonthlySummaryRepository {
       punches,
       overtimeRequests,
       overtimePolicies,
+      /** The employee's location, for its holiday calendar. */
+      locationId: employeeLocation[0]?.locationId ?? null,
     };
   }
 
@@ -853,6 +867,7 @@ export class AttendanceMonthlySummaryRepository {
       overtimeRequests,
       overtimePolicies,
       shiftTemplates,
+      employeeLocations,
     ] = await Promise.all([
       db
         .select()
@@ -985,7 +1000,18 @@ export class AttendanceMonthlySummaryRepository {
         .select()
         .from(hrmsShifts)
         .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+      db
+        .select({ id: employees.id, locationId: employees.locationId })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, tenantId),
+            eq(employees.companyId, companyId),
+            inArray(employees.id, employeeIds),
+          ),
+        ),
     ]);
+    const locationByEmp = new Map(employeeLocations.map((e) => [e.id, e.locationId]));
 
     const groupByEmployee = <T extends { employeeId: string | null }>(rows: T[]) => {
       const map = new Map<string, T[]>();
@@ -1028,6 +1054,7 @@ export class AttendanceMonthlySummaryRepository {
         punches: punchByEmp.get(empId) ?? [],
         overtimeRequests: otByEmp.get(empId) ?? [],
         overtimePolicies,
+        locationId: locationByEmp.get(empId) ?? null,
       });
     }
     return result;
@@ -1048,6 +1075,7 @@ export class AttendanceMonthlySummaryRepository {
         workingDays: matchedShift.workingDays,
         startTime: matchedShift.startTime,
         endTime: matchedShift.endTime,
+        breakMinutes: matchedShift.breakMinutes,
       };
     }
     return {
