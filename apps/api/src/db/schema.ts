@@ -14,6 +14,7 @@ import {
   type AnyMySqlColumn,
 } from 'drizzle-orm/mysql-core';
 import { sql } from 'drizzle-orm';
+import type { WeeklyOffConfig } from '../applications/hrms/shifts/utils/weeklyOff.js';
 
 /**
  * Platform: Tenants
@@ -914,6 +915,7 @@ export const employeeWorkSchedules = mysqlTable(
       .references(() => companies.id),
     workingCalendar: varchar('working_calendar', { length: 100 }),
     workSchedule: varchar('work_schedule', { length: 100 }),
+    shiftId: varchar('shift_id', { length: 64 }),
     workingDays: json('working_days').$type<string[]>().notNull(),
     startTime: varchar('start_time', { length: 5 }).notNull(),
     endTime: varchar('end_time', { length: 5 }).notNull(),
@@ -6113,6 +6115,7 @@ export const hrmsShifts = mysqlTable(
     startTime: varchar('start_time', { length: 5 }).notNull(), // 'HH:mm'
     endTime: varchar('end_time', { length: 5 }).notNull(), // 'HH:mm'
     workingDays: json('working_days').$type<string[]>().notNull(),
+    weeklyOffConfig: json('weekly_off_config').$type<WeeklyOffConfig | null>(),
     breakMinutes: int('break_minutes').default(60).notNull(),
     lunchMinutes: int('lunch_minutes').default(30).notNull(),
     graceMinutes: int('grace_minutes').default(15).notNull(),

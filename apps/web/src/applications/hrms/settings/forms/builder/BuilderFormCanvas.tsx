@@ -24,8 +24,10 @@ import type {
   ResolvedFormField,
   ConditionalRule,
   FieldPermissionRule,
+  CustomFieldType,
 } from '../../api/formsApi';
 import { getGroupsForSection } from '../../administration/forms/types';
+import { TOOLBOX_DRAG_MIME } from './BuilderFieldToolbox';
 
 /** Reorders only the members of one group within the section's full field-key order. */
 function reorderWithinGroup(
@@ -92,22 +94,56 @@ function SortableChapterTab({ sectionKey, label, isActive, onClick }: SortableCh
 interface SortableFieldCardProps {
   field: ResolvedFormField;
   isSelected: boolean;
+  dropPosition?: 'before' | 'after' | 'inside' | null;
+  liveValue: string | boolean | string[];
+  onLiveValueChange: (val: string | boolean | string[]) => void;
+  onAddOption?: (label: string) => void;
+  onEditOption?: (optionValue: string, nextLabel: string) => void;
+  onRemoveOption?: (optionValue: string) => void;
   otherSections: { key: string; label: string }[];
   onSelect: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onMoveToSection: (targetSectionKey: string) => void;
+  onToolboxDragOver?: (e: React.DragEvent<HTMLDivElement>) => void;
+  onToolboxDrop?: (e: React.DragEvent<HTMLDivElement>) => void;
 }
 
 function SortableFieldCard({
   field,
   isSelected,
+  dropPosition,
+  liveValue,
+  onLiveValueChange,
+  onAddOption,
+  onEditOption,
+  onRemoveOption,
   otherSections,
   onSelect,
   onDuplicate,
   onDelete,
   onMoveToSection,
+  onToolboxDragOver,
+  onToolboxDrop,
 }: SortableFieldCardProps) {
+  const [newOptionText, setNewOptionText] = React.useState('');
+  const [editingOptValue, setEditingOptValue] = React.useState<string | null>(null);
+  const [editingOptLabel, setEditingOptLabel] = React.useState('');
+
+  const handleCommitNewOption = () => {
+    const trimmed = newOptionText.trim();
+    if (!trimmed || !onAddOption) return;
+    onAddOption(trimmed);
+    setNewOptionText('');
+  };
+
+  const handleCommitEditOption = () => {
+    if (editingOptValue && editingOptLabel.trim() && onEditOption) {
+      onEditOption(editingOptValue, editingOptLabel.trim());
+    }
+    setEditingOptValue(null);
+    setEditingOptLabel('');
+  };
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: field.key,
   });
@@ -131,9 +167,13 @@ function SortableFieldCard({
         field.width === 'half' ? 'bezent-cif-canvas-field--half' : ''
       } ${isSelected ? 'bezent-cif-canvas-field--selected' : ''} ${
         isDragging ? 'bezent-cif-canvas-field--dragging' : ''
-      }`}
+      } ${dropPosition === 'before' ? 'bezent-cif-canvas-field--drop-before' : ''} ${
+        dropPosition === 'after' ? 'bezent-cif-canvas-field--drop-after' : ''
+      } ${dropPosition === 'inside' ? 'bezent-cif-canvas-field--drop-inside' : ''}`}
       {...attributes}
       {...listeners}
+      onDragOver={onToolboxDragOver}
+      onDrop={onToolboxDrop}
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
@@ -158,7 +198,7 @@ function SortableFieldCard({
         )}
       </div>
 
-      {/* Right: honest system-assigned note (no fake editable input), or Authentic Input Mock */}
+      {/* Right: honest system-assigned note, or workable live form control */}
       {field.protected ? (
         <div className="bezent-cif-form-input-mock bezent-cif-form-input-mock--disabled">
           <span className="bezent-cif-input-mock-text">
@@ -169,26 +209,456 @@ function SortableFieldCard({
         <div
           className={`bezent-cif-form-input-mock ${
             field.config?.readOnly ? 'bezent-cif-form-input-mock--disabled' : ''
+          } ${
+            field.type === 'multi_line' || field.type === 'address'
+              ? 'bezent-cif-form-input-mock--multiline'
+              : ''
+          } ${
+            ['checkbox', 'radio', 'multi_select'].includes(field.type) ||
+            (field.type === 'dropdown' && isSelected)
+              ? 'bezent-cif-form-input-mock--choices'
+              : ''
           }`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
-          <span className="bezent-cif-input-mock-text">
-            {(field.config?.defaultValue as string) || placeholderText}
-          </span>
-
-          {field.type === 'email' && (
-            <span className="bezent-cif-form-input-mock__icon">
-              <BezentIcon name="mail" size={14} />
-            </span>
-          )}
-          {field.type === 'date' && (
-            <span className="bezent-cif-form-input-mock__icon">
-              <BezentIcon name="calendar" size={14} />
-            </span>
-          )}
-          {field.type === 'dropdown' && (
-            <span className="bezent-cif-form-input-mock__icon">
-              <BezentIcon name="chevronDown" size={13} />
-            </span>
+          {field.type === 'multi_line' || field.type === 'address' ? (
+            <textarea
+              className="bezent-cif-form-live-textarea"
+              placeholder={placeholderText || `Enter ${field.label.toLowerCase()}...`}
+              value={typeof liveValue === 'string' ? liveValue : ''}
+              readOnly={Boolean(field.config?.readOnly)}
+              onChange={(e) => onLiveValueChange(e.target.value)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect();
+              }}
+              aria-label={field.label}
+            />
+          ) : field.type === 'dropdown' ? (
+            <>
+              <select
+                className="bezent-cif-form-live-select"
+                value={typeof liveValue === 'string' ? liveValue : ''}
+                disabled={Boolean(field.config?.readOnly)}
+                onChange={(e) => onLiveValueChange(e.target.value)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect();
+                }}
+                aria-label={field.label}
+              >
+                <option value="">{placeholderText || 'Select'}</option>
+                {Array.isArray(field.config?.options) &&
+                  field.config.options.map((opt) => {
+                    const optVal = typeof opt === 'string' ? opt : opt.value;
+                    const optLabel = typeof opt === 'string' ? opt : opt.label;
+                    return (
+                      <option key={optVal} value={optVal}>
+                        {optLabel}
+                      </option>
+                    );
+                  })}
+              </select>
+              {isSelected && (
+                <>
+                  {Array.isArray(field.config?.options) && field.config.options.length > 0 && (
+                    <div className="bezent-cif-form-live-choices">
+                      {field.config.options.map((opt) => {
+                        const optVal = typeof opt === 'string' ? opt : opt.value;
+                        const optLabel = typeof opt === 'string' ? opt : opt.label;
+                        return (
+                          <div key={optVal} className="bezent-cif-form-live-choice-item">
+                            {editingOptValue === optVal ? (
+                              <input
+                                type="text"
+                                className="bezent-cif-form-live-choice-edit-input"
+                                value={editingOptLabel}
+                                autoFocus
+                                onChange={(e) => setEditingOptLabel(e.target.value)}
+                                onBlur={handleCommitEditOption}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation();
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleCommitEditOption();
+                                  } else if (e.key === 'Escape') {
+                                    setEditingOptValue(null);
+                                  }
+                                }}
+                              />
+                            ) : (
+                              <>
+                                <span className="bezent-cif-form-live-check-wrap">{optLabel}</span>
+                                {onEditOption && (
+                                  <button
+                                    type="button"
+                                    className="bezent-cif-form-live-choice-action"
+                                    title={`Edit ${optLabel}`}
+                                    aria-label={`Edit option ${optLabel}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingOptValue(optVal);
+                                      setEditingOptLabel(optLabel);
+                                    }}
+                                  >
+                                    <BezentIcon name="edit" size={11} />
+                                  </button>
+                                )}
+                                {onRemoveOption && (
+                                  <button
+                                    type="button"
+                                    className="bezent-cif-form-live-choice-action bezent-cif-form-live-choice-action--delete"
+                                    title={`Delete ${optLabel}`}
+                                    aria-label={`Delete option ${optLabel}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRemoveOption(optVal);
+                                    }}
+                                  >
+                                    <BezentIcon name="close" size={11} />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {onAddOption && (
+                    <div className="bezent-cif-form-live-add-row">
+                      <input
+                        type="text"
+                        className="bezent-cif-form-live-add-input"
+                        placeholder="Type custom option..."
+                        value={newOptionText}
+                        onChange={(e) => setNewOptionText(e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleCommitNewOption();
+                          }
+                        }}
+                        aria-label={`New option for ${field.label}`}
+                      />
+                      <button
+                        type="button"
+                        className="bezent-cif-form-live-add-option"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCommitNewOption();
+                        }}
+                      >
+                        Add Option
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          ) : field.type === 'checkbox' || field.type === 'multi_select' ? (
+            <>
+              <div className="bezent-cif-form-live-choices">
+                {Array.isArray(field.config?.options) && field.config.options.length > 0 ? (
+                  field.config.options.map((opt) => {
+                    const optVal = typeof opt === 'string' ? opt : opt.value;
+                    const optLabel = typeof opt === 'string' ? opt : opt.label;
+                    const selectedArr = Array.isArray(liveValue) ? liveValue : [];
+                    const isChecked = selectedArr.includes(optVal);
+                    return (
+                      <div key={optVal} className="bezent-cif-form-live-choice-item">
+                        {editingOptValue === optVal ? (
+                          <input
+                            type="text"
+                            className="bezent-cif-form-live-choice-edit-input"
+                            value={editingOptLabel}
+                            autoFocus
+                            onChange={(e) => setEditingOptLabel(e.target.value)}
+                            onBlur={handleCommitEditOption}
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleCommitEditOption();
+                              } else if (e.key === 'Escape') {
+                                setEditingOptValue(null);
+                              }
+                            }}
+                          />
+                        ) : (
+                          <>
+                            <label
+                              className="bezent-cif-form-live-check-wrap"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelect();
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                disabled={Boolean(field.config?.readOnly)}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? [...selectedArr, optVal]
+                                    : selectedArr.filter((v) => v !== optVal);
+                                  onLiveValueChange(next);
+                                }}
+                              />
+                              <span>{optLabel}</span>
+                            </label>
+                            {isSelected && onEditOption && (
+                              <button
+                                type="button"
+                                className="bezent-cif-form-live-choice-action"
+                                title={`Edit ${optLabel}`}
+                                aria-label={`Edit option ${optLabel}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingOptValue(optVal);
+                                  setEditingOptLabel(optLabel);
+                                }}
+                              >
+                                <BezentIcon name="edit" size={11} />
+                              </button>
+                            )}
+                            {isSelected && onRemoveOption && (
+                              <button
+                                type="button"
+                                className="bezent-cif-form-live-choice-action bezent-cif-form-live-choice-action--delete"
+                                title={`Delete ${optLabel}`}
+                                aria-label={`Delete option ${optLabel}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveOption(optVal);
+                                }}
+                              >
+                                <BezentIcon name="close" size={11} />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <label
+                    className="bezent-cif-form-live-check-wrap"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect();
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(liveValue)}
+                      disabled={Boolean(field.config?.readOnly)}
+                      onChange={(e) => onLiveValueChange(e.target.checked)}
+                    />
+                    <span>{placeholderText || field.label}</span>
+                  </label>
+                )}
+              </div>
+              {isSelected && onAddOption && (
+                <div className="bezent-cif-form-live-add-row">
+                  <input
+                    type="text"
+                    className="bezent-cif-form-live-add-input"
+                    placeholder="Type custom option..."
+                    value={newOptionText}
+                    onChange={(e) => setNewOptionText(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleCommitNewOption();
+                      }
+                    }}
+                    aria-label={`New option for ${field.label}`}
+                  />
+                  <button
+                    type="button"
+                    className="bezent-cif-form-live-add-option"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCommitNewOption();
+                    }}
+                  >
+                    Add Option
+                  </button>
+                </div>
+              )}
+            </>
+          ) : field.type === 'radio' ? (
+            <>
+              <div className="bezent-cif-form-live-choices">
+                {(Array.isArray(field.config?.options) && field.config.options.length > 0
+                  ? field.config.options
+                  : []
+                ).map((opt) => {
+                  const optVal = typeof opt === 'string' ? opt : opt.value;
+                  const optLabel = typeof opt === 'string' ? opt : opt.label;
+                  return (
+                    <div key={optVal} className="bezent-cif-form-live-choice-item">
+                      {editingOptValue === optVal ? (
+                        <input
+                          type="text"
+                          className="bezent-cif-form-live-choice-edit-input"
+                          value={editingOptLabel}
+                          autoFocus
+                          onChange={(e) => setEditingOptLabel(e.target.value)}
+                          onBlur={handleCommitEditOption}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCommitEditOption();
+                            } else if (e.key === 'Escape') {
+                              setEditingOptValue(null);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <>
+                          <label
+                            className="bezent-cif-form-live-check-wrap"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelect();
+                            }}
+                          >
+                            <input
+                              type="radio"
+                              name={`canvas-radio-${field.key}`}
+                              checked={liveValue === optVal}
+                              disabled={Boolean(field.config?.readOnly)}
+                              onChange={() => onLiveValueChange(optVal)}
+                            />
+                            <span>{optLabel}</span>
+                          </label>
+                          {isSelected && onEditOption && (
+                            <button
+                              type="button"
+                              className="bezent-cif-form-live-choice-action"
+                              title={`Edit ${optLabel}`}
+                              aria-label={`Edit option ${optLabel}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingOptValue(optVal);
+                                setEditingOptLabel(optLabel);
+                              }}
+                            >
+                              <BezentIcon name="edit" size={11} />
+                            </button>
+                          )}
+                          {isSelected && onRemoveOption && (
+                            <button
+                              type="button"
+                              className="bezent-cif-form-live-choice-action bezent-cif-form-live-choice-action--delete"
+                              title={`Delete ${optLabel}`}
+                              aria-label={`Delete option ${optLabel}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRemoveOption(optVal);
+                              }}
+                            >
+                              <BezentIcon name="close" size={11} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {isSelected && onAddOption && (
+                <div className="bezent-cif-form-live-add-row">
+                  <input
+                    type="text"
+                    className="bezent-cif-form-live-add-input"
+                    placeholder="Type custom option..."
+                    value={newOptionText}
+                    onChange={(e) => setNewOptionText(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleCommitNewOption();
+                      }
+                    }}
+                    aria-label={`New option for ${field.label}`}
+                  />
+                  <button
+                    type="button"
+                    className="bezent-cif-form-live-add-option"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCommitNewOption();
+                    }}
+                  >
+                    Add Option
+                  </button>
+                </div>
+              )}
+            </>
+          ) : field.type === 'toggle_switch' ? (
+            <label
+              className="bezent-cif-form-live-check-wrap"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect();
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(liveValue)}
+                disabled={Boolean(field.config?.readOnly)}
+                onChange={(e) => onLiveValueChange(e.target.checked)}
+              />
+              <span>{placeholderText || field.label}</span>
+            </label>
+          ) : (
+            <>
+              <input
+                type={
+                  field.type === 'email'
+                    ? 'email'
+                    : field.type === 'phone'
+                      ? 'tel'
+                      : field.type === 'website'
+                        ? 'url'
+                        : field.type === 'date'
+                          ? 'date'
+                          : field.type === 'time'
+                            ? 'time'
+                            : field.type === 'datetime'
+                              ? 'datetime-local'
+                              : ['number', 'decimal', 'rating', 'slider'].includes(field.type)
+                                ? 'number'
+                                : 'text'
+                }
+                className="bezent-cif-form-live-input"
+                placeholder={placeholderText || `Enter ${field.label.toLowerCase()}...`}
+                value={typeof liveValue === 'string' ? liveValue : ''}
+                readOnly={Boolean(field.config?.readOnly)}
+                onChange={(e) => onLiveValueChange(e.target.value)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect();
+                }}
+                aria-label={field.label}
+              />
+              {field.type === 'email' && (
+                <span className="bezent-cif-form-input-mock__icon">
+                  <BezentIcon name="mail" size={14} />
+                </span>
+              )}
+            </>
           )}
         </div>
       )}
@@ -215,15 +685,17 @@ function SortableFieldCard({
             ))}
           </select>
         )}
-        <button
-          type="button"
-          className="bezent-cif-mini-action-btn"
-          onClick={onDuplicate}
-          title="Duplicate field"
-          aria-label={`Duplicate ${field.label}`}
-        >
-          <BezentIcon name="copy" size={12} />
-        </button>
+        {!field.protected && (
+          <button
+            type="button"
+            className="bezent-cif-mini-action-btn"
+            onClick={onDuplicate}
+            title="Duplicate field"
+            aria-label={`Duplicate ${field.label}`}
+          >
+            <BezentIcon name="copy" size={12} />
+          </button>
+        )}
         {!field.protected && (
           <button
             type="button"
@@ -258,6 +730,28 @@ export interface BuilderFormCanvasProps {
   onMoveFieldToSection: (fromSectionKey: string, fieldKey: string, toSectionKey: string) => void;
   onDuplicateField: (sectionKey: string, fieldKey: string) => void;
   onDeleteField: (sectionKey: string, fieldKey: string) => void;
+  draggingToolboxField?: { type: CustomFieldType; label: string } | null;
+  onDropToolboxField?: (
+    sectionKey: string,
+    type: CustomFieldType,
+    label: string,
+    insertIndex?: number,
+    groupKey?: string,
+  ) => void;
+  onDropToolboxOnField?: (
+    sectionKey: string,
+    fieldKey: string,
+    type: CustomFieldType,
+    label: string,
+  ) => void;
+  onAddFieldOption?: (sectionKey: string, fieldKey: string, label: string) => void;
+  onEditFieldOption?: (
+    sectionKey: string,
+    fieldKey: string,
+    optionValue: string,
+    nextLabel: string,
+  ) => void;
+  onRemoveFieldOption?: (sectionKey: string, fieldKey: string, optionValue: string) => void;
   onOpenAddField: (sectionKey: string) => void;
   onOpenAddSection: () => void;
   onOpenManageSections: () => void;
@@ -279,12 +773,55 @@ export function BuilderFormCanvas({
   onMoveFieldToSection,
   onDuplicateField,
   onDeleteField,
+  draggingToolboxField,
+  onDropToolboxField,
+  onDropToolboxOnField,
+  onAddFieldOption,
+  onEditFieldOption,
+  onRemoveFieldOption,
   onOpenAddField,
   onOpenAddSection,
   onOpenManageSections,
 }: BuilderFormCanvasProps) {
   const [editingGroupKey, setEditingGroupKey] = React.useState<string | null>(null);
   const [draftGroupTitle, setDraftGroupTitle] = React.useState('');
+  const [canvasValues, setCanvasValues] = React.useState<
+    Record<string, string | boolean | string[]>
+  >({});
+  const [dropIndicator, setDropIndicator] = React.useState<{
+    sectionKey: string;
+    fieldKey?: string;
+    position?: 'before' | 'after' | 'inside';
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!draggingToolboxField) {
+      setDropIndicator(null);
+    }
+  }, [draggingToolboxField]);
+
+  const parseToolboxPayload = (
+    e: React.DragEvent,
+  ): { type: CustomFieldType; label: string } | null => {
+    const raw = e.dataTransfer.getData(TOOLBOX_DRAG_MIME);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as { type?: CustomFieldType; label?: string };
+        if (parsed.type && parsed.label) {
+          return { type: parsed.type, label: parsed.label };
+        }
+      } catch {
+        // Fallback to React state below
+      }
+    }
+    return draggingToolboxField ?? null;
+  };
+
+  const isToolboxDrag = (e: React.DragEvent) =>
+    Boolean(draggingToolboxField) ||
+    Array.from(e.dataTransfer.types).some(
+      (t) => t.toLowerCase() === TOOLBOX_DRAG_MIME.toLowerCase(),
+    );
 
   const commitGroupRename = () => {
     if (editingGroupKey && draftGroupTitle.trim()) {
@@ -386,12 +923,34 @@ export function BuilderFormCanvas({
             );
           };
 
+          const isDragOverSection = dropIndicator?.sectionKey === section.key;
+
           return (
             <div
               key={section.key}
               className={`bezent-cif-canvas-section ${
                 isSectionSelected ? 'bezent-cif-canvas-section--selected' : ''
-              }`}
+              } ${isDragOverSection ? 'bezent-cif-canvas-section--drag-over' : ''}`}
+              onDragOver={(e) => {
+                if (!isToolboxDrag(e)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                if (dropIndicator?.sectionKey !== section.key || dropIndicator.fieldKey) {
+                  setDropIndicator({ sectionKey: section.key });
+                }
+              }}
+              onDragLeave={(e) => {
+                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setDropIndicator(null);
+                }
+              }}
+              onDrop={(e) => {
+                const payload = parseToolboxPayload(e);
+                setDropIndicator(null);
+                if (!payload) return;
+                e.preventDefault();
+                onDropToolboxField?.(section.key, payload.type, payload.label);
+              }}
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectSection(section.key);
@@ -460,7 +1019,33 @@ export function BuilderFormCanvas({
               {groups.map((group) => {
                 const groupFieldKeys = group.fields.map((f) => f.key);
                 return (
-                  <div key={group.key} className="bezent-cif-canvas-group">
+                  <div
+                    key={group.key}
+                    className="bezent-cif-canvas-group"
+                    onDragOver={(e) => {
+                      if (!isToolboxDrag(e)) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'copy';
+                    }}
+                    onDrop={(e) => {
+                      const payload = parseToolboxPayload(e);
+                      if (!payload) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDropIndicator(null);
+                      const lastGroupField = group.fields[group.fields.length - 1];
+                      const lastIdx = lastGroupField
+                        ? section.fields.findIndex((f) => f.key === lastGroupField.key) + 1
+                        : section.fields.length;
+                      onDropToolboxField?.(
+                        section.key,
+                        payload.type,
+                        payload.label,
+                        lastIdx,
+                        group.key,
+                      );
+                    }}
+                  >
                     {groups.length > 1 &&
                       (editingGroupKey === group.key ? (
                         <div className="bezent-cif-canvas-group__title-edit">
@@ -507,6 +1092,43 @@ export function BuilderFormCanvas({
                               key={field.key}
                               field={field}
                               isSelected={selectedFieldKey === field.key}
+                              dropPosition={
+                                dropIndicator?.sectionKey === section.key &&
+                                dropIndicator?.fieldKey === field.key
+                                  ? (dropIndicator.position ?? 'inside')
+                                  : null
+                              }
+                              liveValue={
+                                canvasValues[field.key] ??
+                                (field.config?.defaultValue as
+                                  string | boolean | string[] | undefined) ??
+                                ''
+                              }
+                              onLiveValueChange={(val) =>
+                                setCanvasValues((prev) => ({ ...prev, [field.key]: val }))
+                              }
+                              onAddOption={
+                                onAddFieldOption
+                                  ? (label) => onAddFieldOption(section.key, field.key, label)
+                                  : undefined
+                              }
+                              onEditOption={
+                                onEditFieldOption
+                                  ? (optionValue, nextLabel) =>
+                                      onEditFieldOption(
+                                        section.key,
+                                        field.key,
+                                        optionValue,
+                                        nextLabel,
+                                      )
+                                  : undefined
+                              }
+                              onRemoveOption={
+                                onRemoveFieldOption
+                                  ? (optionValue) =>
+                                      onRemoveFieldOption(section.key, field.key, optionValue)
+                                  : undefined
+                              }
                               otherSections={sections
                                 .filter((s) => s.key !== section.key)
                                 .map((s) => ({ key: s.key, label: s.label }))}
@@ -516,6 +1138,37 @@ export function BuilderFormCanvas({
                               onMoveToSection={(targetKey) =>
                                 onMoveFieldToSection(section.key, field.key, targetKey)
                               }
+                              onToolboxDragOver={(e) => {
+                                if (!isToolboxDrag(e) || field.protected) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                e.dataTransfer.dropEffect = 'copy';
+                                if (
+                                  dropIndicator?.sectionKey !== section.key ||
+                                  dropIndicator?.fieldKey !== field.key ||
+                                  dropIndicator?.position !== 'inside'
+                                ) {
+                                  setDropIndicator({
+                                    sectionKey: section.key,
+                                    fieldKey: field.key,
+                                    position: 'inside',
+                                  });
+                                }
+                              }}
+                              onToolboxDrop={(e) => {
+                                const payload = parseToolboxPayload(e);
+                                if (!payload) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setDropIndicator(null);
+                                if (field.protected) return;
+                                onDropToolboxOnField?.(
+                                  section.key,
+                                  field.key,
+                                  payload.type,
+                                  payload.label,
+                                );
+                              }}
                             />
                           ))}
                         </div>
@@ -526,8 +1179,13 @@ export function BuilderFormCanvas({
               })}
 
               {section.fields.length === 0 && (
-                <div className="bezent-cif-canvas-empty-section">
-                  <span>No fields in this section yet.</span>
+                <div
+                  className={`bezent-cif-canvas-empty-section ${
+                    isDragOverSection ? 'bezent-cif-canvas-empty-section--drag-over' : ''
+                  }`}
+                >
+                  <BezentIcon name="add" size={20} />
+                  <span>Drag fields here to build your employee registration form.</span>
                 </div>
               )}
 

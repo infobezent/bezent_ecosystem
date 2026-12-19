@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   FormSection,
   FormGrid,
@@ -6,10 +6,8 @@ import {
   LocaleDatePicker,
   Select,
   Checkbox,
-  Button,
   IconButton,
   Card,
-  Inline,
   Stack,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
@@ -25,6 +23,26 @@ interface BankInfo {
   branchName: string;
   location: string;
 }
+
+const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
+const BANK_PREFIX_MAP: Record<string, string> = {
+  HDFC: 'HDFC Bank Ltd',
+  SBIN: 'State Bank of India',
+  ICIC: 'ICICI Bank',
+  UTIB: 'Axis Bank',
+  KKBK: 'Kotak Mahindra Bank',
+  PUNB: 'Punjab National Bank',
+  BARB: 'Bank of Baroda',
+  CNRB: 'Canara Bank',
+  IDIB: 'Indian Bank',
+  IOBA: 'Indian Overseas Bank',
+  UBIN: 'Union Bank of India',
+  INDB: 'IndusInd Bank',
+  YESB: 'Yes Bank',
+  FDRL: 'Federal Bank',
+  IDFB: 'IDFC First Bank',
+};
 
 const IFSC_DATABASE: Record<string, BankInfo> = {
   HDFC0001234: {
@@ -138,9 +156,36 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
   const taxRegime = statutoryDetails?.taxRegime ?? '';
 
   // Local-only UI state (never part of the persisted record).
-  const [isBankNameEditable, setIsBankNameEditable] = useState(false);
   const [showAccountNumber, setShowAccountNumber] = useState(false);
   const [showReAccountNumber, setShowReAccountNumber] = useState(false);
+  const [ifscLoading, setIfscLoading] = useState(false);
+  const [ifscError, setIfscError] = useState<string | null>(null);
+  const [ifscVerifiedInfo, setIfscVerifiedInfo] = useState<BankInfo | null>(null);
+  const ifscAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      ifscAbortRef.current?.abort();
+    };
+  }, []);
+
+  // Automatically re-mask the Account Number 2 seconds after revealing it
+  useEffect(() => {
+    if (!showAccountNumber) return;
+    const timer = setTimeout(() => {
+      setShowAccountNumber(false);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [showAccountNumber]);
+
+  // Automatically re-mask Re-enter Account 2 seconds after revealing it
+  useEffect(() => {
+    if (!showReAccountNumber) return;
+    const timer = setTimeout(() => {
+      setShowReAccountNumber(false);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [showReAccountNumber]);
 
   const updateBankAccount = (patch: Partial<BankAccount>) => {
     onChange?.({
@@ -166,41 +211,148 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
     });
   };
 
-  // IFSC Automation
+  // IFSC Automation & Validation
   const handleIfscChange = (code: string) => {
-    const cleanCode = code.toUpperCase().trim();
+    const cleanCode = code
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 11);
 
-    if (cleanCode.length === 11) {
-      const info = IFSC_DATABASE[cleanCode];
-      if (info) {
-        updateBankAccount({
-          ifscCode: cleanCode,
-          bankName: info.bankName,
-          branchName: info.branchName,
-          bankLocation: info.location,
-        });
-        return;
-      }
+    ifscAbortRef.current?.abort();
+    ifscAbortRef.current = null;
+
+    if (cleanCode.length < 11) {
+      setIfscLoading(false);
+      setIfscError(null);
+      setIfscVerifiedInfo(null);
       updateBankAccount({
         ifscCode: cleanCode,
-        bankName: 'HDFC Bank Ltd',
-        branchName: 'Main Corporate Branch',
-        bankLocation: 'Metro Area',
+        ...(bankName || branchName || bankLocation
+          ? { bankName: '', branchName: '', bankLocation: '' }
+          : {}),
       });
       return;
     }
+
+    if (!IFSC_REGEX.test(cleanCode)) {
+      setIfscLoading(false);
+      setIfscVerifiedInfo(null);
+      setIfscError(
+        'Invalid IFSC code format. Must be 4 letters, 0, and 6 alphanumeric characters (e.g. HDFC0001234).',
+      );
+      updateBankAccount({
+        ifscCode: cleanCode,
+        bankName: '',
+        branchName: '',
+        bankLocation: '',
+      });
+      return;
+    }
+
+    const localInfo = IFSC_DATABASE[cleanCode];
+    if (localInfo) {
+      setIfscLoading(false);
+      setIfscError(null);
+      setIfscVerifiedInfo(localInfo);
+      updateBankAccount({
+        ifscCode: cleanCode,
+        bankName: localInfo.bankName,
+        branchName: localInfo.branchName,
+        bankLocation: localInfo.location,
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    ifscAbortRef.current = controller;
+    setIfscLoading(true);
+    setIfscError(null);
+    setIfscVerifiedInfo(null);
     updateBankAccount({ ifscCode: cleanCode });
+
+    fetch(`https://ifsc.razorpay.com/${cleanCode}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (controller.signal.aborted) return;
+        if (res.status === 404) {
+          setIfscLoading(false);
+          setIfscVerifiedInfo(null);
+          setIfscError(`IFSC code '${cleanCode}' not found. Please check and enter a valid IFSC.`);
+          updateBankAccount({
+            ifscCode: cleanCode,
+            bankName: '',
+            branchName: '',
+            bankLocation: '',
+          });
+          return;
+        }
+        if (!res.ok) throw new Error('IFSC lookup failed');
+        const data = (await res.json()) as {
+          BANK?: string;
+          BRANCH?: string;
+          CITY?: string;
+          STATE?: string;
+        };
+        if (controller.signal.aborted) return;
+        const resolvedBank =
+          data.BANK || BANK_PREFIX_MAP[cleanCode.slice(0, 4)] || cleanCode.slice(0, 4);
+        const resolvedBranch = data.BRANCH || '';
+        const resolvedLocation = [data.CITY, data.STATE].filter(Boolean).join(', ');
+
+        setIfscLoading(false);
+        setIfscError(null);
+        setIfscVerifiedInfo({
+          bankName: resolvedBank,
+          branchName: resolvedBranch,
+          location: resolvedLocation,
+        });
+        updateBankAccount({
+          ifscCode: cleanCode,
+          bankName: resolvedBank,
+          branchName: resolvedBranch,
+          bankLocation: resolvedLocation,
+        });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setIfscLoading(false);
+        const prefixBank = BANK_PREFIX_MAP[cleanCode.slice(0, 4)];
+        if (prefixBank) {
+          setIfscError(null);
+          setIfscVerifiedInfo({
+            bankName: prefixBank,
+            branchName: '',
+            location: '',
+          });
+          updateBankAccount({
+            ifscCode: cleanCode,
+            bankName: prefixBank,
+            branchName: '',
+            bankLocation: '',
+          });
+        } else {
+          setIfscVerifiedInfo(null);
+          setIfscError('Unable to verify IFSC details right now. Please check the code.');
+        }
+      });
   };
 
   const ifscLookupMessage = useMemo(() => {
+    if (ifscLoading) {
+      return 'Looking up bank details for IFSC...';
+    }
     if (ifscCode.length !== 11) {
       return 'Enter 11-digit IFSC code (e.g. HDFC0001234, SBIN0004321)';
     }
-    const info = IFSC_DATABASE[ifscCode];
-    return info
-      ? `✅ ${info.bankName} - ${info.branchName} (${info.location}) verified.`
-      : 'ℹ️ Custom/Valid IFSC format detected.';
-  }, [ifscCode]);
+    const info = ifscVerifiedInfo || IFSC_DATABASE[ifscCode];
+    if (info) {
+      const branchPart = info.branchName ? ` - ${info.branchName}` : '';
+      const locPart = info.location ? ` (${info.location})` : '';
+      return `✅ ${info.bankName}${branchPart}${locPart} verified.`;
+    }
+    return bankName
+      ? `✅ ${bankName}${branchName ? ` - ${branchName}` : ''} verified.`
+      : 'Enter 11-digit IFSC code (e.g. HDFC0001234, SBIN0004321)';
+  }, [ifscLoading, ifscCode, ifscVerifiedInfo, bankName, branchName]);
 
   const accountMismatchError = useMemo(() => {
     if (!reAccountNumber) return '';
@@ -238,7 +390,8 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             value={ifscCode}
             htmlFor="acc-ifsc-code"
             span={span}
-            helperText={ifscLookupMessage}
+            error={ifscError || undefined}
+            helperText={ifscError ? undefined : ifscLookupMessage}
           >
             <Input
               id="acc-ifsc-code"
@@ -259,23 +412,7 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             htmlFor="acc-bank-name"
             span={span}
           >
-            <Inline gap="xs" align="center">
-              <Input
-                id="acc-bank-name"
-                type="text"
-                value={bankName}
-                readOnly={!isBankNameEditable}
-                onChange={(e) => updateBankAccount({ bankName: e.target.value })}
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setIsBankNameEditable((editable) => !editable)}
-              >
-                {isBankNameEditable ? 'Lock' : 'Edit'}
-              </Button>
-            </Inline>
+            <Input id="acc-bank-name" type="text" value={bankName} readOnly />
           </RegistrationField>
         );
 
@@ -321,22 +458,22 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             span={span}
             helperText="Confidential · Stored securely and masked in API outputs"
           >
-            <Inline gap="xs" align="center">
-              <Input
-                id="acc-account-number"
-                type={showAccountNumber ? 'text' : 'password'}
-                placeholder="Enter bank account number"
-                value={accountNumber}
-                onChange={(e) => updateBankAccount({ accountNumber: e.target.value })}
-              />
-              <IconButton
-                type="button"
-                label={showAccountNumber ? 'Hide account number' : 'Show account number'}
-                onClick={() => setShowAccountNumber((prev) => !prev)}
-              >
-                <BezentIcon name={showAccountNumber ? 'eye' : 'lock'} size={16} />
-              </IconButton>
-            </Inline>
+            <Input
+              id="acc-account-number"
+              type={showAccountNumber ? 'text' : 'password'}
+              placeholder="Enter bank account number"
+              value={accountNumber}
+              onChange={(e) => updateBankAccount({ accountNumber: e.target.value })}
+              rightIcon={
+                <IconButton
+                  type="button"
+                  label={showAccountNumber ? 'Hide account number' : 'Show account number'}
+                  onClick={() => setShowAccountNumber((prev) => !prev)}
+                >
+                  <BezentIcon name={showAccountNumber ? 'eyeOff' : 'eye'} size={16} />
+                </IconButton>
+              }
+            />
           </RegistrationField>
         );
 
@@ -355,29 +492,29 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
                 : 'Confidential · Manual re-entry required for verification'
             }
           >
-            <Inline gap="xs" align="center">
-              <Input
-                id="acc-re-account-number"
-                type={showReAccountNumber ? 'text' : 'password'}
-                placeholder="Re-enter bank account number"
-                value={reAccountNumber}
-                onPaste={(e) => {
-                  e.preventDefault();
-                }}
-                onChange={(e) => updateBankAccount({ reEnterAccountNumber: e.target.value })}
-              />
-              <IconButton
-                type="button"
-                label={
-                  showReAccountNumber
-                    ? 'Hide re-entered account number'
-                    : 'Show re-entered account number'
-                }
-                onClick={() => setShowReAccountNumber((prev) => !prev)}
-              >
-                <BezentIcon name={showReAccountNumber ? 'eye' : 'lock'} size={16} />
-              </IconButton>
-            </Inline>
+            <Input
+              id="acc-re-account-number"
+              type={showReAccountNumber ? 'text' : 'password'}
+              placeholder="Re-enter bank account number"
+              value={reAccountNumber}
+              onPaste={(e) => {
+                e.preventDefault();
+              }}
+              onChange={(e) => updateBankAccount({ reEnterAccountNumber: e.target.value })}
+              rightIcon={
+                <IconButton
+                  type="button"
+                  label={
+                    showReAccountNumber
+                      ? 'Hide re-entered account number'
+                      : 'Show re-entered account number'
+                  }
+                  onClick={() => setShowReAccountNumber((prev) => !prev)}
+                >
+                  <BezentIcon name={showReAccountNumber ? 'eyeOff' : 'eye'} size={16} />
+                </IconButton>
+              }
+            />
           </RegistrationField>
         );
 

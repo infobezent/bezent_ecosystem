@@ -365,7 +365,75 @@ export function GeneralInformation({
           />
         );
       }
-      case 'checkbox':
+      case 'multi_select': {
+        const opts = (field.config?.options as Array<{ value: string; label: string }>) || [];
+        const selected = Array.isArray(customValues[fKey]) ? (customValues[fKey] as string[]) : [];
+        if (opts.length === 0) {
+          return (
+            <Input
+              id={`field-${fKey}`}
+              placeholder={(field.config?.placeholder as string) || `Enter ${field.label}`}
+              value={val}
+              onChange={(e) => setVal(e.target.value)}
+            />
+          );
+        }
+        return (
+          <div className="bezent-onb-day-pills" role="group" aria-label={field.label}>
+            {opts.map((opt) => {
+              const isChecked = selected.includes(opt.value);
+              return (
+                <Checkbox
+                  key={opt.value}
+                  label={opt.label}
+                  checked={isChecked}
+                  onChange={(e) => {
+                    const next = e.target.checked
+                      ? [...selected, opt.value]
+                      : selected.filter((v) => v !== opt.value);
+                    setCustomValues((prev) => ({ ...prev, [fKey]: next }));
+                  }}
+                />
+              );
+            })}
+          </div>
+        );
+      }
+      case 'radio': {
+        const opts = (field.config?.options as Array<{ value: string; label: string }>) || [];
+        return (
+          <Select
+            id={`field-${fKey}`}
+            value={val}
+            onChange={(e) => setVal(e.target.value)}
+            options={[{ value: '', label: `Select ${field.label}` }, ...opts]}
+          />
+        );
+      }
+      case 'checkbox': {
+        const opts = (field.config?.options as Array<{ value: string; label: string }>) || [];
+        if (opts.length > 0) {
+          const selected = Array.isArray(customValues[fKey])
+            ? (customValues[fKey] as string[])
+            : [];
+          return (
+            <div className="bezent-onb-day-pills" role="group" aria-label={field.label}>
+              {opts.map((opt) => (
+                <Checkbox
+                  key={opt.value}
+                  label={opt.label}
+                  checked={selected.includes(opt.value)}
+                  onChange={(e) => {
+                    const next = e.target.checked
+                      ? [...selected, opt.value]
+                      : selected.filter((v) => v !== opt.value);
+                    setCustomValues((prev) => ({ ...prev, [fKey]: next }));
+                  }}
+                />
+              ))}
+            </div>
+          );
+        }
         return (
           <Checkbox
             id={`field-${fKey}`}
@@ -374,6 +442,7 @@ export function GeneralInformation({
             onChange={(e) => setVal(e.target.checked ? 'true' : '')}
           />
         );
+      }
       case 'date':
         return (
           <LocaleDatePicker id={`field-${fKey}`} value={val} onChange={(val2) => setVal(val2)} />

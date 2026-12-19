@@ -105,3 +105,56 @@
   font-size: 11px;
   padding: 1px 6px;
 }
+
+/* ==========================================================================
+   5. Employee Registration — Work Schedule Day Pills
+   ========================================================================== */
+
+.bezent-onb-day-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.bezent-onb-day-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.bezent-onb-day-pill--selected {
+  background-color: color-mix(in srgb, var(--pastel-blue) 65%, white);
+  border-color: color-mix(in srgb, var(--blue-interactive) 28%, transparent);
+  color: var(--blue-600);
+}
+
+.bezent-onb-day-pill--selected:hover {
+  background-color: var(--pastel-blue);
+  border-color: color-mix(in srgb, var(--blue-interactive) 45%, transparent);
+}
+
+.bezent-onb-day-pill--unselected {
+  background-color: var(--bg-surface-secondary, #f8fafc);
+  border-color: var(--border-subtle, #e2e8f0);
+  color: var(--text-secondary, #64748b);
+}
+
+.bezent-onb-day-pill--unselected:hover {
+  background-color: var(--bg-surface-hover, #f1f5f9);
+  border-color: var(--border-default, #cbd5e1);
+  color: var(--text-primary, #0f172a);
+}

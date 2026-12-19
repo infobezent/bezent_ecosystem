@@ -72,25 +72,31 @@ export function toRegistrationConfiguration(form: ResolvedForm): RegistrationCon
           : section.description,
     })),
     fields: form.sections.flatMap((section) =>
-      section.fields.map((field) => ({
-        key: field.key,
-        section: section.key,
-        label: field.label,
-        protected: field.protected,
-        protectedReason: field.protectedReason,
-        configurable: field.configurable,
-        enabled: field.enabled,
-        required: field.required,
-        defaultEnabled: field.defaults?.enabled ?? field.enabled,
-        defaultRequired: field.defaults?.required ?? field.required,
-        overridden: field.overridden,
-        width: field.width,
-        description: field.description,
-        order: field.order,
-        type: field.type,
-        origin: field.origin,
-        config: field.config as Record<string, unknown> | undefined,
-      })),
+      section.fields.map((field) => {
+        const override = meta?.fieldConfigOverrides?.[field.key];
+        const mergedConfig = override?.options
+          ? { ...(field.config as Record<string, unknown> | undefined), options: override.options }
+          : (field.config as Record<string, unknown> | undefined);
+        return {
+          key: field.key,
+          section: section.key,
+          label: field.label,
+          protected: field.protected,
+          protectedReason: field.protectedReason,
+          configurable: field.configurable,
+          enabled: field.enabled,
+          required: field.required,
+          defaultEnabled: field.defaults?.enabled ?? field.enabled,
+          defaultRequired: field.defaults?.required ?? field.required,
+          overridden: field.overridden,
+          width: field.width,
+          description: field.description,
+          order: field.order,
+          type: override?.type ?? field.type,
+          origin: field.origin,
+          config: mergedConfig,
+        };
+      }),
     ),
   };
 }

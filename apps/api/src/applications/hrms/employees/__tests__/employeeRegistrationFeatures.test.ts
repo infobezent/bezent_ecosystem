@@ -61,6 +61,14 @@ describe('Employee Registration Features & Invariants', () => {
           designations: [],
           locations: [],
         }),
+        getProfile: vi.fn().mockResolvedValue({
+          id: companyId,
+          tenantId,
+          name: 'BEZENT Demo Pvt Ltd',
+          code: 'BEZENT_DEMO',
+          primaryEmail: 'hr@bezent.com',
+          website: 'https://www.bezent.com',
+        }),
       };
       const mockAudit = {
         logEvent: vi.fn().mockResolvedValue({} as any),
@@ -96,6 +104,57 @@ describe('Employee Registration Features & Invariants', () => {
       });
       const result = await service.getNextEmployeeNumber(tenantId, companyId);
       expect(result.employeeNumber).toBe('EMP-0005');
+    });
+
+    it('generates company email from company domain and employee name', async () => {
+      vi.mocked(mockRepo.getByEmail!).mockResolvedValue(null);
+      const result = await service.previewNextCompanyEmail(tenantId, companyId, {
+        firstName: 'Arjun',
+        lastName: 'Mehta',
+        employeeNumber: 'EMP-1001',
+      });
+      expect(result.email).toBe('arjun.mehta@bezent.com');
+    });
+
+    it('falls back to website domain or company code when business email is absent', async () => {
+      vi.mocked(mockRepo.getByEmail!).mockResolvedValue(null);
+      vi.mocked(mockOrgRepo.getProfile!).mockResolvedValueOnce({
+        id: companyId,
+        tenantId,
+        name: 'Acme Corp',
+        code: 'ACME',
+        primaryEmail: null,
+        website: 'https://www.acme-corp.io',
+      } as any);
+      const fromSite = await service.previewNextCompanyEmail(tenantId, companyId, {
+        firstName: 'Kavya',
+        lastName: 'Iyer',
+      });
+      expect(fromSite.email).toBe('kavya.iyer@acme-corp.io');
+
+      vi.mocked(mockOrgRepo.getProfile!).mockResolvedValueOnce({
+        id: companyId,
+        tenantId,
+        name: 'Acme Corp',
+        code: 'ACME_CORP',
+        primaryEmail: null,
+        website: null,
+      } as any);
+      const fromCode = await service.previewNextCompanyEmail(tenantId, companyId, {
+        firstName: 'Kavya',
+      });
+      expect(fromCode.email).toBe('kavya@acme-corp.com');
+    });
+
+    it('deduplicates generated company email when base email already exists', async () => {
+      vi.mocked(mockRepo.getByEmail!)
+        .mockResolvedValueOnce({ id: 'emp_existing' } as any)
+        .mockResolvedValueOnce(null);
+      const result = await service.previewNextCompanyEmail(tenantId, companyId, {
+        firstName: 'Arjun',
+        lastName: 'Mehta',
+      });
+      expect(result.email).toBe('arjun.mehta1@bezent.com');
     });
 
     it('auto-assigns employeeNumber on createEmployee if omitted', async () => {
@@ -206,6 +265,14 @@ describe('Employee Registration Features & Invariants', () => {
           departments: [],
           designations: [],
           locations: [],
+        }),
+        getProfile: vi.fn().mockResolvedValue({
+          id: companyId,
+          tenantId,
+          name: 'BEZENT Demo Pvt Ltd',
+          code: 'BEZENT_DEMO',
+          primaryEmail: 'hr@bezent.com',
+          website: 'https://www.bezent.com',
         }),
       };
       service = new EmployeeService(

@@ -29,6 +29,7 @@ import {
 } from '../../../../db/schema.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { matchShiftTemplateForSchedule } from '../service/attendanceCalculation.service.js';
+import { parseWeeklyOffConfigFromWorkingDays } from '../../shifts/utils/weeklyOff.js';
 import type {
   UpdateAttendancePolicyInput,
   GeneralSettingsInput,
@@ -1666,6 +1667,7 @@ export class AttendanceSettingsRepository {
         startTime: s.startTime,
         endTime: s.endTime,
         workingDays: s.workingDays,
+        weeklyOffConfig: s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
         breakMinutes: s.breakMinutes,
         lunchMinutes: s.lunchMinutes,
         graceMinutes: s.graceMinutes,
@@ -1805,6 +1807,8 @@ export class AttendanceSettingsRepository {
       startTime: shiftInput.startTime,
       endTime: shiftInput.endTime,
       workingDays: shiftInput.workingDays,
+      weeklyOffConfig:
+        shiftInput.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(shiftInput.workingDays),
       breakMinutes: shiftInput.breakMinutes ?? 60,
       lunchMinutes: shiftInput.lunchMinutes ?? 30,
       graceMinutes: shiftInput.graceMinutes ?? 15,
@@ -1831,6 +1835,7 @@ export class AttendanceSettingsRepository {
         startTime: newShift.startTime,
         endTime: newShift.endTime,
         workingDays: newShift.workingDays,
+        weeklyOffConfig: newShift.weeklyOffConfig ?? null,
         breakMinutes: newShift.breakMinutes,
         lunchMinutes: newShift.lunchMinutes,
         graceMinutes: newShift.graceMinutes,
@@ -1864,6 +1869,12 @@ export class AttendanceSettingsRepository {
       startTime: shiftUpdate.startTime ?? existing.startTime,
       endTime: shiftUpdate.endTime ?? existing.endTime,
       workingDays: shiftUpdate.workingDays ?? existing.workingDays,
+      weeklyOffConfig:
+        shiftUpdate.weeklyOffConfig ??
+        (shiftUpdate.workingDays
+          ? parseWeeklyOffConfigFromWorkingDays(shiftUpdate.workingDays)
+          : (existing.weeklyOffConfig ??
+            parseWeeklyOffConfigFromWorkingDays(existing.workingDays))),
       breakMinutes: shiftUpdate.breakMinutes ?? existing.breakMinutes,
       lunchMinutes: shiftUpdate.lunchMinutes ?? existing.lunchMinutes,
       graceMinutes: shiftUpdate.graceMinutes ?? existing.graceMinutes,
@@ -1877,23 +1888,9 @@ export class AttendanceSettingsRepository {
     await this.updateShiftRosterSettings(tenantId, companyId, { shifts: current.shifts });
 
     const db = getDb();
-    await db
-      .update(hrmsShifts)
-      .set({
-        name: updated.name,
-        code: updated.code,
-        startTime: updated.startTime,
-        endTime: updated.endTime,
-        workingDays: updated.workingDays,
-        breakMinutes: updated.breakMinutes,
-        lunchMinutes: updated.lunchMinutes,
-        graceMinutes: updated.graceMinutes,
-        isOvernight: updated.isOvernight,
-        color: updated.color,
-        description: updated.description,
-        isActive: updated.isActive,
-        updatedAt: new Date(),
-      })
+    const [existingDbShift] = await db
+      .select({ id: hrmsShifts.id })
+      .from(hrmsShifts)
       .where(
         and(
           eq(hrmsShifts.id, shiftId),
@@ -1901,7 +1898,58 @@ export class AttendanceSettingsRepository {
           eq(hrmsShifts.companyId, companyId),
         ),
       )
-      .catch(() => null);
+      .limit(1);
+
+    if (existingDbShift) {
+      await db
+        .update(hrmsShifts)
+        .set({
+          name: updated.name,
+          code: updated.code,
+          startTime: updated.startTime,
+          endTime: updated.endTime,
+          workingDays: updated.workingDays,
+          weeklyOffConfig: updated.weeklyOffConfig ?? null,
+          breakMinutes: updated.breakMinutes,
+          lunchMinutes: updated.lunchMinutes,
+          graceMinutes: updated.graceMinutes,
+          isOvernight: updated.isOvernight,
+          color: updated.color,
+          description: updated.description,
+          isActive: updated.isActive,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(hrmsShifts.id, shiftId),
+            eq(hrmsShifts.tenantId, tenantId),
+            eq(hrmsShifts.companyId, companyId),
+          ),
+        )
+        .catch(() => null);
+    } else {
+      await db
+        .insert(hrmsShifts)
+        .values({
+          id: updated.id,
+          tenantId,
+          companyId,
+          name: updated.name,
+          code: updated.code,
+          description: updated.description ?? '',
+          startTime: updated.startTime,
+          endTime: updated.endTime,
+          workingDays: updated.workingDays,
+          weeklyOffConfig: updated.weeklyOffConfig ?? null,
+          breakMinutes: updated.breakMinutes,
+          lunchMinutes: updated.lunchMinutes,
+          graceMinutes: updated.graceMinutes,
+          isOvernight: updated.isOvernight,
+          color: updated.color ?? '#2563EB',
+          isActive: updated.isActive,
+        })
+        .catch(() => null);
+    }
 
     const matchKeys = [existing.name, existing.code, existing.id];
     if (

@@ -69,6 +69,14 @@ export function isScheduledWorkingDay(
       if (token === 'saturday:1st_last_off') return nthOccurrence !== 1 && !isLastOccurrence;
       if (token === 'saturday:2nd_last_off') return nthOccurrence !== 2 && !isLastOccurrence;
       if (token === 'saturday:last_off') return !isLastOccurrence;
+      if (token.startsWith('saturday:custom_off_')) {
+        const offWeeks = token
+          .slice('saturday:custom_off_'.length)
+          .split('_')
+          .map(Number)
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+        return !offWeeks.includes(nthOccurrence);
+      }
     }
     const offPrefix = `${dayName}:off:`;
     if (token.startsWith(offPrefix)) {
