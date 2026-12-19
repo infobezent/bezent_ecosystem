@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { BadRequestError, ForbiddenError } from '../../../../app/errors/AppError.js';
 import {
   attendanceRepository,
@@ -32,6 +33,8 @@ export interface PunchSecurityInput {
   punchType: 'in' | 'out' | 'break_in' | 'break_out';
   workLocation?: string;
   clientIp?: string;
+  deviceToken?: string;
+  userAgent?: string;
   deviceMetadata?: Record<string, unknown>;
   verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
   strictChannelValidation?: boolean;
@@ -70,6 +73,30 @@ function isValidImageMagicBytes(mime: string, buf: Buffer): boolean {
 export interface PunchSecurityDecision {
   flags: string[];
   deviceMetadata: Record<string, unknown>;
+  registeredDeviceToken?: string;
+}
+
+function hashDeviceToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function parseDeviceLabel(userAgent?: string, isMobile?: boolean): string {
+  const ua = userAgent ?? '';
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+  else if (isMobile) browser = 'Mobile App';
+
+  let os = '';
+  if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPad|iOS/i.test(ua)) os = 'iOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return os ? `${browser} on ${os}` : browser;
 }
 
 interface Coordinates {
@@ -328,9 +355,88 @@ export class AttendanceSecurityService {
       }
     }
 
+    const isExcludedDeviceChannel =
+      input.verifiedSource === 'biometric' ||
+      input.verifiedSource === 'manual' ||
+      input.verifiedSource === 'kiosk';
+    const registeredDeviceToken =
+      settings.enforceDeviceBinding && !isExcludedDeviceChannel
+        ? await this.checkOrRegisterDevice(
+            settings,
+            tenantId,
+            companyId,
+            employeeId,
+            input,
+            isMobile,
+          )
+        : undefined;
+
     const deviceMetadata =
       flags.length > 0 ? { ...baseMetadata, securityFlags: flags } : baseMetadata;
-    return { flags, deviceMetadata };
+    return {
+      flags,
+      deviceMetadata,
+      ...(registeredDeviceToken ? { registeredDeviceToken } : {}),
+    };
+  }
+
+  private async checkOrRegisterDevice(
+    settings: AttendanceSecuritySettingsWithRemote,
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    input: PunchSecurityInput,
+    isMobile: boolean,
+  ): Promise<string | undefined> {
+    const rawToken = input.deviceToken?.trim();
+    if (rawToken) {
+      const tokenHash = hashDeviceToken(rawToken);
+      const existing = await this.settingsRepo.findActiveRegisteredDeviceByTokenHash(
+        tenantId,
+        companyId,
+        tokenHash,
+      );
+      if (existing) {
+        if (existing.employeeId !== employeeId) {
+          throw new ForbiddenError(
+            'This system/browser is already bound to another employee. Each employee must punch from their own registered device.',
+            'DEVICE_BOUND_TO_ANOTHER_EMPLOYEE',
+          );
+        }
+        await this.settingsRepo.touchEmployeeDeviceLastUsed(existing.id);
+        return undefined;
+      }
+    }
+
+    const activeCount = await this.settingsRepo.countActiveRegisteredDevicesForEmployee(
+      tenantId,
+      companyId,
+      employeeId,
+    );
+    const maxDevices = Math.max(1, settings.maxDevicesPerEmployee ?? 1);
+    if (activeCount >= maxDevices) {
+      throw new ForbiddenError(
+        'Your attendance is locked to another registered device. Please contact HR to reset your device.',
+        'DEVICE_LIMIT_EXCEEDED',
+      );
+    }
+
+    const newToken = crypto.randomBytes(32).toString('hex');
+    const newTokenHash = hashDeviceToken(newToken);
+    const platform = isMobile ? 'mobile' : 'web';
+    const deviceLabel = parseDeviceLabel(input.userAgent, isMobile);
+
+    await this.settingsRepo.registerEmployeeDevice({
+      tenantId,
+      companyId,
+      employeeId,
+      deviceTokenHash: newTokenHash,
+      deviceLabel,
+      userAgent: input.userAgent?.slice(0, 500) ?? null,
+      platform,
+    });
+
+    return newToken;
   }
 
   private async verifySelfieRequirement(

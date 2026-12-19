@@ -10,6 +10,7 @@ import {
   daysBetweenInclusive,
   periodCodeForDate,
 } from './attendancePeriodCalendar.js';
+import { attendanceMonthlySummaryService } from './attendanceMonthlySummary.service.js';
 import type {
   AttendancePolicy,
   AttendanceGeneralSettingsWithV1,
@@ -17,6 +18,7 @@ import type {
   AttendanceDevice,
   AttendanceImportBatch,
   AttendanceSecuritySettingsWithRemote,
+  EmployeeRegisteredDeviceRecord,
   AttendancePayrollSettings,
   AttendancePeriod,
   AttendancePayrollHandoverBatch,
@@ -786,6 +788,71 @@ export class AttendanceSettingsService {
 
   async listDevices(tenantId: string, companyId: string): Promise<AttendanceDevice[]> {
     return this.repo.listDevices(tenantId, companyId);
+  }
+
+  async listRegisteredDevices(
+    tenantId: string,
+    companyId: string,
+    filter?: { employeeId?: string; status?: 'active' | 'revoked' | 'all' },
+  ): Promise<EmployeeRegisteredDeviceRecord[]> {
+    return this.repo.listEmployeeRegisteredDevices(tenantId, companyId, filter);
+  }
+
+  async revokeRegisteredDevice(
+    tenantId: string,
+    companyId: string,
+    deviceId: string,
+    userId?: string,
+    clientIp?: string,
+    reason?: string,
+  ): Promise<{ revoked: true }> {
+    const revoked = await this.repo.revokeEmployeeDevice(
+      tenantId,
+      companyId,
+      deviceId,
+      userId ?? null,
+      reason,
+    );
+    if (!revoked) {
+      throw new NotFoundError('Active registered device not found');
+    }
+    await this.repo.recordAuditLog(tenantId, companyId, {
+      category: 'location_security',
+      action: 'device_revoked',
+      entityId: deviceId,
+      entityType: 'employee_registered_devices',
+      newValues: { status: 'revoked', reason: reason ?? null },
+      changedByUserId: userId,
+      clientIp,
+    });
+    return { revoked: true };
+  }
+
+  async resetEmployeeDevices(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    userId?: string,
+    clientIp?: string,
+    reason?: string,
+  ): Promise<{ revokedCount: number }> {
+    const revokedCount = await this.repo.resetEmployeeDevices(
+      tenantId,
+      companyId,
+      employeeId,
+      userId ?? null,
+      reason,
+    );
+    await this.repo.recordAuditLog(tenantId, companyId, {
+      category: 'location_security',
+      action: 'employee_devices_reset',
+      entityId: employeeId,
+      entityType: 'employee_registered_devices',
+      newValues: { revokedCount, reason: reason ?? null },
+      changedByUserId: userId,
+      clientIp,
+    });
+    return { revokedCount };
   }
 
   async registerDevice(

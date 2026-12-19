@@ -7,6 +7,7 @@ import { attendanceEmployeeViewService } from './attendanceEmployeeView.service.
 import { defaultShiftScheduleProvider } from './shiftSchedule.provider.js';
 import { attendanceRegularizationService } from './attendanceRegularization.service.js';
 import { attendanceRegularizationEligibilityService } from './attendanceRegularizationEligibility.service.js';
+import { attendanceSettingsRepository } from '../repository/attendanceSettings.repository.js';
 import {
   essNotificationRepository,
   type EssNotificationWriter,
@@ -45,11 +46,14 @@ export class EssAttendanceService {
       new Date(),
       ctx.id,
     );
-    const [todayAtt, history, rawPunches, employeeView] = await Promise.all([
+    const [todayAtt, history, rawPunches, employeeView, securitySettings] = await Promise.all([
       this.repo.getTodayAttendance(ctx.tenantId, ctx.companyId, ctx.id, today),
       this.repo.getAttendanceHistory(ctx.tenantId, ctx.companyId, ctx.id, 90),
       this.repo.getEmployeeDayPunches(ctx.tenantId, ctx.companyId, ctx.id, today),
       attendanceEmployeeViewService.getView(ctx.tenantId, ctx.companyId, ctx.id, today),
+      attendanceSettingsRepository
+        .getSecuritySettings(ctx.tenantId, ctx.companyId)
+        .catch(() => null),
     ]);
 
     // Parse punches and break state
@@ -354,6 +358,7 @@ export class EssAttendanceService {
         nextScheduledBreak,
         shift,
         punches,
+        webPunchAllowed: securitySettings?.allowWebPunch !== false,
       },
       summary,
       history: returnedHistory,
@@ -380,6 +385,9 @@ export class EssAttendanceService {
         source: input.source,
         deviceMetadata: input.deviceMetadata,
         clientIp: input.clientIp,
+        deviceToken: input.deviceToken,
+        userAgent: input.userAgent,
+        onDeviceRegistered: input.onDeviceRegistered,
         verifiedSource: input.verifiedSource,
         strictChannelValidation: input.strictChannelValidation,
       },
@@ -405,6 +413,9 @@ export class EssAttendanceService {
       source?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api';
       deviceMetadata?: Record<string, unknown>;
       clientIp?: string;
+      deviceToken?: string;
+      userAgent?: string;
+      onDeviceRegistered?: (token: string) => void;
       verifiedSource?: 'web' | 'mobile';
       strictChannelValidation?: boolean;
     },
@@ -425,6 +436,9 @@ export class EssAttendanceService {
         source: input?.source,
         deviceMetadata: input?.deviceMetadata,
         clientIp: input?.clientIp,
+        deviceToken: input?.deviceToken,
+        userAgent: input?.userAgent,
+        onDeviceRegistered: input?.onDeviceRegistered,
         verifiedSource: input?.verifiedSource,
         strictChannelValidation: input?.strictChannelValidation,
       },
