@@ -512,6 +512,14 @@ export function PersonalInformation({
   >([]);
 
   const cityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cityFetchAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cityTimerRef.current) clearTimeout(cityTimerRef.current);
+      cityFetchAbortRef.current?.abort();
+    };
+  }, []);
 
   // 1. Real Postal API Lookup by 6-digit PIN Code
   useEffect(() => {
@@ -616,6 +624,10 @@ export function PersonalInformation({
     if (cityTimerRef.current) {
       clearTimeout(cityTimerRef.current);
     }
+    if (cityFetchAbortRef.current) {
+      cityFetchAbortRef.current.abort();
+      cityFetchAbortRef.current = null;
+    }
 
     // Direct match in local dictionary for 100% instant accuracy on major Indian cities
     if (MAJOR_CITY_PIN_MAP[normalized]) {
@@ -637,9 +649,15 @@ export function PersonalInformation({
       setCityStatus('Fetching PIN code for city...');
 
       cityTimerRef.current = setTimeout(() => {
-        fetch(`https://api.postalpincode.in/postoffice/${encodeURIComponent(cleanCity)}`)
+        const controller = new AbortController();
+        cityFetchAbortRef.current = controller;
+
+        fetch(`https://api.postalpincode.in/postoffice/${encodeURIComponent(cleanCity)}`, {
+          signal: controller.signal,
+        })
           .then((res) => res.json())
           .then((data) => {
+            if (controller.signal.aborted) return;
             setCityLoading(false);
             if (data && data[0] && data[0].Status === 'Success' && data[0].PostOffice?.length > 0) {
               const offices: Array<{
@@ -647,20 +665,38 @@ export function PersonalInformation({
                 Pincode: string;
                 State: string;
                 District: string;
+                BranchType?: string;
               }> = data[0].PostOffice;
 
-              // Find best matching post office (GPO, HO, District match, or prefix match)
+              // Rank post offices: Head/GPO/Sub offices and exact city/district matches outrank village branches
               const lowerCity = cleanCity.toLowerCase();
-              const bestMatch =
-                offices.find(
-                  (o) =>
-                    o.Name.toLowerCase().includes('g.p.o') ||
-                    o.Name.toLowerCase().includes('gpo') ||
-                    o.Name.toLowerCase().includes('h.o'),
-                ) ||
-                offices.find((o) => o.District && o.District.toLowerCase() === lowerCity) ||
-                offices.find((o) => o.Name.toLowerCase().startsWith(lowerCity)) ||
-                offices[0]!;
+              const scoreOffice = (o: {
+                Name: string;
+                District: string;
+                BranchType?: string;
+              }): number => {
+                const nameLower = o.Name.toLowerCase();
+                const branchLower = (o.BranchType ?? '').toLowerCase();
+                const distLower = (o.District ?? '').toLowerCase();
+                let score = 0;
+                if (
+                  branchLower.includes('head') ||
+                  nameLower.includes('g.p.o') ||
+                  nameLower.includes('gpo') ||
+                  nameLower.includes('h.o')
+                ) {
+                  score += 100;
+                } else if (branchLower.includes('sub')) {
+                  score += 60;
+                }
+                if (nameLower === lowerCity) score += 50;
+                else if (nameLower.startsWith(lowerCity)) score += 30;
+                if (distLower === lowerCity) score += 40;
+                return score;
+              };
+
+              const rankedOffices = [...offices].sort((a, b) => scoreOffice(b) - scoreOffice(a));
+              const bestMatch = rankedOffices[0]!;
 
               setPinCode(bestMatch.Pincode);
               if (bestMatch.District) setDistrict(bestMatch.District);
@@ -668,12 +704,12 @@ export function PersonalInformation({
               setCountry('India');
               setCityStatus(`Auto-generated PIN: ${bestMatch.Pincode} (${bestMatch.State})`);
 
-              // Extract unique PIN codes for area selector dropdown
+              // Extract unique PIN codes in ranked order for area selector dropdown
               const uniquePins = new Map<
                 string,
                 { name: string; pincode: string; state: string }
               >();
-              offices.forEach((o) => {
+              rankedOffices.forEach((o) => {
                 if (!uniquePins.has(o.Pincode)) {
                   uniquePins.set(o.Pincode, {
                     name: o.Name,
@@ -689,6 +725,7 @@ export function PersonalInformation({
             }
           })
           .catch(() => {
+            if (controller.signal.aborted) return;
             setCityLoading(false);
             setCityStatus(null);
           });

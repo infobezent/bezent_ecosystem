@@ -163,6 +163,13 @@ export interface FormCustomizationMetadata {
   fieldRules?: Record<string, ConditionalRule[]>;
   fieldPermissions?: Record<string, FieldPermissionRule>;
   fieldValidation?: Record<string, FieldValidationRule>;
+  fieldConfigOverrides?: Record<
+    string,
+    {
+      type?: FormFieldType;
+      options?: FormFieldOption[];
+    }
+  >;
 }
 
 export interface ResolvedFormSection {

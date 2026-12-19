@@ -1,4 +1,6 @@
+import { and, eq, ne } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
+import { companies } from '../../../../db/schema.js';
 import {
   AppError,
   BadRequestError,
@@ -1551,7 +1553,15 @@ export class RecruitmentExtendedService {
     tenantId: string,
     companyId: string,
   ): Promise<RecruitmentSettingsRow & { companySlug?: string | null }> {
-    let row = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
+    const [initialRow, [comp]] = await Promise.all([
+      recruitmentExtendedRepository.getSettings(tenantId, companyId),
+      getDb()
+        .select({ slug: companies.slug })
+        .from(companies)
+        .where(eq(companies.id, companyId))
+        .limit(1),
+    ]);
+    let row = initialRow;
     if (!row) {
       const id = generateSurrogateId('recset');
       await recruitmentExtendedRepository.insertSettings({
@@ -1564,13 +1574,6 @@ export class RecruitmentExtendedService {
         throw new AppError('Failed to initialize recruitment settings', 500, 'INTERNAL_ERROR');
       }
     }
-    const { companies } = await import('../../../../db/schema.js');
-    const { eq } = await import('drizzle-orm');
-    const [comp] = await getDb()
-      .select({ slug: companies.slug })
-      .from(companies)
-      .where(eq(companies.id, companyId))
-      .limit(1);
     return { ...row, companySlug: comp?.slug ?? null };
   }
 
@@ -1581,24 +1584,26 @@ export class RecruitmentExtendedService {
     actor: RecruitmentActorContext,
   ): Promise<RecruitmentSettingsRow & { companySlug?: string | null }> {
     const input = validateUpdateRecruitmentSettings(body);
-    await this.getSettings(tenantId, companyId);
+    const existing = await this.getSettings(tenantId, companyId);
 
     const { companySlug, ...settingsFields } = input;
-    if (companySlug !== undefined) {
-      const { companies } = await import('../../../../db/schema.js');
-      const { and, eq, ne } = await import('drizzle-orm');
-      const [conflict] = await getDb()
-        .select({ id: companies.id })
-        .from(companies)
-        .where(and(eq(companies.slug, companySlug), ne(companies.id, companyId)))
-        .limit(1);
-      if (conflict) {
-        throw new ConflictError(
-          `Careers slug '${companySlug}' is already in use by another company`,
-          'DUPLICATE_COMPANY_SLUG',
-        );
+    let nextSlug = existing.companySlug ?? null;
+    if (companySlug !== undefined && companySlug !== nextSlug) {
+      if (companySlug !== null) {
+        const [conflict] = await getDb()
+          .select({ id: companies.id })
+          .from(companies)
+          .where(and(eq(companies.slug, companySlug), ne(companies.id, companyId)))
+          .limit(1);
+        if (conflict) {
+          throw new ConflictError(
+            `Careers slug '${companySlug}' is already in use by another company`,
+            'DUPLICATE_COMPANY_SLUG',
+          );
+        }
       }
       await getDb().update(companies).set({ slug: companySlug }).where(eq(companies.id, companyId));
+      nextSlug = companySlug;
     }
 
     const patch: Record<string, unknown> = {
@@ -1609,21 +1614,24 @@ export class RecruitmentExtendedService {
         patch[key] = val;
       }
     }
-    await recruitmentExtendedRepository.updateSettings(tenantId, companyId, patch);
-    await this.audit.logEvent({
-      actorUserId: actor.userId ?? null,
-      actorEmail: actor.email ?? null,
-      action: 'recruitment_settings_updated',
-      targetType: 'recruitment_settings',
-      targetId: companyId,
-      tenantId,
-      companyId,
-      metadata: {
-        changedKeys: Object.keys(patch).filter((k) => k !== 'updatedByUserId'),
-        ...(companySlug !== undefined ? { companySlug } : {}),
-      },
-    });
-    return this.getSettings(tenantId, companyId);
+    await Promise.all([
+      recruitmentExtendedRepository.updateSettings(tenantId, companyId, patch),
+      this.audit.logEvent({
+        actorUserId: actor.userId ?? null,
+        actorEmail: actor.email ?? null,
+        action: 'recruitment_settings_updated',
+        targetType: 'recruitment_settings',
+        targetId: companyId,
+        tenantId,
+        companyId,
+        metadata: {
+          changedKeys: Object.keys(patch).filter((k) => k !== 'updatedByUserId'),
+          ...(companySlug !== undefined ? { companySlug } : {}),
+        },
+      }),
+    ]);
+    const refreshed = await recruitmentExtendedRepository.getSettings(tenantId, companyId);
+    return { ...(refreshed ?? existing), companySlug: nextSlug };
   }
 
   async updateStage(

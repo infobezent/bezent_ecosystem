@@ -1,5 +1,11 @@
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
+import {
+  cachedRecruitmentFetch,
+  getRecruitmentCacheKey,
+  invalidateRecruitmentCache,
+  peekRecruitmentCache,
+} from './recruitmentCache';
 
 // -----------------------------------------------------------------------------
 // Backend Models & DTO Interfaces
@@ -376,19 +382,21 @@ const API_BASE = `${appConfig.apiBaseUrl}/hrms/recruitment`;
 
 // Pipeline Stages
 export async function fetchRecruitmentStages(): Promise<BackendStage[]> {
-  const res = await authorizedFetch(`${API_BASE}/stages`);
-  return handleResponse<BackendStage[]>(res, 'Failed to fetch recruitment stages');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('stages'), async () => {
+    const res = await authorizedFetch(`${API_BASE}/stages`);
+    return handleResponse<BackendStage[]>(res, 'Failed to fetch recruitment stages');
+  });
 }
 
 // Job Requisitions
-export async function fetchJobRequisitions(params?: {
+function buildJobRequisitionsQs(params?: {
   page?: number;
   limit?: number;
   status?: string;
   departmentId?: string;
   workplaceType?: string;
   search?: string;
-}): Promise<PaginatedResponse<BackendJobRequisition>> {
+}): string {
   const query = new URLSearchParams();
   if (params?.page) query.set('page', String(params.page));
   if (params?.limit) query.set('limit', String(params.limit));
@@ -398,18 +406,45 @@ export async function fetchJobRequisitions(params?: {
   if (params?.workplaceType && params.workplaceType !== 'all')
     query.set('workplaceType', params.workplaceType);
   if (params?.search) query.set('search', params.search);
+  return query.toString();
+}
 
-  const qs = query.toString();
-  const res = await authorizedFetch(`${API_BASE}/requisitions${qs ? `?${qs}` : ''}`);
-  return handleResponse<PaginatedResponse<BackendJobRequisition>>(
-    res,
-    'Failed to fetch job requisitions',
+export function peekJobRequisitions(params?: {
+  page?: number;
+  limit?: number;
+  status?: string;
+  departmentId?: string;
+  workplaceType?: string;
+  search?: string;
+}): PaginatedResponse<BackendJobRequisition> | null {
+  return peekRecruitmentCache<PaginatedResponse<BackendJobRequisition>>(
+    getRecruitmentCacheKey('requisitions', buildJobRequisitionsQs(params)),
   );
 }
 
+export async function fetchJobRequisitions(params?: {
+  page?: number;
+  limit?: number;
+  status?: string;
+  departmentId?: string;
+  workplaceType?: string;
+  search?: string;
+}): Promise<PaginatedResponse<BackendJobRequisition>> {
+  const qs = buildJobRequisitionsQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('requisitions', qs), async () => {
+    const res = await authorizedFetch(`${API_BASE}/requisitions${qs ? `?${qs}` : ''}`);
+    return handleResponse<PaginatedResponse<BackendJobRequisition>>(
+      res,
+      'Failed to fetch job requisitions',
+    );
+  });
+}
+
 export async function fetchJobRequisitionById(id: string): Promise<BackendJobRequisition> {
-  const res = await authorizedFetch(`${API_BASE}/requisitions/${encodeURIComponent(id)}`);
-  return handleResponse<BackendJobRequisition>(res, 'Failed to fetch requisition details');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey(`requisitions/${id}`), async () => {
+    const res = await authorizedFetch(`${API_BASE}/requisitions/${encodeURIComponent(id)}`);
+    return handleResponse<BackendJobRequisition>(res, 'Failed to fetch requisition details');
+  });
 }
 
 export async function createJobRequisition(
@@ -420,7 +455,9 @@ export async function createJobRequisition(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendJobRequisition>(res, 'Failed to create job requisition');
+  const data = await handleResponse<BackendJobRequisition>(res, 'Failed to create job requisition');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function updateJobRequisition(
@@ -432,7 +469,9 @@ export async function updateJobRequisition(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendJobRequisition>(res, 'Failed to update job requisition');
+  const data = await handleResponse<BackendJobRequisition>(res, 'Failed to update job requisition');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function closeJobRequisition(
@@ -444,7 +483,9 @@ export async function closeJobRequisition(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason: reason || 'Requisition closed' }),
   });
-  return handleResponse<BackendJobRequisition>(res, 'Failed to close job requisition');
+  const data = await handleResponse<BackendJobRequisition>(res, 'Failed to close job requisition');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 /** An approver's decision on a requisition pending approval (approved opens it). */
@@ -458,7 +499,12 @@ export async function decideJobRequisitionApproval(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision, comments }),
   });
-  return handleResponse<BackendJobRequisition>(res, 'Failed to record the approval decision');
+  const data = await handleResponse<BackendJobRequisition>(
+    res,
+    'Failed to record the approval decision',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 // Job Postings
@@ -475,8 +521,13 @@ export async function fetchJobPostings(params?: {
   if (params?.requisitionId) query.set('requisitionId', params.requisitionId);
 
   const qs = query.toString();
-  const res = await authorizedFetch(`${API_BASE}/postings${qs ? `?${qs}` : ''}`);
-  return handleResponse<PaginatedResponse<BackendJobPosting>>(res, 'Failed to fetch job postings');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('postings', qs), async () => {
+    const res = await authorizedFetch(`${API_BASE}/postings${qs ? `?${qs}` : ''}`);
+    return handleResponse<PaginatedResponse<BackendJobPosting>>(
+      res,
+      'Failed to fetch job postings',
+    );
+  });
 }
 
 export async function createJobPosting(dto: CreateJobPostingDto): Promise<BackendJobPosting> {
@@ -485,24 +536,61 @@ export async function createJobPosting(dto: CreateJobPostingDto): Promise<Backen
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendJobPosting>(res, 'Failed to create job posting');
+  const data = await handleResponse<BackendJobPosting>(res, 'Failed to create job posting');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function publishJobPosting(id: string): Promise<BackendJobPosting> {
   const res = await authorizedFetch(`${API_BASE}/postings/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
   });
-  return handleResponse<BackendJobPosting>(res, 'Failed to publish job posting');
+  const data = await handleResponse<BackendJobPosting>(res, 'Failed to publish job posting');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function closeJobPosting(id: string): Promise<BackendJobPosting> {
   const res = await authorizedFetch(`${API_BASE}/postings/${encodeURIComponent(id)}/close`, {
     method: 'POST',
   });
-  return handleResponse<BackendJobPosting>(res, 'Failed to close job posting');
+  const data = await handleResponse<BackendJobPosting>(res, 'Failed to close job posting');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 // Candidates
+function buildCandidatesQs(params?: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  source?: string;
+  status?: string;
+  skill?: string;
+}): string {
+  const query = new URLSearchParams();
+  if (params?.page) query.set('page', String(params.page));
+  if (params?.limit) query.set('limit', String(params.limit));
+  if (params?.search) query.set('search', params.search);
+  if (params?.source && params.source !== 'all') query.set('source', params.source);
+  if (params?.status && params.status !== 'all') query.set('status', params.status);
+  if (params?.skill) query.set('skill', params.skill);
+  return query.toString();
+}
+
+export function peekCandidates(params?: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  source?: string;
+  status?: string;
+  skill?: string;
+}): PaginatedResponse<BackendCandidate> | null {
+  return peekRecruitmentCache<PaginatedResponse<BackendCandidate>>(
+    getRecruitmentCacheKey('candidates', buildCandidatesQs(params)),
+  );
+}
+
 export async function fetchCandidates(params?: {
   page?: number;
   limit?: number;
@@ -511,17 +599,11 @@ export async function fetchCandidates(params?: {
   status?: string;
   skill?: string;
 }): Promise<PaginatedResponse<BackendCandidate>> {
-  const query = new URLSearchParams();
-  if (params?.page) query.set('page', String(params.page));
-  if (params?.limit) query.set('limit', String(params.limit));
-  if (params?.search) query.set('search', params.search);
-  if (params?.source && params.source !== 'all') query.set('source', params.source);
-  if (params?.status && params.status !== 'all') query.set('status', params.status);
-  if (params?.skill) query.set('skill', params.skill);
-
-  const qs = query.toString();
-  const res = await authorizedFetch(`${API_BASE}/candidates${qs ? `?${qs}` : ''}`);
-  return handleResponse<PaginatedResponse<BackendCandidate>>(res, 'Failed to fetch candidates');
+  const qs = buildCandidatesQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('candidates', qs), async () => {
+    const res = await authorizedFetch(`${API_BASE}/candidates${qs ? `?${qs}` : ''}`);
+    return handleResponse<PaginatedResponse<BackendCandidate>>(res, 'Failed to fetch candidates');
+  });
 }
 
 export interface AtsHealthResponse {
@@ -556,14 +638,26 @@ export interface AtsHealthResponse {
   };
 }
 
-export async function fetchAtsHealth(): Promise<AtsHealthResponse> {
-  const res = await authorizedFetch(`${API_BASE}/ats-health`);
-  return handleResponse<AtsHealthResponse>(res, 'Failed to fetch ATS health');
+export function peekAtsHealth(): AtsHealthResponse | null {
+  return peekRecruitmentCache<AtsHealthResponse>(getRecruitmentCacheKey('ats-health'));
+}
+
+export async function fetchAtsHealth(options?: { force?: boolean }): Promise<AtsHealthResponse> {
+  return cachedRecruitmentFetch(
+    getRecruitmentCacheKey('ats-health'),
+    async () => {
+      const res = await authorizedFetch(`${API_BASE}/ats-health`);
+      return handleResponse<AtsHealthResponse>(res, 'Failed to fetch ATS health');
+    },
+    { ttlMs: 10_000, force: options?.force },
+  );
 }
 
 export async function fetchCandidateById(id: string): Promise<BackendCandidate> {
-  const res = await authorizedFetch(`${API_BASE}/candidates/${encodeURIComponent(id)}`);
-  return handleResponse<BackendCandidate>(res, 'Failed to fetch candidate details');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey(`candidates/${id}`), async () => {
+    const res = await authorizedFetch(`${API_BASE}/candidates/${encodeURIComponent(id)}`);
+    return handleResponse<BackendCandidate>(res, 'Failed to fetch candidate details');
+  });
 }
 
 export async function createCandidate(dto: CreateCandidateDto): Promise<BackendCandidate> {
@@ -572,7 +666,9 @@ export async function createCandidate(dto: CreateCandidateDto): Promise<BackendC
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendCandidate>(res, 'Failed to create candidate');
+  const data = await handleResponse<BackendCandidate>(res, 'Failed to create candidate');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function updateCandidate(
@@ -584,7 +680,9 @@ export async function updateCandidate(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendCandidate>(res, 'Failed to update candidate');
+  const data = await handleResponse<BackendCandidate>(res, 'Failed to update candidate');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function setCandidateLegalHold(
@@ -596,10 +694,12 @@ export async function setCandidateLegalHold(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ legalHold }),
   });
-  return handleResponse<{ candidateId: string; legalHold: boolean }>(
+  const data = await handleResponse<{ candidateId: string; legalHold: boolean }>(
     res,
     'Failed to update candidate legal hold',
   );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function eraseCandidateData(
@@ -610,21 +710,25 @@ export async function eraseCandidateData(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ confirm: true }),
   });
-  return handleResponse<{ anonymized: boolean; candidateId: string; anonymizedAt: string }>(
-    res,
-    'Failed to erase candidate data',
-  );
+  const data = await handleResponse<{
+    anonymized: boolean;
+    candidateId: string;
+    anonymizedAt: string;
+  }>(res, 'Failed to erase candidate data');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 // Candidate Applications
-export async function fetchApplications(params?: {
+function buildApplicationsQs(params?: {
   page?: number;
   limit?: number;
   requisitionId?: string;
   candidateId?: string;
   stage?: string;
   status?: string;
-}): Promise<PaginatedResponse<BackendApplication>> {
+  includeDetails?: boolean;
+}): string {
   const query = new URLSearchParams();
   if (params?.page) query.set('page', String(params.page));
   if (params?.limit) query.set('limit', String(params.limit));
@@ -633,18 +737,48 @@ export async function fetchApplications(params?: {
   if (params?.candidateId) query.set('candidateId', params.candidateId);
   if (params?.stage && params.stage !== 'all') query.set('stage', params.stage);
   if (params?.status && params.status !== 'all') query.set('status', params.status);
+  if (params?.includeDetails === false) query.set('includeDetails', 'false');
+  return query.toString();
+}
 
-  const qs = query.toString();
-  const res = await authorizedFetch(`${API_BASE}/applications${qs ? `?${qs}` : ''}`);
-  return handleResponse<PaginatedResponse<BackendApplication>>(
-    res,
-    'Failed to fetch candidate applications',
+export function peekApplications(params?: {
+  page?: number;
+  limit?: number;
+  requisitionId?: string;
+  candidateId?: string;
+  stage?: string;
+  status?: string;
+  includeDetails?: boolean;
+}): PaginatedResponse<BackendApplication> | null {
+  return peekRecruitmentCache<PaginatedResponse<BackendApplication>>(
+    getRecruitmentCacheKey('applications', buildApplicationsQs(params)),
   );
 }
 
+export async function fetchApplications(params?: {
+  page?: number;
+  limit?: number;
+  requisitionId?: string;
+  candidateId?: string;
+  stage?: string;
+  status?: string;
+  includeDetails?: boolean;
+}): Promise<PaginatedResponse<BackendApplication>> {
+  const qs = buildApplicationsQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('applications', qs), async () => {
+    const res = await authorizedFetch(`${API_BASE}/applications${qs ? `?${qs}` : ''}`);
+    return handleResponse<PaginatedResponse<BackendApplication>>(
+      res,
+      'Failed to fetch candidate applications',
+    );
+  });
+}
+
 export async function fetchApplicationById(id: string): Promise<BackendApplication> {
-  const res = await authorizedFetch(`${API_BASE}/applications/${encodeURIComponent(id)}`);
-  return handleResponse<BackendApplication>(res, 'Failed to fetch application details');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey(`applications/${id}`), async () => {
+    const res = await authorizedFetch(`${API_BASE}/applications/${encodeURIComponent(id)}`);
+    return handleResponse<BackendApplication>(res, 'Failed to fetch application details');
+  });
 }
 
 export async function createApplication(dto: CreateApplicationDto): Promise<BackendApplication> {
@@ -653,7 +787,9 @@ export async function createApplication(dto: CreateApplicationDto): Promise<Back
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendApplication>(res, 'Failed to create application');
+  const data = await handleResponse<BackendApplication>(res, 'Failed to create application');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function changeApplicationStage(
@@ -668,7 +804,9 @@ export async function changeApplicationStage(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ stage, notes, reason }),
   });
-  return handleResponse<BackendApplication>(res, 'Failed to change application stage');
+  const data = await handleResponse<BackendApplication>(res, 'Failed to change application stage');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function rejectApplication(
@@ -681,7 +819,9 @@ export async function rejectApplication(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason, notes }),
   });
-  return handleResponse<BackendApplication>(res, 'Failed to reject application');
+  const data = await handleResponse<BackendApplication>(res, 'Failed to reject application');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function withdrawApplication(
@@ -694,7 +834,9 @@ export async function withdrawApplication(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason, notes }),
   });
-  return handleResponse<BackendApplication>(res, 'Failed to withdraw application');
+  const data = await handleResponse<BackendApplication>(res, 'Failed to withdraw application');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function assignRecruiter(
@@ -709,7 +851,9 @@ export async function assignRecruiter(
       body: JSON.stringify({ recruiterId }),
     },
   );
-  return handleResponse<BackendApplication>(res, 'Failed to assign recruiter');
+  const data = await handleResponse<BackendApplication>(res, 'Failed to assign recruiter');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function addApplicationNote(
@@ -725,19 +869,57 @@ export async function addApplicationNote(
       body: JSON.stringify({ content, title }),
     },
   );
-  return handleResponse<BackendActivity>(res, 'Failed to add application note');
+  const data = await handleResponse<BackendActivity>(res, 'Failed to add application note');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function fetchApplicationActivities(
   applicationId: string,
 ): Promise<BackendActivity[]> {
-  const res = await authorizedFetch(
-    `${API_BASE}/applications/${encodeURIComponent(applicationId)}/activities`,
+  return cachedRecruitmentFetch(
+    getRecruitmentCacheKey(`applications/${applicationId}/activities`),
+    async () => {
+      const res = await authorizedFetch(
+        `${API_BASE}/applications/${encodeURIComponent(applicationId)}/activities`,
+      );
+      return handleResponse<BackendActivity[]>(res, 'Failed to fetch application activities');
+    },
   );
-  return handleResponse<BackendActivity[]>(res, 'Failed to fetch application activities');
 }
 
 // Interviews
+function buildInterviewsQs(params?: {
+  page?: number;
+  limit?: number;
+  applicationId?: string;
+  candidateId?: string;
+  status?: string;
+  scheduledDate?: string;
+}): string {
+  const query = new URLSearchParams();
+  if (params?.page) query.set('page', String(params.page));
+  if (params?.limit) query.set('limit', String(params.limit));
+  if (params?.applicationId) query.set('applicationId', params.applicationId);
+  if (params?.candidateId) query.set('candidateId', params.candidateId);
+  if (params?.status && params.status !== 'all') query.set('status', params.status);
+  if (params?.scheduledDate) query.set('scheduledDate', params.scheduledDate);
+  return query.toString();
+}
+
+export function peekInterviews(params?: {
+  page?: number;
+  limit?: number;
+  applicationId?: string;
+  candidateId?: string;
+  status?: string;
+  scheduledDate?: string;
+}): PaginatedResponse<BackendInterview> | null {
+  return peekRecruitmentCache<PaginatedResponse<BackendInterview>>(
+    getRecruitmentCacheKey('interviews', buildInterviewsQs(params)),
+  );
+}
+
 export async function fetchInterviews(params?: {
   page?: number;
   limit?: number;
@@ -746,22 +928,18 @@ export async function fetchInterviews(params?: {
   status?: string;
   scheduledDate?: string;
 }): Promise<PaginatedResponse<BackendInterview>> {
-  const query = new URLSearchParams();
-  if (params?.page) query.set('page', String(params.page));
-  if (params?.limit) query.set('limit', String(params.limit));
-  if (params?.applicationId) query.set('applicationId', params.applicationId);
-  if (params?.candidateId) query.set('candidateId', params.candidateId);
-  if (params?.status && params.status !== 'all') query.set('status', params.status);
-  if (params?.scheduledDate) query.set('scheduledDate', params.scheduledDate);
-
-  const qs = query.toString();
-  const res = await authorizedFetch(`${API_BASE}/interviews${qs ? `?${qs}` : ''}`);
-  return handleResponse<PaginatedResponse<BackendInterview>>(res, 'Failed to fetch interviews');
+  const qs = buildInterviewsQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('interviews', qs), async () => {
+    const res = await authorizedFetch(`${API_BASE}/interviews${qs ? `?${qs}` : ''}`);
+    return handleResponse<PaginatedResponse<BackendInterview>>(res, 'Failed to fetch interviews');
+  });
 }
 
 export async function fetchInterviewById(id: string): Promise<BackendInterview> {
-  const res = await authorizedFetch(`${API_BASE}/interviews/${encodeURIComponent(id)}`);
-  return handleResponse<BackendInterview>(res, 'Failed to fetch interview details');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey(`interviews/${id}`), async () => {
+    const res = await authorizedFetch(`${API_BASE}/interviews/${encodeURIComponent(id)}`);
+    return handleResponse<BackendInterview>(res, 'Failed to fetch interview details');
+  });
 }
 
 export async function scheduleInterview(dto: ScheduleInterviewDto): Promise<BackendInterview> {
@@ -770,7 +948,9 @@ export async function scheduleInterview(dto: ScheduleInterviewDto): Promise<Back
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendInterview>(res, 'Failed to schedule interview');
+  const data = await handleResponse<BackendInterview>(res, 'Failed to schedule interview');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function rescheduleInterview(
@@ -782,7 +962,9 @@ export async function rescheduleInterview(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendInterview>(res, 'Failed to reschedule interview');
+  const data = await handleResponse<BackendInterview>(res, 'Failed to reschedule interview');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function cancelInterview(id: string, reason: string): Promise<BackendInterview> {
@@ -791,7 +973,9 @@ export async function cancelInterview(id: string, reason: string): Promise<Backe
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason }),
   });
-  return handleResponse<BackendInterview>(res, 'Failed to cancel interview');
+  const data = await handleResponse<BackendInterview>(res, 'Failed to cancel interview');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function recordInterviewFeedback(
@@ -803,7 +987,9 @@ export async function recordInterviewFeedback(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendInterview>(res, 'Failed to record interview feedback');
+  const data = await handleResponse<BackendInterview>(res, 'Failed to record interview feedback');
+  invalidateRecruitmentCache();
+  return data;
 }
 
 // -----------------------------------------------------------------------------
@@ -907,6 +1093,39 @@ export interface ConfirmOnboardingDto {
 // Onboarding Handoff API Functions
 // -----------------------------------------------------------------------------
 
+function buildOnboardingsQs(
+  params: {
+    status?: string;
+    departmentId?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  } = {},
+): string {
+  const query = new URLSearchParams();
+  if (params?.status && params.status !== 'all') query.set('status', params.status);
+  if (params?.departmentId && params.departmentId !== 'all')
+    query.set('departmentId', params.departmentId);
+  if (params?.search) query.set('search', params.search);
+  if (params?.limit) query.set('limit', String(params.limit));
+  if (params?.offset) query.set('offset', String(params.offset));
+  return query.toString();
+}
+
+export function peekOnboardings(
+  params: {
+    status?: string;
+    departmentId?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  } = {},
+): PaginatedResponse<BackendOnboardingItem> | null {
+  return peekRecruitmentCache<PaginatedResponse<BackendOnboardingItem>>(
+    getRecruitmentCacheKey('onboarding', buildOnboardingsQs(params)),
+  );
+}
+
 export async function fetchOnboardings(
   params: {
     status?: string;
@@ -916,25 +1135,21 @@ export async function fetchOnboardings(
     offset?: number;
   } = {},
 ): Promise<PaginatedResponse<BackendOnboardingItem>> {
-  const query = new URLSearchParams();
-  if (params?.status && params.status !== 'all') query.set('status', params.status);
-  if (params?.departmentId && params.departmentId !== 'all')
-    query.set('departmentId', params.departmentId);
-  if (params?.search) query.set('search', params.search);
-  if (params?.limit) query.set('limit', String(params.limit));
-  if (params?.offset) query.set('offset', String(params.offset));
-
-  const qs = query.toString();
-  const res = await authorizedFetch(`${API_BASE}/onboarding${qs ? `?${qs}` : ''}`);
-  return handleResponse<PaginatedResponse<BackendOnboardingItem>>(
-    res,
-    'Failed to fetch onboarding handoff items',
-  );
+  const qs = buildOnboardingsQs(params);
+  return cachedRecruitmentFetch(getRecruitmentCacheKey('onboarding', qs), async () => {
+    const res = await authorizedFetch(`${API_BASE}/onboarding${qs ? `?${qs}` : ''}`);
+    return handleResponse<PaginatedResponse<BackendOnboardingItem>>(
+      res,
+      'Failed to fetch onboarding handoff items',
+    );
+  });
 }
 
 export async function fetchOnboardingById(id: string): Promise<BackendOnboardingItem> {
-  const res = await authorizedFetch(`${API_BASE}/onboarding/${encodeURIComponent(id)}`);
-  return handleResponse<BackendOnboardingItem>(res, 'Failed to fetch onboarding item');
+  return cachedRecruitmentFetch(getRecruitmentCacheKey(`onboarding/${id}`), async () => {
+    const res = await authorizedFetch(`${API_BASE}/onboarding/${encodeURIComponent(id)}`);
+    return handleResponse<BackendOnboardingItem>(res, 'Failed to fetch onboarding item');
+  });
 }
 
 export async function initiateOnboarding(
@@ -949,7 +1164,12 @@ export async function initiateOnboarding(
       body: JSON.stringify(dto),
     },
   );
-  return handleResponse<BackendOnboardingItem>(res, 'Failed to initiate onboarding handoff');
+  const data = await handleResponse<BackendOnboardingItem>(
+    res,
+    'Failed to initiate onboarding handoff',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function updateOnboarding(
@@ -961,7 +1181,12 @@ export async function updateOnboarding(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendOnboardingItem>(res, 'Failed to review onboarding handoff');
+  const data = await handleResponse<BackendOnboardingItem>(
+    res,
+    'Failed to review onboarding handoff',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function confirmOnboarding(
@@ -973,7 +1198,12 @@ export async function confirmOnboarding(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  return handleResponse<BackendOnboardingItem>(res, 'Failed to confirm onboarding to employee');
+  const data = await handleResponse<BackendOnboardingItem>(
+    res,
+    'Failed to confirm onboarding to employee',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function cancelOnboarding(id: string, reason: string): Promise<BackendOnboardingItem> {
@@ -982,7 +1212,12 @@ export async function cancelOnboarding(id: string, reason: string): Promise<Back
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason }),
   });
-  return handleResponse<BackendOnboardingItem>(res, 'Failed to cancel onboarding handoff');
+  const data = await handleResponse<BackendOnboardingItem>(
+    res,
+    'Failed to cancel onboarding handoff',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export interface StagedResumeUploadResponse {
@@ -1031,7 +1266,12 @@ export async function rescanCandidateResume(
     `${API_BASE}/candidates/${encodeURIComponent(candidateId)}/resume/scan`,
     { method: 'POST' },
   );
-  return handleResponse<{ scanStatus: string; engine: string }>(res, 'Failed to re-scan resume');
+  const data = await handleResponse<{ scanStatus: string; engine: string }>(
+    res,
+    'Failed to re-scan resume',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export async function retryCandidateParse(
@@ -1041,10 +1281,12 @@ export async function retryCandidateParse(
     `${API_BASE}/candidates/${encodeURIComponent(candidateId)}/parse/retry`,
     { method: 'POST' },
   );
-  return handleResponse<{ candidateId: string; parseStatus: string }>(
+  const data = await handleResponse<{ candidateId: string; parseStatus: string }>(
     res,
     'Failed to retry resume parse',
   );
+  invalidateRecruitmentCache();
+  return data;
 }
 
 export interface BulkResumeItemResponse {
@@ -1065,5 +1307,10 @@ export async function submitBulkResumeItem(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  return handleResponse<BulkResumeItemResponse>(res, 'Failed to process bulk resume item');
+  const data = await handleResponse<BulkResumeItemResponse>(
+    res,
+    'Failed to process bulk resume item',
+  );
+  invalidateRecruitmentCache();
+  return data;
 }

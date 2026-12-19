@@ -28,13 +28,36 @@ import {
   fetchCandidates,
   fetchApplications,
   fetchJobRequisitions,
+  peekCandidates,
+  peekApplications,
+  peekJobRequisitions,
   createCandidate,
   createApplication,
   changeApplicationStage,
   adaptCandidateToFrontend,
   adaptRequisitionToJobOpening,
   adaptFrontendToCreateCandidateDto,
+  type BackendApplication,
+  type BackendCandidate,
+  type BackendJobRequisition,
 } from '../api';
+
+function buildCandidatesState(
+  candItems: BackendCandidate[],
+  appItems: BackendApplication[],
+  reqItems: BackendJobRequisition[],
+): { candidates: Candidate[]; jobs: JobOpening[] } {
+  const appMap: Record<string, BackendApplication> = {};
+  for (const app of appItems) {
+    if (!appMap[app.candidateId]) {
+      appMap[app.candidateId] = app;
+    }
+  }
+  return {
+    candidates: candItems.map((c) => adaptCandidateToFrontend(c, appMap[c.id])),
+    jobs: reqItems.map((r) => adaptRequisitionToJobOpening(r)),
+  };
+}
 
 export interface CandidatesPageProps {
   initialCandidates?: Candidate[];
@@ -49,10 +72,32 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
   // Selected job from URL if arrived from Job Openings
   const urlJobId = searchParams.get('jobId') || 'all';
 
+  const cachedCands = useMemo(
+    () => (initialCandidates ? null : peekCandidates({ limit: 1000 })),
+    [initialCandidates],
+  );
+  const cachedApps = useMemo(
+    () => (initialCandidates ? null : peekApplications({ limit: 1000 })),
+    [initialCandidates],
+  );
+  const cachedReqs = useMemo(
+    () => (initialCandidates ? null : peekJobRequisitions({ limit: 100 })),
+    [initialCandidates],
+  );
+  const cachedState = useMemo(
+    () =>
+      cachedCands
+        ? buildCandidatesState(cachedCands.items, cachedApps?.items ?? [], cachedReqs?.items ?? [])
+        : null,
+    [cachedCands, cachedApps, cachedReqs],
+  );
+
   // State
-  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
-  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialCandidates);
+  const [candidates, setCandidates] = useState<Candidate[]>(
+    initialCandidates ?? cachedState?.candidates ?? [],
+  );
+  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? cachedState?.jobs ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialCandidates && !cachedCands);
   const [error, setError] = useState<string | null>(null);
 
   const [stageFilter, setStageFilter] = useState<
@@ -73,7 +118,10 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
   const [isBulkOpen, setIsBulkOpen] = useState(false);
 
   const loadCandidatesData = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekCandidates({ limit: 1000 }));
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [candsRes, appsRes, reqsRes] = await Promise.all([
@@ -82,22 +130,13 @@ export function CandidatesPage({ initialCandidates, initialJobs }: CandidatesPag
         fetchJobRequisitions({ limit: 100 }).catch(() => ({ items: [] })),
       ]);
 
-      const appMap: Record<string, (typeof appsRes.items)[0]> = {};
-      const appItems = appsRes?.items ?? [];
-      for (const app of appItems) {
-        if (!appMap[app.candidateId]) {
-          appMap[app.candidateId] = app;
-        }
-      }
-
-      const candItems = candsRes?.items ?? [];
-      const adaptedCands = candItems.map((c) => adaptCandidateToFrontend(c, appMap[c.id]));
-
-      const reqItems = reqsRes?.items ?? [];
-      const adaptedJobs = reqItems.map((r) => adaptRequisitionToJobOpening(r));
-
-      setCandidates(adaptedCands);
-      setJobs(adaptedJobs);
+      const next = buildCandidatesState(
+        candsRes?.items ?? [],
+        appsRes?.items ?? [],
+        reqsRes?.items ?? [],
+      );
+      setCandidates(next.candidates);
+      setJobs(next.jobs);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load candidates';
       setError(msg);

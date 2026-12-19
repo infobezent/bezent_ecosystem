@@ -1,5 +1,6 @@
 import type { HrmsShift, HrmsShiftAssignment } from '../../../../db/schema.js';
 import type { ShiftSchedule } from '../../attendance/types/attendance.types.js';
+import type { WeeklyOffConfig } from '../utils/weeklyOff.js';
 
 export type ShiftAssignmentScope = 'employee' | 'department' | 'location';
 
@@ -11,6 +12,7 @@ export interface CreateShiftDto {
   startTime: string; // 'HH:mm'
   endTime: string; // 'HH:mm'
   workingDays: string[]; // ['Monday', 'Tuesday', ...]
+  weeklyOffConfig?: WeeklyOffConfig | null;
   breakMinutes?: number;
   lunchMinutes?: number;
   graceMinutes?: number;
@@ -25,6 +27,7 @@ export interface UpdateShiftDto {
   startTime?: string;
   endTime?: string;
   workingDays?: string[];
+  weeklyOffConfig?: WeeklyOffConfig | null;
   breakMinutes?: number;
   lunchMinutes?: number;
   graceMinutes?: number;

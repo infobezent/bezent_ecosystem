@@ -24,6 +24,7 @@ import type {
   EnrichedShiftAssignment,
 } from '../types/shift.types.js';
 import { timeToMinutes } from '../validation/shift.schema.js';
+import { parseWeeklyOffConfigFromWorkingDays } from '../utils/weeklyOff.js';
 import { DEFAULT_COMPANY_SHIFTS } from '../../attendance/repository/attendanceSettings.repository.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -86,6 +87,9 @@ export class ShiftRepository {
         startTime: defaultShift.startTime,
         endTime: defaultShift.endTime,
         workingDays: defaultShift.workingDays,
+        weeklyOffConfig:
+          defaultShift.weeklyOffConfig ??
+          parseWeeklyOffConfigFromWorkingDays(defaultShift.workingDays),
         breakMinutes: defaultShift.breakMinutes,
         lunchMinutes: defaultShift.lunchMinutes,
         graceMinutes: defaultShift.graceMinutes,
@@ -176,6 +180,7 @@ export class ShiftRepository {
         startTime: s.startTime,
         endTime: s.endTime,
         workingDays: s.workingDays,
+        weeklyOffConfig: s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
         breakMinutes: s.breakMinutes,
         lunchMinutes: s.lunchMinutes,
         graceMinutes: s.graceMinutes,

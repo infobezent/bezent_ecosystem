@@ -27,6 +27,13 @@ import {
   LocaleDatePicker,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { WeeklyOffConfigSection } from '../components/WeeklyOffConfigSection';
+import {
+  isSaturdayToken,
+  parseWeeklyOffConfigFromWorkingDays,
+  syncWorkingDaysWithWeeklyOff,
+  type WeeklyOffConfig,
+} from '../utils/weeklyOff';
 import {
   fetchShifts,
   createShift,
@@ -83,6 +90,10 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     'Thursday',
     'Friday',
   ]);
+  const [weeklyOffConfig, setWeeklyOffConfig] = useState<WeeklyOffConfig>({
+    saturdayRule: 'all_off',
+    sundayRule: 'every_off',
+  });
   const [breakMinutes, setBreakMinutes] = useState(60);
   const [lunchMinutes, setLunchMinutes] = useState(30);
   const [graceMinutes, setGraceMinutes] = useState(15);
@@ -203,6 +214,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     setStartTime('09:00');
     setEndTime('18:00');
     setWorkingDays(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+    setWeeklyOffConfig({ saturdayRule: 'all_off', sundayRule: 'every_off' });
     setBreakMinutes(60);
     setLunchMinutes(30);
     setGraceMinutes(15);
@@ -220,6 +232,12 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     setStartTime(shift.startTime);
     setEndTime(shift.endTime);
     setWorkingDays(shift.workingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+    setWeeklyOffConfig(
+      parseWeeklyOffConfigFromWorkingDays(
+        shift.workingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+        shift.weeklyOffConfig,
+      ),
+    );
     setBreakMinutes(shift.breakMinutes ?? 60);
     setLunchMinutes(shift.lunchMinutes ?? 30);
     setGraceMinutes(shift.graceMinutes ?? 15);
@@ -253,6 +271,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
         startTime,
         endTime,
         workingDays,
+        weeklyOffConfig,
         breakMinutes: Number(breakMinutes) || 0,
         lunchMinutes: Number(lunchMinutes) || 0,
         graceMinutes: Number(graceMinutes) || 0,
@@ -852,7 +871,22 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
             </Stack>
           </Grid>
 
-          <WorkingDaysEditor value={workingDays} onChange={setWorkingDays} />
+          <WorkingDaysEditor
+            value={workingDays}
+            onChange={(days) => {
+              setWorkingDays(days);
+              setWeeklyOffConfig(parseWeeklyOffConfigFromWorkingDays(days));
+            }}
+          />
+
+          <WeeklyOffConfigSection
+            value={weeklyOffConfig}
+            onChange={(nextConfig) => {
+              setWeeklyOffConfig(nextConfig);
+              setWorkingDays((prev) => syncWorkingDaysWithWeeklyOff(prev, nextConfig));
+            }}
+            saturdayExcluded={!workingDays.some(isSaturdayToken)}
+          />
 
           <Stack gap="xs">
             <label className="text-xs font-semibold text-slate-700">Description</label>

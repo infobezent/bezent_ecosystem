@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -26,12 +26,18 @@ import {
 import {
   fetchRecruitmentSettings,
   fetchHiringStageConfigs,
+  peekRecruitmentSettings,
+  peekHiringStageConfigs,
   updateRecruitmentSettings,
   updateRecruitmentStage,
   type RecruitmentSettings,
   type RecruitmentStageConfig,
 } from '../../recruitment/api/recruitmentExtendedApi';
-import { fetchAtsHealth, type AtsHealthResponse } from '../../recruitment/api/recruitmentApi';
+import {
+  fetchAtsHealth,
+  peekAtsHealth,
+  type AtsHealthResponse,
+} from '../../recruitment/api/recruitmentApi';
 import { SettingsRow } from '../attendance/components/SettingsRow';
 
 export type HiringCategoryId =
@@ -123,6 +129,31 @@ function writeCategoryToUrl(category: HiringCategoryId) {
   window.history.replaceState(window.history.state, '', url);
 }
 
+function normalizeSlugPreview(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 100);
+}
+
+const NUMERIC_BOUNDS: Partial<
+  Record<keyof RecruitmentSettings, { min: number; max: number; fallback: number }>
+> = {
+  requisitionSlaDays: { min: 1, max: 365, fallback: 30 },
+  duplicateWindowDays: { min: 1, max: 730, fallback: 90 },
+  publicDailyApplicationCap: { min: 1, max: 5000, fallback: 100 },
+  stageInactivityDays: { min: 1, max: 180, fallback: 7 },
+  interviewFeedbackSlaHours: { min: 1, max: 240, fallback: 24 },
+  assessmentExpiryDays: { min: 1, max: 90, fallback: 7 },
+  assessmentPassScorePct: { min: 1, max: 100, fallback: 70 },
+  offerValidityDays: { min: 1, max: 90, fallback: 7 },
+  talentPoolConsentMonths: { min: 1, max: 60, fallback: 12 },
+  consentRenewalReminderDays: { min: 1, max: 180, fallback: 30 },
+  reapplicationCooldownDays: { min: 0, max: 365, fallback: 90 },
+};
+
 export interface HiringSettingsSectionProps {
   onBack?: () => void;
   initialTab?: HiringCategoryId | string;
@@ -131,46 +162,97 @@ export interface HiringSettingsSectionProps {
 export function HiringSettingsSection({
   initialTab = DEFAULT_CATEGORY,
 }: HiringSettingsSectionProps) {
+  const initialCachedSettings = useMemo(() => peekRecruitmentSettings(), []);
+  const initialCachedStages = useMemo(() => peekHiringStageConfigs(), []);
+  const initialCachedHealth = useMemo(() => peekAtsHealth(), []);
+
   const [activeCategory, setActiveCategory] = useState<HiringCategoryId>(
     () => readCategoryFromUrl() ?? normalizeCategoryId(initialTab),
   );
-  const [settings, setSettings] = useState<RecruitmentSettings | null>(null);
-  const [stages, setStages] = useState<RecruitmentStageConfig[]>([]);
-  const [atsHealth, setAtsHealth] = useState<AtsHealthResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState<RecruitmentSettings | null>(initialCachedSettings);
+  const [savedSettings, setSavedSettings] = useState<RecruitmentSettings | null>(
+    initialCachedSettings,
+  );
+  const [numericDrafts, setNumericDrafts] = useState<
+    Partial<Record<keyof RecruitmentSettings, string>>
+  >({});
+  const [stages, setStages] = useState<RecruitmentStageConfig[]>(initialCachedStages ?? []);
+  const [atsHealth, setAtsHealth] = useState<AtsHealthResponse | null>(initialCachedHealth);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [loading, setLoading] = useState(!initialCachedSettings || !initialCachedStages);
   const [saving, setSaving] = useState(false);
+  const [updatingStageId, setUpdatingStageId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [editingStageName, setEditingStageName] = useState('');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadData = useCallback(
+    async (force = false) => {
+      const hasCached = !force && Boolean(peekRecruitmentSettings() && peekHiringStageConfigs());
+      if (!hasCached && !settings) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const [s, st] = await Promise.all([
+          fetchRecruitmentSettings({ force }),
+          fetchHiringStageConfigs({ force }),
+        ]);
+        setSettings(s);
+        setSavedSettings(s);
+        setNumericDrafts({});
+        setStages([...st].sort((a, b) => a.stageOrder - b.stageOrder));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load hiring settings.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [settings],
+  );
+
+  const loadAtsHealth = useCallback(async (force = false) => {
+    if (force) {
+      setHealthLoading(true);
+    } else if (!peekAtsHealth()) {
+      setHealthLoading(true);
+    }
     try {
-      const [s, st, health] = await Promise.all([
-        fetchRecruitmentSettings(),
-        fetchHiringStageConfigs(),
-        fetchAtsHealth().catch(() => null),
-      ]);
-      setSettings(s);
-      setStages(st);
+      const health = await fetchAtsHealth({ force });
       setAtsHealth(health);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load hiring settings.');
+    } catch {
+      setAtsHealth(null);
     } finally {
-      setLoading(false);
+      setHealthLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void loadData(false);
+    // Only run on mount; Reset/Retry call loadData(true) explicitly
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (activeCategory === 'ats_health') {
+      void loadAtsHealth(false);
+    }
+  }, [activeCategory, loadAtsHealth]);
+
+  const isDirty = useMemo(() => {
+    if (!settings || !savedSettings) return false;
+    if (Object.keys(numericDrafts).length > 0) return true;
+    return (Object.keys(settings) as Array<keyof RecruitmentSettings>).some(
+      (k) => settings[k] !== savedSettings[k],
+    );
+  }, [settings, savedSettings, numericDrafts]);
 
   const handleCategoryChange = (categoryId: string) => {
     const normalized = normalizeCategoryId(categoryId);
     setActiveCategory(normalized);
     setSuccessMsg(null);
+    setError(null);
     writeCategoryToUrl(normalized);
   };
 
@@ -182,14 +264,118 @@ export function HiringSettingsSection({
     setSuccessMsg(null);
   };
 
-  const handleSave = async () => {
-    if (!settings) return;
-    setSaving(true);
+  const handleNumericChange = (key: keyof RecruitmentSettings, raw: string) => {
+    setNumericDrafts((prev) => ({ ...prev, [key]: raw }));
+    setSuccessMsg(null);
+    const bounds = NUMERIC_BOUNDS[key];
+    if (!bounds || raw.trim() === '') return;
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= bounds.min && parsed <= bounds.max) {
+      updateField(key, parsed as RecruitmentSettings[typeof key]);
+    }
+  };
+
+  const handleNumericBlur = (key: keyof RecruitmentSettings) => {
+    const bounds = NUMERIC_BOUNDS[key];
+    const draft = numericDrafts[key];
+    setNumericDrafts((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    if (!bounds || draft === undefined) return;
+    const parsed = Number(draft);
+    const nextVal =
+      draft.trim() === '' || !Number.isFinite(parsed)
+        ? bounds.fallback
+        : Math.min(bounds.max, Math.max(bounds.min, Math.round(parsed)));
+    updateField(key, nextVal as RecruitmentSettings[typeof key]);
+  };
+
+  const renderNumberControl = (key: keyof RecruitmentSettings, opts?: { ariaLabel?: string }) => {
+    const bounds = NUMERIC_BOUNDS[key] ?? { min: 0, max: 9999, fallback: 0 };
+    const valueStr =
+      numericDrafts[key] !== undefined
+        ? numericDrafts[key]!
+        : String(settings?.[key] ?? bounds.fallback);
+    return (
+      <Input
+        type="number"
+        min={bounds.min}
+        max={bounds.max}
+        value={valueStr}
+        onChange={(e) => handleNumericChange(key, e.target.value)}
+        onBlur={() => handleNumericBlur(key)}
+        aria-label={opts?.ariaLabel}
+      />
+    );
+  };
+
+  const handleReset = () => {
+    if (savedSettings) {
+      setSettings(savedSettings);
+    }
+    setNumericDrafts({});
     setError(null);
     setSuccessMsg(null);
+    void loadData(true);
+  };
+
+  const handleSave = async () => {
+    if (!settings) return;
+    setError(null);
+    setSuccessMsg(null);
+
+    if (!settings.requisitionCodePrefix.trim()) {
+      setError('Requisition Number Prefix cannot be empty.');
+      return;
+    }
+    if (!settings.offerCodePrefix.trim()) {
+      setError('Offer Number Prefix cannot be empty.');
+      return;
+    }
+
+    let nextSlug: string | null | undefined = settings.companySlug;
+    if (typeof settings.companySlug === 'string') {
+      if (settings.companySlug.trim() === '') {
+        nextSlug = null;
+      } else {
+        const cleaned = normalizeSlugPreview(settings.companySlug);
+        if (!cleaned) {
+          setError('Public Careers URL Slug must contain at least one letter or number.');
+          return;
+        }
+        nextSlug = cleaned;
+      }
+    }
+
+    const sanitized: RecruitmentSettings = {
+      ...settings,
+      requisitionCodePrefix: settings.requisitionCodePrefix.trim(),
+      offerCodePrefix: settings.offerCodePrefix.trim(),
+      companySlug: nextSlug,
+    };
+
+    for (const [fieldKey, bounds] of Object.entries(NUMERIC_BOUNDS) as Array<
+      [keyof RecruitmentSettings, { min: number; max: number; fallback: number }]
+    >) {
+      const rawDraft = numericDrafts[fieldKey];
+      const rawNum = rawDraft !== undefined ? Number(rawDraft) : Number(sanitized[fieldKey]);
+      const clamped =
+        rawDraft !== undefined && rawDraft.trim() === ''
+          ? bounds.fallback
+          : Number.isFinite(rawNum)
+            ? Math.min(bounds.max, Math.max(bounds.min, Math.round(rawNum)))
+            : bounds.fallback;
+      (sanitized as unknown as Record<string, unknown>)[fieldKey] = clamped;
+    }
+
+    setSaving(true);
     try {
-      const saved = await updateRecruitmentSettings(settings);
+      const saved = await updateRecruitmentSettings(sanitized);
       setSettings(saved);
+      setSavedSettings(saved);
+      setNumericDrafts({});
       setSuccessMsg('Hiring settings saved and applied.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save hiring settings.');
@@ -201,37 +387,70 @@ export function HiringSettingsSection({
   const handleStageBadge = async (stage: RecruitmentStageConfig, badgeVariant: string) => {
     setError(null);
     setSuccessMsg(null);
+    setUpdatingStageId(stage.id);
     try {
       const updated = await updateRecruitmentStage(stage.id, {
         badgeVariant: badgeVariant as RecruitmentStageConfig['badgeVariant'],
       });
-      setStages(updated);
+      setStages([...updated].sort((a, b) => a.stageOrder - b.stageOrder));
       setSuccessMsg(`Stage "${stage.name}" colour updated.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update stage.');
+    } finally {
+      setUpdatingStageId(null);
     }
   };
 
   const handleSaveStageName = async (stageId: string) => {
-    if (!editingStageName.trim()) return;
+    const trimmed = editingStageName.trim();
+    if (!trimmed) return;
     setError(null);
     setSuccessMsg(null);
+    setUpdatingStageId(stageId);
     try {
-      const updated = await updateRecruitmentStage(stageId, { name: editingStageName.trim() });
-      setStages(updated);
+      const updated = await updateRecruitmentStage(stageId, { name: trimmed });
+      setStages([...updated].sort((a, b) => a.stageOrder - b.stageOrder));
       setEditingStageId(null);
       setSuccessMsg('Pipeline stage name updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to rename stage.');
+    } finally {
+      setUpdatingStageId(null);
+    }
+  };
+
+  const handleMoveStage = async (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    const current = stages[index];
+    const adjacent = stages[targetIndex];
+    if (!current || !adjacent) return;
+
+    setError(null);
+    setSuccessMsg(null);
+    setUpdatingStageId(current.id);
+    try {
+      const nextCurrentOrder = adjacent.stageOrder;
+      const nextAdjacentOrder = current.stageOrder;
+      await Promise.all([
+        updateRecruitmentStage(current.id, { stageOrder: nextCurrentOrder }),
+        updateRecruitmentStage(adjacent.id, { stageOrder: nextAdjacentOrder }),
+      ]);
+      const refreshed = await fetchHiringStageConfigs({ force: true });
+      setStages([...refreshed].sort((a, b) => a.stageOrder - b.stageOrder));
+      setSuccessMsg(`Moved stage "${current.name}" ${direction < 0 ? 'up' : 'down'}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reorder pipeline stage.');
+    } finally {
+      setUpdatingStageId(null);
     }
   };
 
   const renderSaveFooter = () => (
     <Inline justify="end" gap="sm">
-      <Button variant="secondary" onClick={() => void loadData()} disabled={saving}>
+      <Button variant="secondary" onClick={handleReset} disabled={saving}>
         Reset
       </Button>
-      <Button variant="primary" onClick={() => void handleSave()} disabled={saving}>
+      <Button variant="primary" onClick={() => void handleSave()} disabled={saving || !isDirty}>
         {saving ? 'Saving…' : 'Save Settings'}
       </Button>
     </Inline>
@@ -265,35 +484,12 @@ export function HiringSettingsSection({
                 <SettingsRow
                   label="Requisition SLA (Days)"
                   info="Open requisitions exceeding this threshold are flagged At Risk in Hiring Overview."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={String(settings.requisitionSlaDays)}
-                      onChange={(e) =>
-                        updateField('requisitionSlaDays', Math.max(1, Number(e.target.value) || 30))
-                      }
-                    />
-                  }
+                  control={renderNumberControl('requisitionSlaDays')}
                 />
                 <SettingsRow
                   label="Duplicate Candidate Window (Days)"
                   info="Not applied yet: a candidate email is always unique per company, and re-applications follow the reapplication cooldown."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={730}
-                      value={String(settings.duplicateWindowDays)}
-                      onChange={(e) =>
-                        updateField(
-                          'duplicateWindowDays',
-                          Math.max(1, Number(e.target.value) || 90),
-                        )
-                      }
-                    />
-                  }
+                  control={renderNumberControl('duplicateWindowDays')}
                 />
                 <SettingsRow
                   label="Default Hiring Currency"
@@ -324,7 +520,11 @@ export function HiringSettingsSection({
                 />
                 <SettingsRow
                   label="Public Careers URL Slug"
-                  info="Unique company slug used in /careers/:companySlug."
+                  info={
+                    settings.companySlug?.trim() && normalizeSlugPreview(settings.companySlug)
+                      ? `Portal link: /careers/${normalizeSlugPreview(settings.companySlug)}`
+                      : 'Unique company slug used in /careers/:companySlug.'
+                  }
                   control={
                     <Input
                       value={settings.companySlug ?? ''}
@@ -341,18 +541,9 @@ export function HiringSettingsSection({
                       ? 'Daily cap was reached today; HR has been notified.'
                       : 'Maximum public applications accepted per day.'
                   }
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={5000}
-                      value={String(settings.publicDailyApplicationCap ?? 100)}
-                      onChange={(e) =>
-                        updateField('publicDailyApplicationCap', Number(e.target.value) || 100)
-                      }
-                      aria-label="Daily Public Application Cap"
-                    />
-                  }
+                  control={renderNumberControl('publicDailyApplicationCap', {
+                    ariaLabel: 'Daily Public Application Cap',
+                  })}
                 />
                 {renderSaveFooter()}
               </Stack>
@@ -372,20 +563,7 @@ export function HiringSettingsSection({
                   <SettingsRow
                     label="Stage Inactivity Threshold (Days)"
                     info="Active candidates stuck in a stage longer than this trigger the Inactive alert on Overview."
-                    control={
-                      <Input
-                        type="number"
-                        min={1}
-                        max={180}
-                        value={String(settings.stageInactivityDays)}
-                        onChange={(e) =>
-                          updateField(
-                            'stageInactivityDays',
-                            Math.max(1, Number(e.target.value) || 7),
-                          )
-                        }
-                      />
-                    }
+                    control={renderNumberControl('stageInactivityDays')}
                   />
                   <SettingsRow
                     label="Require Scorecard Before Moving Past Interview"
@@ -431,70 +609,105 @@ export function HiringSettingsSection({
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {stages.map((st) => (
-                      <TableRow key={st.id}>
-                        <TableCell>{st.stageOrder}</TableCell>
-                        <TableCell>
-                          {editingStageId === st.id ? (
+                    {stages.map((st, idx) => {
+                      const isRowBusy = updatingStageId === st.id;
+                      return (
+                        <TableRow key={st.id}>
+                          <TableCell>{st.stageOrder}</TableCell>
+                          <TableCell>
+                            {editingStageId === st.id ? (
+                              <Inline gap="xs" align="center">
+                                <Input
+                                  value={editingStageName}
+                                  onChange={(e) => setEditingStageName(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void handleSaveStageName(st.id);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingStageId(null);
+                                    }
+                                  }}
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  disabled={isRowBusy || !editingStageName.trim()}
+                                  onClick={() => void handleSaveStageName(st.id)}
+                                >
+                                  Save
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={isRowBusy}
+                                  onClick={() => setEditingStageId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </Inline>
+                            ) : (
+                              <span className="bezent-font-medium">{st.name}</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <code>{st.code}</code>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={st.isSystem ? 'neutral' : 'info'} size="sm">
+                              {st.stageType}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
                             <Inline gap="xs" align="center">
-                              <Input
-                                value={editingStageName}
-                                onChange={(e) => setEditingStageName(e.target.value)}
+                              <Badge variant={st.badgeVariant} size="sm">
+                                {st.name}
+                              </Badge>
+                              <Select
+                                aria-label={`Colour for ${st.name}`}
+                                value={st.badgeVariant}
+                                disabled={isRowBusy}
+                                onChange={(e) => void handleStageBadge(st, e.target.value)}
+                                options={STAGE_BADGE_OPTIONS}
                               />
+                            </Inline>
+                          </TableCell>
+                          <TableCell align="right">
+                            <Inline gap="xs" justify="end">
                               <Button
                                 size="sm"
-                                variant="primary"
-                                onClick={() => void handleSaveStageName(st.id)}
+                                variant="ghost"
+                                disabled={isRowBusy || idx === 0}
+                                aria-label={`Move ${st.name} up`}
+                                onClick={() => void handleMoveStage(idx, -1)}
                               >
-                                Save
+                                ↑
                               </Button>
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => setEditingStageId(null)}
+                                disabled={isRowBusy || idx === stages.length - 1}
+                                aria-label={`Move ${st.name} down`}
+                                onClick={() => void handleMoveStage(idx, 1)}
                               >
-                                Cancel
+                                ↓
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={isRowBusy}
+                                onClick={() => {
+                                  setEditingStageId(st.id);
+                                  setEditingStageName(st.name);
+                                }}
+                              >
+                                Rename
                               </Button>
                             </Inline>
-                          ) : (
-                            <span className="bezent-font-medium">{st.name}</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <code>{st.code}</code>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={st.isSystem ? 'neutral' : 'info'} size="sm">
-                            {st.stageType}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Inline gap="xs" align="center">
-                            <Badge variant={st.badgeVariant} size="sm">
-                              {st.name}
-                            </Badge>
-                            <Select
-                              aria-label={`Colour for ${st.name}`}
-                              value={st.badgeVariant}
-                              onChange={(e) => void handleStageBadge(st, e.target.value)}
-                              options={STAGE_BADGE_OPTIONS}
-                            />
-                          </Inline>
-                        </TableCell>
-                        <TableCell align="right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setEditingStageId(st.id);
-                              setEditingStageName(st.name);
-                            }}
-                          >
-                            Rename
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </CardBody>
@@ -559,20 +772,7 @@ export function HiringSettingsSection({
                 <SettingsRow
                   label="Feedback SLA (Hours)"
                   info="Completed interviews without feedback after these hours trigger the Feedback Overdue alert."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={240}
-                      value={String(settings.interviewFeedbackSlaHours)}
-                      onChange={(e) =>
-                        updateField(
-                          'interviewFeedbackSlaHours',
-                          Math.max(1, Number(e.target.value) || 24),
-                        )
-                      }
-                    />
-                  }
+                  control={renderNumberControl('interviewFeedbackSlaHours')}
                 />
                 <SettingsRow
                   label="Default Interview Duration (Minutes)"
@@ -639,38 +839,12 @@ export function HiringSettingsSection({
                 <SettingsRow
                   label="Default Assessment Expiry (Days)"
                   info="Number of days candidates have to complete an assigned assessment."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={90}
-                      value={String(settings.assessmentExpiryDays)}
-                      onChange={(e) =>
-                        updateField(
-                          'assessmentExpiryDays',
-                          Math.max(1, Number(e.target.value) || 7),
-                        )
-                      }
-                    />
-                  }
+                  control={renderNumberControl('assessmentExpiryDays')}
                 />
                 <SettingsRow
                   label="Minimum Passing Score (%)"
                   info="Default benchmark score percentage to recommend a pass decision."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={String(settings.assessmentPassScorePct)}
-                      onChange={(e) =>
-                        updateField(
-                          'assessmentPassScorePct',
-                          Math.min(100, Math.max(1, Number(e.target.value) || 70)),
-                        )
-                      }
-                    />
-                  }
+                  control={renderNumberControl('assessmentPassScorePct')}
                 />
                 <SettingsRow
                   label="Auto-Send Expiry Reminders"
@@ -710,17 +884,7 @@ export function HiringSettingsSection({
                 <SettingsRow
                   label="Default Offer Validity (Days)"
                   info="Default acceptance deadline window from the date an offer is sent."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={90}
-                      value={String(settings.offerValidityDays)}
-                      onChange={(e) =>
-                        updateField('offerValidityDays', Math.max(1, Number(e.target.value) || 7))
-                      }
-                    />
-                  }
+                  control={renderNumberControl('offerValidityDays')}
                 />
                 <SettingsRow
                   label="Require Multi-Step Offer Approval"
@@ -759,56 +923,17 @@ export function HiringSettingsSection({
                 <SettingsRow
                   label="Consent Retention Period (Months)"
                   info="Duration candidate data consent remains valid under DPDP compliance."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={60}
-                      value={String(settings.talentPoolConsentMonths)}
-                      onChange={(e) =>
-                        updateField(
-                          'talentPoolConsentMonths',
-                          Math.max(1, Number(e.target.value) || 12),
-                        )
-                      }
-                    />
-                  }
+                  control={renderNumberControl('talentPoolConsentMonths')}
                 />
                 <SettingsRow
                   label="Consent Renewal Reminder (Days)"
                   info="Trigger renewal outreach this many days before consent expires."
-                  control={
-                    <Input
-                      type="number"
-                      min={1}
-                      max={180}
-                      value={String(settings.consentRenewalReminderDays)}
-                      onChange={(e) =>
-                        updateField(
-                          'consentRenewalReminderDays',
-                          Math.max(1, Number(e.target.value) || 30),
-                        )
-                      }
-                    />
-                  }
+                  control={renderNumberControl('consentRenewalReminderDays')}
                 />
                 <SettingsRow
                   label="Re-Application Cooldown (Days)"
                   info="Minimum cooling-off period before a rejected candidate can re-apply to the same role."
-                  control={
-                    <Input
-                      type="number"
-                      min={0}
-                      max={365}
-                      value={String(settings.reapplicationCooldownDays)}
-                      onChange={(e) =>
-                        updateField(
-                          'reapplicationCooldownDays',
-                          Math.max(0, Number(e.target.value) || 0),
-                        )
-                      }
-                    />
-                  }
+                  control={renderNumberControl('reapplicationCooldownDays')}
                 />
                 <SettingsRow
                   label="Auto-Suggest Silver Medalists"
@@ -898,13 +1023,20 @@ export function HiringSettingsSection({
             <CardHeader>
               <Inline justify="between" align="center">
                 <CardTitle>ATS Pipeline, Malware Scanner &amp; Portal Health</CardTitle>
-                <Button variant="outline" size="sm" onClick={() => void loadData()}>
-                  Refresh Health
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadAtsHealth(true)}
+                  disabled={healthLoading}
+                >
+                  {healthLoading ? 'Refreshing…' : 'Refresh Health'}
                 </Button>
               </Inline>
             </CardHeader>
             <CardBody>
-              {!atsHealth ? (
+              {healthLoading && !atsHealth ? (
+                <LoadingState label="Loading ATS health…" />
+              ) : !atsHealth ? (
                 <Alert variant="info">
                   ATS health metrics are currently unavailable. Save settings or refresh to retry.
                 </Alert>

@@ -518,18 +518,45 @@ export class RecruitmentExtendedRepository {
       emps,
     ] = await Promise.all([
       dbOrTx
-        .select()
+        .select({
+          id: jobRequisitions.id,
+          requisitionNumber: jobRequisitions.requisitionNumber,
+          jobTitle: jobRequisitions.jobTitle,
+          departmentId: jobRequisitions.departmentId,
+          locationName: jobRequisitions.locationName,
+          recruiterId: jobRequisitions.recruiterId,
+          openings: jobRequisitions.openings,
+          filledCount: jobRequisitions.filledCount,
+          status: jobRequisitions.status,
+          priority: jobRequisitions.priority,
+          targetCloseDate: jobRequisitions.targetCloseDate,
+          createdAt: jobRequisitions.createdAt,
+        })
         .from(jobRequisitions)
         .where(
           and(eq(jobRequisitions.tenantId, tenantId), eq(jobRequisitions.companyId, companyId)),
         )
         .orderBy(desc(jobRequisitions.createdAt)),
       dbOrTx
-        .select()
+        .select({
+          id: candidates.id,
+          firstName: candidates.firstName,
+          lastName: candidates.lastName,
+          source: candidates.source,
+          status: candidates.status,
+          createdAt: candidates.createdAt,
+        })
         .from(candidates)
         .where(and(eq(candidates.tenantId, tenantId), eq(candidates.companyId, companyId))),
       dbOrTx
-        .select()
+        .select({
+          id: candidateApplications.id,
+          requisitionId: candidateApplications.requisitionId,
+          candidateId: candidateApplications.candidateId,
+          currentStageId: candidateApplications.currentStageId,
+          status: candidateApplications.status,
+          updatedAt: candidateApplications.updatedAt,
+        })
         .from(candidateApplications)
         .where(
           and(
@@ -545,7 +572,19 @@ export class RecruitmentExtendedRepository {
         )
         .orderBy(asc(recruitmentStages.stageOrder)),
       dbOrTx
-        .select()
+        .select({
+          id: recruitmentInterviews.id,
+          applicationId: recruitmentInterviews.applicationId,
+          candidateId: recruitmentInterviews.candidateId,
+          roundName: recruitmentInterviews.roundName,
+          scheduledDate: recruitmentInterviews.scheduledDate,
+          startTime: recruitmentInterviews.startTime,
+          endTime: recruitmentInterviews.endTime,
+          interviewType: recruitmentInterviews.interviewType,
+          status: recruitmentInterviews.status,
+          feedbackStatus: recruitmentInterviews.feedbackStatus,
+          updatedAt: recruitmentInterviews.updatedAt,
+        })
         .from(recruitmentInterviews)
         .where(
           and(
@@ -555,7 +594,10 @@ export class RecruitmentExtendedRepository {
         )
         .orderBy(desc(recruitmentInterviews.scheduledDate)),
       dbOrTx
-        .select()
+        .select({
+          id: recruitmentAssessments.id,
+          status: recruitmentAssessments.status,
+        })
         .from(recruitmentAssessments)
         .where(
           and(
@@ -564,13 +606,22 @@ export class RecruitmentExtendedRepository {
           ),
         ),
       dbOrTx
-        .select()
+        .select({
+          id: recruitmentOffers.id,
+          jobRequisitionId: recruitmentOffers.jobRequisitionId,
+          status: recruitmentOffers.status,
+          createdAt: recruitmentOffers.createdAt,
+        })
         .from(recruitmentOffers)
         .where(
           and(eq(recruitmentOffers.tenantId, tenantId), eq(recruitmentOffers.companyId, companyId)),
         ),
       dbOrTx
-        .select()
+        .select({
+          id: recruitmentOnboardings.id,
+          status: recruitmentOnboardings.status,
+          createdAt: recruitmentOnboardings.createdAt,
+        })
         .from(recruitmentOnboardings)
         .where(
           and(
@@ -579,7 +630,15 @@ export class RecruitmentExtendedRepository {
           ),
         ),
       dbOrTx
-        .select()
+        .select({
+          id: recruitmentActivities.id,
+          candidateId: recruitmentActivities.candidateId,
+          type: recruitmentActivities.type,
+          title: recruitmentActivities.title,
+          content: recruitmentActivities.content,
+          actorName: recruitmentActivities.actorName,
+          createdAt: recruitmentActivities.createdAt,
+        })
         .from(recruitmentActivities)
         .where(
           and(

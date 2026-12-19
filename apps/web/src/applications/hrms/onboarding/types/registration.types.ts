@@ -175,12 +175,14 @@ export interface Chapter07OnlineAccessState {
 
 export interface Chapter08WorkingHoursState {
   workSchedule: string;
+  shiftId?: string;
   workingCalendar: string;
   workingDays: string[];
   startTime: string;
   endTime: string;
   breakMinutes: number;
   lunchMinutes: number;
+  graceMinutes?: number;
   timeZone: string;
 }
 
@@ -633,6 +635,7 @@ export function buildCreateEmployeePayload(
     details.workSchedule = {
       workingCalendar: formData.workingHours.workingCalendar || null,
       workSchedule: formData.workingHours.workSchedule || null,
+      shiftId: formData.workingHours.shiftId || null,
       workingDays: formData.workingHours.workingDays,
       startTime: formData.workingHours.startTime,
       endTime: formData.workingHours.endTime,

@@ -160,7 +160,8 @@ export class EmployeeProfileService {
         ? {
             workingCalendar: work.workingCalendar,
             workSchedule: work.workSchedule,
-            workingDays: work.workingDays as Weekday[],
+            shiftId: work.shiftId ?? null,
+            workingDays: work.workingDays,
             startTime: work.startTime,
             endTime: work.endTime,
             breakMinutes: work.breakMinutes,

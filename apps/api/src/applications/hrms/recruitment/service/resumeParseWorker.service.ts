@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { inflateRawSync } from 'node:zlib';
 import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
@@ -28,7 +29,7 @@ export const MAX_PARSE_CONCURRENCY = 2;
 function resolveExtractWorkerPath(): string {
   const localUrl = new URL('./resumeExtract.worker.mjs', import.meta.url);
   if (existsSync(localUrl)) {
-    return localUrl.pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    return fileURLToPath(localUrl);
   }
   return path.resolve(
     process.cwd(),

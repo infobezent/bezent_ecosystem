@@ -10,6 +10,8 @@ import {
   employees,
   employeeSkills,
   employeeWorkSchedules,
+  hrmsShifts,
+  hrmsShiftAssignments,
   type EmployeeBankAccount,
   type EmployeeEmergencyContact,
   type EmployeeFamilyMember,
@@ -165,6 +167,54 @@ export class EmployeeProfileRepository {
       .insert(employeeWorkSchedules)
       .values({ ...owner, ...values, updatedAt: new Date() })
       .onDuplicateKeyUpdate({ set: { ...values, updatedAt: new Date() } });
+
+    if (values.shiftId) {
+      const [shiftRow] = await tx
+        .select({ id: hrmsShifts.id })
+        .from(hrmsShifts)
+        .where(
+          and(
+            eq(hrmsShifts.id, values.shiftId),
+            eq(hrmsShifts.tenantId, owner.tenantId),
+            eq(hrmsShifts.companyId, owner.companyId),
+          ),
+        )
+        .limit(1);
+
+      if (shiftRow) {
+        const [existingAssignment] = await tx
+          .select({ id: hrmsShiftAssignments.id, shiftId: hrmsShiftAssignments.shiftId })
+          .from(hrmsShiftAssignments)
+          .where(
+            and(
+              eq(hrmsShiftAssignments.tenantId, owner.tenantId),
+              eq(hrmsShiftAssignments.companyId, owner.companyId),
+              eq(hrmsShiftAssignments.employeeId, owner.employeeId),
+              eq(hrmsShiftAssignments.assignmentScope, 'employee'),
+              eq(hrmsShiftAssignments.isActive, true),
+            ),
+          )
+          .limit(1);
+
+        if (!existingAssignment) {
+          await tx.insert(hrmsShiftAssignments).values({
+            id: `sa_${randomUUID()}`,
+            tenantId: owner.tenantId,
+            companyId: owner.companyId,
+            shiftId: shiftRow.id,
+            assignmentScope: 'employee',
+            employeeId: owner.employeeId,
+            effectiveStartDate: new Date().toISOString().slice(0, 10),
+            isActive: true,
+          });
+        } else if (existingAssignment.shiftId !== shiftRow.id) {
+          await tx
+            .update(hrmsShiftAssignments)
+            .set({ shiftId: shiftRow.id, updatedAt: new Date() })
+            .where(eq(hrmsShiftAssignments.id, existingAssignment.id));
+        }
+      }
+    }
   }
 
   async replaceFamilyMembers(tx: DbExecutor, owner: Owner, items: FamilyMemberInput[]) {

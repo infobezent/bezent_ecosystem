@@ -227,14 +227,22 @@ export const TOOLBOX_FIELDS: ToolboxFieldItem[] = [
   },
 ];
 
+export const TOOLBOX_DRAG_MIME = 'application/x-bezent-toolbox-field';
+
 export interface BuilderFieldToolboxProps {
-  onAddField: (type: CustomFieldType, label: string) => void;
   activeSectionLabel?: string;
+  onDragStartField?: (field: { type: CustomFieldType; label: string }) => void;
+  onDragEndField?: () => void;
 }
 
-export function BuilderFieldToolbox({ onAddField, activeSectionLabel }: BuilderFieldToolboxProps) {
+export function BuilderFieldToolbox({
+  activeSectionLabel,
+  onDragStartField,
+  onDragEndField,
+}: BuilderFieldToolboxProps) {
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<ToolboxCategory>('all');
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
 
   const filteredFields = useMemo(() => {
     return TOOLBOX_FIELDS.filter((f) => {
@@ -259,24 +267,44 @@ export function BuilderFieldToolbox({ onAddField, activeSectionLabel }: BuilderF
     [filteredFields],
   );
 
-  const renderFieldButton = (field: ToolboxFieldItem) => (
-    <button
-      key={field.type + field.label}
-      type="button"
-      className="bezent-cif-toolbox__item"
-      onClick={() => onAddField(field.type, field.label)}
-      title={`${field.label}: ${field.hint}`}
-    >
-      <div className="bezent-cif-toolbox__item-left">
-        <span className="bezent-cif-toolbox__item-icon">
-          <BezentIcon name={field.icon} size={15} />
-        </span>
-        <div className="bezent-cif-toolbox__item-text">
-          <span className="bezent-cif-toolbox__item-label">{field.label}</span>
+  const renderFieldButton = (field: ToolboxFieldItem) => {
+    const itemKey = `${field.type}:${field.label}`;
+    const isDragging = draggingKey === itemKey;
+    return (
+      <div
+        key={itemKey}
+        role="button"
+        tabIndex={0}
+        draggable
+        aria-grabbed={isDragging}
+        className={`bezent-cif-toolbox__item ${isDragging ? 'bezent-cif-toolbox__item--dragging' : ''}`}
+        onDragStart={(e) => {
+          setDraggingKey(itemKey);
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData(
+            TOOLBOX_DRAG_MIME,
+            JSON.stringify({ type: field.type, label: field.label }),
+          );
+          e.dataTransfer.setData('text/plain', field.label);
+          onDragStartField?.({ type: field.type, label: field.label });
+        }}
+        onDragEnd={() => {
+          setDraggingKey(null);
+          onDragEndField?.();
+        }}
+        title={`Drag to add ${field.label}: ${field.hint}`}
+      >
+        <div className="bezent-cif-toolbox__item-left">
+          <span className="bezent-cif-toolbox__item-icon">
+            <BezentIcon name={field.icon} size={15} />
+          </span>
+          <div className="bezent-cif-toolbox__item-text">
+            <span className="bezent-cif-toolbox__item-label">{field.label}</span>
+          </div>
         </div>
       </div>
-    </button>
-  );
+    );
+  };
 
   return (
     <aside className="bezent-cif-toolbox" aria-label="Field Toolbox">
@@ -365,7 +393,7 @@ export function BuilderFieldToolbox({ onAddField, activeSectionLabel }: BuilderF
         )}
       </div>
 
-      <div className="bezent-cif-toolbox__footer">Click any tool to add</div>
+      <div className="bezent-cif-toolbox__footer">Drag any field into the form</div>
     </aside>
   );
 }

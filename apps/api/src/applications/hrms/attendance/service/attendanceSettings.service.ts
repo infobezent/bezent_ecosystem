@@ -43,6 +43,7 @@ import type {
   UpdateShiftInput,
 } from '../types/attendance.types.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
+import { normalizeWorkingDaysWithWeeklyOff } from '../../shifts/utils/weeklyOff.js';
 
 export class AttendanceSettingsService {
   constructor(
@@ -1450,7 +1451,19 @@ export class AttendanceSettingsService {
       throw new BadRequestError('Shift name, code, start time, and end time are required');
     }
 
-    const created = await this.repo.createCompanyShift(tenantId, companyId, input);
+    const normalized = normalizeWorkingDaysWithWeeklyOff(
+      input.workingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      input.weeklyOffConfig,
+    );
+    if (normalized.error) {
+      throw new BadRequestError(normalized.error);
+    }
+
+    const created = await this.repo.createCompanyShift(tenantId, companyId, {
+      ...input,
+      workingDays: normalized.workingDays,
+      weeklyOffConfig: normalized.weeklyOffConfig,
+    });
 
     await this.repo.recordAuditLog(tenantId, companyId, {
       category: 'general',
@@ -1479,11 +1492,26 @@ export class AttendanceSettingsService {
       throw new NotFoundError(`Shift template '${shiftId}' was not found`);
     }
 
-    const updated = await this.repo.updateCompanyShift(tenantId, companyId, shiftId, input);
+    let nextInput: UpdateShiftInput = input;
+    if (input.workingDays !== undefined || input.weeklyOffConfig !== undefined) {
+      const normalized = normalizeWorkingDaysWithWeeklyOff(
+        input.workingDays ?? prevShift.workingDays,
+        input.weeklyOffConfig ?? (input.workingDays ? undefined : prevShift.weeklyOffConfig),
+      );
+      if (normalized.error) {
+        throw new BadRequestError(normalized.error);
+      }
+      nextInput = {
+        ...input,
+        workingDays: normalized.workingDays,
+        weeklyOffConfig: normalized.weeklyOffConfig,
+      };
+    }
+
+    const updated = await this.repo.updateCompanyShift(tenantId, companyId, shiftId, nextInput);
     if (!updated) {
       throw new NotFoundError(`Shift template '${shiftId}' was not found`);
     }
-    attendanceMonthlySummaryService.invalidateCompanyCache(tenantId, companyId);
 
     await this.repo.recordAuditLog(tenantId, companyId, {
       category: 'general',

@@ -108,7 +108,8 @@ export interface SkillInput {
 export interface WorkScheduleInput {
   workingCalendar: string | null;
   workSchedule: string | null;
-  workingDays: Weekday[];
+  shiftId?: string | null;
+  workingDays: string[];
   startTime: string;
   endTime: string;
   breakMinutes: number;

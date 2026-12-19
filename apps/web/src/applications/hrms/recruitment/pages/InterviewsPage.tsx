@@ -35,6 +35,10 @@ import {
   fetchApplications,
   fetchCandidates,
   fetchJobRequisitions,
+  peekInterviews,
+  peekApplications,
+  peekCandidates,
+  peekJobRequisitions,
   scheduleInterview,
   rescheduleInterview,
   cancelInterview,
@@ -43,7 +47,58 @@ import {
   adaptCandidateToFrontend,
   adaptRequisitionToJobOpening,
   adaptFrontendToScheduleInterviewDto,
+  type BackendApplication,
+  type BackendCandidate,
+  type BackendInterview,
+  type BackendJobRequisition,
 } from '../api';
+
+function buildInterviewsState(
+  interviewItems: BackendInterview[],
+  appItems: BackendApplication[],
+  candItems: BackendCandidate[],
+  reqItems: BackendJobRequisition[],
+): {
+  interviews: InterviewSchedule[];
+  candidates: Candidate[];
+  jobs: JobOpening[];
+} {
+  const candMap: Record<string, BackendCandidate> = {};
+  for (const c of candItems) {
+    candMap[c.id] = c;
+  }
+
+  const reqMap: Record<string, BackendJobRequisition> = {};
+  for (const r of reqItems) {
+    reqMap[r.id] = r;
+  }
+
+  const appMap: Record<string, BackendApplication> = {};
+  for (const a of appItems) {
+    appMap[a.id] = a;
+  }
+
+  const adaptedInterviews = interviewItems.map((item) => {
+    const app = item.application || appMap[item.applicationId];
+    const cand = app?.candidate || (app ? candMap[app.candidateId] : undefined);
+    const req = app?.requisition || (app ? reqMap[app.requisitionId] : undefined);
+
+    return adaptInterviewToSchedule(item, {
+      candidateName: cand ? `${cand.firstName} ${cand.lastName}`.trim() : undefined,
+      candidateNumber: cand?.candidateNumber,
+      candidateEmail: cand?.email,
+      jobTitle: req?.jobTitle,
+      jobCode: req?.requisitionCode || req?.requisitionNumber,
+      jobId: req?.id,
+    });
+  });
+
+  return {
+    interviews: adaptedInterviews,
+    candidates: candItems.map((c) => adaptCandidateToFrontend(c, appMap[c.id])),
+    jobs: reqItems.map((r) => adaptRequisitionToJobOpening(r)),
+  };
+}
 
 export interface InterviewsPageProps {
   initialInterviews?: InterviewSchedule[];
@@ -59,11 +114,44 @@ export function InterviewsPage({
   const toast = useToast();
   const today = '2026-10-30';
 
+  const cachedIvs = useMemo(
+    () => (initialInterviews ? null : peekInterviews({ limit: 500 })),
+    [initialInterviews],
+  );
+  const cachedApps = useMemo(
+    () => (initialInterviews ? null : peekApplications({ limit: 1000 })),
+    [initialInterviews],
+  );
+  const cachedCands = useMemo(
+    () => (initialInterviews ? null : peekCandidates({ limit: 1000 })),
+    [initialInterviews],
+  );
+  const cachedReqs = useMemo(
+    () => (initialInterviews ? null : peekJobRequisitions({ limit: 100 })),
+    [initialInterviews],
+  );
+  const cachedState = useMemo(
+    () =>
+      cachedIvs
+        ? buildInterviewsState(
+            cachedIvs.items,
+            cachedApps?.items ?? [],
+            cachedCands?.items ?? [],
+            cachedReqs?.items ?? [],
+          )
+        : null,
+    [cachedIvs, cachedApps, cachedCands, cachedReqs],
+  );
+
   // State
-  const [interviews, setInterviews] = useState<InterviewSchedule[]>(initialInterviews ?? []);
-  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates ?? []);
-  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!initialInterviews);
+  const [interviews, setInterviews] = useState<InterviewSchedule[]>(
+    initialInterviews ?? cachedState?.interviews ?? [],
+  );
+  const [candidates, setCandidates] = useState<Candidate[]>(
+    initialCandidates ?? cachedState?.candidates ?? [],
+  );
+  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? cachedState?.jobs ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialInterviews && !cachedIvs);
   const [error, setError] = useState<string | null>(null);
 
   const [tabFilter, setTabFilter] = useState<
@@ -91,7 +179,10 @@ export function InterviewsPage({
   });
 
   const loadInterviewsData = useCallback(async () => {
-    setIsLoading(true);
+    const hasCached = Boolean(peekInterviews({ limit: 500 }));
+    if (!hasCached) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [interviewsRes, appsRes, candsRes, reqsRes] = await Promise.all([
@@ -101,47 +192,15 @@ export function InterviewsPage({
         fetchJobRequisitions({ limit: 100 }).catch(() => ({ items: [] })),
       ]);
 
-      const candItems = candsRes?.items ?? [];
-      const candMap: Record<string, (typeof candItems)[0]> = {};
-      for (const c of candItems) {
-        candMap[c.id] = c;
-      }
-
-      const reqItems = reqsRes?.items ?? [];
-      const reqMap: Record<string, (typeof reqItems)[0]> = {};
-      for (const r of reqItems) {
-        reqMap[r.id] = r;
-      }
-
-      const appItems = appsRes?.items ?? [];
-      const appMap: Record<string, (typeof appItems)[0]> = {};
-      for (const a of appItems) {
-        appMap[a.id] = a;
-      }
-
-      const interviewItems = interviewsRes?.items ?? [];
-      const adaptedInterviews = interviewItems.map((item) => {
-        const app = item.application || appMap[item.applicationId];
-        const cand = app?.candidate || (app ? candMap[app.candidateId] : undefined);
-        const req = app?.requisition || (app ? reqMap[app.requisitionId] : undefined);
-
-        return adaptInterviewToSchedule(item, {
-          candidateName: cand ? `${cand.firstName} ${cand.lastName}`.trim() : undefined,
-          candidateNumber: cand?.candidateNumber,
-          candidateEmail: cand?.email,
-          jobTitle: req?.jobTitle,
-          jobCode: req?.requisitionCode || req?.requisitionNumber,
-          jobId: req?.id,
-        });
-      });
-
-      const adaptedCandidates = candItems.map((c) => adaptCandidateToFrontend(c, appMap[c.id]));
-
-      const adaptedJobs = reqItems.map((r) => adaptRequisitionToJobOpening(r));
-
-      setInterviews(adaptedInterviews);
-      setCandidates(adaptedCandidates);
-      setJobs(adaptedJobs);
+      const next = buildInterviewsState(
+        interviewsRes?.items ?? [],
+        appsRes?.items ?? [],
+        candsRes?.items ?? [],
+        reqsRes?.items ?? [],
+      );
+      setInterviews(next.interviews);
+      setCandidates(next.candidates);
+      setJobs(next.jobs);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load interviews';
       setError(msg);

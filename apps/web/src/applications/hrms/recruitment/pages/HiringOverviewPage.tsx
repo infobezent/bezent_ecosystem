@@ -23,9 +23,9 @@ import { AttendanceGenericKpiCard } from '../../attendance/components/Attendance
 import { WorkforceInfoPopover } from '../../overview/components/WorkforceInfoPopover';
 import {
   fetchHiringOverview,
-  fetchJobRequisitions,
   fetchInterviews,
-  adaptRequisitionToJobOpening,
+  peekHiringOverview,
+  peekInterviews,
   adaptInterviewToSchedule,
   type HiringOverviewData,
 } from '../api';
@@ -62,14 +62,37 @@ export function HiringOverviewPage({
   initialInterviews,
 }: HiringOverviewPageProps = {}) {
   const navigate = useNavigate();
-  const [overview, setOverview] = useState<HiringOverviewData | null>(initialOverview ?? null);
-  const [jobs, setJobs] = useState<JobOpening[]>(initialJobs ?? []);
-  const [interviews, setInterviews] = useState<InterviewSchedule[]>(initialInterviews ?? []);
+  const today = new Date().toISOString().slice(0, 10);
+  const initialRange = useMemo(() => getDateRange('this_month', '', ''), []);
+  const cachedInitialOverview = useMemo(
+    () =>
+      initialOverview || initialJobs
+        ? null
+        : peekHiringOverview({ from: initialRange.from, to: initialRange.to }),
+    [initialOverview, initialJobs, initialRange.from, initialRange.to],
+  );
+  const cachedInitialInterviews = useMemo(
+    () =>
+      initialOverview || initialJobs ? null : peekInterviews({ scheduledDate: today, limit: 25 }),
+    [initialOverview, initialJobs, today],
+  );
+
+  const [overview, setOverview] = useState<HiringOverviewData | null>(
+    initialOverview ?? cachedInitialOverview ?? null,
+  );
+  const [jobs] = useState<JobOpening[]>(initialJobs ?? []);
+  const [interviews, setInterviews] = useState<InterviewSchedule[]>(
+    initialInterviews ??
+      cachedInitialInterviews?.items.map((i) => adaptInterviewToSchedule(i)) ??
+      [],
+  );
   const [departmentId, setDepartmentId] = useState('');
   const [datePreset, setDatePreset] = useState<DatePreset>('this_month');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [loading, setLoading] = useState(!initialOverview && !initialJobs);
+  const [loading, setLoading] = useState(
+    !initialOverview && !initialJobs && !cachedInitialOverview,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const range = useMemo(
@@ -78,27 +101,30 @@ export function HiringOverviewPage({
   );
 
   const loadOverview = useCallback(async () => {
-    setLoading(true);
+    const ovParams = {
+      departmentId: departmentId || undefined,
+      from: range.from,
+      to: range.to,
+    };
+    const ivParams = { scheduledDate: today, limit: 25 };
+    const hasCached = Boolean(peekHiringOverview(ovParams));
+    if (!hasCached) {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const [ov, reqs, ivs] = await Promise.all([
-        fetchHiringOverview({
-          departmentId: departmentId || undefined,
-          from: range.from,
-          to: range.to,
-        }),
-        fetchJobRequisitions({ limit: 50 }),
-        fetchInterviews({ limit: 50 }),
+      const [ov, ivs] = await Promise.all([
+        fetchHiringOverview(ovParams),
+        fetchInterviews(ivParams),
       ]);
       setOverview(ov);
-      setJobs(reqs.items.map((r) => adaptRequisitionToJobOpening(r)));
       setInterviews(ivs.items.map((i) => adaptInterviewToSchedule(i)));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load hiring overview');
     } finally {
       setLoading(false);
     }
-  }, [departmentId, range.from, range.to]);
+  }, [departmentId, range.from, range.to, today]);
 
   useEffect(() => {
     if (!initialOverview && !initialJobs) {
@@ -106,7 +132,6 @@ export function HiringOverviewPage({
     }
   }, [initialOverview, initialJobs, loadOverview]);
 
-  const today = new Date().toISOString().slice(0, 10);
   const openJobsCount =
     overview?.kpis.openRequisitions ?? jobs.filter((j) => j.status === 'open').length;
   const totalVacancies =
