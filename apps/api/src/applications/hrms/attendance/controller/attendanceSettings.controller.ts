@@ -88,6 +88,8 @@ export class AttendanceSettingsController {
         companyId,
         employeeId,
         departmentId,
+        undefined,
+        { inheritedOnly: req.query.inherited === 'true' },
       );
       res.json({ data });
     } catch (err) {

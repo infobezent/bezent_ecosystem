@@ -53,6 +53,58 @@ import type {
 import { SettingsRow } from '../components/SettingsRow';
 import { useToast } from '../../../../../platform/toast';
 
+/**
+ * Settings sections a department or employee override can set or inherit,
+ * and the policy fields each one holds (audit ATT-09).
+ */
+type OverrideSection =
+  | 'workingHours'
+  | 'lateArrival'
+  | 'earlyExit'
+  | 'classification'
+  | 'latePenalty'
+  | 'regularization'
+  | 'onDuty';
+
+const OVERRIDE_SECTION_FIELDS: Record<OverrideSection, string[]> = {
+  workingHours: [
+    'fullDayThresholdHours',
+    'halfDayThresholdHours',
+    'breakDeductionMethod',
+    'classificationRules.workingHoursConfig',
+    'classificationRules.autoBreakConfig',
+  ],
+  lateArrival: [
+    'enableLateTracking',
+    'gracePeriodMinutes',
+    'classificationRules.lateArrivalConfig',
+  ],
+  earlyExit: ['enableEarlyExitTracking', 'classificationRules.earlyExitConfig'],
+  classification: ['missingPunchPolicy', 'classificationRules'],
+  latePenalty: ['penaltyRules'],
+  regularization: ['allowRegularization', 'regularizationCutoffDays', 'requiresApproval'],
+  onDuty: ['odRules'],
+};
+
+const ALL_OVERRIDE_SECTIONS = Object.keys(OVERRIDE_SECTION_FIELDS) as OverrideSection[];
+
+/** The sections an override sets; no list (older overrides) means all of them. */
+const sectionsFromFields = (fields: string[] | null | undefined): Set<OverrideSection> =>
+  new Set(
+    fields == null
+      ? ALL_OVERRIDE_SECTIONS
+      : ALL_OVERRIDE_SECTIONS.filter((section) =>
+          OVERRIDE_SECTION_FIELDS[section].some((field) => fields.includes(field)),
+        ),
+  );
+
+const LEVEL_LABEL: Record<string, string> = {
+  employee: 'Employee',
+  department: 'Department',
+  company: 'Company',
+  default: 'System Default',
+};
+
 export interface PoliciesTabProps {
   onNavigateTab?: (tab: 'shifts') => void;
 }
@@ -223,6 +275,17 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
   const [publishEffectiveDate, setPublishEffectiveDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
+  // Override sections set at this scope, and what the scope inherits (audit ATT-09)
+  const [overriddenSections, setOverriddenSections] = useState<Set<OverrideSection>>(
+    () => new Set(ALL_OVERRIDE_SECTIONS),
+  );
+  const [inheritedResolution, setInheritedResolution] = useState<EffectivePolicyResolution | null>(
+    null,
+  );
+  const isOverrideScope = selectedScope !== 'company';
+  const inheritsSection = (section: OverrideSection) =>
+    isOverrideScope && !overriddenSections.has(section);
+
   // What publishing from the chosen date changes (audit ATT-11/21)
   const [publishImpact, setPublishImpact] = useState<AttendancePolicyImpact | null>(null);
   const [recalcOffer, setRecalcOffer] = useState<AttendancePolicyImpact | null>(null);
@@ -294,6 +357,126 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
   };
 
   // Load Policies and scope entities
+  // Fills the form from a policy; with `only`, just those sections (audit ATT-09).
+  const applyPolicyValues = useCallback(
+    (pol: AttendancePolicy, only?: ReadonlySet<OverrideSection>) => {
+      const want = (section: OverrideSection) => !only || only.has(section);
+      const rules = pol.classificationRules;
+
+      if (want('workingHours')) {
+        setFullDayHours(String(pol.fullDayThresholdHours ?? '8.00'));
+        setHalfDayHours(String(pol.halfDayThresholdHours ?? '4.00'));
+        setBreakDeductionMethod(pol.breakDeductionMethod || 'scheduled');
+        if (rules?.workingHoursConfig) {
+          const wh = rules.workingHoursConfig;
+          setWorkingHoursMode(wh.workingHoursMode || 'fixed_policy');
+          setNetOrGross(wh.netOrGross || 'net');
+          setShiftAssignmentMode(wh.shiftAssignmentMode || 'roster_assigned');
+          setShiftMatchingWindowMinutes(wh.shiftMatchingWindowMinutes ?? 60);
+          setFallbackShiftName(wh.fallbackShiftName || 'Standard General Shift');
+          setAllowOvernightSpanning(wh.allowOvernightSpanning ?? true);
+        }
+        if (rules?.autoBreakConfig) {
+          const ab = rules.autoBreakConfig;
+          setEnableAutoDeduction(ab.enableAutoDeduction ?? false);
+          setMinWorkHoursForAutoDeduction(ab.minWorkHoursForAutoDeduction ?? 5);
+          setAutoDeductionMinutes(ab.autoDeductionMinutes ?? 60);
+          setEnableAutoEndBreak(ab.enableAutoEndBreak ?? false);
+          setMaxBreakDurationMinutes(ab.maxBreakDurationMinutes ?? 60);
+          setAutoEndBreakOnCheckOut(ab.autoEndBreakOnCheckOut ?? true);
+          setEnableScheduledWindows(ab.enableScheduledWindows ?? false);
+          if (ab.scheduledWindows && ab.scheduledWindows.length > 0) {
+            setScheduledWindows(ab.scheduledWindows);
+          }
+        }
+      }
+
+      if (want('lateArrival')) {
+        setEnableLateTracking(pol.enableLateTracking ?? true);
+        setGracePeriodMinutes(pol.gracePeriodMinutes ?? 15);
+        if (rules?.lateArrivalConfig) {
+          setLateCountingMode(rules.lateArrivalConfig.countingMode || 'after_grace');
+          setExtendedLateThresholdMinutes(
+            rules.lateArrivalConfig.extendedLateThresholdMinutes ?? 60,
+          );
+          setExtendedLateAction(rules.lateArrivalConfig.extendedLateAction || 'flag_review');
+        }
+      }
+
+      if (want('earlyExit')) {
+        setEnableEarlyExitTracking(pol.enableEarlyExitTracking ?? true);
+        if (rules?.earlyExitConfig) {
+          setEarlyExitGraceMinutes(rules.earlyExitConfig.graceMinutes ?? 10);
+          setExtendedEarlyExitThresholdMinutes(
+            rules.earlyExitConfig.extendedEarlyExitThresholdMinutes ?? 60,
+          );
+          setExtendedEarlyExitAction(
+            rules.earlyExitConfig.extendedEarlyExitAction || 'flag_review',
+          );
+        }
+      }
+
+      if (want('classification')) {
+        setMissingPunchPolicy(pol.missingPunchPolicy || 'flag_exception');
+        if (rules) {
+          setThresholdMode(rules.thresholdMode || 'fixed_hours');
+          setFullDayPercentage(rules.fullDayPercentage ?? 100);
+          setHalfDayPercentage(rules.halfDayPercentage ?? 50);
+          // Policies saved before the value was aligned with the API store
+          // 'mark_absent'; it means the same as 'absent'.
+          const storedAction = rules.insufficientHoursAction;
+          setBelowMinimumAction(
+            !storedAction || storedAction === 'mark_absent' ? 'absent' : storedAction,
+          );
+        }
+      }
+
+      if (want('regularization')) {
+        setAllowRegularization(pol.allowRegularization ?? true);
+        setRegularizationCutoffDays(pol.regularizationCutoffDays ?? 7);
+        setRequiresApproval(pol.requiresApproval ?? true);
+      }
+
+      if (want('latePenalty') && pol.penaltyRules) {
+        setPenaltyEnabled(pol.penaltyRules.enabled ?? true);
+        setLateMarksThreshold(pol.penaltyRules.lateMarksThreshold ?? 3);
+        setPenaltyUnit(pol.penaltyRules.penaltyUnit || 'half_day');
+        const rawPeriod = pol.penaltyRules.period as string | undefined;
+        setPenaltyPeriod(
+          !rawPeriod || rawPeriod === 'monthly'
+            ? 'calendar_month'
+            : (rawPeriod as PenaltyRulesConfig['period']),
+        );
+        setPenaltyIsRepeating(pol.penaltyRules.isRepeating ?? true);
+        setMaxPenaltyUnits(
+          pol.penaltyRules.maxPenaltyUnits != null
+            ? String(pol.penaltyRules.maxPenaltyUnits)
+            : '2.0',
+        );
+      }
+
+      if (want('onDuty') && pol.odRules) {
+        setOdEnabled(pol.odRules.enabled ?? true);
+        if (Array.isArray(pol.odRules.odTypes) && pol.odRules.odTypes.length > 0) {
+          setOdTypes(pol.odRules.odTypes);
+        }
+        setOdAllowFullDay(pol.odRules.allowFullDay ?? true);
+        setOdAllowHalfDay(pol.odRules.allowHalfDay ?? true);
+        setOdAllowHourly(pol.odRules.allowHourly ?? false);
+        setOdAllowMultiDay(pol.odRules.allowMultiDay ?? true);
+        setOdCreditTreatment(pol.odRules.creditTreatment || 'count_as_present');
+        setOdPunchRule(pol.odRules.punchRule || 'exempt');
+        setOdExemptGeofence(pol.odRules.exemptFromGeofence ?? true);
+        setOdAdvanceDays(pol.odRules.advanceSubmissionDays ?? 2);
+        setOdBackdatedDays(pol.odRules.backdatedAllowedDays ?? 3);
+        setOdRequiresApproval(pol.odRules.requiresApproval ?? true);
+        setOdRequiresReason(pol.odRules.requiresReason ?? true);
+        setOdRequiresEvidence(pol.odRules.requiresEvidence ?? false);
+      }
+    },
+    [],
+  );
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -371,120 +554,24 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         setEffectiveFrom(pol.effectiveFrom || new Date().toISOString().slice(0, 10));
       }
 
-      setFullDayHours(String(pol.fullDayThresholdHours ?? '8.00'));
-      setHalfDayHours(String(pol.halfDayThresholdHours ?? '4.00'));
-      setBreakDeductionMethod(pol.breakDeductionMethod || 'scheduled');
-
-      setEnableLateTracking(pol.enableLateTracking ?? true);
-      setGracePeriodMinutes(pol.gracePeriodMinutes ?? 15);
-      setEnableEarlyExitTracking(pol.enableEarlyExitTracking ?? true);
-
-      setMissingPunchPolicy(pol.missingPunchPolicy || 'flag_exception');
-      setAllowRegularization(pol.allowRegularization ?? true);
-      setRegularizationCutoffDays(pol.regularizationCutoffDays ?? 7);
-      setRequiresApproval(pol.requiresApproval ?? true);
-
-      if (pol.classificationRules?.workingHoursConfig) {
-        setWorkingHoursMode(
-          pol.classificationRules.workingHoursConfig.workingHoursMode || 'fixed_policy',
-        );
-        setNetOrGross(pol.classificationRules.workingHoursConfig.netOrGross || 'net');
-        setShiftAssignmentMode(
-          pol.classificationRules.workingHoursConfig.shiftAssignmentMode || 'roster_assigned',
-        );
-        setShiftMatchingWindowMinutes(
-          pol.classificationRules.workingHoursConfig.shiftMatchingWindowMinutes ?? 60,
-        );
-        setFallbackShiftName(
-          pol.classificationRules.workingHoursConfig.fallbackShiftName || 'Standard General Shift',
-        );
-        setAllowOvernightSpanning(
-          pol.classificationRules.workingHoursConfig.allowOvernightSpanning ?? true,
-        );
-      }
-
-      if (pol.classificationRules?.lateArrivalConfig) {
-        setLateCountingMode(
-          pol.classificationRules.lateArrivalConfig.countingMode || 'after_grace',
-        );
-        setExtendedLateThresholdMinutes(
-          pol.classificationRules.lateArrivalConfig.extendedLateThresholdMinutes ?? 60,
-        );
-        setExtendedLateAction(
-          pol.classificationRules.lateArrivalConfig.extendedLateAction || 'flag_review',
-        );
-      }
-
-      if (pol.classificationRules?.earlyExitConfig) {
-        setEarlyExitGraceMinutes(pol.classificationRules.earlyExitConfig.graceMinutes ?? 10);
-        setExtendedEarlyExitThresholdMinutes(
-          pol.classificationRules.earlyExitConfig.extendedEarlyExitThresholdMinutes ?? 60,
-        );
-        setExtendedEarlyExitAction(
-          pol.classificationRules.earlyExitConfig.extendedEarlyExitAction || 'flag_review',
-        );
-      }
-
-      if (pol.classificationRules) {
-        setThresholdMode(pol.classificationRules.thresholdMode || 'fixed_hours');
-        setFullDayPercentage(pol.classificationRules.fullDayPercentage ?? 100);
-        setHalfDayPercentage(pol.classificationRules.halfDayPercentage ?? 50);
-        // Policies saved before the value was aligned with the API store
-        // 'mark_absent'; it means the same as 'absent'.
-        const storedAction = pol.classificationRules.insufficientHoursAction;
-        setBelowMinimumAction(
-          !storedAction || storedAction === 'mark_absent' ? 'absent' : storedAction,
-        );
-        if (pol.classificationRules.autoBreakConfig) {
-          const ab = pol.classificationRules.autoBreakConfig;
-          setEnableAutoDeduction(ab.enableAutoDeduction ?? false);
-          setMinWorkHoursForAutoDeduction(ab.minWorkHoursForAutoDeduction ?? 5);
-          setAutoDeductionMinutes(ab.autoDeductionMinutes ?? 60);
-          setEnableAutoEndBreak(ab.enableAutoEndBreak ?? false);
-          setMaxBreakDurationMinutes(ab.maxBreakDurationMinutes ?? 60);
-          setAutoEndBreakOnCheckOut(ab.autoEndBreakOnCheckOut ?? true);
-          setEnableScheduledWindows(ab.enableScheduledWindows ?? false);
-          if (ab.scheduledWindows && ab.scheduledWindows.length > 0) {
-            setScheduledWindows(ab.scheduledWindows);
-          }
-        }
-      }
-
-      if (pol.penaltyRules) {
-        setPenaltyEnabled(pol.penaltyRules.enabled ?? true);
-        setLateMarksThreshold(pol.penaltyRules.lateMarksThreshold ?? 3);
-        setPenaltyUnit(pol.penaltyRules.penaltyUnit || 'half_day');
-        const rawPeriod = pol.penaltyRules.period as string | undefined;
-        setPenaltyPeriod(
-          !rawPeriod || rawPeriod === 'monthly'
-            ? 'calendar_month'
-            : (rawPeriod as PenaltyRulesConfig['period']),
-        );
-        setPenaltyIsRepeating(pol.penaltyRules.isRepeating ?? true);
-        setMaxPenaltyUnits(
-          pol.penaltyRules.maxPenaltyUnits != null
-            ? String(pol.penaltyRules.maxPenaltyUnits)
-            : '2.0',
-        );
-      }
-
-      if (pol.odRules) {
-        setOdEnabled(pol.odRules.enabled ?? true);
-        if (Array.isArray(pol.odRules.odTypes) && pol.odRules.odTypes.length > 0) {
-          setOdTypes(pol.odRules.odTypes);
-        }
-        setOdAllowFullDay(pol.odRules.allowFullDay ?? true);
-        setOdAllowHalfDay(pol.odRules.allowHalfDay ?? true);
-        setOdAllowHourly(pol.odRules.allowHourly ?? false);
-        setOdAllowMultiDay(pol.odRules.allowMultiDay ?? true);
-        setOdCreditTreatment(pol.odRules.creditTreatment || 'count_as_present');
-        setOdPunchRule(pol.odRules.punchRule || 'exempt');
-        setOdExemptGeofence(pol.odRules.exemptFromGeofence ?? true);
-        setOdAdvanceDays(pol.odRules.advanceSubmissionDays ?? 2);
-        setOdBackdatedDays(pol.odRules.backdatedAllowedDays ?? 3);
-        setOdRequiresApproval(pol.odRules.requiresApproval ?? true);
-        setOdRequiresReason(pol.odRules.requiresReason ?? true);
-        setOdRequiresEvidence(pol.odRules.requiresEvidence ?? false);
+      if (selectedScope === 'company') {
+        setInheritedResolution(null);
+        setOverriddenSections(new Set(ALL_OVERRIDE_SECTIONS));
+        applyPolicyValues(pol);
+      } else {
+        // An override shows what it inherits in the sections it does not set.
+        const inherited = await fetchEffectiveAttendancePolicy({
+          employeeId: empId,
+          departmentId: deptId,
+          inherited: true,
+        });
+        const sections = exactScopePolicy
+          ? sectionsFromFields(exactScopePolicy.overriddenFields)
+          : new Set<OverrideSection>();
+        setInheritedResolution(inherited);
+        setOverriddenSections(sections);
+        applyPolicyValues(inherited.policy);
+        if (exactScopePolicy) applyPolicyValues(exactScopePolicy, sections);
       }
 
       setIsDirty(false);
@@ -493,7 +580,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
     } finally {
       setLoading(false);
     }
-  }, [selectedScope, selectedScopeId]);
+  }, [selectedScope, selectedScopeId, applyPolicyValues]);
 
   useEffect(() => {
     loadData();
@@ -619,8 +706,18 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
       penaltyRules,
       odRules,
       captureMethods: ['web', 'mobile', 'biometric'],
+      // An override sends the fields of the sections it sets; the rest are
+      // inherited (audit ATT-09).
+      ...(selectedScope === 'company'
+        ? {}
+        : {
+            overriddenFields: ALL_OVERRIDE_SECTIONS.filter((section) =>
+              overriddenSections.has(section),
+            ).flatMap((section) => OVERRIDE_SECTION_FIELDS[section]),
+          }),
     };
   }, [
+    overriddenSections,
     policyName,
     selectedScope,
     selectedScopeId,
@@ -830,6 +927,46 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
     );
   };
 
+  const handleOverrideToggle = (section: OverrideSection, override: boolean) => {
+    const next = new Set(overriddenSections);
+    if (override) {
+      next.add(section);
+    } else {
+      next.delete(section);
+      // Show the inherited values again for this section.
+      if (inheritedResolution) applyPolicyValues(inheritedResolution.policy, new Set([section]));
+    }
+    setOverriddenSections(next);
+    handleFieldChange();
+  };
+
+  // Company scope: where each value comes from. Override scope: whether this
+  // section is set here or inherited, with a switch (audit ATT-09).
+  const renderSectionSource = (section: OverrideSection, fieldKey: string) => {
+    if (!isOverrideScope) return renderProvenanceBadge(fieldKey);
+    const overridden = overriddenSections.has(section);
+    const from = LEVEL_LABEL[inheritedResolution?.provenance?.[fieldKey] ?? 'company'];
+    return (
+      <Inline gap="sm" align="center">
+        <Badge
+          variant={overridden ? (selectedScope === 'employee' ? 'warning' : 'info') : 'neutral'}
+          size="sm"
+        >
+          {overridden
+            ? `Set for this ${selectedScope === 'employee' ? 'employee' : 'department'}`
+            : `Inherited from ${from}`}
+        </Badge>
+        <Switch
+          id={`policy-override-${section}`}
+          size="compact"
+          label="Override"
+          checked={overridden}
+          onChange={(e) => handleOverrideToggle(section, e.target.checked)}
+        />
+      </Inline>
+    );
+  };
+
   if (loading) {
     return <LoadingState label="Loading Attendance Policies V1.0..." />;
   }
@@ -975,7 +1112,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Inline justify="between" align="center">
             <Inline gap="sm" align="center">
               <CardTitle>1. Working Hours Policy</CardTitle>
-              {renderProvenanceBadge('fullDayThresholdHours')}
+              {renderSectionSource('workingHours', 'fullDayThresholdHours')}
               <Badge variant={workingHoursMode === 'shift_based' ? 'info' : 'neutral'} size="sm">
                 {workingHoursMode === 'shift_based' ? 'Shift-Based' : 'Fixed Hours'}
               </Badge>
@@ -987,377 +1124,382 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.workingHours && (
-          <Stack gap="xs">
-            <SettingsRow
-              label="Full Day Minimum Threshold (Hours)"
-              tooltip="Minimum net worked hours required for full day credit. Fewer hours, down to the half day minimum, count as a half day. Late arrival and early exit within grace count as worked."
-              control={
-                <Input
-                  type="number"
-                  step="0.25"
-                  min="1"
-                  max="24"
-                  value={fullDayHours}
-                  onChange={(e) => {
-                    setFullDayHours(e.target.value);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
-            <Divider spacing="sm" />
-
-            <SettingsRow
-              label="Half Day Minimum Threshold (Hours)"
-              tooltip="Minimum net worked hours required for half day credit."
-              control={
-                <Input
-                  type="number"
-                  step="0.25"
-                  min="0.5"
-                  max="12"
-                  value={halfDayHours}
-                  onChange={(e) => {
-                    setHalfDayHours(e.target.value);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
-            <Divider spacing="sm" />
-
-            <SettingsRow
-              label="Working Hours Evaluation Mode"
-              tooltip="Evaluate against fixed policy thresholds or scheduled shift length."
-              control={
-                <Select
-                  value={workingHoursMode}
-                  onChange={(e) => {
-                    setWorkingHoursMode(e.target.value as 'fixed_policy' | 'shift_based');
-                    handleFieldChange();
-                  }}
-                  options={[
-                    { value: 'fixed_policy', label: 'Fixed Policy Thresholds' },
-                    { value: 'shift_based', label: 'Shift-Based Required Hours' },
-                  ]}
-                />
-              }
-            />
-            {workingHoursMode === 'shift_based' && (
-              <>
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Shift Assignment Strategy"
-                  tooltip="Assign shift from predefined roster or automatically detect closest shift matching punch-in time."
-                  control={
-                    <Select
-                      value={shiftAssignmentMode}
-                      onChange={(e) => {
-                        const val = e.target.value as 'roster_assigned' | 'auto_detect_punch';
-                        setShiftAssignmentMode(val);
-                        handleFieldChange();
-                      }}
-                      options={[
-                        {
-                          value: 'roster_assigned',
-                          label: 'Fixed Roster (Pre-Assigned Shift Schedule)',
-                        },
-                        {
-                          value: 'auto_detect_punch',
-                          label: 'Auto-Shift Allocation (Punch Time Matching)',
-                        },
-                      ]}
-                    />
-                  }
-                />
-
-                {shiftAssignmentMode === 'auto_detect_punch' && (
-                  <>
-                    <Divider spacing="sm" />
-                    <SettingsRow
-                      label="Shift Matching Window (Minutes)"
-                      tooltip="Threshold window around shift start time to allocate the shift."
-                      control={
-                        <Select
-                          value={String(shiftMatchingWindowMinutes)}
-                          onChange={(e) => {
-                            setShiftMatchingWindowMinutes(Number(e.target.value));
-                            handleFieldChange();
-                          }}
-                          options={[
-                            { value: '30', label: '±30 Minutes' },
-                            { value: '45', label: '±45 Minutes' },
-                            { value: '60', label: '±60 Minutes (Recommended)' },
-                            { value: '90', label: '±90 Minutes' },
-                            { value: '120', label: '±120 Minutes (2 Hours)' },
-                          ]}
-                        />
-                      }
-                    />
-
-                    <Divider spacing="sm" />
-                    <SettingsRow
-                      label="Unscheduled Fallback Shift"
-                      tooltip="Fallback shift allocated when employee punches outside all matching windows."
-                      control={
-                        <Input
-                          value={fallbackShiftName}
-                          onChange={(e) => {
-                            setFallbackShiftName(e.target.value);
-                            handleFieldChange();
-                          }}
-                          placeholder="e.g. Standard General Shift (09:00 - 18:00)"
-                        />
-                      }
-                    />
-
-                    <Divider spacing="sm" />
-                    <SettingsRow
-                      label="Allow Overnight Shift Spanning"
-                      tooltip="Permits automatic matching of night shifts that cross midnight."
-                      control={
-                        <Switch
-                          checked={allowOvernightSpanning}
-                          onChange={(e) => {
-                            setAllowOvernightSpanning(e.target.checked);
-                            handleFieldChange();
-                          }}
-                        />
-                      }
-                    />
-                  </>
-                )}
-              </>
-            )}
-            <Divider spacing="sm" />
-
-            <SettingsRow
-              label="Worked Hours Calculation"
-              tooltip="Calculate net hours by deducting breaks or gross span."
-              control={
-                <Select
-                  value={netOrGross}
-                  onChange={(e) => {
-                    setNetOrGross(e.target.value as 'net' | 'gross');
-                    handleFieldChange();
-                  }}
-                  options={[
-                    { value: 'net', label: 'Net Worked Hours (Deduct break duration)' },
-                    { value: 'gross', label: 'Gross Duration (Raw check-in to check-out)' },
-                  ]}
-                />
-              }
-            />
-            <Divider spacing="sm" />
-
-            <SettingsRow
-              label="Break Deduction Method"
-              tooltip="Scheduled break deduction or actual recorded break punches."
-              control={
-                <Select
-                  value={breakDeductionMethod}
-                  onChange={(e) => {
-                    setBreakDeductionMethod(e.target.value as 'scheduled' | 'actual' | 'none');
-                    handleFieldChange();
-                  }}
-                  options={[
-                    { value: 'scheduled', label: 'Shift Scheduled Breaks' },
-                    { value: 'actual', label: 'Actual Recorded Breaks' },
-                    { value: 'none', label: 'No Break Deduction' },
-                  ]}
-                />
-              }
-            />
-            <Divider spacing="sm" />
-
-            <SettingsRow
-              label="Auto-Deduct Break (No Punch Fallback)"
-              tooltip="Automatically deduct break minutes once worked hours cross the minimum threshold if no manual break punches are recorded."
-              control={
-                <Switch
-                  checked={enableAutoDeduction}
-                  onChange={(e) => {
-                    setEnableAutoDeduction(e.target.checked);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
-            {enableAutoDeduction && (
-              <Grid columns={2} gap="md">
-                <Input
-                  label="Min Work Hours for Auto-Deduction"
-                  type="number"
-                  min={0}
-                  max={24}
-                  step={0.5}
-                  value={String(minWorkHoursForAutoDeduction)}
-                  onChange={(e) => {
-                    setMinWorkHoursForAutoDeduction(Number(e.target.value));
-                    handleFieldChange();
-                  }}
-                />
-                <Input
-                  label="Auto Deduction Minutes (0 = Shift Break)"
-                  type="number"
-                  min={0}
-                  max={480}
-                  value={String(autoDeductionMinutes)}
-                  onChange={(e) => {
-                    setAutoDeductionMinutes(Number(e.target.value));
-                    handleFieldChange();
-                  }}
-                />
-              </Grid>
-            )}
-            <Divider spacing="sm" />
-
-            <SettingsRow
-              label="Auto-End Forgotten Break"
-              tooltip="Automatically end an open break once it exceeds the maximum allowed duration or when the employee checks out."
-              control={
-                <Switch
-                  checked={enableAutoEndBreak}
-                  onChange={(e) => {
-                    setEnableAutoEndBreak(e.target.checked);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
-            {enableAutoEndBreak && (
-              <Stack gap="sm">
-                <Grid columns={2} gap="md">
+          <fieldset
+            className="bezent-settings-inherited-fields"
+            disabled={inheritsSection('workingHours')}
+          >
+            <Stack gap="xs">
+              <SettingsRow
+                label="Full Day Minimum Threshold (Hours)"
+                tooltip="Minimum net worked hours required for full day credit. Fewer hours, down to the half day minimum, count as a half day. Late arrival and early exit within grace count as worked."
+                control={
                   <Input
-                    label="Max Break Duration (Minutes)"
                     type="number"
-                    min={1}
-                    max={480}
-                    value={String(maxBreakDurationMinutes)}
+                    step="0.25"
+                    min="1"
+                    max="24"
+                    value={fullDayHours}
                     onChange={(e) => {
-                      setMaxBreakDurationMinutes(Number(e.target.value));
+                      setFullDayHours(e.target.value);
                       handleFieldChange();
                     }}
                   />
+                }
+              />
+              <Divider spacing="sm" />
+
+              <SettingsRow
+                label="Half Day Minimum Threshold (Hours)"
+                tooltip="Minimum net worked hours required for half day credit."
+                control={
+                  <Input
+                    type="number"
+                    step="0.25"
+                    min="0.5"
+                    max="12"
+                    value={halfDayHours}
+                    onChange={(e) => {
+                      setHalfDayHours(e.target.value);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
+              <Divider spacing="sm" />
+
+              <SettingsRow
+                label="Working Hours Evaluation Mode"
+                tooltip="Evaluate against fixed policy thresholds or scheduled shift length."
+                control={
+                  <Select
+                    value={workingHoursMode}
+                    onChange={(e) => {
+                      setWorkingHoursMode(e.target.value as 'fixed_policy' | 'shift_based');
+                      handleFieldChange();
+                    }}
+                    options={[
+                      { value: 'fixed_policy', label: 'Fixed Policy Thresholds' },
+                      { value: 'shift_based', label: 'Shift-Based Required Hours' },
+                    ]}
+                  />
+                }
+              />
+              {workingHoursMode === 'shift_based' && (
+                <>
+                  <Divider spacing="sm" />
                   <SettingsRow
-                    label="Auto-End Break on Check-Out"
-                    tooltip="Automatically record Break End if the employee checks out while still on break."
+                    label="Shift Assignment Strategy"
+                    tooltip="Assign shift from predefined roster or automatically detect closest shift matching punch-in time."
                     control={
-                      <Switch
-                        checked={autoEndBreakOnCheckOut}
+                      <Select
+                        value={shiftAssignmentMode}
                         onChange={(e) => {
-                          setAutoEndBreakOnCheckOut(e.target.checked);
+                          const val = e.target.value as 'roster_assigned' | 'auto_detect_punch';
+                          setShiftAssignmentMode(val);
                           handleFieldChange();
                         }}
+                        options={[
+                          {
+                            value: 'roster_assigned',
+                            label: 'Fixed Roster (Pre-Assigned Shift Schedule)',
+                          },
+                          {
+                            value: 'auto_detect_punch',
+                            label: 'Auto-Shift Allocation (Punch Time Matching)',
+                          },
+                        ]}
                       />
                     }
                   />
-                </Grid>
-              </Stack>
-            )}
-            <Divider spacing="sm" />
 
-            <SettingsRow
-              label="Scheduled Break Windows"
-              tooltip="Define fixed break windows to sync ESS Break Timer allowances and daily break calculations."
-              control={
-                <Switch
-                  checked={enableScheduledWindows}
-                  onChange={(e) => {
-                    setEnableScheduledWindows(e.target.checked);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
-            {enableScheduledWindows && (
-              <Stack gap="sm">
-                {scheduledWindows.map((win, idx) => (
-                  <Grid key={win.id} columns={5} gap="sm">
-                    <Input
-                      label={idx === 0 ? 'Label' : undefined}
-                      value={win.label}
-                      placeholder="Coffee break"
-                      onChange={(e) => {
-                        const next = [...scheduledWindows];
-                        next[idx] = { ...win, label: e.target.value };
-                        setScheduledWindows(next);
-                        handleFieldChange();
-                      }}
-                    />
-                    <Input
-                      label={idx === 0 ? 'Start' : undefined}
-                      type="time"
-                      value={win.startTime}
-                      onChange={(e) => {
-                        const next = [...scheduledWindows];
-                        next[idx] = { ...win, startTime: e.target.value };
-                        setScheduledWindows(next);
-                        handleFieldChange();
-                      }}
-                    />
-                    <Input
-                      label={idx === 0 ? 'End' : undefined}
-                      type="time"
-                      value={win.endTime}
-                      onChange={(e) => {
-                        const next = [...scheduledWindows];
-                        next[idx] = { ...win, endTime: e.target.value };
-                        setScheduledWindows(next);
-                        handleFieldChange();
-                      }}
-                    />
-                    <Input
-                      label={idx === 0 ? 'Duration (m)' : undefined}
-                      type="number"
-                      min={1}
-                      max={240}
-                      value={String(win.durationMinutes)}
-                      onChange={(e) => {
-                        const next = [...scheduledWindows];
-                        next[idx] = { ...win, durationMinutes: Number(e.target.value) };
-                        setScheduledWindows(next);
-                        handleFieldChange();
-                      }}
-                    />
-                    <Inline align="end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setScheduledWindows(scheduledWindows.filter((_, i) => i !== idx));
-                          handleFieldChange();
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    </Inline>
-                  </Grid>
-                ))}
-                <Inline>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setScheduledWindows([
-                        ...scheduledWindows,
-                        {
-                          id: `win_${Date.now()}`,
-                          label: 'Break',
-                          startTime: '12:00',
-                          endTime: '12:15',
-                          durationMinutes: 15,
-                        },
-                      ]);
+                  {shiftAssignmentMode === 'auto_detect_punch' && (
+                    <>
+                      <Divider spacing="sm" />
+                      <SettingsRow
+                        label="Shift Matching Window (Minutes)"
+                        tooltip="Threshold window around shift start time to allocate the shift."
+                        control={
+                          <Select
+                            value={String(shiftMatchingWindowMinutes)}
+                            onChange={(e) => {
+                              setShiftMatchingWindowMinutes(Number(e.target.value));
+                              handleFieldChange();
+                            }}
+                            options={[
+                              { value: '30', label: '±30 Minutes' },
+                              { value: '45', label: '±45 Minutes' },
+                              { value: '60', label: '±60 Minutes (Recommended)' },
+                              { value: '90', label: '±90 Minutes' },
+                              { value: '120', label: '±120 Minutes (2 Hours)' },
+                            ]}
+                          />
+                        }
+                      />
+
+                      <Divider spacing="sm" />
+                      <SettingsRow
+                        label="Unscheduled Fallback Shift"
+                        tooltip="Fallback shift allocated when employee punches outside all matching windows."
+                        control={
+                          <Input
+                            value={fallbackShiftName}
+                            onChange={(e) => {
+                              setFallbackShiftName(e.target.value);
+                              handleFieldChange();
+                            }}
+                            placeholder="e.g. Standard General Shift (09:00 - 18:00)"
+                          />
+                        }
+                      />
+
+                      <Divider spacing="sm" />
+                      <SettingsRow
+                        label="Allow Overnight Shift Spanning"
+                        tooltip="Permits automatic matching of night shifts that cross midnight."
+                        control={
+                          <Switch
+                            checked={allowOvernightSpanning}
+                            onChange={(e) => {
+                              setAllowOvernightSpanning(e.target.checked);
+                              handleFieldChange();
+                            }}
+                          />
+                        }
+                      />
+                    </>
+                  )}
+                </>
+              )}
+              <Divider spacing="sm" />
+
+              <SettingsRow
+                label="Worked Hours Calculation"
+                tooltip="Calculate net hours by deducting breaks or gross span."
+                control={
+                  <Select
+                    value={netOrGross}
+                    onChange={(e) => {
+                      setNetOrGross(e.target.value as 'net' | 'gross');
                       handleFieldChange();
                     }}
-                  >
-                    + Add Break Window
-                  </Button>
-                </Inline>
-              </Stack>
-            )}
-          </Stack>
+                    options={[
+                      { value: 'net', label: 'Net Worked Hours (Deduct break duration)' },
+                      { value: 'gross', label: 'Gross Duration (Raw check-in to check-out)' },
+                    ]}
+                  />
+                }
+              />
+              <Divider spacing="sm" />
+
+              <SettingsRow
+                label="Break Deduction Method"
+                tooltip="Scheduled break deduction or actual recorded break punches."
+                control={
+                  <Select
+                    value={breakDeductionMethod}
+                    onChange={(e) => {
+                      setBreakDeductionMethod(e.target.value as 'scheduled' | 'actual' | 'none');
+                      handleFieldChange();
+                    }}
+                    options={[
+                      { value: 'scheduled', label: 'Shift Scheduled Breaks' },
+                      { value: 'actual', label: 'Actual Recorded Breaks' },
+                      { value: 'none', label: 'No Break Deduction' },
+                    ]}
+                  />
+                }
+              />
+              <Divider spacing="sm" />
+
+              <SettingsRow
+                label="Auto-Deduct Break (No Punch Fallback)"
+                tooltip="Automatically deduct break minutes once worked hours cross the minimum threshold if no manual break punches are recorded."
+                control={
+                  <Switch
+                    checked={enableAutoDeduction}
+                    onChange={(e) => {
+                      setEnableAutoDeduction(e.target.checked);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
+              {enableAutoDeduction && (
+                <Grid columns={2} gap="md">
+                  <Input
+                    label="Min Work Hours for Auto-Deduction"
+                    type="number"
+                    min={0}
+                    max={24}
+                    step={0.5}
+                    value={String(minWorkHoursForAutoDeduction)}
+                    onChange={(e) => {
+                      setMinWorkHoursForAutoDeduction(Number(e.target.value));
+                      handleFieldChange();
+                    }}
+                  />
+                  <Input
+                    label="Auto Deduction Minutes (0 = Shift Break)"
+                    type="number"
+                    min={0}
+                    max={480}
+                    value={String(autoDeductionMinutes)}
+                    onChange={(e) => {
+                      setAutoDeductionMinutes(Number(e.target.value));
+                      handleFieldChange();
+                    }}
+                  />
+                </Grid>
+              )}
+              <Divider spacing="sm" />
+
+              <SettingsRow
+                label="Auto-End Forgotten Break"
+                tooltip="Automatically end an open break once it exceeds the maximum allowed duration or when the employee checks out."
+                control={
+                  <Switch
+                    checked={enableAutoEndBreak}
+                    onChange={(e) => {
+                      setEnableAutoEndBreak(e.target.checked);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
+              {enableAutoEndBreak && (
+                <Stack gap="sm">
+                  <Grid columns={2} gap="md">
+                    <Input
+                      label="Max Break Duration (Minutes)"
+                      type="number"
+                      min={1}
+                      max={480}
+                      value={String(maxBreakDurationMinutes)}
+                      onChange={(e) => {
+                        setMaxBreakDurationMinutes(Number(e.target.value));
+                        handleFieldChange();
+                      }}
+                    />
+                    <SettingsRow
+                      label="Auto-End Break on Check-Out"
+                      tooltip="Automatically record Break End if the employee checks out while still on break."
+                      control={
+                        <Switch
+                          checked={autoEndBreakOnCheckOut}
+                          onChange={(e) => {
+                            setAutoEndBreakOnCheckOut(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
+                      }
+                    />
+                  </Grid>
+                </Stack>
+              )}
+              <Divider spacing="sm" />
+
+              <SettingsRow
+                label="Scheduled Break Windows"
+                tooltip="Define fixed break windows to sync ESS Break Timer allowances and daily break calculations."
+                control={
+                  <Switch
+                    checked={enableScheduledWindows}
+                    onChange={(e) => {
+                      setEnableScheduledWindows(e.target.checked);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
+              {enableScheduledWindows && (
+                <Stack gap="sm">
+                  {scheduledWindows.map((win, idx) => (
+                    <Grid key={win.id} columns={5} gap="sm">
+                      <Input
+                        label={idx === 0 ? 'Label' : undefined}
+                        value={win.label}
+                        placeholder="Coffee break"
+                        onChange={(e) => {
+                          const next = [...scheduledWindows];
+                          next[idx] = { ...win, label: e.target.value };
+                          setScheduledWindows(next);
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label={idx === 0 ? 'Start' : undefined}
+                        type="time"
+                        value={win.startTime}
+                        onChange={(e) => {
+                          const next = [...scheduledWindows];
+                          next[idx] = { ...win, startTime: e.target.value };
+                          setScheduledWindows(next);
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label={idx === 0 ? 'End' : undefined}
+                        type="time"
+                        value={win.endTime}
+                        onChange={(e) => {
+                          const next = [...scheduledWindows];
+                          next[idx] = { ...win, endTime: e.target.value };
+                          setScheduledWindows(next);
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label={idx === 0 ? 'Duration (m)' : undefined}
+                        type="number"
+                        min={1}
+                        max={240}
+                        value={String(win.durationMinutes)}
+                        onChange={(e) => {
+                          const next = [...scheduledWindows];
+                          next[idx] = { ...win, durationMinutes: Number(e.target.value) };
+                          setScheduledWindows(next);
+                          handleFieldChange();
+                        }}
+                      />
+                      <Inline align="end">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setScheduledWindows(scheduledWindows.filter((_, i) => i !== idx));
+                            handleFieldChange();
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </Inline>
+                    </Grid>
+                  ))}
+                  <Inline>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setScheduledWindows([
+                          ...scheduledWindows,
+                          {
+                            id: `win_${Date.now()}`,
+                            label: 'Break',
+                            startTime: '12:00',
+                            endTime: '12:15',
+                            durationMinutes: 15,
+                          },
+                        ]);
+                        handleFieldChange();
+                      }}
+                    >
+                      + Add Break Window
+                    </Button>
+                  </Inline>
+                </Stack>
+              )}
+            </Stack>
+          </fieldset>
         )}
       </Card>
 
@@ -1369,7 +1511,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Inline justify="between" align="center">
             <Inline gap="sm" align="center">
               <CardTitle>2. Late Arrival Policy</CardTitle>
-              {renderProvenanceBadge('enableLateTracking')}
+              {renderSectionSource('lateArrival', 'gracePeriodMinutes')}
               <Badge variant={enableLateTracking ? 'success' : 'neutral'} size="sm">
                 {enableLateTracking ? `${gracePeriodMinutes}m Grace` : 'Disabled'}
               </Badge>
@@ -1381,109 +1523,114 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.lateArrival && (
-          <Stack gap="xs">
-            <SettingsRow
-              label="Enable Late Arrival Tracking"
-              tooltip="Track late check-ins against scheduled shift start time."
-              control={
-                <Switch
-                  checked={enableLateTracking}
-                  onChange={(e) => {
-                    setEnableLateTracking(e.target.checked);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
+          <fieldset
+            className="bezent-settings-inherited-fields"
+            disabled={inheritsSection('lateArrival')}
+          >
+            <Stack gap="xs">
+              <SettingsRow
+                label="Enable Late Arrival Tracking"
+                tooltip="Track late check-ins against scheduled shift start time."
+                control={
+                  <Switch
+                    checked={enableLateTracking}
+                    onChange={(e) => {
+                      setEnableLateTracking(e.target.checked);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
 
-            {enableLateTracking && (
-              <>
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Grace Period (Minutes)"
-                  tooltip="Check-ins within grace are marked on-time without penalties. Used for employees without a shift template; a shift template's own grace takes precedence."
-                  control={
-                    <Input
-                      type="number"
-                      min="0"
-                      max="120"
-                      value={String(gracePeriodMinutes)}
-                      onChange={(e) => {
-                        setGracePeriodMinutes(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+              {enableLateTracking && (
+                <>
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Grace Period (Minutes)"
+                    tooltip="Check-ins within grace are marked on-time without penalties. Used for employees without a shift template; a shift template's own grace takes precedence."
+                    control={
+                      <Input
+                        type="number"
+                        min="0"
+                        max="120"
+                        value={String(gracePeriodMinutes)}
+                        onChange={(e) => {
+                          setGracePeriodMinutes(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Late Counting Mode"
-                  tooltip="Count late duration only after grace expires or from shift start."
-                  control={
-                    <Select
-                      value={lateCountingMode}
-                      onChange={(e) => {
-                        setLateCountingMode(e.target.value as 'after_grace' | 'from_start');
-                        handleFieldChange();
-                      }}
-                      options={[
-                        {
-                          value: 'after_grace',
-                          label: 'Count Only After Grace (e.g. 9:16 with 15m grace = 1m late)',
-                        },
-                        {
-                          value: 'from_start',
-                          label: 'Count from Shift Start (e.g. 9:16 with 15m grace = 16m late)',
-                        },
-                      ]}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Late Counting Mode"
+                    tooltip="Count late duration only after grace expires or from shift start."
+                    control={
+                      <Select
+                        value={lateCountingMode}
+                        onChange={(e) => {
+                          setLateCountingMode(e.target.value as 'after_grace' | 'from_start');
+                          handleFieldChange();
+                        }}
+                        options={[
+                          {
+                            value: 'after_grace',
+                            label: 'Count Only After Grace (e.g. 9:16 with 15m grace = 1m late)',
+                          },
+                          {
+                            value: 'from_start',
+                            label: 'Count from Shift Start (e.g. 9:16 with 15m grace = 16m late)',
+                          },
+                        ]}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Extended Late Threshold (Minutes)"
-                  tooltip="Arrivals beyond this threshold trigger administrative classification."
-                  control={
-                    <Input
-                      type="number"
-                      min="15"
-                      max="360"
-                      value={String(extendedLateThresholdMinutes)}
-                      onChange={(e) => {
-                        setExtendedLateThresholdMinutes(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Extended Late Threshold (Minutes)"
+                    tooltip="Arrivals beyond this threshold trigger administrative classification."
+                    control={
+                      <Input
+                        type="number"
+                        min="15"
+                        max="360"
+                        value={String(extendedLateThresholdMinutes)}
+                        onChange={(e) => {
+                          setExtendedLateThresholdMinutes(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Extended Late Action"
-                  tooltip="Action taken when check-in exceeds extended late threshold."
-                  control={
-                    <Select
-                      value={extendedLateAction}
-                      onChange={(e) => {
-                        setExtendedLateAction(
-                          e.target.value as 'flag_review' | 'half_day' | 'mark_absent' | 'none',
-                        );
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'flag_review', label: 'Flag for Authorized Review' },
-                        { value: 'half_day', label: 'Convert to Half Day Absent' },
-                        { value: 'mark_absent', label: 'Mark Absent for the Day' },
-                        { value: 'none', label: 'Standard Late Mark' },
-                      ]}
-                    />
-                  }
-                />
-              </>
-            )}
-          </Stack>
+                  <SettingsRow
+                    label="Extended Late Action"
+                    tooltip="Action taken when check-in exceeds extended late threshold."
+                    control={
+                      <Select
+                        value={extendedLateAction}
+                        onChange={(e) => {
+                          setExtendedLateAction(
+                            e.target.value as 'flag_review' | 'half_day' | 'mark_absent' | 'none',
+                          );
+                          handleFieldChange();
+                        }}
+                        options={[
+                          { value: 'flag_review', label: 'Flag for Authorized Review' },
+                          { value: 'half_day', label: 'Convert to Half Day Absent' },
+                          { value: 'mark_absent', label: 'Mark Absent for the Day' },
+                          { value: 'none', label: 'Standard Late Mark' },
+                        ]}
+                      />
+                    }
+                  />
+                </>
+              )}
+            </Stack>
+          </fieldset>
         )}
       </Card>
 
@@ -1495,7 +1642,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Inline justify="between" align="center">
             <Inline gap="sm" align="center">
               <CardTitle>3. Early Exit Policy</CardTitle>
-              {renderProvenanceBadge('enableEarlyExitTracking')}
+              {renderSectionSource('earlyExit', 'enableEarlyExitTracking')}
               <Badge variant={enableEarlyExitTracking ? 'success' : 'neutral'} size="sm">
                 {enableEarlyExitTracking ? `${earlyExitGraceMinutes}m Grace` : 'Disabled'}
               </Badge>
@@ -1507,84 +1654,89 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.earlyExit && (
-          <Stack gap="xs">
-            <SettingsRow
-              label="Enable Early Exit Tracking"
-              tooltip="Track departures occurring prior to scheduled shift end time."
-              control={
-                <Switch
-                  checked={enableEarlyExitTracking}
-                  onChange={(e) => {
-                    setEnableEarlyExitTracking(e.target.checked);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
+          <fieldset
+            className="bezent-settings-inherited-fields"
+            disabled={inheritsSection('earlyExit')}
+          >
+            <Stack gap="xs">
+              <SettingsRow
+                label="Enable Early Exit Tracking"
+                tooltip="Track departures occurring prior to scheduled shift end time."
+                control={
+                  <Switch
+                    checked={enableEarlyExitTracking}
+                    onChange={(e) => {
+                      setEnableEarlyExitTracking(e.target.checked);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
 
-            {enableEarlyExitTracking && (
-              <>
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Early Exit Grace (Minutes)"
-                  tooltip="Departures within grace are treated as full-shift attendance."
-                  control={
-                    <Input
-                      type="number"
-                      min="0"
-                      max="60"
-                      value={String(earlyExitGraceMinutes)}
-                      onChange={(e) => {
-                        setEarlyExitGraceMinutes(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+              {enableEarlyExitTracking && (
+                <>
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Early Exit Grace (Minutes)"
+                    tooltip="Departures within grace are treated as full-shift attendance."
+                    control={
+                      <Input
+                        type="number"
+                        min="0"
+                        max="60"
+                        value={String(earlyExitGraceMinutes)}
+                        onChange={(e) => {
+                          setEarlyExitGraceMinutes(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Extended Early Departure Threshold (Minutes)"
-                  tooltip="Departures earlier than threshold trigger special classification."
-                  control={
-                    <Input
-                      type="number"
-                      min="15"
-                      max="360"
-                      value={String(extendedEarlyExitThresholdMinutes)}
-                      onChange={(e) => {
-                        setExtendedEarlyExitThresholdMinutes(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Extended Early Departure Threshold (Minutes)"
+                    tooltip="Departures earlier than threshold trigger special classification."
+                    control={
+                      <Input
+                        type="number"
+                        min="15"
+                        max="360"
+                        value={String(extendedEarlyExitThresholdMinutes)}
+                        onChange={(e) => {
+                          setExtendedEarlyExitThresholdMinutes(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Extended Early Exit Action"
-                  tooltip="Action taken when departure exceeds extended early threshold."
-                  control={
-                    <Select
-                      value={extendedEarlyExitAction}
-                      onChange={(e) => {
-                        setExtendedEarlyExitAction(
-                          e.target.value as 'flag_review' | 'half_day' | 'mark_absent' | 'none',
-                        );
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'flag_review', label: 'Flag for Authorized Review' },
-                        { value: 'half_day', label: 'Convert to Half Day' },
-                        { value: 'mark_absent', label: 'Mark Absent' },
-                        { value: 'none', label: 'Standard Early Departure' },
-                      ]}
-                    />
-                  }
-                />
-              </>
-            )}
-          </Stack>
+                  <SettingsRow
+                    label="Extended Early Exit Action"
+                    tooltip="Action taken when departure exceeds extended early threshold."
+                    control={
+                      <Select
+                        value={extendedEarlyExitAction}
+                        onChange={(e) => {
+                          setExtendedEarlyExitAction(
+                            e.target.value as 'flag_review' | 'half_day' | 'mark_absent' | 'none',
+                          );
+                          handleFieldChange();
+                        }}
+                        options={[
+                          { value: 'flag_review', label: 'Flag for Authorized Review' },
+                          { value: 'half_day', label: 'Convert to Half Day' },
+                          { value: 'mark_absent', label: 'Mark Absent' },
+                          { value: 'none', label: 'Standard Early Departure' },
+                        ]}
+                      />
+                    }
+                  />
+                </>
+              )}
+            </Stack>
+          </fieldset>
         )}
       </Card>
 
@@ -1596,7 +1748,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Inline justify="between" align="center">
             <Inline gap="sm" align="center">
               <CardTitle>4. Attendance Classification</CardTitle>
-              {renderProvenanceBadge('missingPunchPolicy')}
+              {renderSectionSource('classification', 'missingPunchPolicy')}
               <Badge variant="info" size="sm">
                 {thresholdMode === 'percentage_of_shift' ? 'Percentage Mode' : 'Fixed Hours'}
               </Badge>
@@ -1608,109 +1760,115 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.classification && (
-          <Stack gap="xs">
-            <SettingsRow
-              label="Threshold Evaluation Mode"
-              tooltip="Evaluate full and half day credit using fixed hours or shift percentage."
-              control={
-                <Select
-                  value={thresholdMode}
-                  onChange={(e) => {
-                    setThresholdMode(e.target.value as 'fixed_hours' | 'percentage_of_shift');
-                    handleFieldChange();
-                  }}
-                  options={[
-                    { value: 'fixed_hours', label: 'Fixed Hours Thresholds' },
-                    { value: 'percentage_of_shift', label: 'Percentage of Assigned Shift' },
-                  ]}
-                />
-              }
-            />
+          <fieldset
+            className="bezent-settings-inherited-fields"
+            disabled={inheritsSection('classification')}
+          >
+            <Stack gap="xs">
+              <SettingsRow
+                label="Threshold Evaluation Mode"
+                tooltip="Evaluate full and half day credit using fixed hours or shift percentage."
+                control={
+                  <Select
+                    value={thresholdMode}
+                    onChange={(e) => {
+                      setThresholdMode(e.target.value as 'fixed_hours' | 'percentage_of_shift');
+                      handleFieldChange();
+                    }}
+                    options={[
+                      { value: 'fixed_hours', label: 'Fixed Hours Thresholds' },
+                      { value: 'percentage_of_shift', label: 'Percentage of Assigned Shift' },
+                    ]}
+                  />
+                }
+              />
 
-            {thresholdMode === 'percentage_of_shift' ? (
-              <>
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Full Day Percentage (%)"
-                  tooltip="Percentage of scheduled shift required for full day credit."
-                  control={
-                    <Input
-                      type="number"
-                      min="50"
-                      max="100"
-                      value={String(fullDayPercentage)}
-                      onChange={(e) => {
-                        setFullDayPercentage(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Half Day Percentage (%)"
-                  tooltip="Percentage of scheduled shift required for half day credit."
-                  control={
-                    <Input
-                      type="number"
-                      min="20"
-                      max="80"
-                      value={String(halfDayPercentage)}
-                      onChange={(e) => {
-                        setHalfDayPercentage(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-              </>
-            ) : (
-              <>
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Below-Minimum Hours Action"
-                  tooltip="Status applied when worked hours fall below half day minimum threshold."
-                  control={
-                    <Select
-                      value={belowMinimumAction}
-                      onChange={(e) => {
-                        setBelowMinimumAction(
-                          e.target.value as 'absent' | 'half_day' | 'flag_exception',
-                        );
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'absent', label: 'Mark Absent Automatically' },
-                        { value: 'flag_exception', label: 'Flag as Exception for Review' },
-                        { value: 'half_day', label: 'Credit Half Day' },
-                      ]}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Missing Punch Treatment"
-                  tooltip="Provisional treatment for records with missing in or out punches."
-                  control={
-                    <Select
-                      value={missingPunchPolicy}
-                      onChange={(e) => {
-                        setMissingPunchPolicy(
-                          e.target.value as 'mark_absent' | 'half_day' | 'flag_exception' | 'none',
-                        );
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'flag_exception', label: 'Flag Exception for Review' },
-                        { value: 'mark_absent', label: 'Mark Absent Immediately' },
-                        { value: 'half_day', label: 'Credit Half Day' },
-                      ]}
-                    />
-                  }
-                />
-              </>
-            )}
-          </Stack>
+              {thresholdMode === 'percentage_of_shift' ? (
+                <>
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Full Day Percentage (%)"
+                    tooltip="Percentage of scheduled shift required for full day credit."
+                    control={
+                      <Input
+                        type="number"
+                        min="50"
+                        max="100"
+                        value={String(fullDayPercentage)}
+                        onChange={(e) => {
+                          setFullDayPercentage(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Half Day Percentage (%)"
+                    tooltip="Percentage of scheduled shift required for half day credit."
+                    control={
+                      <Input
+                        type="number"
+                        min="20"
+                        max="80"
+                        value={String(halfDayPercentage)}
+                        onChange={(e) => {
+                          setHalfDayPercentage(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                </>
+              ) : (
+                <>
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Below-Minimum Hours Action"
+                    tooltip="Status applied when worked hours fall below half day minimum threshold."
+                    control={
+                      <Select
+                        value={belowMinimumAction}
+                        onChange={(e) => {
+                          setBelowMinimumAction(
+                            e.target.value as 'absent' | 'half_day' | 'flag_exception',
+                          );
+                          handleFieldChange();
+                        }}
+                        options={[
+                          { value: 'absent', label: 'Mark Absent Automatically' },
+                          { value: 'flag_exception', label: 'Flag as Exception for Review' },
+                          { value: 'half_day', label: 'Credit Half Day' },
+                        ]}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Missing Punch Treatment"
+                    tooltip="Provisional treatment for records with missing in or out punches."
+                    control={
+                      <Select
+                        value={missingPunchPolicy}
+                        onChange={(e) => {
+                          setMissingPunchPolicy(
+                            e.target.value as
+                              'mark_absent' | 'half_day' | 'flag_exception' | 'none',
+                          );
+                          handleFieldChange();
+                        }}
+                        options={[
+                          { value: 'flag_exception', label: 'Flag Exception for Review' },
+                          { value: 'mark_absent', label: 'Mark Absent Immediately' },
+                          { value: 'half_day', label: 'Credit Half Day' },
+                        ]}
+                      />
+                    }
+                  />
+                </>
+              )}
+            </Stack>
+          </fieldset>
         )}
       </Card>
 
@@ -1722,7 +1880,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Inline justify="between" align="center">
             <Inline gap="sm" align="center">
               <CardTitle>5. Late Penalty Rules</CardTitle>
-              {renderProvenanceBadge('penaltyRules')}
+              {renderSectionSource('latePenalty', 'penaltyRules')}
               <Badge variant={penaltyEnabled ? 'warning' : 'neutral'} size="sm">
                 {penaltyEnabled ? `${lateMarksThreshold} Late = 1 Unit` : 'Disabled'}
               </Badge>
@@ -1734,130 +1892,138 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.latePenalty && (
-          <Stack gap="xs">
-            <SettingsRow
-              label="Enable Automated Late Penalty Ledger"
-              tooltip="Accumulate penalty units when late-mark count reaches configured threshold."
-              control={
-                <Switch
-                  checked={penaltyEnabled}
-                  onChange={(e) => {
-                    setPenaltyEnabled(e.target.checked);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
+          <fieldset
+            className="bezent-settings-inherited-fields"
+            disabled={inheritsSection('latePenalty')}
+          >
+            <Stack gap="xs">
+              <SettingsRow
+                label="Enable Automated Late Penalty Ledger"
+                tooltip="Accumulate penalty units when late-mark count reaches configured threshold."
+                control={
+                  <Switch
+                    checked={penaltyEnabled}
+                    onChange={(e) => {
+                      setPenaltyEnabled(e.target.checked);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
 
-            {penaltyEnabled && (
-              <>
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Late Marks Threshold"
-                  tooltip="Count of late check-ins triggering penalty deduction."
-                  control={
-                    <Input
-                      type="number"
-                      min="1"
-                      max="15"
-                      value={String(lateMarksThreshold)}
-                      onChange={(e) => {
-                        setLateMarksThreshold(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+              {penaltyEnabled && (
+                <>
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Late Marks Threshold"
+                    tooltip="Count of late check-ins triggering penalty deduction."
+                    control={
+                      <Input
+                        type="number"
+                        min="1"
+                        max="15"
+                        value={String(lateMarksThreshold)}
+                        onChange={(e) => {
+                          setLateMarksThreshold(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Penalty Deduction Unit"
-                  tooltip="Day-equivalent deduction unit transferred to payroll readiness."
-                  control={
-                    <Select
-                      value={penaltyUnit}
-                      onChange={(e) => {
-                        setPenaltyUnit(
-                          e.target.value as
-                            'warning_only' | 'quarter_day' | 'half_day' | 'full_day',
-                        );
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'half_day', label: '0.50 Day-Equivalent Deduction' },
-                        { value: 'quarter_day', label: '0.25 Day-Equivalent Deduction' },
-                        { value: 'full_day', label: '1.00 Day-Equivalent Deduction' },
-                        { value: 'warning_only', label: 'Warning Notice Only (No units deducted)' },
-                      ]}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Penalty Deduction Unit"
+                    tooltip="Day-equivalent deduction unit transferred to payroll readiness."
+                    control={
+                      <Select
+                        value={penaltyUnit}
+                        onChange={(e) => {
+                          setPenaltyUnit(
+                            e.target.value as
+                              'warning_only' | 'quarter_day' | 'half_day' | 'full_day',
+                          );
+                          handleFieldChange();
+                        }}
+                        options={[
+                          { value: 'half_day', label: '0.50 Day-Equivalent Deduction' },
+                          { value: 'quarter_day', label: '0.25 Day-Equivalent Deduction' },
+                          { value: 'full_day', label: '1.00 Day-Equivalent Deduction' },
+                          {
+                            value: 'warning_only',
+                            label: 'Warning Notice Only (No units deducted)',
+                          },
+                        ]}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Counting Cycle Period"
-                  tooltip="Period cycle for accumulating late marks."
-                  control={
-                    <Select
-                      value={penaltyPeriod}
-                      onChange={(e) => {
-                        setPenaltyPeriod(
-                          e.target.value as 'calendar_month' | 'payroll_period' | 'custom_cycle',
-                        );
-                        handleFieldChange();
-                      }}
-                      options={[
-                        { value: 'calendar_month', label: 'Calendar Month (1st to month end)' },
-                        { value: 'payroll_period', label: 'Payroll Period (Cycle aligned)' },
-                        { value: 'custom_cycle', label: 'Custom Attendance Cycle' },
-                      ]}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Counting Cycle Period"
+                    tooltip="Period cycle for accumulating late marks."
+                    control={
+                      <Select
+                        value={penaltyPeriod}
+                        onChange={(e) => {
+                          setPenaltyPeriod(
+                            e.target.value as 'calendar_month' | 'payroll_period' | 'custom_cycle',
+                          );
+                          handleFieldChange();
+                        }}
+                        options={[
+                          { value: 'calendar_month', label: 'Calendar Month (1st to month end)' },
+                          { value: 'payroll_period', label: 'Payroll Period (Cycle aligned)' },
+                          { value: 'custom_cycle', label: 'Custom Attendance Cycle' },
+                        ]}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Threshold Frequency"
-                  tooltip="Repeat penalty deduction for every threshold multiple or once per period."
-                  control={
-                    <Select
-                      value={penaltyIsRepeating ? 'repeat' : 'once'}
-                      onChange={(e) => {
-                        setPenaltyIsRepeating(e.target.value === 'repeat');
-                        handleFieldChange();
-                      }}
-                      options={[
-                        {
-                          value: 'repeat',
-                          label: 'Repeat for Every Threshold (3 late = 0.5, 6 late = 1.0)',
-                        },
-                        { value: 'once', label: 'Once Per Period (Capped after first trigger)' },
-                      ]}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Threshold Frequency"
+                    tooltip="Repeat penalty deduction for every threshold multiple or once per period."
+                    control={
+                      <Select
+                        value={penaltyIsRepeating ? 'repeat' : 'once'}
+                        onChange={(e) => {
+                          setPenaltyIsRepeating(e.target.value === 'repeat');
+                          handleFieldChange();
+                        }}
+                        options={[
+                          {
+                            value: 'repeat',
+                            label: 'Repeat for Every Threshold (3 late = 0.5, 6 late = 1.0)',
+                          },
+                          { value: 'once', label: 'Once Per Period (Capped after first trigger)' },
+                        ]}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Maximum Penalty Cap (Units)"
-                  tooltip="Ceiling capping total penalty units per period."
-                  control={
-                    <Input
-                      type="number"
-                      step="0.5"
-                      min="0.5"
-                      max="10"
-                      value={maxPenaltyUnits}
-                      onChange={(e) => {
-                        setMaxPenaltyUnits(e.target.value);
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-              </>
-            )}
-          </Stack>
+                  <SettingsRow
+                    label="Maximum Penalty Cap (Units)"
+                    tooltip="Ceiling capping total penalty units per period."
+                    control={
+                      <Input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="10"
+                        value={maxPenaltyUnits}
+                        onChange={(e) => {
+                          setMaxPenaltyUnits(e.target.value);
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                </>
+              )}
+            </Stack>
+          </fieldset>
         )}
       </Card>
 
@@ -1894,62 +2060,71 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
 
         {expandedSections.assignment && (
           <Stack gap="md">
-            <Stack gap="xs">
-              <SettingsRow
-                label="Regularization Allowed"
-                tooltip="Allow employees to submit punch correction requests."
-                control={
-                  <Select
-                    value={allowRegularization ? 'yes' : 'no'}
-                    onChange={(e) => {
-                      setAllowRegularization(e.target.value === 'yes');
-                      handleFieldChange();
-                    }}
-                    options={[
-                      { value: 'yes', label: 'Yes — Allow Correction Requests' },
-                      { value: 'no', label: 'No — Disallow Corrections' },
-                    ]}
-                  />
-                }
-              />
-              <Divider spacing="sm" />
+            <Inline justify="between" align="center">
+              <span className="bezent-text-secondary">Regularization</span>
+              {renderSectionSource('regularization', 'allowRegularization')}
+            </Inline>
+            <fieldset
+              className="bezent-settings-inherited-fields"
+              disabled={inheritsSection('regularization')}
+            >
+              <Stack gap="xs">
+                <SettingsRow
+                  label="Regularization Allowed"
+                  tooltip="Allow employees to submit punch correction requests."
+                  control={
+                    <Select
+                      value={allowRegularization ? 'yes' : 'no'}
+                      onChange={(e) => {
+                        setAllowRegularization(e.target.value === 'yes');
+                        handleFieldChange();
+                      }}
+                      options={[
+                        { value: 'yes', label: 'Yes — Allow Correction Requests' },
+                        { value: 'no', label: 'No — Disallow Corrections' },
+                      ]}
+                    />
+                  }
+                />
+                <Divider spacing="sm" />
 
-              <SettingsRow
-                label="Submission Cutoff Window (Days)"
-                tooltip="Days allowed post-occurrence to submit regularization."
-                control={
-                  <Input
-                    type="number"
-                    min="1"
-                    max="30"
-                    value={String(regularizationCutoffDays)}
-                    onChange={(e) => {
-                      setRegularizationCutoffDays(Number(e.target.value));
-                      handleFieldChange();
-                    }}
-                  />
-                }
-              />
-              <Divider spacing="sm" />
+                <SettingsRow
+                  label="Submission Cutoff Window (Days)"
+                  tooltip="Days allowed post-occurrence to submit regularization."
+                  control={
+                    <Input
+                      type="number"
+                      min="1"
+                      max="30"
+                      value={String(regularizationCutoffDays)}
+                      onChange={(e) => {
+                        setRegularizationCutoffDays(Number(e.target.value));
+                        handleFieldChange();
+                      }}
+                    />
+                  }
+                />
+                <Divider spacing="sm" />
 
-              <SettingsRow
-                label="Approval Routing"
-                tooltip="Workflow routing for regularization requests."
-                control={
-                  <Select
-                    value={requiresApproval ? 'approval_required' : 'direct'}
-                    onChange={(e) => {
-                      setRequiresApproval(e.target.value === 'approval_required');
-                      handleFieldChange();
-                    }}
-                    options={[
-                      { value: 'approval_required', label: 'Manager / HR Approval Required' },
-                      { value: 'direct', label: 'Direct Auto-Finalization' },
-                    ]}
-                  />
-                }
-              />
-            </Stack>
+                <SettingsRow
+                  label="Approval Routing"
+                  tooltip="Workflow routing for regularization requests."
+                  control={
+                    <Select
+                      value={requiresApproval ? 'approval_required' : 'direct'}
+                      onChange={(e) => {
+                        setRequiresApproval(e.target.value === 'approval_required');
+                        handleFieldChange();
+                      }}
+                      options={[
+                        { value: 'approval_required', label: 'Manager / HR Approval Required' },
+                        { value: 'direct', label: 'Direct Auto-Finalization' },
+                      ]}
+                    />
+                  }
+                />
+              </Stack>
+            </fieldset>
 
             <Divider spacing="sm" />
 
@@ -2025,7 +2200,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Inline justify="between" align="center">
             <Inline gap="sm" align="center">
               <CardTitle>7. On-Duty (OD) Policy</CardTitle>
-              {renderProvenanceBadge('odRules')}
+              {renderSectionSource('onDuty', 'odRules')}
               <Badge variant={odEnabled ? 'success' : 'neutral'} size="sm">
                 {odEnabled ? `${odTypes.length} Types Configured` : 'Disabled'}
               </Badge>
@@ -2037,228 +2212,233 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.onDuty && (
-          <Stack gap="xs">
-            <SettingsRow
-              label="Enable On-Duty (OD) Tracking"
-              tooltip="Authorize official off-site or external duties to be credited towards attendance."
-              control={
-                <Switch
-                  checked={odEnabled}
-                  onChange={(e) => {
-                    setOdEnabled(e.target.checked);
-                    handleFieldChange();
-                  }}
-                />
-              }
-            />
+          <fieldset
+            className="bezent-settings-inherited-fields"
+            disabled={inheritsSection('onDuty')}
+          >
+            <Stack gap="xs">
+              <SettingsRow
+                label="Enable On-Duty (OD) Tracking"
+                tooltip="Authorize official off-site or external duties to be credited towards attendance."
+                control={
+                  <Switch
+                    checked={odEnabled}
+                    onChange={(e) => {
+                      setOdEnabled(e.target.checked);
+                      handleFieldChange();
+                    }}
+                  />
+                }
+              />
 
-            {odEnabled && (
-              <>
-                <Divider spacing="sm" />
-                <SettingsRow
-                  label="Authorized On-Duty Types"
-                  tooltip="Duty categories permitted for employee applications."
-                  control={
-                    <Stack gap="xs">
-                      <Inline gap="xs" align="center">
-                        {odTypes.map((type) => (
-                          <Badge key={type} variant="info" size="sm">
-                            {type}{' '}
-                            <button
-                              type="button"
-                              className="bezent-chip-close"
-                              aria-label={`Remove ${type}`}
-                              onClick={() => handleRemoveOdType(type)}
-                            >
-                              &times;
-                            </button>
-                          </Badge>
-                        ))}
-                      </Inline>
-                      <Inline gap="xs" align="center">
-                        <Input
-                          value={newOdTypeInput}
-                          onChange={(e) => setNewOdTypeInput(e.target.value)}
-                          placeholder="New OD type..."
+              {odEnabled && (
+                <>
+                  <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Authorized On-Duty Types"
+                    tooltip="Duty categories permitted for employee applications."
+                    control={
+                      <Stack gap="xs">
+                        <Inline gap="xs" align="center">
+                          {odTypes.map((type) => (
+                            <Badge key={type} variant="info" size="sm">
+                              {type}{' '}
+                              <button
+                                type="button"
+                                className="bezent-chip-close"
+                                aria-label={`Remove ${type}`}
+                                onClick={() => handleRemoveOdType(type)}
+                              >
+                                &times;
+                              </button>
+                            </Badge>
+                          ))}
+                        </Inline>
+                        <Inline gap="xs" align="center">
+                          <Input
+                            value={newOdTypeInput}
+                            onChange={(e) => setNewOdTypeInput(e.target.value)}
+                            placeholder="New OD type..."
+                          />
+                          <Button variant="outline" size="sm" onClick={handleAddOdType}>
+                            Add
+                          </Button>
+                        </Inline>
+                      </Stack>
+                    }
+                  />
+                  <Divider spacing="sm" />
+
+                  <SettingsRow
+                    label="Allowed OD Durations"
+                    tooltip="Permitted duration units for on-duty applications."
+                    control={
+                      <Inline gap="md" align="center">
+                        <Checkbox
+                          label="Full Day"
+                          checked={odAllowFullDay}
+                          onChange={(e) => {
+                            setOdAllowFullDay(e.target.checked);
+                            handleFieldChange();
+                          }}
                         />
-                        <Button variant="outline" size="sm" onClick={handleAddOdType}>
-                          Add
-                        </Button>
+                        <Checkbox
+                          label="Half Day"
+                          checked={odAllowHalfDay}
+                          onChange={(e) => {
+                            setOdAllowHalfDay(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
+                        <Checkbox
+                          label="Hourly"
+                          checked={odAllowHourly}
+                          onChange={(e) => {
+                            setOdAllowHourly(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
+                        <Checkbox
+                          label="Multi-Day"
+                          checked={odAllowMultiDay}
+                          onChange={(e) => {
+                            setOdAllowMultiDay(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
                       </Inline>
-                    </Stack>
-                  }
-                />
-                <Divider spacing="sm" />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Allowed OD Durations"
-                  tooltip="Permitted duration units for on-duty applications."
-                  control={
-                    <Inline gap="md" align="center">
-                      <Checkbox
-                        label="Full Day"
-                        checked={odAllowFullDay}
-                        onChange={(e) => {
-                          setOdAllowFullDay(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                      <Checkbox
-                        label="Half Day"
-                        checked={odAllowHalfDay}
-                        onChange={(e) => {
-                          setOdAllowHalfDay(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                      <Checkbox
-                        label="Hourly"
-                        checked={odAllowHourly}
-                        onChange={(e) => {
-                          setOdAllowHourly(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                      <Checkbox
-                        label="Multi-Day"
-                        checked={odAllowMultiDay}
-                        onChange={(e) => {
-                          setOdAllowMultiDay(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                    </Inline>
-                  }
-                />
-                <Divider spacing="sm" />
+                  <SettingsRow
+                    label="Punch Exemption & Verification"
+                    tooltip="Punch requirements and geofence exemption for OD duty."
+                    control={
+                      <Stack gap="xs">
+                        <Select
+                          value={odPunchRule}
+                          onChange={(e) => {
+                            setOdPunchRule(e.target.value as 'exempt' | 'required_at_location');
+                            handleFieldChange();
+                          }}
+                          options={[
+                            { value: 'exempt', label: 'Exempt from Biometric & Web Punches' },
+                            {
+                              value: 'required_at_location',
+                              label: 'Punches Required at OD Location',
+                            },
+                          ]}
+                        />
+                        <Checkbox
+                          label="Exempt approved OD from office geofence"
+                          checked={odExemptGeofence}
+                          onChange={(e) => {
+                            setOdExemptGeofence(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
+                      </Stack>
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Punch Exemption & Verification"
-                  tooltip="Punch requirements and geofence exemption for OD duty."
-                  control={
-                    <Stack gap="xs">
+                  <SettingsRow
+                    label="Advance Submission Window (Days)"
+                    tooltip="Maximum days in advance employees can apply for OD."
+                    control={
+                      <Input
+                        type="number"
+                        min="0"
+                        max="30"
+                        value={String(odAdvanceDays)}
+                        onChange={(e) => {
+                          setOdAdvanceDays(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
+
+                  <SettingsRow
+                    label="Backdated Allowed Window (Days)"
+                    tooltip="Days post-duty employee may submit retrospective request."
+                    control={
+                      <Input
+                        type="number"
+                        min="0"
+                        max="14"
+                        value={String(odBackdatedDays)}
+                        onChange={(e) => {
+                          setOdBackdatedDays(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
+
+                  <SettingsRow
+                    label="Credit Evaluation"
+                    tooltip="Credit treatment on attendance records upon OD approval."
+                    control={
                       <Select
-                        value={odPunchRule}
+                        value={odCreditTreatment}
                         onChange={(e) => {
-                          setOdPunchRule(e.target.value as 'exempt' | 'required_at_location');
+                          setOdCreditTreatment(
+                            e.target.value as 'count_as_present' | 'verified_hours',
+                          );
                           handleFieldChange();
                         }}
                         options={[
-                          { value: 'exempt', label: 'Exempt from Biometric & Web Punches' },
                           {
-                            value: 'required_at_location',
-                            label: 'Punches Required at OD Location',
+                            value: 'count_as_present',
+                            label: 'Count as Present (Full Workday Credit)',
                           },
+                          { value: 'verified_hours', label: 'Verified Hours Only' },
                         ]}
                       />
-                      <Checkbox
-                        label="Exempt approved OD from office geofence"
-                        checked={odExemptGeofence}
-                        onChange={(e) => {
-                          setOdExemptGeofence(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                    </Stack>
-                  }
-                />
-                <Divider spacing="sm" />
+                    }
+                  />
+                  <Divider spacing="sm" />
 
-                <SettingsRow
-                  label="Advance Submission Window (Days)"
-                  tooltip="Maximum days in advance employees can apply for OD."
-                  control={
-                    <Input
-                      type="number"
-                      min="0"
-                      max="30"
-                      value={String(odAdvanceDays)}
-                      onChange={(e) => {
-                        setOdAdvanceDays(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
-
-                <SettingsRow
-                  label="Backdated Allowed Window (Days)"
-                  tooltip="Days post-duty employee may submit retrospective request."
-                  control={
-                    <Input
-                      type="number"
-                      min="0"
-                      max="14"
-                      value={String(odBackdatedDays)}
-                      onChange={(e) => {
-                        setOdBackdatedDays(Number(e.target.value));
-                        handleFieldChange();
-                      }}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
-
-                <SettingsRow
-                  label="Credit Evaluation"
-                  tooltip="Credit treatment on attendance records upon OD approval."
-                  control={
-                    <Select
-                      value={odCreditTreatment}
-                      onChange={(e) => {
-                        setOdCreditTreatment(
-                          e.target.value as 'count_as_present' | 'verified_hours',
-                        );
-                        handleFieldChange();
-                      }}
-                      options={[
-                        {
-                          value: 'count_as_present',
-                          label: 'Count as Present (Full Workday Credit)',
-                        },
-                        { value: 'verified_hours', label: 'Verified Hours Only' },
-                      ]}
-                    />
-                  }
-                />
-                <Divider spacing="sm" />
-
-                <SettingsRow
-                  label="Approval & Justification"
-                  tooltip="Mandatory approval and documentation controls."
-                  control={
-                    <Inline gap="md" align="center">
-                      <Checkbox
-                        label="Approval Required"
-                        checked={odRequiresApproval}
-                        onChange={(e) => {
-                          setOdRequiresApproval(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                      <Checkbox
-                        label="Reason Required"
-                        checked={odRequiresReason}
-                        onChange={(e) => {
-                          setOdRequiresReason(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                      <Checkbox
-                        label="Evidence Required"
-                        checked={odRequiresEvidence}
-                        onChange={(e) => {
-                          setOdRequiresEvidence(e.target.checked);
-                          handleFieldChange();
-                        }}
-                      />
-                    </Inline>
-                  }
-                />
-              </>
-            )}
-          </Stack>
+                  <SettingsRow
+                    label="Approval & Justification"
+                    tooltip="Mandatory approval and documentation controls."
+                    control={
+                      <Inline gap="md" align="center">
+                        <Checkbox
+                          label="Approval Required"
+                          checked={odRequiresApproval}
+                          onChange={(e) => {
+                            setOdRequiresApproval(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
+                        <Checkbox
+                          label="Reason Required"
+                          checked={odRequiresReason}
+                          onChange={(e) => {
+                            setOdRequiresReason(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
+                        <Checkbox
+                          label="Evidence Required"
+                          checked={odRequiresEvidence}
+                          onChange={(e) => {
+                            setOdRequiresEvidence(e.target.checked);
+                            handleFieldChange();
+                          }}
+                        />
+                      </Inline>
+                    }
+                  />
+                </>
+              )}
+            </Stack>
+          </fieldset>
         )}
       </Card>
 

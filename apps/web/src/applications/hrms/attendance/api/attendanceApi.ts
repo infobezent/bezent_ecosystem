@@ -840,10 +840,13 @@ export async function fetchAttendancePolicyById(id: string): Promise<AttendanceP
 export async function fetchEffectiveAttendancePolicy(params?: {
   employeeId?: string;
   departmentId?: string;
+  /** Leave out the employee's (else the department's) own override: what it inherits. */
+  inherited?: boolean;
 }): Promise<EffectivePolicyResolution> {
   const query = new URLSearchParams();
   if (params?.employeeId) query.set('employeeId', params.employeeId);
   if (params?.departmentId) query.set('departmentId', params.departmentId);
+  if (params?.inherited) query.set('inherited', 'true');
 
   const res = await authorizedFetch(
     `${appConfig.apiBaseUrl}/hrms/attendance/settings/policies/effective?${query.toString()}`,

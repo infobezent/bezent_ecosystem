@@ -1,0 +1,1 @@
+ALTER TABLE `attendance_policies` ADD `overridden_fields` json;

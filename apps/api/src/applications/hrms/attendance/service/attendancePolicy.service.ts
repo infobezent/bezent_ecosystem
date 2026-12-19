@@ -30,6 +30,7 @@ export const FALLBACK_ATTENDANCE_POLICY: AttendancePolicy = {
   penaltyRules: null,
   odRules: null,
   classificationRules: null,
+  overriddenFields: null,
   isActive: true,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),

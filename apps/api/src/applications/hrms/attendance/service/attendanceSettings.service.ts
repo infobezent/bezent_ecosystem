@@ -51,6 +51,82 @@ import { attendanceHolidayService } from './attendanceHoliday.service.js';
 import { attendanceWorkdayService, formatDateInTimezone } from './attendanceWorkday.service.js';
 import { listLockedPeriodsFrom } from '../repository/attendanceLockedPeriods.repository.js';
 
+/** Policy fields a department or employee override can set or inherit (audit ATT-09). */
+export const INHERITABLE_POLICY_FIELDS = [
+  'breakDeductionMethod',
+  'enableLateTracking',
+  'gracePeriodMinutes',
+  'enableEarlyExitTracking',
+  'halfDayThresholdHours',
+  'fullDayThresholdHours',
+  'missingPunchPolicy',
+  'allowRegularization',
+  'regularizationCutoffDays',
+  'requiresApproval',
+  'penaltyRules',
+  'odRules',
+  'classificationRules',
+] as const;
+
+/**
+ * Parts of classificationRules that belong to their own settings section and
+ * can be overridden apart from the rest of the block ("classificationRules"
+ * itself then means the remaining keys: threshold mode, below-minimum action).
+ */
+export const CLASSIFICATION_RULE_PARTS = [
+  'workingHoursConfig',
+  'autoBreakConfig',
+  'lateArrivalConfig',
+  'earlyExitConfig',
+] as const;
+
+/** Every entry an override's overriddenFields may hold. */
+export const POLICY_OVERRIDE_FIELDS: readonly string[] = [
+  ...INHERITABLE_POLICY_FIELDS,
+  ...CLASSIFICATION_RULE_PARTS.map((part) => `classificationRules.${part}`),
+];
+
+const fieldsSent = (input: UpdateAttendancePolicyInput): string[] => {
+  const sent: string[] = INHERITABLE_POLICY_FIELDS.filter(
+    (key) =>
+      (input as Record<string, unknown>)[key] !== undefined &&
+      (input as Record<string, unknown>)[key] !== null,
+  );
+  const rules = input.classificationRules as Record<string, unknown> | null | undefined;
+  if (rules) {
+    for (const part of CLASSIFICATION_RULE_PARTS) {
+      if (rules[part] !== undefined && rules[part] !== null) {
+        sent.push(`classificationRules.${part}`);
+      }
+    }
+  }
+  return sent;
+};
+
+/**
+ * The fields an override sets. Company policies set every field (null). An
+ * explicit list must name inheritable fields only. Without a list, a new
+ * override sets the fields sent, and an update adds the fields sent to the
+ * stored list (a stored null already means every field).
+ */
+function resolveOverriddenFields(
+  input: UpdateAttendancePolicyInput,
+  existing?: { scope: string; overriddenFields: string[] | null },
+): string[] | null | undefined {
+  const scope = input.scope ?? existing?.scope ?? 'company';
+  if (scope === 'company') return null;
+  if (Array.isArray(input.overriddenFields)) {
+    const unknown = input.overriddenFields.filter((k) => !POLICY_OVERRIDE_FIELDS.includes(k));
+    if (unknown.length > 0) {
+      throw new BadRequestError(`Unknown policy fields in overriddenFields: ${unknown.join(', ')}`);
+    }
+    return [...new Set(input.overriddenFields)];
+  }
+  if (!existing) return fieldsSent(input);
+  if (existing.overriddenFields === null) return undefined;
+  return [...new Set([...existing.overriddenFields, ...fieldsSent(input)])];
+}
+
 /**
  * Stores the Below-Minimum Hours action in its canonical form ('mark_absent'
  * from older clients becomes 'absent') and rejects values the engine cannot
@@ -537,8 +613,21 @@ export class AttendanceSettingsService {
     employeeId?: string,
     departmentId?: string,
     targetDate?: string,
+    /**
+     * inheritedOnly: leave out the most specific level asked for (the
+     * employee's, else the department's own override), giving the values that
+     * override inherits (audit ATT-09).
+     */
+    options: { inheritedOnly?: boolean } = {},
   ): Promise<EffectivePolicyResolution> {
     const effectiveDate = targetDate ?? new Date().toISOString().slice(0, 10);
+    const skipLevel = options.inheritedOnly
+      ? employeeId
+        ? 'employee'
+        : departmentId
+          ? 'department'
+          : null
+      : null;
 
     let effectiveDeptId = departmentId;
     if (employeeId && !effectiveDeptId) {
@@ -574,45 +663,33 @@ export class AttendanceSettingsService {
       );
     }
 
-    const deptPolicy = effectiveDeptId
-      ? all.find((p) => p.scope === 'department' && p.scopeId === effectiveDeptId)
-      : null;
-    const empPolicy = employeeId
-      ? all.find((p) => p.scope === 'employee' && p.scopeId === employeeId)
-      : null;
+    const deptPolicy =
+      effectiveDeptId && skipLevel !== 'department'
+        ? all.find((p) => p.scope === 'department' && p.scopeId === effectiveDeptId)
+        : null;
+    const empPolicy =
+      employeeId && skipLevel !== 'employee'
+        ? all.find((p) => p.scope === 'employee' && p.scopeId === employeeId)
+        : null;
 
     const provenance: Record<string, 'employee' | 'department' | 'company' | 'default'> = {};
-    const inheritableKeys = [
-      'breakDeductionMethod',
-      'enableLateTracking',
-      'gracePeriodMinutes',
-      'enableEarlyExitTracking',
-      'halfDayThresholdHours',
-      'fullDayThresholdHours',
-      'missingPunchPolicy',
-      'allowRegularization',
-      'regularizationCutoffDays',
-      'requiresApproval',
-      'penaltyRules',
-      'odRules',
-      'classificationRules',
-    ] as const;
-
     const resolved: AttendancePolicy = { ...companyPolicy };
 
-    for (const key of inheritableKeys) {
-      if (
-        empPolicy &&
-        (empPolicy as Record<string, unknown>)[key] !== null &&
-        (empPolicy as Record<string, unknown>)[key] !== undefined
-      ) {
+    // An override sets a field only when it holds a value and, once it has a
+    // field list, lists it; otherwise the field is inherited (audit ATT-09).
+    const overrideSets = (policy: AttendancePolicy, key: string): boolean => {
+      const value = (policy as Record<string, unknown>)[key];
+      if (value === null || value === undefined) return false;
+      const listed = policy.overriddenFields as string[] | null;
+      return !Array.isArray(listed) || listed.includes(key);
+    };
+
+    for (const key of INHERITABLE_POLICY_FIELDS) {
+      if (key === 'classificationRules') continue;
+      if (empPolicy && overrideSets(empPolicy, key)) {
         (resolved as Record<string, unknown>)[key] = (empPolicy as Record<string, unknown>)[key];
         provenance[key] = 'employee';
-      } else if (
-        deptPolicy &&
-        (deptPolicy as Record<string, unknown>)[key] !== null &&
-        (deptPolicy as Record<string, unknown>)[key] !== undefined
-      ) {
+      } else if (deptPolicy && overrideSets(deptPolicy, key)) {
         (resolved as Record<string, unknown>)[key] = (deptPolicy as Record<string, unknown>)[key];
         provenance[key] = 'department';
       } else if (
@@ -628,6 +705,47 @@ export class AttendanceSettingsService {
         provenance[key] = 'default';
       }
     }
+
+    // classificationRules holds settings from several sections, so an override
+    // replaces only the parts it lists: the department over the company, then
+    // the employee over that. An override without a list replaces the block.
+    let rules = (companyPolicy?.classificationRules as Record<string, unknown> | null) ?? null;
+    const rulesLevel = rules ? 'company' : 'default';
+    provenance.classificationRules = rulesLevel;
+    for (const part of CLASSIFICATION_RULE_PARTS) {
+      provenance[`classificationRules.${part}`] = rulesLevel;
+    }
+    for (const [level, policy] of [
+      ['department', deptPolicy],
+      ['employee', empPolicy],
+    ] as const) {
+      const own = (policy?.classificationRules as Record<string, unknown> | null) ?? null;
+      if (!policy || !own) continue;
+      const listed = policy.overriddenFields as string[] | null;
+      const sets = (field: string) => !Array.isArray(listed) || listed.includes(field);
+      if (!Array.isArray(listed)) {
+        rules = { ...own };
+      } else {
+        rules = { ...(rules ?? {}) };
+        if (sets('classificationRules')) {
+          for (const [k, v] of Object.entries(own)) {
+            if (!(CLASSIFICATION_RULE_PARTS as readonly string[]).includes(k)) rules[k] = v;
+          }
+        }
+        for (const part of CLASSIFICATION_RULE_PARTS) {
+          if (sets(`classificationRules.${part}`) && own[part] !== undefined) {
+            rules[part] = own[part];
+          }
+        }
+      }
+      if (sets('classificationRules')) provenance.classificationRules = level;
+      for (const part of CLASSIFICATION_RULE_PARTS) {
+        if (sets(`classificationRules.${part}`) && own[part] !== undefined) {
+          provenance[`classificationRules.${part}`] = level;
+        }
+      }
+    }
+    resolved.classificationRules = rules as AttendancePolicy['classificationRules'];
 
     // Set identification based on highest level
     if (empPolicy) {
@@ -665,6 +783,7 @@ export class AttendanceSettingsService {
   ): Promise<AttendancePolicy> {
     input = withCanonicalBelowMinimumAction(input);
     await this.validatePolicyInput(tenantId, companyId, input, true);
+    input = { ...input, overriddenFields: resolveOverriddenFields(input) };
 
     // A policy is created as a draft unless the caller asks to publish it; a
     // direct publish follows the same version and effective-date rules as
@@ -712,6 +831,13 @@ export class AttendanceSettingsService {
 
     input = withCanonicalBelowMinimumAction(input);
     await this.validatePolicyInput(tenantId, companyId, input, false, prev);
+    input = {
+      ...input,
+      overriddenFields: resolveOverriddenFields(input, {
+        scope: prev.scope,
+        overriddenFields: (prev.overriddenFields as string[] | null) ?? null,
+      }),
+    };
 
     // Saving a draft with status 'published' publishes it: save the edits as
     // the draft, then publish under the normal version and date rules.
@@ -865,6 +991,7 @@ export class AttendanceSettingsService {
       odRules: target.odRules as unknown as OnDutyRulesConfig | undefined,
       classificationRules: target.classificationRules as unknown as
         ClassificationRulesConfig | undefined,
+      overriddenFields: (target.overriddenFields as string[] | null) ?? null,
     });
 
     await this.repo.recordAuditLog(tenantId, companyId, {

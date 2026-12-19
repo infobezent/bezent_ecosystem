@@ -150,6 +150,7 @@ function buildPolicyRow(
     penaltyRules: input.penaltyRules as Record<string, unknown> | undefined,
     odRules: input.odRules as Record<string, unknown> | undefined,
     classificationRules: input.classificationRules as Record<string, unknown> | undefined,
+    overriddenFields: input.overriddenFields ?? null,
     isActive: true,
   };
 }
@@ -773,6 +774,9 @@ export class AttendanceSettingsRepository {
           ? { requiresApproval: input.requiresApproval }
           : {}),
         ...(input.effectiveFrom ? { effectiveFrom: input.effectiveFrom } : {}),
+        ...(input.overriddenFields !== undefined
+          ? { overriddenFields: input.overriddenFields }
+          : {}),
         ...(input.penaltyRules
           ? { penaltyRules: input.penaltyRules as unknown as Record<string, unknown> }
           : {}),

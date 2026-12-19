@@ -889,6 +889,12 @@ export interface UpdateAttendancePolicyInput {
   penaltyRules?: PenaltyRulesConfig | null;
   odRules?: OnDutyRulesConfig | null;
   classificationRules?: ClassificationRulesConfig | null;
+  /**
+   * Department and employee overrides: the inheritable fields this override
+   * sets; the rest are inherited (audit ATT-09). Omitted on create: the
+   * inheritable fields sent. Omitted on update: the fields sent are added.
+   */
+  overriddenFields?: string[] | null;
   changeReason?: string;
 }
 

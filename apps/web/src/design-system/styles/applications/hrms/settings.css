@@ -12678,3 +12678,12 @@
   background: #1e3a8a;
   color: #bfdbfe;
 }
+
+/* Attendance policy override: a section that inherits its values is shown as
+   a disabled group of fields (audit ATT-09). */
+.bezent-settings-inherited-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

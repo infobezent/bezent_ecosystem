@@ -533,6 +533,13 @@
       "when": 1797669402441,
       "tag": "0075_archive_duplicate_attendance_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "5",
+      "when": 1797669781366,
+      "tag": "0076_attendance_policy_overridden_fields",
+      "breakpoints": true
     }
   ]
 }

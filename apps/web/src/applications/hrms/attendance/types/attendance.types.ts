@@ -892,6 +892,8 @@ export interface AttendancePolicy {
   penaltyRules?: PenaltyRulesConfig | null;
   odRules?: OnDutyRulesConfig | null;
   classificationRules?: ClassificationRulesConfig | null;
+  /** Overrides only: the fields this override sets; null means every field (audit ATT-09). */
+  overriddenFields?: string[] | null;
   createdAt?: string;
   updatedAt?: string;
 }

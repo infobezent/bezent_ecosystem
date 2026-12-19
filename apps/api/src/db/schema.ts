@@ -2340,6 +2340,12 @@ export const attendancePolicies = mysqlTable(
     penaltyRules: json('penalty_rules').$type<Record<string, unknown>>(),
     odRules: json('od_rules').$type<Record<string, unknown>>(),
     classificationRules: json('classification_rules').$type<Record<string, unknown>>(),
+    /**
+     * Department and employee overrides: the inheritable fields this override
+     * sets; every other field is inherited. Null means every field (rows saved
+     * before the list existed). Unused on company policies (audit ATT-09).
+     */
+    overriddenFields: json('overridden_fields').$type<string[]>(),
     isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
