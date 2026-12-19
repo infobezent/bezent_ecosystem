@@ -840,6 +840,31 @@ export interface AttendanceExceptionItem {
   isRegularized: boolean;
 }
 
+/** What publishing a policy version from a date changes (audit ATT-11/21). */
+export interface AttendancePolicyImpact {
+  scope: 'company' | 'department' | 'employee';
+  scopeId: string | null;
+  effectiveFrom: string;
+  today: string;
+  isBackDated: boolean;
+  employeeCount: number;
+  recordedDays: number;
+  lockedDays: number;
+  correctedDays: number;
+  recalculableDays: number;
+  lockedPeriod: { startDate: string; endDate: string } | null;
+}
+
+/** One batch of "Recalculate from date". */
+export interface AttendancePolicyRecalculation {
+  recalculated: number;
+  skippedLocked: number;
+  skippedCorrected: number;
+  failed: Array<{ employeeId: string; date: string; error: string }>;
+  remaining: number;
+  next: { date: string; employeeId: string } | null;
+}
+
 export interface AttendancePolicy {
   id: string;
   tenantId?: string;

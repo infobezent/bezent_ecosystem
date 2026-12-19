@@ -29,6 +29,8 @@ import type {
   ExceptionCaseDetail,
   BulkExceptionActionInput,
   AttendancePolicy,
+  AttendancePolicyImpact,
+  AttendancePolicyRecalculation,
   EffectivePolicyResolution,
   ManualCorrectionPayload,
   AttendanceGeneralSettings,
@@ -868,6 +870,45 @@ export async function publishAttendancePolicy(
   const body = await res.json();
   if (!res.ok || !body?.data) {
     throw new Error(body?.error?.message ?? `Failed to publish policy: ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function fetchAttendancePolicyImpact(params: {
+  scope: 'company' | 'department' | 'employee';
+  scopeId?: string | null;
+  effectiveFrom: string;
+}): Promise<AttendancePolicyImpact> {
+  const query = new URLSearchParams({ scope: params.scope, effectiveFrom: params.effectiveFrom });
+  if (params.scopeId) query.set('scopeId', params.scopeId);
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/settings/policies/impact?${query.toString()}`,
+  );
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to load policy impact: ${res.status}`);
+  }
+  return body.data;
+}
+
+/** Re-classifies one batch of recorded days; call again with `next` while `remaining` > 0. */
+export async function recalculateAttendanceFromDate(payload: {
+  scope: 'company' | 'department' | 'employee';
+  scopeId?: string | null;
+  effectiveFrom: string;
+  after?: { date: string; employeeId: string } | null;
+}): Promise<AttendancePolicyRecalculation> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/settings/policies/recalculate`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to recalculate attendance: ${res.status}`);
   }
   return body.data;
 }

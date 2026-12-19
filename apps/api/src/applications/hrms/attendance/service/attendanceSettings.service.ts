@@ -49,6 +49,7 @@ import { isDuplicateKeyError } from '../../leave/rules/leaveValidation.js';
 import { isValidAllowlistEntry } from './attendanceSecurity.service.js';
 import { attendanceHolidayService } from './attendanceHoliday.service.js';
 import { attendanceWorkdayService, formatDateInTimezone } from './attendanceWorkday.service.js';
+import { listLockedPeriodsFrom } from '../repository/attendanceLockedPeriods.repository.js';
 
 /**
  * Stores the Below-Minimum Hours action in its canonical form ('mark_absent'
@@ -759,6 +760,18 @@ export class AttendanceSettingsService {
     }
 
     await this.validatePolicyInput(tenantId, companyId, prev, false, prev);
+
+    // A version reaching into a locked payroll period would change locked days
+    // the next time they are calculated (audit ATT-21).
+    const effectiveFrom =
+      input.effectiveFrom || prev.effectiveFrom || new Date().toISOString().slice(0, 10);
+    const [lockedPeriod] = await listLockedPeriodsFrom(tenantId, companyId, effectiveFrom);
+    if (lockedPeriod) {
+      throw new ConflictError(
+        `Payroll period ${lockedPeriod.startDate} to ${lockedPeriod.endDate} is locked. Choose an effective date after ${lockedPeriod.endDate}.`,
+        'POLICY_EFFECTIVE_DATE_LOCKED',
+      );
+    }
 
     const published = await this.repo.publishPolicy(
       tenantId,

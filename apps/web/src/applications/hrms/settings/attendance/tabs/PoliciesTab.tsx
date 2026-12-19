@@ -30,6 +30,8 @@ import {
   createAttendancePolicy,
   updateAttendancePolicyV1,
   publishAttendancePolicy,
+  fetchAttendancePolicyImpact,
+  recalculateAttendanceFromDate,
   rollbackAttendancePolicyVersion,
   deleteAttendancePolicy,
 } from '../../../attendance/api/attendanceApi';
@@ -37,6 +39,7 @@ import { fetchDepartments } from '../../../api/organizationMastersApi';
 import { fetchEmployees } from '../../../employees/api/employeesApi';
 import type {
   AttendancePolicy,
+  AttendancePolicyImpact,
   EffectivePolicyResolution,
   WorkingHoursConfig,
   LateArrivalConfig,
@@ -220,6 +223,68 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
   const [publishEffectiveDate, setPublishEffectiveDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
+  // What publishing from the chosen date changes (audit ATT-11/21)
+  const [publishImpact, setPublishImpact] = useState<AttendancePolicyImpact | null>(null);
+  const [recalcOffer, setRecalcOffer] = useState<AttendancePolicyImpact | null>(null);
+  const [recalcProgress, setRecalcProgress] = useState<string | null>(null);
+  const [recalculating, setRecalculating] = useState(false);
+
+  useEffect(() => {
+    if (!isPublishModalOpen || !/^\d{4}-\d{2}-\d{2}$/.test(publishEffectiveDate)) {
+      setPublishImpact(null);
+      return;
+    }
+    let cancelled = false;
+    fetchAttendancePolicyImpact({
+      scope: selectedScope,
+      scopeId: selectedScope === 'company' ? null : selectedScopeId,
+      effectiveFrom: publishEffectiveDate,
+    })
+      .then((impact) => {
+        if (!cancelled) setPublishImpact(impact);
+      })
+      .catch(() => {
+        if (!cancelled) setPublishImpact(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPublishModalOpen, publishEffectiveDate, selectedScope, selectedScopeId]);
+
+  const handleRecalculateFromDate = async (impact: AttendancePolicyImpact) => {
+    setRecalculating(true);
+    setError(null);
+    const totals = { recalculated: 0, skippedLocked: 0, skippedCorrected: 0, failed: 0 };
+    try {
+      let after: { date: string; employeeId: string } | null = null;
+      do {
+        const batch = await recalculateAttendanceFromDate({
+          scope: impact.scope,
+          scopeId: impact.scopeId,
+          effectiveFrom: impact.effectiveFrom,
+          after,
+        });
+        totals.recalculated += batch.recalculated;
+        totals.skippedLocked += batch.skippedLocked;
+        totals.skippedCorrected += batch.skippedCorrected;
+        totals.failed += batch.failed.length;
+        after = batch.next;
+        setRecalcProgress(
+          `Recalculated ${totals.recalculated} days${batch.remaining > 0 ? `, ${batch.remaining} to go` : ''}...`,
+        );
+      } while (after);
+      toast.success(
+        `Recalculated ${totals.recalculated} days from ${impact.effectiveFrom}. Skipped ${totals.skippedCorrected} hand-corrected and ${totals.skippedLocked} locked days.` +
+          (totals.failed > 0 ? ` ${totals.failed} days could not be recalculated.` : ''),
+      );
+      setRecalcOffer(null);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to recalculate attendance');
+    } finally {
+      setRecalculating(false);
+      setRecalcProgress(null);
+    }
+  };
   // Delete Draft Override Modal
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
@@ -686,6 +751,10 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
       toast.success(
         `Policy successfully published as version v${published.version} (Effective from ${published.effectiveFrom}).`,
       );
+      // Days already recorded keep their old result until recalculated.
+      if (publishImpact && publishImpact.recalculableDays > 0) {
+        setRecalcOffer({ ...publishImpact, effectiveFrom: published.effectiveFrom });
+      }
       setIsPublishModalOpen(false);
       setPublishReason('');
       setIsDirty(false);
@@ -2317,10 +2386,29 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
               </div>
             </Grid>
 
-            <span className="bezent-text-hint">
-              Payroll Lock Protection: Locked periods are strictly protected and will never be
-              altered by policy publication.
-            </span>
+            {publishImpact?.lockedPeriod ? (
+              <Alert variant="error">
+                Payroll period {publishImpact.lockedPeriod.startDate} to{' '}
+                {publishImpact.lockedPeriod.endDate} is locked. Choose an effective date after{' '}
+                {publishImpact.lockedPeriod.endDate}.
+              </Alert>
+            ) : publishImpact?.isBackDated ? (
+              <Alert variant="warning">
+                This date is in the past. {publishImpact.recordedDays} recorded days from{' '}
+                {publishImpact.effectiveFrom} keep their current result until you recalculate them
+                after publishing
+                {publishImpact.correctedDays > 0
+                  ? ` (${publishImpact.correctedDays} hand-corrected days are never changed)`
+                  : ''}
+                .
+              </Alert>
+            ) : publishImpact ? (
+              <span className="bezent-text-hint">
+                Applies to days from {publishImpact.effectiveFrom} for up to{' '}
+                {publishImpact.employeeCount} employees in this scope. Locked payroll periods are
+                never changed.
+              </span>
+            ) : null}
 
             <Inline justify="end" gap="sm">
               <Button
@@ -2332,10 +2420,47 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
               </Button>
               <Button
                 variant="primary"
-                disabled={saving || !publishReason.trim()}
+                disabled={saving || !publishReason.trim() || Boolean(publishImpact?.lockedPeriod)}
                 onClick={handleConfirmPublish}
               >
                 {saving ? 'Publishing...' : 'Confirm & Publish Policy'}
+              </Button>
+            </Inline>
+          </Stack>
+        </Modal>
+      )}
+
+      {recalcOffer && (
+        <Modal
+          isOpen={Boolean(recalcOffer)}
+          onClose={() => (recalculating ? undefined : setRecalcOffer(null))}
+          title="Recalculate recorded days?"
+          size="md"
+        >
+          <Stack gap="md">
+            <span className="bezent-text-secondary">
+              {recalcOffer.recalculableDays} recorded days from {recalcOffer.effectiveFrom} still
+              show the result of the previous policy. Recalculate them with the new version now?
+              Their check-in and check-out times stay as recorded; hand-corrected days and locked
+              payroll periods are not changed.
+            </span>
+            {recalcProgress && <span className="bezent-text-hint">{recalcProgress}</span>}
+            <Inline justify="end" gap="sm">
+              <Button
+                variant="outline"
+                disabled={recalculating}
+                onClick={() => setRecalcOffer(null)}
+              >
+                Not now
+              </Button>
+              <Button
+                variant="primary"
+                disabled={recalculating}
+                onClick={() => handleRecalculateFromDate(recalcOffer)}
+              >
+                {recalculating
+                  ? 'Recalculating...'
+                  : `Recalculate from ${recalcOffer.effectiveFrom}`}
               </Button>
             </Inline>
           </Stack>

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { attendanceController } from '../controller/attendance.controller.js';
 import { attendanceSettingsController } from '../controller/attendanceSettings.controller.js';
+import { attendancePolicyImpactController } from '../controller/attendancePolicyImpact.controller.js';
 import { attendanceRegularizationController } from '../controller/attendanceRegularization.controller.js';
 import { attendanceOnDutyController } from '../controller/attendanceOnDuty.controller.js';
 import { attendanceMonthlySummaryController } from '../controller/attendanceMonthlySummary.controller.js';
@@ -571,6 +572,15 @@ attendanceRouter.post(
 attendanceRouter.get(
   '/hrms/attendance/settings/policies/effective',
   attendanceSettingsController.resolveEffectivePolicy,
+);
+// What a policy version changes, and re-classifying recorded days (audit ATT-11/21).
+attendanceRouter.get(
+  '/hrms/attendance/settings/policies/impact',
+  attendancePolicyImpactController.getImpact,
+);
+attendanceRouter.post(
+  '/hrms/attendance/settings/policies/recalculate',
+  attendancePolicyImpactController.recalculateFromDate,
 );
 attendanceRouter.get(
   '/hrms/attendance/settings/policies/:id',
