@@ -634,6 +634,18 @@ attendanceRouter.put(
 
 // Capture & Devices
 attendanceRouter.get('/hrms/attendance/settings/devices', attendanceSettingsController.listDevices);
+attendanceRouter.get(
+  '/hrms/attendance/settings/devices/registered',
+  attendanceSettingsController.listRegisteredDevices,
+);
+attendanceRouter.post(
+  '/hrms/attendance/settings/devices/registered/:id/revoke',
+  attendanceSettingsController.revokeRegisteredDevice,
+);
+attendanceRouter.post(
+  '/hrms/attendance/settings/devices/registered/employee/:employeeId/reset',
+  attendanceSettingsController.resetEmployeeDevices,
+);
 attendanceRouter.post(
   '/hrms/attendance/settings/devices',
   attendanceSettingsController.registerDevice,

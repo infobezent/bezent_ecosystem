@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import { createApp } from '../../../../app/server/createApp.js';
+import { essPunchRateLimiter } from '../routes/essAttendance.routes.js';
 import { isDatabaseConfigured, getDb } from '../../../../db/connection.js';
 import {
   attendancePeriods,
@@ -10,6 +11,7 @@ import {
   attendanceRegularizations,
   employeeAttendance,
   employeeNotifications,
+  employeeRegisteredDevices,
   employeeRequests,
   employees,
   locations,
@@ -328,6 +330,7 @@ describe.skipIf(!isDatabaseConfigured)(
         .send({ date, checkInTime: '09:00', checkOutTime: '18:00', reason: 'Enforcement test' });
 
     async function resetPunchesAndAttendance() {
+      essPunchRateLimiter.reset();
       const db = getDb();
       await db.delete(attendancePunches).where(eq(attendancePunches.employeeId, employeeId));
       await db.delete(employeeAttendance).where(eq(employeeAttendance.employeeId, employeeId));
@@ -347,6 +350,8 @@ describe.skipIf(!isDatabaseConfigured)(
         geofenceConfigs: [],
         ipAllowlist: [],
         enforceIpRestriction: false,
+        enforceDeviceBinding: false,
+        maxDevicesPerEmployee: 2,
         rapidPunchThrottlingSeconds: 0,
         detectMockLocation: true,
         detectImpossibleTravel: true,
@@ -653,6 +658,118 @@ describe.skipIf(!isDatabaseConfigured)(
         expect(second.body.error.code).toBe('PUNCH_THROTTLED');
         const out = await checkOut();
         expect(out.status).toBe(200);
+        await resetSecurity();
+      });
+
+      it('enforces 1:1 device binding, blocks 2nd device & other employees, and allows re-binding after HR reset', async () => {
+        const db = getDb();
+        await resetPunchesAndAttendance();
+        await resetSecurity();
+        await db
+          .delete(employeeRegisteredDevices)
+          .where(eq(employeeRegisteredDevices.companyId, companyId));
+
+        await hrPut('security', {
+          enforceDeviceBinding: true,
+          maxDevicesPerEmployee: 1,
+        });
+
+        // 1. First punch auto-registers the browser and sets bezent_device_id cookie
+        const first = await checkIn();
+        expect(first.status).toBe(200);
+        const setCookieHeader = first.headers['set-cookie'] as string[] | undefined;
+        const deviceCookie = setCookieHeader?.find((c) => c.startsWith('bezent_device_id='));
+        expect(deviceCookie).toBeTruthy();
+        const deviceCookiePair = deviceCookie!.split(';')[0]!;
+
+        // 2. Check-out with the same bound device cookie succeeds
+        const out = await request(app)
+          .post('/api/v1/ess/attendance/check-out')
+          .set({
+            ...essHeaders,
+            Cookie: `${essHeaders.Cookie ?? ''}; ${deviceCookiePair}`.replace(/^;\s*/, ''),
+          })
+          .send({});
+        expect(out.status).toBe(200);
+
+        // 3. Punching from a 2nd browser (no device cookie) is blocked by DEVICE_LIMIT_EXCEEDED
+        await resetPunchesAndAttendance();
+        const secondBrowser = await checkIn();
+        expect(secondBrowser.status).toBe(403);
+        expect(secondBrowser.body.error.code).toBe('DEVICE_LIMIT_EXCEEDED');
+
+        // 4. Another employee trying to punch using Employee 1's device cookie is blocked
+        const otherEmpId = 'emp_enf_other_dev_01';
+        const otherUserId = 'usr_enf_other_dev_01';
+        const otherEmail = 'enf_other_dev@test.example';
+        const pass = hashPassword('not-used-by-otp');
+        await db.insert(users).ignore().values({
+          id: otherUserId,
+          email: otherEmail,
+          passwordHash: pass.hash,
+          salt: pass.salt,
+          firstName: 'Other',
+          lastName: 'Employee',
+          status: 'active',
+          isSuperAdmin: false,
+        });
+        await db.insert(employees).ignore().values({
+          id: otherEmpId,
+          tenantId,
+          companyId,
+          userId: otherUserId,
+          employeeNumber: 'E-DEV-2',
+          firstName: 'Other',
+          lastName: 'Employee',
+          email: otherEmail,
+          joiningDate: '2025-01-01',
+          employmentStatus: 'active',
+          employmentType: 'full_time',
+        });
+        await db.insert(memberships).ignore().values({
+          id: 'mem_enf_other_dev_01',
+          tenantId,
+          companyId,
+          userId: otherUserId,
+          role: 'employee',
+          status: 'active',
+        });
+
+        const otherSignIn = await signInForTest(otherEmail);
+        const otherHeaders: Record<string, string> = {
+          authorization: `Bearer ${otherSignIn.token}`,
+          'x-company-id': companyId,
+          Cookie: deviceCookiePair,
+        };
+        const buddyPunch = await request(app)
+          .post('/api/v1/ess/attendance/check-in')
+          .set(otherHeaders)
+          .send({ workLocation: 'office' });
+        expect(buddyPunch.status).toBe(403);
+        expect(buddyPunch.body.error.code).toBe('DEVICE_BOUND_TO_ANOTHER_EMPLOYEE');
+
+        // 5. HR lists registered devices and resets Employee 1's device
+        const listRes = await request(app)
+          .get('/api/v1/hrms/attendance/settings/devices/registered?status=active')
+          .set(hr);
+        expect(listRes.status).toBe(200);
+        expect(listRes.body.data.length).toBeGreaterThanOrEqual(1);
+        const regId = listRes.body.data[0].id as string;
+
+        const revokeRes = await request(app)
+          .post(`/api/v1/hrms/attendance/settings/devices/registered/${regId}/revoke`)
+          .set(hr)
+          .send({ reason: 'Issued new laptop' });
+        expect(revokeRes.status).toBe(200);
+
+        // 6. Now Employee 1 can bind their new browser/PC
+        const rebound = await checkIn();
+        expect(rebound.status).toBe(200);
+
+        await resetPunchesAndAttendance();
+        await db
+          .delete(employeeRegisteredDevices)
+          .where(eq(employeeRegisteredDevices.companyId, companyId));
         await resetSecurity();
       });
 
