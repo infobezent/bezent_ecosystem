@@ -113,7 +113,23 @@ function FormBuilderPageInner({
       const metadata = data.form.metadata;
       const backendConfig = metadata?.intakeConfig;
 
-      setSections(data.sections);
+      const fieldConfigOverrides = metadata?.fieldConfigOverrides ?? {};
+      const hydratedSections = data.sections.map((sec) => ({
+        ...sec,
+        fields: sec.fields.map((f) => {
+          const override = fieldConfigOverrides[f.key];
+          if (!override) return f;
+          return {
+            ...f,
+            ...(override.type ? { type: override.type } : {}),
+            ...(override.options
+              ? { config: { ...(f.config ?? {}), options: override.options } }
+              : {}),
+          };
+        }),
+      }));
+
+      setSections(hydratedSections);
       setFormVersion(data.form.version);
       setConfig({
         formName: backendConfig?.formName || data.form.name,
@@ -348,11 +364,7 @@ function FormBuilderPageInner({
       };
 
       const nextFields = [...sec.fields];
-      if (
-        typeof insertIndex === 'number' &&
-        insertIndex >= 0 &&
-        insertIndex <= nextFields.length
-      ) {
+      if (typeof insertIndex === 'number' && insertIndex >= 0 && insertIndex <= nextFields.length) {
         nextFields.splice(insertIndex, 0, newField);
       } else {
         nextFields.push(newField);
@@ -457,6 +469,24 @@ function FormBuilderPageInner({
           fieldRules,
           fieldPermissions,
           fieldValidation: fieldValidations,
+          fieldConfigOverrides: Object.fromEntries(
+            sections.flatMap((sec) =>
+              sec.fields
+                .filter(
+                  (f) =>
+                    f.origin !== 'custom' &&
+                    !f.protected &&
+                    (Array.isArray(f.config?.options) || f.overridden || f.type),
+                )
+                .map((f) => [
+                  f.key,
+                  {
+                    type: f.type,
+                    ...(Array.isArray(f.config?.options) ? { options: f.config.options } : {}),
+                  },
+                ]),
+            ),
+          ),
           subgroups: Object.fromEntries(
             Object.entries(subgroupTitles).map(([key, title]) => [key, { title }]),
           ),
@@ -724,19 +754,6 @@ function FormBuilderPageInner({
               ? [...targetField.config.options]
               : [];
             const isChoice = ['checkbox', 'radio', 'multi_select', 'dropdown'].includes(type);
-            let nextOptions = existingOptions;
-            if (isChoice && targetField?.type === type) {
-              const nextNum = existingOptions.length + 1;
-              nextOptions = [
-                ...existingOptions,
-                { value: `option_${nextNum}`, label: `Option ${nextNum}` },
-              ];
-            } else if (isChoice && existingOptions.length === 0 && type !== 'dropdown') {
-              nextOptions = [
-                { value: 'option_1', label: 'Option 1' },
-                { value: 'option_2', label: 'Option 2' },
-              ];
-            }
             handleUpdateField(fKey, {
               type,
               ...(type === 'address' ? { width: 'full' } : {}),
@@ -744,27 +761,69 @@ function FormBuilderPageInner({
                 ? {
                     config: {
                       ...(targetField?.config ?? {}),
-                      options: nextOptions,
+                      options: existingOptions,
                     },
                   }
                 : {}),
             });
           }}
-          onAddFieldOption={(secKey, fKey) => {
+          onAddFieldOption={(secKey, fKey, label) => {
+            const targetSec = sections.find((s) => s.key === secKey);
+            const targetField = targetSec?.fields.find((f) => f.key === fKey);
+            if (!targetField || targetField.protected) return;
+            const trimmed = label.trim();
+            if (!trimmed) return;
+            const existingOptions = Array.isArray(targetField.config?.options)
+              ? [...targetField.config.options]
+              : [];
+            if (
+              existingOptions.some(
+                (opt) =>
+                  (typeof opt === 'string' ? opt : opt.value).toLowerCase() ===
+                  trimmed.toLowerCase(),
+              )
+            ) {
+              return;
+            }
+            handleUpdateField(fKey, {
+              config: {
+                ...(targetField.config ?? {}),
+                options: [...existingOptions, { value: trimmed, label: trimmed }],
+              },
+            });
+          }}
+          onEditFieldOption={(secKey, fKey, optionValue, nextLabel) => {
+            const targetSec = sections.find((s) => s.key === secKey);
+            const targetField = targetSec?.fields.find((f) => f.key === fKey);
+            if (!targetField || targetField.protected) return;
+            const trimmed = nextLabel.trim();
+            if (!trimmed) return;
+            const existingOptions = Array.isArray(targetField.config?.options)
+              ? [...targetField.config.options]
+              : [];
+            handleUpdateField(fKey, {
+              config: {
+                ...(targetField.config ?? {}),
+                options: existingOptions.map((opt) => {
+                  const val = typeof opt === 'string' ? opt : opt.value;
+                  return val === optionValue ? { value: val, label: trimmed } : opt;
+                }),
+              },
+            });
+          }}
+          onRemoveFieldOption={(secKey, fKey, optionValue) => {
             const targetSec = sections.find((s) => s.key === secKey);
             const targetField = targetSec?.fields.find((f) => f.key === fKey);
             if (!targetField || targetField.protected) return;
             const existingOptions = Array.isArray(targetField.config?.options)
               ? [...targetField.config.options]
               : [];
-            const nextNum = existingOptions.length + 1;
             handleUpdateField(fKey, {
               config: {
                 ...(targetField.config ?? {}),
-                options: [
-                  ...existingOptions,
-                  { value: `option_${nextNum}`, label: `Option ${nextNum}` },
-                ],
+                options: existingOptions.filter(
+                  (opt) => (typeof opt === 'string' ? opt : opt.value) !== optionValue,
+                ),
               },
             });
           }}

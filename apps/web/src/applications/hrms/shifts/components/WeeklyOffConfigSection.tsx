@@ -1,4 +1,11 @@
-import { Checkbox, Divider, Grid, Inline, Select, Stack } from '../../../../design-system/components';
+import {
+  Checkbox,
+  Divider,
+  Grid,
+  Inline,
+  Select,
+  Stack,
+} from '../../../../design-system/components';
 import {
   formatSaturdayRuleLabel,
   formatSundayRuleLabel,

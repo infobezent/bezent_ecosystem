@@ -107,9 +107,7 @@ export function parseWeeklyOffConfigFromWorkingDays(
 
   const customSaturdayOffWeeks =
     saturdayRule === 'custom'
-      ? normalizeCustomSaturdayOffWeeks(
-          explicit?.customSaturdayOffWeeks ?? derivedCustomWeeks,
-        )
+      ? normalizeCustomSaturdayOffWeeks(explicit?.customSaturdayOffWeeks ?? derivedCustomWeeks)
       : [];
 
   const sundayRule: SundayRule =
@@ -137,16 +135,11 @@ export function normalizeWorkingDaysWithWeeklyOff(
   const hasSunInDays = rawWorkingDays.some((d) => d.trim().toLowerCase() === 'sunday');
 
   if (explicitConfig) {
-    if (
-      explicitConfig.saturdayRule &&
-      explicitConfig.saturdayRule !== 'all_off' &&
-      !hasSatInDays
-    ) {
+    if (explicitConfig.saturdayRule && explicitConfig.saturdayRule !== 'all_off' && !hasSatInDays) {
       return {
         workingDays: rawWorkingDays,
         weeklyOffConfig: parseWeeklyOffConfigFromWorkingDays(rawWorkingDays, explicitConfig),
-        error:
-          'Cannot configure working Saturdays when Saturday is excluded from Working Days',
+        error: 'Cannot configure working Saturdays when Saturday is excluded from Working Days',
       };
     }
     if (explicitConfig.sundayRule === 'every_working' && !hasSunInDays) {

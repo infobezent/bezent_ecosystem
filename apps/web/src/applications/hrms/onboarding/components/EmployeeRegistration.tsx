@@ -1384,9 +1384,40 @@ export function EmployeeRegistration({
                                 value={customFieldValues[f.key] ?? ''}
                                 span={f.width === 'full' ? 'full' : undefined}
                               >
-                                {f.type === 'dropdown' || f.type === 'select' ? (
+                                {f.type === 'dropdown' ||
+                                f.type === 'select' ||
+                                f.type === 'radio' ? (
                                   <Select
                                     value={(customFieldValues[f.key] as string) || ''}
+                                    onChange={(e) =>
+                                      setCustomFieldValues((prev) => ({
+                                        ...prev,
+                                        [f.key]: e.target.value,
+                                      }))
+                                    }
+                                    options={[
+                                      { value: '', label: `Select ${f.label}` },
+                                      ...(
+                                        (f.config?.options as Array<{
+                                          value: string;
+                                          label: string;
+                                        }>) ?? []
+                                      ).map((opt) => ({
+                                        value: opt.value,
+                                        label: opt.label,
+                                      })),
+                                    ]}
+                                  />
+                                ) : f.type === 'multi_select' ||
+                                  (f.type === 'checkbox' &&
+                                    Array.isArray(f.config?.options) &&
+                                    f.config.options.length > 0) ? (
+                                  <Select
+                                    value={
+                                      Array.isArray(customFieldValues[f.key])
+                                        ? ((customFieldValues[f.key] as string[])[0] ?? '')
+                                        : (customFieldValues[f.key] as string) || ''
+                                    }
                                     onChange={(e) =>
                                       setCustomFieldValues((prev) => ({
                                         ...prev,

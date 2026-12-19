@@ -312,9 +312,7 @@ export function WorkingHoursSection({ value, onChange }: WorkingHoursSectionProp
           setWorkingDays((prev) => {
             if (day === 'Saturday') {
               const hasSat = prev.some(isSaturdayToken);
-              const next = hasSat
-                ? prev.filter((d) => !isSaturdayToken(d))
-                : [...prev, 'Saturday'];
+              const next = hasSat ? prev.filter((d) => !isSaturdayToken(d)) : [...prev, 'Saturday'];
               return orderWorkingDays(next);
             }
             const next = prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day];

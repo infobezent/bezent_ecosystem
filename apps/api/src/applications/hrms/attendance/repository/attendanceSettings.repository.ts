@@ -1667,8 +1667,7 @@ export class AttendanceSettingsRepository {
         startTime: s.startTime,
         endTime: s.endTime,
         workingDays: s.workingDays,
-        weeklyOffConfig:
-          s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
+        weeklyOffConfig: s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
         breakMinutes: s.breakMinutes,
         lunchMinutes: s.lunchMinutes,
         graceMinutes: s.graceMinutes,
@@ -1874,7 +1873,8 @@ export class AttendanceSettingsRepository {
         shiftUpdate.weeklyOffConfig ??
         (shiftUpdate.workingDays
           ? parseWeeklyOffConfigFromWorkingDays(shiftUpdate.workingDays)
-          : existing.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(existing.workingDays)),
+          : (existing.weeklyOffConfig ??
+            parseWeeklyOffConfigFromWorkingDays(existing.workingDays))),
       breakMinutes: shiftUpdate.breakMinutes ?? existing.breakMinutes,
       lunchMinutes: shiftUpdate.lunchMinutes ?? existing.lunchMinutes,
       graceMinutes: shiftUpdate.graceMinutes ?? existing.graceMinutes,

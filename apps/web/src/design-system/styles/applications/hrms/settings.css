@@ -3213,25 +3213,95 @@
 .bezent-cif-form-live-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 8px 12px;
   width: 100%;
 }
 
-.bezent-cif-form-live-add-option {
-  border: 1px dashed var(--border-subtle, #cbd5e1);
+.bezent-cif-form-live-choice-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
   background: var(--bg-canvas, #f8fafc);
-  color: var(--action-blue, #0284c7);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.bezent-cif-form-live-choice-edit-input {
+  width: 110px;
+  border: 1px solid var(--action-blue, #0284c7);
   border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 500;
+  padding: 1px 6px;
+  font-size: 12px;
+  color: var(--text-primary, #1e293b);
+  background: #ffffff;
+  outline: none;
+}
+
+.bezent-cif-form-live-choice-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary, #64748b);
+  padding: 2px;
+  border-radius: 3px;
   cursor: pointer;
+}
+
+.bezent-cif-form-live-choice-action:hover {
+  color: var(--action-blue, #0284c7);
+  background: #e0f2fe;
+}
+
+.bezent-cif-form-live-choice-action--delete:hover {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.bezent-cif-form-live-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.bezent-cif-form-live-add-input {
+  flex: 1;
+  min-width: 120px;
+  height: 28px;
+  border: 1px solid var(--border-subtle, #cbd5e1);
+  border-radius: 5px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--text-primary, #1e293b);
+  background: #ffffff;
+  outline: none;
+  user-select: text;
+}
+
+.bezent-cif-form-live-add-input:focus {
+  border-color: var(--action-blue, #0284c7);
+}
+
+.bezent-cif-form-live-add-option {
+  border: 1px solid var(--action-blue, #0284c7);
+  background: #eff6ff;
+  color: var(--action-blue, #0284c7);
+  border-radius: 5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
 .bezent-cif-form-live-add-option:hover {
-  border-color: var(--action-blue, #0284c7);
-  background: #eff6ff;
+  background: #dbeafe;
 }
 
 .bezent-cif-form-input-mock__icon {

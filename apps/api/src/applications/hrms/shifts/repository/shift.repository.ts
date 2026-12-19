@@ -180,8 +180,7 @@ export class ShiftRepository {
         startTime: s.startTime,
         endTime: s.endTime,
         workingDays: s.workingDays,
-        weeklyOffConfig:
-          s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
+        weeklyOffConfig: s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
         breakMinutes: s.breakMinutes,
         lunchMinutes: s.lunchMinutes,
         graceMinutes: s.graceMinutes,

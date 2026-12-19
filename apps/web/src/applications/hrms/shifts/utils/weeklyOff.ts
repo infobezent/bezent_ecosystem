@@ -82,10 +82,7 @@ export function parseWeeklyOffConfigFromWorkingDays(
     } else if (lower.startsWith('saturday:custom_off_')) {
       derivedSatRule = 'custom';
       derivedCustomWeeks = normalizeCustomSaturdayOffWeeks(
-        lower
-          .slice('saturday:custom_off_'.length)
-          .split('_')
-          .map(Number),
+        lower.slice('saturday:custom_off_'.length).split('_').map(Number),
       );
     }
   }

@@ -310,7 +310,8 @@ function skills(value: unknown, errors: Errors): SkillInput[] {
   });
 }
 
-const SATURDAY_TOKEN_REGEX = /^Saturday(?::(?:1st_3rd_off|2nd_4th_off|custom_off_[1-5](?:_[1-5])*))?$/;
+const SATURDAY_TOKEN_REGEX =
+  /^Saturday(?::(?:1st_3rd_off|2nd_4th_off|custom_off_[1-5](?:_[1-5])*))?$/;
 
 function isValidScheduleDayToken(day: unknown): day is string {
   if (typeof day !== 'string') return false;
