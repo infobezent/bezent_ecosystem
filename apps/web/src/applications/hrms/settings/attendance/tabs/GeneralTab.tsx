@@ -917,8 +917,7 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                 <span className="bezent-label">Attendance Notifications & Alerts</span>
               </Inline>
               <p className="bezent-form-field__helper">
-                Configure real-time event triggers, recipients, digest frequency, and approval
-                escalation.
+                Choose which attendance events send in-app alerts, and to whom.
               </p>
               <Inline gap="sm" align="center">
                 <Badge variant="info">
@@ -928,9 +927,6 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                       alertLateArrival,
                       alertEarlyExit,
                       alertRegularizationPending,
-                      alertExceptions,
-                      alertOnDutyPending,
-                      alertDeviceSyncFailure,
                     ].filter(Boolean).length
                   }{' '}
                   Triggers Active
@@ -993,6 +989,10 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
           {alertsExpanded && (
             <Card variant="flat" padding="md">
               <Stack gap="md">
+                <Alert variant="info">
+                  Alerts are delivered to the in-app notification feed. Email, digests, escalation,
+                  and alerts to HR or device admins are not available yet.
+                </Alert>
                 <FormSection title="Event Triggers">
                   <Grid columns={3} gap="sm">
                     <Checkbox
@@ -1014,21 +1014,6 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                       label="Regularization Pending"
                       checked={alertRegularizationPending}
                       onChange={(e) => setAlertRegularizationPending(e.target.checked)}
-                    />
-                    <Checkbox
-                      label="Attendance Exceptions"
-                      checked={alertExceptions}
-                      onChange={(e) => setAlertExceptions(e.target.checked)}
-                    />
-                    <Checkbox
-                      label="On-Duty Pending"
-                      checked={alertOnDutyPending}
-                      onChange={(e) => setAlertOnDutyPending(e.target.checked)}
-                    />
-                    <Checkbox
-                      label="Device Sync Failure"
-                      checked={alertDeviceSyncFailure}
-                      onChange={(e) => setAlertDeviceSyncFailure(e.target.checked)}
                     />
                   </Grid>
                 </FormSection>
@@ -1053,16 +1038,6 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                           checked={recipientApprover}
                           onChange={(e) => setRecipientApprover(e.target.checked)}
                         />
-                        <Checkbox
-                          label="HR Operations"
-                          checked={recipientHr}
-                          onChange={(e) => setRecipientHr(e.target.checked)}
-                        />
-                        <Checkbox
-                          label="Device Admin"
-                          checked={recipientDeviceAdmin}
-                          onChange={(e) => setRecipientDeviceAdmin(e.target.checked)}
-                        />
                       </Stack>
                     </div>
 
@@ -1074,88 +1049,9 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
                           checked={channelInApp}
                           onChange={(e) => setChannelInApp(e.target.checked)}
                         />
-                        <Checkbox
-                          label="Email Digest"
-                          checked={channelEmail}
-                          onChange={(e) => setChannelEmail(e.target.checked)}
-                        />
                       </Stack>
                     </div>
                   </Grid>
-                </FormSection>
-
-                <FormSection title="Timing, Digest & Escalation">
-                  <Grid columns={3} gap="md">
-                    <div>
-                      <label className="bezent-label">Missing Punch Delay (Min)</label>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={180}
-                        value={missingPunchDelayInput}
-                        onChange={(e) => setMissingPunchDelayInput(e.target.value)}
-                        aria-label="Missing Punch Delay (Minutes)"
-                      />
-                    </div>
-                    <div>
-                      <label className="bezent-label">Digest Frequency</label>
-                      <Select
-                        value={digestFrequency}
-                        onChange={(e) =>
-                          setDigestFrequency(
-                            e.target.value as 'instant' | 'daily' | 'weekly' | 'none',
-                          )
-                        }
-                        aria-label="Digest Frequency"
-                        options={[
-                          { value: 'instant', label: 'Instant' },
-                          { value: 'daily', label: 'Daily Digest' },
-                          { value: 'weekly', label: 'Weekly Summary' },
-                          { value: 'none', label: 'None' },
-                        ]}
-                      />
-                    </div>
-                    <div>
-                      <label className="bezent-label">Approval Escalation</label>
-                      <Switch
-                        checked={escalationEnabled}
-                        onChange={(e) => setEscalationEnabled(e.target.checked)}
-                        aria-label="Approval Escalation"
-                      />
-                    </div>
-                  </Grid>
-
-                  {escalationEnabled && (
-                    <Grid columns={2} gap="md">
-                      <div>
-                        <label className="bezent-label">Escalation Deadline (Hours)</label>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={168}
-                          value={escalationDeadlineHoursInput}
-                          onChange={(e) => setEscalationDeadlineHoursInput(e.target.value)}
-                          aria-label="Escalation deadline hours"
-                        />
-                      </div>
-                      <div>
-                        <label className="bezent-label">Escalation Target</label>
-                        <Select
-                          value={escalationTarget}
-                          onChange={(e) =>
-                            setEscalationTarget(
-                              e.target.value as 'next_level_manager' | 'hr_manager',
-                            )
-                          }
-                          aria-label="Escalation Target"
-                          options={[
-                            { value: 'next_level_manager', label: 'Next-Level Manager' },
-                            { value: 'hr_manager', label: 'HR Manager' },
-                          ]}
-                        />
-                      </div>
-                    </Grid>
-                  )}
                 </FormSection>
               </Stack>
             </Card>
