@@ -221,6 +221,65 @@ export class AttendanceSettingsController {
     }
   };
 
+  listRegisteredDevices = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const employeeId =
+        typeof req.query.employeeId === 'string' ? req.query.employeeId : undefined;
+      const statusRaw = typeof req.query.status === 'string' ? req.query.status : 'all';
+      const status = statusRaw === 'active' || statusRaw === 'revoked' ? statusRaw : 'all';
+      const data = await this.service.listRegisteredDevices(tenantId, companyId, {
+        employeeId,
+        status,
+      });
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  revokeRegisteredDevice = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      if (!id) throw new BadRequestError('Registered device ID is required');
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
+      const data = await this.service.revokeRegisteredDevice(
+        tenantId,
+        companyId,
+        id,
+        req.user?.id,
+        req.ip,
+        reason,
+      );
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  resetEmployeeDevices = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = req.companyContext!;
+      const employeeId = Array.isArray(req.params.employeeId)
+        ? req.params.employeeId[0]
+        : req.params.employeeId;
+      if (!employeeId) throw new BadRequestError('Employee ID is required');
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
+      const data = await this.service.resetEmployeeDevices(
+        tenantId,
+        companyId,
+        employeeId,
+        req.user?.id,
+        req.ip,
+        reason,
+      );
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   registerDevice = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { tenantId, companyId } = req.companyContext!;
