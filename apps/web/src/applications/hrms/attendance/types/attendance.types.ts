@@ -358,7 +358,8 @@ export interface DailyLogEmployeeDetail {
 }
 
 export interface MonthlySummaryDayDetail {
-  status: 'present' | 'absent' | 'half_day' | 'on_leave' | 'holiday' | 'off' | 'incomplete';
+  status:
+    'present' | 'absent' | 'half_day' | 'on_leave' | 'holiday' | 'off' | 'incomplete' | 'pending';
   processingState?: 'incomplete' | 'pending_review' | 'provisional' | 'finalized' | 'locked';
   checkInTime: string | null;
   checkOutTime: string | null;
@@ -381,6 +382,8 @@ export interface MonthlySummaryEmployeeRow {
     halfDay: number;
     onLeave: number;
     holiday: number;
+    weeklyOff?: number;
+    onDutyDays?: number;
     totalWorkedMinutes: number;
     totalLateMinutes: number;
   };

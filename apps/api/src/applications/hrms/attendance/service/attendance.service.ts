@@ -20,7 +20,11 @@ import {
   defaultShiftScheduleProvider,
 } from './shiftSchedule.provider.js';
 import { AttendanceHolidayService, attendanceHolidayService } from './attendanceHoliday.service.js';
-import { attendanceWorkdayService, formatTimeInTimezone } from './attendanceWorkday.service.js';
+import {
+  attendanceWorkdayService,
+  formatDateInTimezone,
+  formatTimeInTimezone,
+} from './attendanceWorkday.service.js';
 import {
   AttendanceRegularizationService,
   attendanceRegularizationService,
@@ -866,6 +870,9 @@ export class AttendanceService {
     companyId: string,
     filter: MonthlySummaryFilter,
   ): Promise<MonthlySummaryEmployeeRow[]> {
+    const month = String(filter.month).padStart(2, '0');
+    const lastDay = String(new Date(filter.year, filter.month, 0).getDate()).padStart(2, '0');
+    const timezone = await attendanceWorkdayService.resolveTimezone(tenantId, companyId);
     return this.repo.getMonthlyMatrix(
       tenantId,
       companyId,
@@ -873,6 +880,15 @@ export class AttendanceService {
       filter.month,
       filter.departmentId,
       filter.search,
+      {
+        today: formatDateInTimezone(new Date(), timezone),
+        resolveHolidayDates: this.holidayService.holidayDatesResolver(
+          tenantId,
+          companyId,
+          `${filter.year}-${month}-01`,
+          `${filter.year}-${month}-${lastDay}`,
+        ),
+      },
     );
   }
 

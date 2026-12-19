@@ -43,10 +43,12 @@ import type {
   CreateShiftInput,
   UpdateShiftInput,
 } from '../types/attendance.types.js';
-import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import { normalizeWorkingDaysWithWeeklyOff } from '../../shifts/utils/weeklyOff.js';
 import { isDuplicateKeyError } from '../../leave/rules/leaveValidation.js';
 import { isValidAllowlistEntry } from './attendanceSecurity.service.js';
+import { attendanceHolidayService } from './attendanceHoliday.service.js';
+import { attendanceWorkdayService, formatDateInTimezone } from './attendanceWorkday.service.js';
 
 /**
  * Stores the Below-Minimum Hours action in its canonical form ('mark_absent'
@@ -1318,22 +1320,66 @@ export class AttendanceSettingsService {
     if (periods.length === 0) periods = await this.listPeriods(tenantId, companyId);
     const period = periods.find((p) => p.periodCode === periodCode);
     if (!period) throw new NotFoundError(`Period ${periodCode} not found`);
+    // Payroll must receive figures that can no longer change (audit ATT-05).
+    if (period.status !== 'locked' && period.status !== 'finalized') {
+      throw new ConflictError(
+        `Lock period ${periodCode} before generating its payroll handover.`,
+        'PERIOD_NOT_LOCKED',
+      );
+    }
 
+    const timezone = await attendanceWorkdayService.resolveTimezone(tenantId, companyId);
     const rows = await this.attRepo.getPeriodMatrix(
       tenantId,
       companyId,
       period.startDate,
       period.endDate,
+      undefined,
+      undefined,
+      {
+        today: formatDateInTimezone(new Date(), timezone),
+        resolveHolidayDates: attendanceHolidayService.holidayDatesResolver(
+          tenantId,
+          companyId,
+          period.startDate,
+          period.endDate,
+        ),
+      },
     );
     const daysInMonth = daysBetweenInclusive(period.startDate, period.endDate);
 
-    const effectivePolicy = await this.resolveEffectivePolicy(tenantId, companyId);
-    const penaltyRules = effectivePolicy.policy
-      .penaltyRules as unknown as PenaltyRulesConfig | null;
+    // Penalties follow the policy each employee had at the end of the period,
+    // including department and employee overrides (audit ATT-35).
+    const effectivePolicy = await this.resolveEffectivePolicy(
+      tenantId,
+      companyId,
+      undefined,
+      undefined,
+      period.endDate,
+    );
+    const employeePolicies = new Map<string, EffectivePolicyResolution>();
+    for (let i = 0; i < rows.length; i += 10) {
+      const chunk = rows.slice(i, i + 10);
+      const resolved = await Promise.all(
+        chunk.map((r) =>
+          this.resolveEffectivePolicy(
+            tenantId,
+            companyId,
+            r.employeeId,
+            r.departmentId ?? undefined,
+            period.endDate,
+          ),
+        ),
+      );
+      chunk.forEach((r, idx) => employeePolicies.set(r.employeeId, resolved[idx]!));
+    }
 
     let totalEligibleDays = 0;
     let totalRecommendedPenaltyUnits = 0;
     const records = rows.map((r: MonthlySummaryEmployeeRow) => {
+      const employeePolicy = employeePolicies.get(r.employeeId) ?? effectivePolicy;
+      const penaltyRules = employeePolicy.policy
+        .penaltyRules as unknown as PenaltyRulesConfig | null;
       // 1. Attendance Facts
       const days = Object.values(r.days ?? {});
       const lateMarks = days.filter((d) => d.isLate).length;
@@ -1371,18 +1417,20 @@ export class AttendanceSettingsService {
         department: r.departmentName ?? 'General',
         attendanceSummary: {
           totalDays: daysInMonth,
-          scheduledDays: daysInMonth - r.totals.holiday,
+          // Working days while employed: days outside employment are not in r.days.
+          scheduledDays:
+            Object.keys(r.days ?? {}).length - r.totals.holiday - (r.totals.weeklyOff ?? 0),
           presentDays: r.totals.present,
           halfDays: r.totals.halfDay,
           absentDays: r.totals.absent,
           approvedLeaveDays: r.totals.onLeave,
-          approvedOdDays: 0,
+          approvedOdDays: r.totals.onDutyDays ?? 0,
           verifiedWorkedMinutes: r.totals.totalWorkedMinutes,
           eligibleWorkDays: Math.round(eligibleWorkDays * 10) / 10,
         },
         penaltyRecommendations: [
           {
-            policyVersionId: effectivePolicy.policy.id || 'v1',
+            policyVersionId: employeePolicy.policy.id || 'v1',
             reasonCode: 'LATE_ARRIVAL_PENALTY',
             occurrenceCount: lateMarks,
             dayEquivalentUnits: Math.round(penaltyDays * 10) / 10,

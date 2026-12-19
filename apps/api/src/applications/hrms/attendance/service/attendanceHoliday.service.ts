@@ -64,6 +64,57 @@ export class AttendanceHolidayService {
 
     return { isHoliday: false, holidayName: null, holidayType: null, calendarId: null };
   }
+
+  /**
+   * A lookup of holiday dates between startDate and endDate for a work
+   * location, for views that span a whole period. Each location's calendar is
+   * read once; like resolveHolidayForEmployee, an unconfigured calendar means
+   * no holidays.
+   */
+  holidayDatesResolver(
+    tenantId: string,
+    companyId: string,
+    startDate: string,
+    endDate: string,
+  ): (locationId: string | null) => Promise<ReadonlySet<string>> {
+    const cache = new Map<string, Promise<ReadonlySet<string>>>();
+    return (locationId) => {
+      const key = locationId ?? '';
+      let dates = cache.get(key);
+      if (!dates) {
+        dates = this.loadHolidayDates(tenantId, companyId, locationId, startDate, endDate);
+        cache.set(key, dates);
+      }
+      return dates;
+    };
+  }
+
+  private async loadHolidayDates(
+    tenantId: string,
+    companyId: string,
+    locationId: string | null,
+    startDate: string,
+    endDate: string,
+  ): Promise<ReadonlySet<string>> {
+    const dates = new Set<string>();
+    // A calendar covers one leave year; a period can straddle two.
+    for (const anchor of new Set([startDate, endDate])) {
+      try {
+        const calendar = await this.holidaysService.resolveForEmployee(
+          tenantId,
+          companyId,
+          locationId,
+          anchor,
+        );
+        for (const holiday of calendar?.holidays ?? []) {
+          if (holiday.date >= startDate && holiday.date <= endDate) dates.add(holiday.date);
+        }
+      } catch {
+        // Leave settings or calendar not configured: no holidays.
+      }
+    }
+    return dates;
+  }
 }
 
 export const attendanceHolidayService = new AttendanceHolidayService();
