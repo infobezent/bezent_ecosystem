@@ -78,6 +78,7 @@ export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabP
   const [geofences, setGeofences] = useState<GeofenceConfigItem[]>([]);
   const [ipAllowlist, setIpAllowlist] = useState('');
   const [enforceIpRestriction, setEnforceIpRestriction] = useState(false);
+  const [enforceDeviceBinding, setEnforceDeviceBinding] = useState(false);
   const [maxDevicesPerEmployee, setMaxDevicesPerEmployee] = useState(2);
   const [allowSharedKiosk, setAllowSharedKiosk] = useState(true);
   const [detectMockLocation, setDetectMockLocation] = useState(true);
@@ -113,6 +114,7 @@ export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabP
         setIpAllowlist(data.ipAllowlist.join(', '));
       }
       setEnforceIpRestriction(Boolean(data.enforceIpRestriction));
+      setEnforceDeviceBinding(Boolean(data.enforceDeviceBinding));
       setMaxDevicesPerEmployee(data.maxDevicesPerEmployee ?? 2);
       setAllowSharedKiosk(Boolean(data.allowSharedKiosk));
       setDetectMockLocation(Boolean(data.detectMockLocation));
@@ -213,6 +215,7 @@ export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabP
         geofenceConfigs: geofences,
         ipAllowlist: ipList,
         enforceIpRestriction,
+        enforceDeviceBinding,
         maxDevicesPerEmployee,
         allowSharedKiosk,
         detectMockLocation,
@@ -476,26 +479,37 @@ export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabP
 
             <Divider spacing="sm" />
 
+            {/* Enforce Device Binding */}
+            <SettingsRow
+              label="Enforce 1:1 Device Binding"
+              icon="security"
+              info="Locks each employee's attendance punches to their own registered browser/device so another employee cannot punch from their system."
+            >
+              <Switch
+                checked={enforceDeviceBinding}
+                onChange={(e) => setEnforceDeviceBinding(e.target.checked)}
+              />
+            </SettingsRow>
+
+            <Divider spacing="sm" />
+
             {/* Device Binding Limit */}
             <SettingsRow
               label="Device Binding Limit"
               icon="devices"
-              info="Max registered unique devices per employee. (Not yet enforced — requires device registration)."
+              info="Max registered unique devices per employee when device binding is enabled."
             >
-              <Actions gap="sm">
-                <Badge variant="neutral">Not Yet Enforced</Badge>
-                <SettingsSelect
-                  disabled
-                  value={String(maxDevicesPerEmployee)}
-                  onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
-                  options={[
-                    { value: '1', label: '1 Device (Strict)' },
-                    { value: '2', label: '2 Devices (Mobile + PC)' },
-                    { value: '3', label: '3 Devices' },
-                    { value: '5', label: '5 Devices' },
-                  ]}
-                />
-              </Actions>
+              <SettingsSelect
+                disabled={!enforceDeviceBinding}
+                value={String(maxDevicesPerEmployee)}
+                onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
+                options={[
+                  { value: '1', label: '1 Device (Strict)' },
+                  { value: '2', label: '2 Devices (Mobile + PC)' },
+                  { value: '3', label: '3 Devices' },
+                  { value: '5', label: '5 Devices' },
+                ]}
+              />
             </SettingsRow>
 
             <Divider spacing="sm" />

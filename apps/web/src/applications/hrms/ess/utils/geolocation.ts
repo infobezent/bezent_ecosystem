@@ -55,6 +55,18 @@ export function formatPunchErrorMessage(err: unknown): string {
     ) {
       return 'Attendance can only be punched from an approved office network.';
     }
+    if (e.code === 'DEVICE_BOUND_TO_ANOTHER_EMPLOYEE') {
+      return (
+        e.message ||
+        'This system/browser is already bound to another employee. Each employee must punch from their own registered device.'
+      );
+    }
+    if (e.code === 'DEVICE_LIMIT_EXCEEDED') {
+      return (
+        e.message ||
+        'Your attendance is locked to another registered device. Please contact HR to reset your device.'
+      );
+    }
     if (e.code === 'PUNCH_THROTTLED') {
       return e.message || 'Please wait before punching again.';
     }
