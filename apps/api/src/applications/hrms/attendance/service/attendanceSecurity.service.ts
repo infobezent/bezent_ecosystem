@@ -454,7 +454,7 @@ export class AttendanceSecurityService {
     if (allowed) return;
     if (settings.enforceIpRestriction) {
       throw new ForbiddenError(
-        'Attendance can only be punched from an approved office network.',
+        `Attendance can only be punched from an approved office network. (Detected IP: ${clientIp ?? 'unknown'})`,
         'IP_NOT_ALLOWED',
       );
     }
