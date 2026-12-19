@@ -44,6 +44,7 @@ import type {
   BulkImportPayload,
   AttendanceSecuritySettings,
   SecuritySettingsInput,
+  EmployeeRegisteredDeviceRecord,
   AttendancePayrollSettings,
   PayrollSettingsInput,
   AttendancePeriod,
@@ -1200,6 +1201,62 @@ export async function updateSecuritySettings(
   const body = await res.json();
   if (!res.ok || !body?.data) {
     throw new Error(body?.error?.message ?? `Failed to update security settings: ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function fetchRegisteredDevices(filter?: {
+  employeeId?: string;
+  status?: 'active' | 'revoked' | 'all';
+}): Promise<EmployeeRegisteredDeviceRecord[]> {
+  const params = new URLSearchParams();
+  if (filter?.employeeId) params.set('employeeId', filter.employeeId);
+  if (filter?.status) params.set('status', filter.status);
+  const qs = params.toString();
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/settings/devices/registered${qs ? `?${qs}` : ''}`,
+  );
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to fetch registered devices: ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function revokeRegisteredDevice(
+  deviceId: string,
+  reason?: string,
+): Promise<{ revoked: true }> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/settings/devices/registered/${encodeURIComponent(deviceId)}/revoke`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reason ? { reason } : {}),
+    },
+  );
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to revoke device: ${res.status}`);
+  }
+  return body.data;
+}
+
+export async function resetEmployeeDevices(
+  employeeId: string,
+  reason?: string,
+): Promise<{ revokedCount: number }> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/attendance/settings/devices/registered/employee/${encodeURIComponent(employeeId)}/reset`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reason ? { reason } : {}),
+    },
+  );
+  const body = await res.json();
+  if (!res.ok || !body?.data) {
+    throw new Error(body?.error?.message ?? `Failed to reset employee devices: ${res.status}`);
   }
   return body.data;
 }
