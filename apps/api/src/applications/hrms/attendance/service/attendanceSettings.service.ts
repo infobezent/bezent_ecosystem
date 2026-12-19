@@ -501,18 +501,23 @@ export class AttendanceSettingsService {
       }
     }
 
-    // Threshold validation on merged top-level hours
-    const halfDay = Number(
-      input.halfDayThresholdHours !== undefined
-        ? input.halfDayThresholdHours
-        : (prev?.halfDayThresholdHours ?? 0),
-    );
-    const fullDay = Number(
-      input.fullDayThresholdHours !== undefined
-        ? input.fullDayThresholdHours
-        : (prev?.fullDayThresholdHours ?? 0),
-    );
-    if (fullDay > 0 && halfDay > 0 && fullDay <= halfDay) {
+    // Day thresholds: 0 < half day < full day <= 24 hours (audit ATT-23). A
+    // value not sent keeps the stored one; a new override may send neither.
+    const thresholdHours = (value: unknown, label: string): number | null => {
+      if (value === undefined || value === null || value === '') return null;
+      const hours = Number(value);
+      if (!Number.isFinite(hours) || hours <= 0 || hours > 24) {
+        throw new BadRequestError(`${label} must be more than 0 and at most 24 hours`);
+      }
+      return hours;
+    };
+    const halfDay =
+      thresholdHours(input.halfDayThresholdHours, 'Half day minimum hours') ??
+      (prev ? Number(prev.halfDayThresholdHours) : null);
+    const fullDay =
+      thresholdHours(input.fullDayThresholdHours, 'Full day minimum hours') ??
+      (prev ? Number(prev.fullDayThresholdHours) : null);
+    if (halfDay !== null && fullDay !== null && fullDay <= halfDay) {
       throw new BadRequestError(
         'Full day minimum hours must be greater than half day minimum hours',
       );
@@ -527,8 +532,8 @@ export class AttendanceSettingsService {
     if (rawCr) {
       const cr = rawCr as unknown as ClassificationRulesConfig;
       if (cr.thresholdMode === 'fixed_hours') {
-        const full = cr.minHoursForPresent ?? fullDay;
-        const half = cr.minHoursForHalfDay ?? halfDay;
+        const full = cr.minHoursForPresent ?? fullDay ?? 0;
+        const half = cr.minHoursForHalfDay ?? halfDay ?? 0;
         if (full > 0 && half > 0 && full <= half) {
           throw new BadRequestError(
             'Full day minimum hours must be greater than half day minimum hours',
@@ -537,6 +542,11 @@ export class AttendanceSettingsService {
       } else if (cr.thresholdMode === 'percentage_of_shift') {
         const fullPct = cr.fullDayPercentage ?? 100;
         const halfPct = cr.halfDayPercentage ?? 50;
+        if (!(halfPct > 0) || !(fullPct <= 100)) {
+          throw new BadRequestError(
+            'Day percentages must be more than 0 and at most 100 percent of the shift',
+          );
+        }
         if (fullPct <= halfPct) {
           throw new BadRequestError('Full day percentage must be greater than half day percentage');
         }

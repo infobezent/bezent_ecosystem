@@ -205,7 +205,8 @@ describe.skipIf(!isDatabaseConfigured)(
         .post('/api/v1/hrms/attendance/comp-off/policies')
         .set(hrHeaders)
         .send({});
-      expect(hrRes.status).not.toBe(403);
+      // Allowed, and the empty body is a validation error, not a 500 (ATT-39).
+      expect(hrRes.status).toBe(400);
     });
 
     // ── Payroll close (payroll_close) ───────────────────────────────────────

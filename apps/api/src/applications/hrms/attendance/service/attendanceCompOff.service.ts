@@ -1074,6 +1074,24 @@ export class AttendanceCompOffService {
     companyId: string,
     input: Partial<AttendanceCompOffPolicy> & { policyName: string; effectiveFrom: string },
   ) {
+    // An empty or partial body used to reach the database and fail with 500
+    // (audit ATT-39).
+    const policyName = typeof input?.policyName === 'string' ? input.policyName.trim() : '';
+    if (!policyName) {
+      throw new BadRequestError('Comp-off policy name is required');
+    }
+    if (policyName.length > 100) {
+      throw new BadRequestError('Comp-off policy name must be at most 100 characters');
+    }
+    const effectiveFrom = input.effectiveFrom;
+    if (
+      typeof effectiveFrom !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) ||
+      Number.isNaN(Date.parse(`${effectiveFrom}T00:00:00Z`))
+    ) {
+      throw new BadRequestError('Effective from date is required (YYYY-MM-DD)');
+    }
+    input = { ...input, policyName, effectiveFrom };
     const policyId = generateSurrogateId('att_co_pol_');
     return this.repo.createPolicy({
       id: policyId,
