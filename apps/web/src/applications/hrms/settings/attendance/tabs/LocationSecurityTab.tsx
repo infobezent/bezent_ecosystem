@@ -4,7 +4,6 @@ import {
   Grid,
   Inline,
   Input,
-  Select,
   Switch,
   Stack,
   Button,
@@ -20,6 +19,11 @@ import {
   Actions,
   Badge,
 } from '../../../../../design-system/components';
+import {
+  SettingsFieldset,
+  SettingsSelect,
+  type AttendanceSettingsTabProps,
+} from '../components/SettingsFieldset';
 import { BezentIcon } from '../../../../../design-system/icons';
 import { readCurrentPosition } from '../../../../../shared/utils/geolocation';
 import { SettingsRow } from '../components/SettingsRow';
@@ -64,7 +68,7 @@ function parseCoordinatesInput(raw: string): { lat: string; lng: string } | null
   return { lat: String(latNum), lng: String(lngNum) };
 }
 
-export function LocationSecurityTab() {
+export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabProps) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -229,360 +233,365 @@ export function LocationSecurityTab() {
   };
 
   return (
-    <Stack gap="lg">
-      {error && <Alert variant="error">{error}</Alert>}
+    <SettingsFieldset disabled={readOnly}>
+      <Stack gap="lg">
+        {error && <Alert variant="error">{error}</Alert>}
 
-      {/* Self-Service (ESS) Remote & Mobile Punch Controls */}
-      <Card variant="flat" padding="lg">
-        <Stack gap="md">
-          <SettingsRow
-            label="Allow Web Browser Punch"
-            icon="devices"
-            info="Allows employees to clock in / out directly through the BEZENT web application dashboard."
-          >
-            <Switch checked={allowWebPunch} onChange={(e) => setAllowWebPunch(e.target.checked)} />
-          </SettingsRow>
+        {/* Self-Service (ESS) Remote & Mobile Punch Controls */}
+        <Card variant="flat" padding="lg">
+          <Stack gap="md">
+            <SettingsRow
+              label="Allow Web Browser Punch"
+              icon="devices"
+              info="Allows employees to clock in / out directly through the BEZENT web application dashboard."
+            >
+              <Switch
+                checked={allowWebPunch}
+                onChange={(e) => setAllowWebPunch(e.target.checked)}
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          <SettingsRow
-            label="Allow Mobile App Punch"
-            icon="devices"
-            info="Enables attendance capture through the native iOS & Android BEZENT mobile apps."
-          >
-            <Switch
-              checked={allowMobilePunch}
-              onChange={(e) => setAllowMobilePunch(e.target.checked)}
-            />
-          </SettingsRow>
+            <SettingsRow
+              label="Allow Mobile App Punch"
+              icon="devices"
+              info="Enables attendance capture through the native iOS & Android BEZENT mobile apps."
+            >
+              <Switch
+                checked={allowMobilePunch}
+                onChange={(e) => setAllowMobilePunch(e.target.checked)}
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          <SettingsRow
-            label="Require Facial Selfie on Punch"
-            icon="security"
-            info="Enforces a live facial photo selfie capture with each punch submission to prevent buddy punching."
-          >
-            <Switch
-              checked={requireSelfiePunch}
-              onChange={(e) => setRequireSelfiePunch(e.target.checked)}
-            />
-          </SettingsRow>
+            <SettingsRow
+              label="Require Facial Selfie on Punch"
+              icon="security"
+              info="Enforces a live facial photo selfie capture with each punch submission to prevent buddy punching."
+            >
+              <Switch
+                checked={requireSelfiePunch}
+                onChange={(e) => setRequireSelfiePunch(e.target.checked)}
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          <SettingsRow
-            label="Allow Punch Outside Geofence (Audit Exception)"
-            icon="hub"
-            info="Permits punches outside assigned office geofence while raising an audit exception flag instead of hard blocking."
-          >
-            <Switch
-              checked={allowPunchOutsideGeofence}
-              onChange={(e) => setAllowPunchOutsideGeofence(e.target.checked)}
-            />
-          </SettingsRow>
-        </Stack>
-      </Card>
+            <SettingsRow
+              label="Allow Punch Outside Geofence (Audit Exception)"
+              icon="hub"
+              info="Permits punches outside assigned office geofence while raising an audit exception flag instead of hard blocking."
+            >
+              <Switch
+                checked={allowPunchOutsideGeofence}
+                onChange={(e) => setAllowPunchOutsideGeofence(e.target.checked)}
+              />
+            </SettingsRow>
+          </Stack>
+        </Card>
 
-      <Card variant="flat" padding="lg">
-        <Stack gap="md">
-          {/* GPS Enforcement */}
-          <SettingsRow
-            label="GPS Coordinate Capture"
-            icon="hub"
-            info="Requires browser/device geolocation permissions before check-in can be recorded."
-          >
-            <Switch checked={enableGps} onChange={(e) => setEnableGps(e.target.checked)} />
-          </SettingsRow>
+        <Card variant="flat" padding="lg">
+          <Stack gap="md">
+            {/* GPS Enforcement */}
+            <SettingsRow
+              label="GPS Coordinate Capture"
+              icon="hub"
+              info="Requires browser/device geolocation permissions before check-in can be recorded."
+            >
+              <Switch checked={enableGps} onChange={(e) => setEnableGps(e.target.checked)} />
+            </SettingsRow>
 
-          {enableGps && (
-            <Card variant="flat" padding="md">
-              <Stack gap="md">
-                <Table compact hoverable>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>Geofence Workplace</TableHeaderCell>
-                      <TableHeaderCell>Coordinates (Lat, Lng)</TableHeaderCell>
-                      <TableHeaderCell>Radius (Meters)</TableHeaderCell>
-                      <TableHeaderCell>Enforce Strict</TableHeaderCell>
-                      <TableHeaderCell>Actions</TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  {loading ? (
-                    <TableSkeleton
-                      rows={2}
-                      columns={5}
-                      hasAvatarFirstCol={false}
-                      label="Loading geofences..."
-                    />
-                  ) : (
-                    <TableBody>
-                      {geofences.map((g, idx) => (
-                        <TableRow key={g.locationId}>
-                          <TableCell>
-                            <strong>{g.name}</strong>
-                          </TableCell>
-                          <TableCell>
-                            <Inline gap="xs" align="center">
-                              <span>
-                                {Number(g.latitude).toFixed(6)}, {Number(g.longitude).toFixed(6)}
-                              </span>
-                              <a
-                                href={`https://www.google.com/maps?q=${encodeURIComponent(`${g.latitude},${g.longitude}`)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
+            {enableGps && (
+              <Card variant="flat" padding="md">
+                <Stack gap="md">
+                  <Table compact hoverable>
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell>Geofence Workplace</TableHeaderCell>
+                        <TableHeaderCell>Coordinates (Lat, Lng)</TableHeaderCell>
+                        <TableHeaderCell>Radius (Meters)</TableHeaderCell>
+                        <TableHeaderCell>Enforce Strict</TableHeaderCell>
+                        <TableHeaderCell>Actions</TableHeaderCell>
+                      </TableRow>
+                    </TableHead>
+                    {loading ? (
+                      <TableSkeleton
+                        rows={2}
+                        columns={5}
+                        hasAvatarFirstCol={false}
+                        label="Loading geofences..."
+                      />
+                    ) : (
+                      <TableBody>
+                        {geofences.map((g, idx) => (
+                          <TableRow key={g.locationId}>
+                            <TableCell>
+                              <strong>{g.name}</strong>
+                            </TableCell>
+                            <TableCell>
+                              <Inline gap="xs" align="center">
+                                <span>
+                                  {Number(g.latitude).toFixed(6)}, {Number(g.longitude).toFixed(6)}
+                                </span>
+                                <a
+                                  href={`https://www.google.com/maps?q=${encodeURIComponent(`${g.latitude},${g.longitude}`)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <BezentIcon name="openInNew" size={13} />
+                                </a>
+                              </Inline>
+                            </TableCell>
+                            <TableCell>{g.radiusMeters}m</TableCell>
+                            <TableCell>{g.enforceStrict ? 'Strict' : 'Advisory'}</TableCell>
+                            <TableCell>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleRemoveGeofence(idx)}
                               >
-                                <BezentIcon name="openInNew" size={13} />
-                              </a>
-                            </Inline>
-                          </TableCell>
-                          <TableCell>{g.radiusMeters}m</TableCell>
-                          <TableCell>{g.enforceStrict ? 'Strict' : 'Advisory'}</TableCell>
-                          <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleRemoveGeofence(idx)}
-                            >
-                              Remove
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  )}
-                </Table>
-
-                {/* Quick-fill from Google Maps Link */}
-                <Input
-                  label="Google Maps Link or Coordinates (Optional)"
-                  value={mapLinkInput}
-                  onChange={(e) => handleMapLinkChange(e.target.value)}
-                  placeholder="Paste Google Maps link (https://maps.google.com/...) or '12.9716, 77.5946'"
-                  helperText="Automatically extracts Latitude & Longitude when pasted"
-                />
-
-                {/* Add geofence inline */}
-                <Grid columns={3} gap="sm">
-                  <Select
-                    label="Work Location"
-                    value={selectedLocationId}
-                    onChange={(e) => {
-                      const locId = e.target.value;
-                      setSelectedLocationId(locId);
-                      const matched = workLocations.find((w) => w.id === locId);
-                      if (matched) {
-                        setGeoName(matched.name);
-                      }
-                    }}
-                    options={[
-                      { value: '', label: '-- Select Work Location --' },
-                      ...workLocations.map((w) => ({
-                        value: w.id,
-                        label: `${w.name}${w.code ? ` (${w.code})` : ''}${w.city ? ` — ${w.city}` : ''}`,
-                        disabled: geofences.some((g) => g.locationId === w.id),
-                      })),
-                    ]}
-                  />
-                  <Input
-                    label="Latitude"
-                    value={geoLat}
-                    onChange={(e) => setGeoLat(e.target.value)}
-                    placeholder="12.9716"
-                  />
-                  <Input
-                    label="Longitude"
-                    value={geoLng}
-                    onChange={(e) => setGeoLng(e.target.value)}
-                    placeholder="77.5946"
-                  />
-                </Grid>
-                <Grid columns={2} gap="sm">
-                  <Input
-                    label="Radius (Meters)"
-                    type="number"
-                    value={String(geoRadius)}
-                    onChange={(e) => setGeoRadius(Number(e.target.value))}
-                  />
-                  <Inline gap="sm" align="end" wrap>
-                    <Button
-                      variant="secondary"
-                      onClick={handleUseCurrentLocation}
-                      loading={locating}
-                      leftIcon={<BezentIcon name="pin" size={14} />}
-                    >
-                      Use My Current Location
-                    </Button>
-                    {previewMapUrl && (
-                      <a href={previewMapUrl} target="_blank" rel="noopener noreferrer">
-                        <Button
-                          variant="ghost"
-                          type="button"
-                          leftIcon={<BezentIcon name="openInNew" size={14} />}
-                        >
-                          View on Map
-                        </Button>
-                      </a>
+                                Remove
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
                     )}
-                    <Button
-                      variant="outline"
-                      onClick={handleAddGeofence}
-                      disabled={!selectedLocationId || !geoLat || !geoLng}
-                    >
-                      Add Geofence Boundary
-                    </Button>
-                  </Inline>
-                </Grid>
-              </Stack>
-            </Card>
-          )}
+                  </Table>
 
-          <Divider spacing="sm" />
+                  {/* Quick-fill from Google Maps Link */}
+                  <Input
+                    label="Google Maps Link or Coordinates (Optional)"
+                    value={mapLinkInput}
+                    onChange={(e) => handleMapLinkChange(e.target.value)}
+                    placeholder="Paste Google Maps link (https://maps.google.com/...) or '12.9716, 77.5946'"
+                    helperText="Automatically extracts Latitude & Longitude when pasted"
+                  />
 
-          {/* Enforce IP Restriction */}
-          <SettingsRow
-            label="Enforce IP Restriction"
-            icon="security"
-            info="Strictly reject punch requests originating outside authorized office networks."
-          >
-            <Switch
-              checked={enforceIpRestriction}
-              onChange={(e) => setEnforceIpRestriction(e.target.checked)}
-            />
-          </SettingsRow>
+                  {/* Add geofence inline */}
+                  <Grid columns={3} gap="sm">
+                    <SettingsSelect
+                      label="Work Location"
+                      value={selectedLocationId}
+                      onChange={(e) => {
+                        const locId = e.target.value;
+                        setSelectedLocationId(locId);
+                        const matched = workLocations.find((w) => w.id === locId);
+                        if (matched) {
+                          setGeoName(matched.name);
+                        }
+                      }}
+                      options={[
+                        { value: '', label: '-- Select Work Location --' },
+                        ...workLocations.map((w) => ({
+                          value: w.id,
+                          label: `${w.name}${w.code ? ` (${w.code})` : ''}${w.city ? ` — ${w.city}` : ''}`,
+                          disabled: geofences.some((g) => g.locationId === w.id),
+                        })),
+                      ]}
+                    />
+                    <Input
+                      label="Latitude"
+                      value={geoLat}
+                      onChange={(e) => setGeoLat(e.target.value)}
+                      placeholder="12.9716"
+                    />
+                    <Input
+                      label="Longitude"
+                      value={geoLng}
+                      onChange={(e) => setGeoLng(e.target.value)}
+                      placeholder="77.5946"
+                    />
+                  </Grid>
+                  <Grid columns={2} gap="sm">
+                    <Input
+                      label="Radius (Meters)"
+                      type="number"
+                      value={String(geoRadius)}
+                      onChange={(e) => setGeoRadius(Number(e.target.value))}
+                    />
+                    <Inline gap="sm" align="end" wrap>
+                      <Button
+                        variant="secondary"
+                        onClick={handleUseCurrentLocation}
+                        loading={locating}
+                        leftIcon={<BezentIcon name="pin" size={14} />}
+                      >
+                        Use My Current Location
+                      </Button>
+                      {previewMapUrl && (
+                        <a href={previewMapUrl} target="_blank" rel="noopener noreferrer">
+                          <Button
+                            variant="ghost"
+                            type="button"
+                            leftIcon={<BezentIcon name="openInNew" size={14} />}
+                          >
+                            View on Map
+                          </Button>
+                        </a>
+                      )}
+                      <Button
+                        variant="outline"
+                        onClick={handleAddGeofence}
+                        disabled={!selectedLocationId || !geoLat || !geoLng}
+                      >
+                        Add Geofence Boundary
+                      </Button>
+                    </Inline>
+                  </Grid>
+                </Stack>
+              </Card>
+            )}
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Allowed IP Networks */}
-          <SettingsRow
-            label="Office IP Networks (CIDR)"
-            icon="hub"
-            info="Comma separated IPv4 or IPv6 addresses, or ranges (CIDR) such as 192.168.1.0/24."
-          >
-            <Input
-              value={ipAllowlist}
-              onChange={(e) => setIpAllowlist(e.target.value)}
-              placeholder="192.168.1.0/24, 10.0.0.0/16"
-            />
-          </SettingsRow>
+            {/* Enforce IP Restriction */}
+            <SettingsRow
+              label="Enforce IP Restriction"
+              icon="security"
+              info="Strictly reject punch requests originating outside authorized office networks."
+            >
+              <Switch
+                checked={enforceIpRestriction}
+                onChange={(e) => setEnforceIpRestriction(e.target.checked)}
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Device Binding Limit */}
-          <SettingsRow
-            label="Device Binding Limit"
-            icon="devices"
-            info="Max registered unique devices per employee. (Not yet enforced — requires device registration)."
-          >
-            <Actions gap="sm">
-              <Badge variant="neutral">Not Yet Enforced</Badge>
-              <Select
-                disabled
-                value={String(maxDevicesPerEmployee)}
-                onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
+            {/* Allowed IP Networks */}
+            <SettingsRow
+              label="Office IP Networks (CIDR)"
+              icon="hub"
+              info="Comma separated IPv4 or IPv6 addresses, or ranges (CIDR) such as 192.168.1.0/24."
+            >
+              <Input
+                value={ipAllowlist}
+                onChange={(e) => setIpAllowlist(e.target.value)}
+                placeholder="192.168.1.0/24, 10.0.0.0/16"
+              />
+            </SettingsRow>
+
+            <Divider spacing="sm" />
+
+            {/* Device Binding Limit */}
+            <SettingsRow
+              label="Device Binding Limit"
+              icon="devices"
+              info="Max registered unique devices per employee. (Not yet enforced — requires device registration)."
+            >
+              <Actions gap="sm">
+                <Badge variant="neutral">Not Yet Enforced</Badge>
+                <SettingsSelect
+                  disabled
+                  value={String(maxDevicesPerEmployee)}
+                  onChange={(e) => setMaxDevicesPerEmployee(Number(e.target.value))}
+                  options={[
+                    { value: '1', label: '1 Device (Strict)' },
+                    { value: '2', label: '2 Devices (Mobile + PC)' },
+                    { value: '3', label: '3 Devices' },
+                    { value: '5', label: '5 Devices' },
+                  ]}
+                />
+              </Actions>
+            </SettingsRow>
+
+            <Divider spacing="sm" />
+
+            {/* Rapid Punch Throttle */}
+            <SettingsRow
+              label="Rapid Punch Throttle (Seconds)"
+              icon="schedule"
+              info="Suppresses accidental multiple rapid touches within window."
+            >
+              <SettingsSelect
+                value={String(rapidPunchThrottlingSeconds)}
+                onChange={(e) => setRapidPunchThrottlingSeconds(Number(e.target.value))}
                 options={[
-                  { value: '1', label: '1 Device (Strict)' },
-                  { value: '2', label: '2 Devices (Mobile + PC)' },
-                  { value: '3', label: '3 Devices' },
-                  { value: '5', label: '5 Devices' },
+                  { value: '30', label: '30 Seconds' },
+                  { value: '60', label: '60 Seconds' },
+                  { value: '120', label: '120 Seconds' },
+                  { value: '300', label: '5 Minutes' },
                 ]}
               />
-            </Actions>
-          </SettingsRow>
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Rapid Punch Throttle */}
-          <SettingsRow
-            label="Rapid Punch Throttle (Seconds)"
-            icon="schedule"
-            info="Suppresses accidental multiple rapid touches within window."
-          >
-            <Select
-              value={String(rapidPunchThrottlingSeconds)}
-              onChange={(e) => setRapidPunchThrottlingSeconds(Number(e.target.value))}
-              options={[
-                { value: '30', label: '30 Seconds' },
-                { value: '60', label: '60 Seconds' },
-                { value: '120', label: '120 Seconds' },
-                { value: '300', label: '5 Minutes' },
-              ]}
-            />
-          </SettingsRow>
+            {/* Shared Kiosk */}
+            <SettingsRow
+              label="Allow Shared Kiosk Mode"
+              icon="devices"
+              info="Permits multiple employees to punch in from a registered tablet kiosk. (Not yet enforced — requires kiosk station auth)."
+            >
+              <Actions gap="sm">
+                <Badge variant="neutral">Not Yet Enforced</Badge>
+                <Switch
+                  disabled
+                  checked={allowSharedKiosk}
+                  onChange={(e) => setAllowSharedKiosk(e.target.checked)}
+                />
+              </Actions>
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Shared Kiosk */}
-          <SettingsRow
-            label="Allow Shared Kiosk Mode"
-            icon="devices"
-            info="Permits multiple employees to punch in from a registered tablet kiosk. (Not yet enforced — requires kiosk station auth)."
-          >
-            <Actions gap="sm">
-              <Badge variant="neutral">Not Yet Enforced</Badge>
+            {/* Mock Location Detection */}
+            <SettingsRow
+              label="Detect Mock Location Signals"
+              icon="security"
+              info="Flags attempts to bypass geofences via GPS mocking applications."
+            >
               <Switch
-                disabled
-                checked={allowSharedKiosk}
-                onChange={(e) => setAllowSharedKiosk(e.target.checked)}
+                checked={detectMockLocation}
+                onChange={(e) => setDetectMockLocation(e.target.checked)}
               />
-            </Actions>
-          </SettingsRow>
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Mock Location Detection */}
-          <SettingsRow
-            label="Detect Mock Location Signals"
-            icon="security"
-            info="Flags attempts to bypass geofences via GPS mocking applications."
-          >
-            <Switch
-              checked={detectMockLocation}
-              onChange={(e) => setDetectMockLocation(e.target.checked)}
-            />
-          </SettingsRow>
-
-          <Divider spacing="sm" />
-
-          {/* Impossible Travel */}
-          <SettingsRow
-            label="Detect Impossible Travel Velocity"
-            icon="security"
-            info="Flags consecutive punches from distant coordinates in short windows."
-          >
-            <Switch
-              checked={detectImpossibleTravel}
-              onChange={(e) => setDetectImpossibleTravel(e.target.checked)}
-            />
-          </SettingsRow>
-
-          <Divider spacing="sm" />
-
-          {/* VPN / Proxy Detection */}
-          <SettingsRow
-            label="Flag Anonymous VPN / Residential Proxies"
-            icon="security"
-            info="Audits punches submitted through suspicious proxy tunnels. (Not yet enforced — requires IP-intelligence feed)."
-          >
-            <Actions gap="sm">
-              <Badge variant="neutral">Not Yet Enforced</Badge>
+            {/* Impossible Travel */}
+            <SettingsRow
+              label="Detect Impossible Travel Velocity"
+              icon="security"
+              info="Flags consecutive punches from distant coordinates in short windows."
+            >
               <Switch
-                disabled
-                checked={flagVpnProxy}
-                onChange={(e) => setFlagVpnProxy(e.target.checked)}
+                checked={detectImpossibleTravel}
+                onChange={(e) => setDetectImpossibleTravel(e.target.checked)}
               />
-            </Actions>
-          </SettingsRow>
-        </Stack>
-      </Card>
+            </SettingsRow>
 
-      {/* Save Action */}
-      <Actions align="end">
-        <Button variant="primary" onClick={handleSave} disabled={saving}>
-          {saving ? 'Saving...' : 'Save Changes'}
-        </Button>
-      </Actions>
-    </Stack>
+            <Divider spacing="sm" />
+
+            {/* VPN / Proxy Detection */}
+            <SettingsRow
+              label="Flag Anonymous VPN / Residential Proxies"
+              icon="security"
+              info="Audits punches submitted through suspicious proxy tunnels. (Not yet enforced — requires IP-intelligence feed)."
+            >
+              <Actions gap="sm">
+                <Badge variant="neutral">Not Yet Enforced</Badge>
+                <Switch
+                  disabled
+                  checked={flagVpnProxy}
+                  onChange={(e) => setFlagVpnProxy(e.target.checked)}
+                />
+              </Actions>
+            </SettingsRow>
+          </Stack>
+        </Card>
+
+        {/* Save Action */}
+        <Actions align="end">
+          <Button variant="primary" onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving...' : 'Save Changes'}
+          </Button>
+        </Actions>
+      </Stack>
+    </SettingsFieldset>
   );
 }
 

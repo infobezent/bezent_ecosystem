@@ -5,7 +5,6 @@ import {
   CardTitle,
   CardDescription,
   Input,
-  Select,
   Switch,
   Stack,
   Inline,
@@ -23,6 +22,11 @@ import {
   Divider,
   Actions,
 } from '../../../../../design-system/components';
+import {
+  SettingsFieldset,
+  SettingsSelect,
+  type AttendanceSettingsTabProps,
+} from '../components/SettingsFieldset';
 import { SettingsRow } from '../components/SettingsRow';
 import {
   fetchPayrollSettings,
@@ -41,7 +45,7 @@ import type {
 } from '../../../attendance/types/attendance.types';
 import { useToast } from '../../../../../platform/toast';
 
-export function PayrollLockingTab() {
+export function PayrollLockingTab({ readOnly = false }: AttendanceSettingsTabProps) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -223,110 +227,115 @@ export function PayrollLockingTab() {
       {error && <Alert variant="error">{error}</Alert>}
 
       {/* Cycle Rules */}
-      <Card variant="flat" padding="lg">
-        <CardHeader>
-          <div>
-            <CardTitle>Attendance Cycle &amp; Locking Rules</CardTitle>
-            <CardDescription>
-              Define monthly cutoff schedules, readiness enforcement, and automated period locking.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <Divider spacing="md" />
-        <Stack gap="md">
-          {/* Cycle Type */}
-          <SettingsRow
-            label="Attendance Cycle Type"
-            icon="schedule"
-            info="Calendar Month (1st to last day) or Custom Cutoff day."
-          >
-            <Select
-              value={cycleType}
-              onChange={(e) => setCycleType(e.target.value as 'calendar_month' | 'custom_cutoff')}
-              aria-label="Attendance Cycle Type"
-              options={[
-                { value: 'calendar_month', label: 'Calendar Month' },
-                { value: 'custom_cutoff', label: 'Custom Cutoff Day' },
-              ]}
-            />
-          </SettingsRow>
+      <SettingsFieldset disabled={readOnly}>
+        <Card variant="flat" padding="lg">
+          <CardHeader>
+            <div>
+              <CardTitle>Attendance Cycle &amp; Locking Rules</CardTitle>
+              <CardDescription>
+                Define monthly cutoff schedules, readiness enforcement, and automated period
+                locking.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <Divider spacing="md" />
+          <Stack gap="md">
+            {/* Cycle Type */}
+            <SettingsRow
+              label="Attendance Cycle Type"
+              icon="schedule"
+              info="Calendar Month (1st to last day) or Custom Cutoff day."
+            >
+              <SettingsSelect
+                value={cycleType}
+                onChange={(e) => setCycleType(e.target.value as 'calendar_month' | 'custom_cutoff')}
+                aria-label="Attendance Cycle Type"
+                options={[
+                  { value: 'calendar_month', label: 'Calendar Month' },
+                  { value: 'custom_cutoff', label: 'Custom Cutoff Day' },
+                ]}
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Monthly Cutoff Day */}
-          <SettingsRow
-            label="Monthly Cutoff Day"
-            icon="calendar"
-            info="Day of month when attendance locking window opens."
-          >
-            <Input
-              type="number"
-              min={1}
-              max={31}
-              value={cutoffDayInput}
-              onChange={(e) => setCutoffDayInput(e.target.value)}
-              aria-label="Monthly Cutoff Day"
-            />
-          </SettingsRow>
+            {/* Monthly Cutoff Day */}
+            <SettingsRow
+              label="Monthly Cutoff Day"
+              icon="calendar"
+              info="Day of month when attendance locking window opens."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={31}
+                value={cutoffDayInput}
+                onChange={(e) => setCutoffDayInput(e.target.value)}
+                aria-label="Monthly Cutoff Day"
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Locking Readiness Policy */}
-          <SettingsRow
-            label="Locking Readiness Policy"
-            icon="security"
-            info="Enforce hard block on unresolved exceptions or allow warning with authorized override."
-          >
-            <Select
-              value={blockingSeverity}
-              onChange={(e) => setBlockingSeverity(e.target.value as 'hard_block' | 'warning_only')}
-              aria-label="Locking Readiness Policy"
-              options={[
-                { value: 'hard_block', label: 'Hard Block (Unresolved exceptions block lock)' },
-                { value: 'warning_only', label: 'Warning Only (Authorized override permitted)' },
-              ]}
-            />
-          </SettingsRow>
+            {/* Locking Readiness Policy */}
+            <SettingsRow
+              label="Locking Readiness Policy"
+              icon="security"
+              info="Enforce hard block on unresolved exceptions or allow warning with authorized override."
+            >
+              <SettingsSelect
+                value={blockingSeverity}
+                onChange={(e) =>
+                  setBlockingSeverity(e.target.value as 'hard_block' | 'warning_only')
+                }
+                aria-label="Locking Readiness Policy"
+                options={[
+                  { value: 'hard_block', label: 'Hard Block (Unresolved exceptions block lock)' },
+                  { value: 'warning_only', label: 'Warning Only (Authorized override permitted)' },
+                ]}
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Require reviewed monthly summaries before lock (audit ATT-38) */}
-          <SettingsRow
-            label="Require Reviewed Monthly Summaries Before Lock"
-            icon="task_alt"
-            info="The period cannot be locked until every monthly attendance summary in it is marked reviewed."
-          >
-            <Switch
-              checked={requireApprovalBeforeLock}
-              onChange={(e) => setRequireApprovalBeforeLock(e.target.checked)}
-              aria-label="Require Reviewed Monthly Summaries Before Lock"
-            />
-          </SettingsRow>
+            {/* Require reviewed monthly summaries before lock (audit ATT-38) */}
+            <SettingsRow
+              label="Require Reviewed Monthly Summaries Before Lock"
+              icon="task_alt"
+              info="The period cannot be locked until every monthly attendance summary in it is marked reviewed."
+            >
+              <Switch
+                checked={requireApprovalBeforeLock}
+                onChange={(e) => setRequireApprovalBeforeLock(e.target.checked)}
+                aria-label="Require Reviewed Monthly Summaries Before Lock"
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          {/* Auto-Lock on Cutoff Date */}
-          <SettingsRow
-            label="Auto-Lock on Cutoff Date"
-            icon="lock"
-            info="Automatically lock period at midnight on cutoff day."
-          >
-            <Switch
-              checked={autoLockOnCutoff}
-              onChange={(e) => setAutoLockOnCutoff(e.target.checked)}
-              aria-label="Auto-Lock on Cutoff Date"
-            />
-          </SettingsRow>
+            {/* Auto-Lock on Cutoff Date */}
+            <SettingsRow
+              label="Auto-Lock on Cutoff Date"
+              icon="lock"
+              info="Automatically lock period at midnight on cutoff day."
+            >
+              <Switch
+                checked={autoLockOnCutoff}
+                onChange={(e) => setAutoLockOnCutoff(e.target.checked)}
+                aria-label="Auto-Lock on Cutoff Date"
+              />
+            </SettingsRow>
 
-          <Divider spacing="sm" />
+            <Divider spacing="sm" />
 
-          <Actions align="end">
-            <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
-              {saving ? 'Saving...' : 'Save Cycle Rules'}
-            </Button>
-          </Actions>
-        </Stack>
-      </Card>
+            <Actions align="end">
+              <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
+                {saving ? 'Saving...' : 'Save Cycle Rules'}
+              </Button>
+            </Actions>
+          </Stack>
+        </Card>
+      </SettingsFieldset>
 
       {/* Attendance Periods Table */}
       <Card variant="flat" padding="lg">
@@ -407,6 +416,7 @@ export function PayrollLockingTab() {
                               variant="primary"
                               size="sm"
                               onClick={() => handleExecuteLock(p.periodCode)}
+                              disabled={readOnly}
                             >
                               Lock Period
                             </Button>
@@ -417,6 +427,7 @@ export function PayrollLockingTab() {
                               variant="outline"
                               size="sm"
                               onClick={() => handleOpenUnlockModal(p.periodCode)}
+                              disabled={readOnly}
                             >
                               Reopen
                             </Button>
@@ -424,7 +435,7 @@ export function PayrollLockingTab() {
                               variant="primary"
                               size="sm"
                               onClick={() => handleGenerateHandover(p.periodCode)}
-                              disabled={generatingHandover}
+                              disabled={readOnly || generatingHandover}
                             >
                               {generatingHandover ? 'Exporting...' : 'Export Handover'}
                             </Button>
@@ -553,7 +564,7 @@ export function PayrollLockingTab() {
         footer={
           <Inline justify="end" gap="sm">
             <Button onClick={() => setReadinessModalOpen(false)}>Close</Button>
-            {readinessData?.canLock && selectedPeriodCode && (
+            {readinessData?.canLock && selectedPeriodCode && !readOnly && (
               <Button variant="primary" onClick={() => handleExecuteLock(selectedPeriodCode)}>
                 Proceed with Lock
               </Button>

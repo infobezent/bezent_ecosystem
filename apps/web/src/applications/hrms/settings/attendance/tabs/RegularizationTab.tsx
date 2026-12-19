@@ -6,7 +6,6 @@ import {
   CardDescription,
   Grid,
   Input,
-  Select,
   Switch,
   Checkbox,
   Stack,
@@ -16,6 +15,11 @@ import {
   Divider,
   Actions,
 } from '../../../../../design-system/components';
+import {
+  SettingsFieldset,
+  SettingsSelect,
+  type AttendanceSettingsTabProps,
+} from '../components/SettingsFieldset';
 import { SettingsRow } from '../components/SettingsRow';
 import {
   fetchRegularizationSettings,
@@ -33,7 +37,7 @@ const CORRECTION_OPTIONS = [
   { id: 'shift_timing_mismatch', label: 'Shift Schedule Mismatch' },
 ];
 
-export function RegularizationTab() {
+export function RegularizationTab({ readOnly = false }: AttendanceSettingsTabProps) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -152,208 +156,210 @@ export function RegularizationTab() {
   }
 
   return (
-    <Stack gap="lg">
-      {error && <Alert variant="error">{error}</Alert>}
+    <SettingsFieldset disabled={readOnly}>
+      <Stack gap="lg">
+        {error && <Alert variant="error">{error}</Alert>}
 
-      <Card variant="flat" padding="lg">
-        <CardHeader>
-          <div>
-            <CardTitle>Regularization Workflow &amp; Eligibility</CardTitle>
-            <CardDescription>
-              Configure correction categories, submission windows, monthly quotas, and approval
-              routing.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <Divider spacing="md" />
-        <Stack gap="md">
-          {/* Master Enable */}
-          <SettingsRow
-            label="Enable Regularization Workflow"
-            icon="checklist"
-            info="Permits employees to submit post-facto corrections for missing punches, late arrivals, or discrepancies."
-          >
-            <Switch
-              checked={isEnabled}
-              onChange={(e) => setIsEnabled(e.target.checked)}
-              aria-label="Enable Regularization Workflow"
-            />
-          </SettingsRow>
+        <Card variant="flat" padding="lg">
+          <CardHeader>
+            <div>
+              <CardTitle>Regularization Workflow &amp; Eligibility</CardTitle>
+              <CardDescription>
+                Configure correction categories, submission windows, monthly quotas, and approval
+                routing.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <Divider spacing="md" />
+          <Stack gap="md">
+            {/* Master Enable */}
+            <SettingsRow
+              label="Enable Regularization Workflow"
+              icon="checklist"
+              info="Permits employees to submit post-facto corrections for missing punches, late arrivals, or discrepancies."
+            >
+              <Switch
+                checked={isEnabled}
+                onChange={(e) => setIsEnabled(e.target.checked)}
+                aria-label="Enable Regularization Workflow"
+              />
+            </SettingsRow>
 
-          {isEnabled && (
-            <>
-              <Divider spacing="sm" />
+            {isEnabled && (
+              <>
+                <Divider spacing="sm" />
 
-              {/* Allowed Correction Categories */}
-              <SettingsRow
-                label="Allowed Correction Categories"
-                icon="tune"
-                info="Select the discrepancy categories employees are permitted to raise regularizations for."
-                align="start"
-              >
-                <Grid columns={2} gap="xs">
-                  {CORRECTION_OPTIONS.map((opt) => (
-                    <Checkbox
-                      key={opt.id}
-                      label={opt.label}
-                      checked={allowedCorrectionTypes.includes(opt.id)}
-                      onChange={() => toggleCorrectionType(opt.id)}
-                    />
-                  ))}
-                </Grid>
-              </SettingsRow>
+                {/* Allowed Correction Categories */}
+                <SettingsRow
+                  label="Allowed Correction Categories"
+                  icon="tune"
+                  info="Select the discrepancy categories employees are permitted to raise regularizations for."
+                  align="start"
+                >
+                  <Grid columns={2} gap="xs">
+                    {CORRECTION_OPTIONS.map((opt) => (
+                      <Checkbox
+                        key={opt.id}
+                        label={opt.label}
+                        checked={allowedCorrectionTypes.includes(opt.id)}
+                        onChange={() => toggleCorrectionType(opt.id)}
+                      />
+                    ))}
+                  </Grid>
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Submission Window */}
-              <SettingsRow
-                label="Submission Window (Days)"
-                icon="calendar"
-                info="Maximum days elapsed since discrepancy before submission is blocked."
-              >
-                <Input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={submissionWindowDaysInput}
-                  onChange={(e) => setSubmissionWindowDaysInput(e.target.value)}
-                  aria-label="Submission Window (Days)"
-                />
-              </SettingsRow>
+                {/* Submission Window */}
+                <SettingsRow
+                  label="Submission Window (Days)"
+                  icon="calendar"
+                  info="Maximum days elapsed since discrepancy before submission is blocked."
+                >
+                  <Input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={submissionWindowDaysInput}
+                    onChange={(e) => setSubmissionWindowDaysInput(e.target.value)}
+                    aria-label="Submission Window (Days)"
+                  />
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Max Requests Per Month */}
-              <SettingsRow
-                label="Monthly Request Quota"
-                icon="operations"
-                info="Maximum allowed regularization requests per employee per calendar month."
-              >
-                <Input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={maxRequestsPerMonthInput}
-                  onChange={(e) => setMaxRequestsPerMonthInput(e.target.value)}
-                  aria-label="Monthly Request Quota"
-                />
-              </SettingsRow>
+                {/* Max Requests Per Month */}
+                <SettingsRow
+                  label="Monthly Request Quota"
+                  icon="operations"
+                  info="Maximum allowed regularization requests per employee per calendar month."
+                >
+                  <Input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={maxRequestsPerMonthInput}
+                    onChange={(e) => setMaxRequestsPerMonthInput(e.target.value)}
+                    aria-label="Monthly Request Quota"
+                  />
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Auto-Approve Grace Window */}
-              <SettingsRow
-                label="Auto-Approve Grace Window (Minutes)"
-                icon="schedule"
-                info="Automatically approves discrepancy if variance is within this window (0 = disabled)."
-              >
-                <Input
-                  type="number"
-                  min={0}
-                  max={60}
-                  value={autoApproveGraceMinutesInput}
-                  onChange={(e) => setAutoApproveGraceMinutesInput(e.target.value)}
-                  aria-label="Auto-Approve Grace Window (Minutes)"
-                />
-              </SettingsRow>
+                {/* Auto-Approve Grace Window */}
+                <SettingsRow
+                  label="Auto-Approve Grace Window (Minutes)"
+                  icon="schedule"
+                  info="Automatically approves discrepancy if variance is within this window (0 = disabled)."
+                >
+                  <Input
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={autoApproveGraceMinutesInput}
+                    onChange={(e) => setAutoApproveGraceMinutesInput(e.target.value)}
+                    aria-label="Auto-Approve Grace Window (Minutes)"
+                  />
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Approval Hierarchy */}
-              <SettingsRow
-                label="Approval Route"
-                icon="task_alt"
-                info="Multi-level approval hierarchy for reviewing submitted regularizations."
-              >
-                <Select
-                  value={approvalHierarchy}
-                  onChange={(e) =>
-                    setApprovalHierarchy(
-                      e.target.value as
-                        'manager_only' | 'hr_only' | 'manager_then_hr' | 'auto_approve',
-                    )
-                  }
-                  aria-label="Approval Route"
-                  options={[
-                    { value: 'manager_then_hr', label: 'Two-Level: Manager then HR' },
-                    { value: 'manager_only', label: 'Single-Level: Reporting Manager Only' },
-                    { value: 'hr_only', label: 'Single-Level: HR Operations Only' },
-                    { value: 'auto_approve', label: 'Zero-Touch: Auto-Approve' },
-                  ]}
-                />
-              </SettingsRow>
+                {/* Approval Hierarchy */}
+                <SettingsRow
+                  label="Approval Route"
+                  icon="task_alt"
+                  info="Multi-level approval hierarchy for reviewing submitted regularizations."
+                >
+                  <SettingsSelect
+                    value={approvalHierarchy}
+                    onChange={(e) =>
+                      setApprovalHierarchy(
+                        e.target.value as
+                          'manager_only' | 'hr_only' | 'manager_then_hr' | 'auto_approve',
+                      )
+                    }
+                    aria-label="Approval Route"
+                    options={[
+                      { value: 'manager_then_hr', label: 'Two-Level: Manager then HR' },
+                      { value: 'manager_only', label: 'Single-Level: Reporting Manager Only' },
+                      { value: 'hr_only', label: 'Single-Level: HR Operations Only' },
+                      { value: 'auto_approve', label: 'Zero-Touch: Auto-Approve' },
+                    ]}
+                  />
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Require Reason */}
-              <SettingsRow
-                label="Require Justification Reason"
-                icon="description"
-                info="Mandates explanatory text from the employee for every submitted regularization."
-              >
-                <Switch
-                  checked={requireReason}
-                  onChange={(e) => setRequireReason(e.target.checked)}
-                  aria-label="Require Justification Reason"
-                />
-              </SettingsRow>
+                {/* Require Reason */}
+                <SettingsRow
+                  label="Require Justification Reason"
+                  icon="description"
+                  info="Mandates explanatory text from the employee for every submitted regularization."
+                >
+                  <Switch
+                    checked={requireReason}
+                    onChange={(e) => setRequireReason(e.target.checked)}
+                    aria-label="Require Justification Reason"
+                  />
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Require Evidence */}
-              <SettingsRow
-                label="Require Supporting Evidence"
-                icon="folder"
-                info="Requires document attachment (gate pass, medical certificate, travel voucher)."
-              >
-                <Switch
-                  checked={requireEvidence}
-                  onChange={(e) => setRequireEvidence(e.target.checked)}
-                  aria-label="Require Supporting Evidence"
-                />
-              </SettingsRow>
+                {/* Require Evidence */}
+                <SettingsRow
+                  label="Require Supporting Evidence"
+                  icon="folder"
+                  info="Requires document attachment (gate pass, medical certificate, travel voucher)."
+                >
+                  <Switch
+                    checked={requireEvidence}
+                    onChange={(e) => setRequireEvidence(e.target.checked)}
+                    aria-label="Require Supporting Evidence"
+                  />
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Block on Payroll Lock */}
-              <SettingsRow
-                label="Block on Payroll Lock"
-                icon="lock"
-                info="Strictly rejects regularization submissions for periods that are locked for payroll."
-              >
-                <Switch
-                  checked={blockOnPayrollLock}
-                  onChange={(e) => setBlockOnPayrollLock(e.target.checked)}
-                  aria-label="Block on Payroll Lock"
-                />
-              </SettingsRow>
+                {/* Block on Payroll Lock */}
+                <SettingsRow
+                  label="Block on Payroll Lock"
+                  icon="lock"
+                  info="Strictly rejects regularization submissions for periods that are locked for payroll."
+                >
+                  <Switch
+                    checked={blockOnPayrollLock}
+                    onChange={(e) => setBlockOnPayrollLock(e.target.checked)}
+                    aria-label="Block on Payroll Lock"
+                  />
+                </SettingsRow>
 
-              <Divider spacing="sm" />
+                <Divider spacing="sm" />
 
-              {/* Allow Withdrawal */}
-              <SettingsRow
-                label="Allow Employee Withdrawal"
-                icon="undo"
-                info="Permits employees to withdraw pending requests before reviewer decision."
-              >
-                <Switch
-                  checked={allowWithdrawal}
-                  onChange={(e) => setAllowWithdrawal(e.target.checked)}
-                  aria-label="Allow Employee Withdrawal"
-                />
-              </SettingsRow>
-            </>
-          )}
-        </Stack>
-      </Card>
+                {/* Allow Withdrawal */}
+                <SettingsRow
+                  label="Allow Employee Withdrawal"
+                  icon="undo"
+                  info="Permits employees to withdraw pending requests before reviewer decision."
+                >
+                  <Switch
+                    checked={allowWithdrawal}
+                    onChange={(e) => setAllowWithdrawal(e.target.checked)}
+                    aria-label="Allow Employee Withdrawal"
+                  />
+                </SettingsRow>
+              </>
+            )}
+          </Stack>
+        </Card>
 
-      {/* Save Action */}
-      <Actions align="end">
-        <Button variant="primary" onClick={handleSave} disabled={saving}>
-          {saving ? 'Saving...' : 'Save Changes'}
-        </Button>
-      </Actions>
-    </Stack>
+        {/* Save Action */}
+        <Actions align="end">
+          <Button variant="primary" onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving...' : 'Save Changes'}
+          </Button>
+        </Actions>
+      </Stack>
+    </SettingsFieldset>
   );
 }
 

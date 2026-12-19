@@ -12679,8 +12679,9 @@
   color: #bfdbfe;
 }
 
-/* Attendance policy override: a section that inherits its values is shown as
-   a disabled group of fields (audit ATT-09). */
+/* Attendance settings: a group of fields that cannot be changed, because a
+   policy section inherits its values (audit ATT-09) or the user may only view
+   the settings (audit ATT-42). */
 .bezent-settings-inherited-fields {
   border: 0;
   margin: 0;

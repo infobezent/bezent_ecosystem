@@ -20,6 +20,7 @@ import {
   TableCell,
   Modal,
 } from '../../../../../design-system/components';
+import type { AttendanceSettingsTabProps } from '../components/SettingsFieldset';
 import {
   fetchAttendanceDevices,
   registerAttendanceDevice,
@@ -46,7 +47,7 @@ function formatDeviceEnum(value: string): string {
 
 const PAGE_SIZE = 10;
 
-export function CaptureDevicesTab() {
+export function CaptureDevicesTab({ readOnly = false }: AttendanceSettingsTabProps) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
@@ -200,7 +201,12 @@ export function CaptureDevicesTab() {
         <CardHeader>
           <Inline justify="between" align="center">
             <CardTitle>Hardware Terminals & Biometric Devices</CardTitle>
-            <Button variant="primary" size="sm" onClick={() => setIsDeviceModalOpen(true)}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsDeviceModalOpen(true)}
+              disabled={readOnly}
+            >
               Register Terminal
             </Button>
           </Inline>
@@ -276,7 +282,7 @@ export function CaptureDevicesTab() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleTestDevice(d.id)}
-                        disabled={testingId === d.id}
+                        disabled={readOnly || testingId === d.id}
                       >
                         {testingId === d.id ? 'Testing...' : 'Test Ping'}
                       </Button>
@@ -327,7 +333,12 @@ export function CaptureDevicesTab() {
         <CardHeader>
           <Inline justify="between" align="center">
             <CardTitle>Attendance Ingestion & Import Batches</CardTitle>
-            <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsImportModalOpen(true)}
+              disabled={readOnly}
+            >
               Import CSV Data
             </Button>
           </Inline>
@@ -403,6 +414,7 @@ export function CaptureDevicesTab() {
                             variant="ghost"
                             size="sm"
                             onClick={() => handleRollbackBatch(b.id)}
+                            disabled={readOnly}
                           >
                             Revert Batch
                           </Button>

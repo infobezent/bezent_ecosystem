@@ -7,7 +7,6 @@ import {
   CardIcon,
   Grid,
   Input,
-  Select,
   Switch,
   Checkbox,
   Stack,
@@ -26,6 +25,11 @@ import {
   Label,
   FormField,
 } from '../../../../../design-system/components';
+import {
+  SettingsFieldset,
+  SettingsSelect,
+  type AttendanceSettingsTabProps,
+} from '../components/SettingsFieldset';
 import { BezentIcon } from '../../../../../design-system/icons';
 import { SettingsRow } from '../components/SettingsRow';
 import {
@@ -40,11 +44,11 @@ import type {
 } from '../../../attendance/types/attendance.types';
 import { useToast } from '../../../../../platform/toast';
 
-export interface GeneralTabProps {
+export interface GeneralTabProps extends AttendanceSettingsTabProps {
   initialSettings?: Partial<AttendanceGeneralSettings>;
 }
 
-export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
+export function GeneralTab({ initialSettings, readOnly = false }: GeneralTabProps = {}) {
   const toast = useToast();
   const [loading, setLoading] = useState(!initialSettings);
   const [saving, setSaving] = useState(false);
@@ -504,614 +508,622 @@ export function GeneralTab({ initialSettings }: GeneralTabProps = {}) {
   }
 
   return (
-    <Stack gap="lg">
-      {error && <Alert variant="error">{error}</Alert>}
+    <SettingsFieldset disabled={readOnly}>
+      <Stack gap="lg">
+        {error && <Alert variant="error">{error}</Alert>}
 
-      {/* ── Section 1: Workday & Timezone Configuration ── */}
-      <Card variant="flat" padding="lg">
-        <CardHeader>
-          <Inline gap="md" align="center">
-            <CardIcon>
-              <BezentIcon name="shifts" size={24} />
-            </CardIcon>
-            <Stack gap="none">
-              <CardTitle>Workday & Timezone Configuration</CardTitle>
-              <CardDescription>
-                Define company timezone, rollover behaviour, and attendance tracking boundaries.
-              </CardDescription>
-            </Stack>
-          </Inline>
-        </CardHeader>
+        {/* ── Section 1: Workday & Timezone Configuration ── */}
+        <Card variant="flat" padding="lg">
+          <CardHeader>
+            <Inline gap="md" align="center">
+              <CardIcon>
+                <BezentIcon name="shifts" size={24} />
+              </CardIcon>
+              <Stack gap="none">
+                <CardTitle>Workday & Timezone Configuration</CardTitle>
+                <CardDescription>
+                  Define company timezone, rollover behaviour, and attendance tracking boundaries.
+                </CardDescription>
+              </Stack>
+            </Inline>
+          </CardHeader>
 
-        <Divider spacing="md" />
+          <Divider spacing="md" />
 
-        {/* 2x2 Tile Grid */}
-        <Grid columns={2} gap="lg">
-          {/* Tile 1: Company Timezone */}
-          <Stack gap="xs">
-            <span className="bezent-label">Company Timezone</span>
-            <p className="bezent-form-field__helper">
-              Primary timezone for attendance logs, punch cutoffs and scheduled jobs.
-            </p>
-            <TimezoneSelect value={timezone} onChange={(newTz) => setTimezone(newTz)} />
-            {isTimezoneChanged && (
-              <Inline align="center" gap="xs">
-                <Badge variant="warning">Timezone Modified</Badge>
-                <span className="bezent-form-field__helper">
-                  Impact justification required upon saving
-                </span>
-              </Inline>
-            )}
-          </Stack>
-
-          {/* Tile 2: Workday Rollover Mode */}
-          <Stack gap="xs">
-            <span className="bezent-label">Workday Rollover Mode</span>
-            <p className="bezent-form-field__helper">
-              Controls how attendance days roll over for overnight shifts.
-            </p>
-            <Select
-              value={dayBoundaryMode}
-              onChange={(e) => setDayBoundaryMode(e.target.value)}
-              aria-label="Workday Rollover Mode"
-              options={[
-                {
-                  value: 'shift_workday_based',
-                  label: 'Shift-Based Rollover (Recommended for Night Shifts)',
-                },
-                {
-                  value: 'calendar_midnight',
-                  label: 'Standard Calendar Day (Midnight 12:00 AM)',
-                },
-              ]}
-            />
-          </Stack>
-
-          {/* Tile 3: Overnight Rollover Cutoff Time (Tinted Amber) */}
-          <Card variant="tint-amber" padding="md">
+          {/* 2x2 Tile Grid */}
+          <Grid columns={2} gap="lg">
+            {/* Tile 1: Company Timezone */}
             <Stack gap="xs">
-              <Inline gap="xs" align="center">
-                <BezentIcon name="clock" size={16} />
-                <span className="bezent-label">Overnight Rollover Cutoff Time</span>
-              </Inline>
+              <span className="bezent-label">Company Timezone</span>
               <p className="bezent-form-field__helper">
-                Clock time when a new workday begins for employees without a shift schedule.
+                Primary timezone for attendance logs, punch cutoffs and scheduled jobs.
               </p>
-              {dayBoundaryMode === 'calendar_midnight' ? (
-                <Inline align="center" gap="sm">
-                  <Badge variant="neutral">Fixed at 12:00 AM (00:00:00)</Badge>
-                </Inline>
-              ) : (
-                <Stack gap="xs">
-                  <TimePicker
-                    value={unscheduledFallbackCutoff}
-                    onChange={(newTime) => setUnscheduledFallbackCutoff(newTime)}
-                  />
-                  {parseInt(unscheduledFallbackCutoff.split(':')[0] || '0', 10) >= 12 && (
-                    <Badge variant="warning">
-                      Warning: Afternoon cutoff (12:00 PM+) may split daytime shifts
-                    </Badge>
-                  )}
-                </Stack>
-              )}
-            </Stack>
-          </Card>
-
-          {/* Tile 4: Attendance Tracking Start Date (Tinted Green) */}
-          <Card variant="tint-green" padding="md">
-            <Stack gap="xs">
-              <Inline gap="xs" align="center">
-                <BezentIcon name="calendar" size={16} />
-                <span className="bezent-label">Attendance Tracking Start Date</span>
-              </Inline>
-              <p className="bezent-form-field__helper">
-                Effective inception date for live attendance calculations.
-              </p>
-              <LocaleDatePicker
-                value={trackingStartDate}
-                onChange={(newDate) => setTrackingStartDate(newDate)}
+              <TimezoneSelect
+                value={timezone}
+                onChange={(newTz) => setTimezone(newTz)}
+                disabled={readOnly}
               />
-              {isTrackingDateChanged && (
+              {isTimezoneChanged && (
                 <Inline align="center" gap="xs">
-                  <Badge variant="warning">Date Modified</Badge>
+                  <Badge variant="warning">Timezone Modified</Badge>
                   <span className="bezent-form-field__helper">
-                    Change reason required upon saving
+                    Impact justification required upon saving
                   </span>
                 </Inline>
               )}
             </Stack>
-          </Card>
-        </Grid>
-      </Card>
 
-      {/* ── Section 2: Processing Engine & History Rules ── */}
-      <Card variant="flat" padding="lg">
-        <CardHeader>
-          <Inline gap="md" align="center">
-            <CardIcon>
-              <BezentIcon name="operations" size={24} />
-            </CardIcon>
-            <Stack gap="none">
-              <CardTitle>Processing Engine & History Rules</CardTitle>
-              <CardDescription>
-                How attendance is processed, and the default history window on attendance pages.
-              </CardDescription>
-            </Stack>
-          </Inline>
-        </CardHeader>
-
-        <Divider spacing="md" />
-
-        <Grid columns={2} gap="lg">
-          {/* Column 1: Processing Mode */}
-          <Stack gap="sm">
-            <span className="bezent-label">Processing Mode</span>
-            <span className="bezent-text-secondary">Automatic</span>
-            <Alert variant="info">
-              Attendance is calculated as punches arrive and finalized by your policies; days that
-              need a decision are held for review. Manual and daily batch processing are not
-              available yet.
-            </Alert>
-          </Stack>
-
-          {/* Column 2: Default History View */}
-          <Stack gap="sm">
-            <span className="bezent-label">Default History View</span>
-            <p className="bezent-form-field__helper">
-              Initial operational display filter duration for attendance history.
-            </p>
-            <Select
-              value={defaultHistoryView}
-              onChange={(e) => setDefaultHistoryView(e.target.value)}
-              aria-label="Default History View"
-              options={[
-                { value: 'current_month', label: 'Current Month' },
-                { value: 'today', label: 'Today' },
-                { value: 'current_week', label: 'Current Week' },
-                { value: 'previous_month', label: 'Previous Month' },
-                { value: 'last_7_days', label: 'Last 7 Days' },
-                { value: 'last_30_days', label: 'Last 30 Days' },
-                { value: 'last_60_days', label: 'Last 60 Days' },
-                { value: 'last_90_days', label: 'Last 90 Days' },
-                { value: 'custom', label: 'Custom Rolling Window (Days)' },
-              ]}
-            />
-            {defaultHistoryView === 'custom' && (
-              <Inline gap="sm" align="center">
-                <Input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={customHistoryDaysInput}
-                  onChange={(e) => setCustomHistoryDaysInput(e.target.value)}
-                  placeholder="e.g. 30"
-                  aria-label="Custom rolling window days"
-                />
-                <Badge variant="neutral">Days</Badge>
-              </Inline>
-            )}
-            <Inline gap="xs" align="center">
-              <BezentIcon name="help" size={14} />
-              <span className="bezent-form-field__helper">
-                {defaultHistoryView === 'custom'
-                  ? `Shows the latest ${customHistoryDaysInput || 0} days of attendance data by default.`
-                  : `Shows the ${defaultHistoryView.replace(/_/g, ' ')} of attendance data by default.`}
-              </span>
-            </Inline>
-          </Stack>
-        </Grid>
-      </Card>
-
-      {/* ── Section 3: Administrative Controls & Manual Entry ── */}
-      <Card variant="flat" padding="lg">
-        <CardHeader>
-          <Inline gap="md" align="center">
-            <CardIcon>
-              <BezentIcon name="security" size={24} />
-            </CardIcon>
-            <Stack gap="none">
-              <CardTitle>Administrative Controls & Manual Entry</CardTitle>
-              <CardDescription>
-                Manage privileged administrative attendance adjustments, authorized roles, and
-                approval safeguards.
-              </CardDescription>
-            </Stack>
-          </Inline>
-        </CardHeader>
-
-        <Divider spacing="md" />
-
-        <Stack gap="md">
-          {/* Row 7: Controlled Manual Attendance Entry */}
-          <SettingsRow
-            label="Manual Attendance Entry"
-            icon="edit"
-            info="Permits authorized administrative actors to record manual attendance entries subject to RBAC and audit logging."
-          >
-            <Inline justify="end" align="center">
-              <Switch
-                checked={manualEntryAllowed}
-                onChange={(e) => setManualEntryAllowed(e.target.checked)}
-                aria-label="Manual Attendance Entry"
-              />
-            </Inline>
-          </SettingsRow>
-
-          {manualEntryAllowed && (
-            <Card variant="flat" padding="md">
-              <Stack gap="md">
-                {/* Row 7a: Authorized Roles & Allowed Entry Methods (Two Columns) */}
-                <Grid columns={2} gap="lg">
-                  <Stack gap="sm">
-                    <Inline gap="xs" align="center">
-                      <Label weight="semibold">Authorized Roles</Label>
-                      <span
-                        title="User roles authorized to record manual attendance entries"
-                        tabIndex={0}
-                        aria-label="User roles authorized to record manual attendance entries"
-                        className="bezent-text-secondary"
-                      >
-                        <BezentIcon name="help" size={14} />
-                      </span>
-                    </Inline>
-                    <Stack gap="xs">
-                      <Checkbox
-                        label="HR Operations"
-                        checked={manualEntryRoles.includes('hr')}
-                        onChange={() => toggleManualRole('hr')}
-                      />
-                      <Checkbox
-                        label="Reporting Manager"
-                        checked={manualEntryRoles.includes('reporting_manager')}
-                        onChange={() => toggleManualRole('reporting_manager')}
-                      />
-                      <Checkbox
-                        label="Company Admin"
-                        checked={manualEntryRoles.includes('company_admin')}
-                        onChange={() => toggleManualRole('company_admin')}
-                      />
-                    </Stack>
-                  </Stack>
-
-                  <Stack gap="sm">
-                    <Inline gap="xs" align="center">
-                      <Label weight="semibold">Allowed Entry Methods</Label>
-                      <span
-                        title="Permitted methods for manual attendance entries and credits"
-                        tabIndex={0}
-                        aria-label="Permitted methods for manual attendance entries and credits"
-                        className="bezent-text-secondary"
-                      >
-                        <BezentIcon name="help" size={14} />
-                      </span>
-                    </Inline>
-                    <Stack gap="xs">
-                      <Checkbox
-                        label="Actual Times (In/Out Punches)"
-                        checked={manualEntryMethods.includes('actual_times')}
-                        onChange={() => toggleManualMethod('actual_times')}
-                      />
-                      <Checkbox
-                        label="Full Day Present Credit"
-                        checked={manualEntryMethods.includes('full_day_admin')}
-                        onChange={() => toggleManualMethod('full_day_admin')}
-                      />
-                      <Checkbox
-                        label="Half Day Credit"
-                        checked={manualEntryMethods.includes('half_day_admin')}
-                        onChange={() => toggleManualMethod('half_day_admin')}
-                      />
-                    </Stack>
-                  </Stack>
-                </Grid>
-
-                <Divider spacing="sm" />
-
-                {/* Row 7b: Approval Mode & Requirements (Three Columns) */}
-                <Grid columns={3} gap="lg">
-                  <FormField
-                    label="Approval Mode"
-                    htmlFor="manual-approval-mode"
-                    helperText={
-                      manualApprovalMode === 'direct_finalization'
-                        ? 'Authorized manual entries are finalized immediately without an approval queue.'
-                        : 'Manager submissions route to HR for authorization. HR entries are recorded directly.'
-                    }
-                  >
-                    <Select
-                      id="manual-approval-mode"
-                      aria-label="Approval Mode"
-                      value={manualApprovalMode}
-                      onChange={(e) =>
-                        setManualApprovalMode(
-                          e.target.value as 'approval_required' | 'direct_finalization',
-                        )
-                      }
-                      options={[
-                        { value: 'approval_required', label: 'Approval Required' },
-                        { value: 'direct_finalization', label: 'Direct Finalization' },
-                      ]}
-                    />
-                  </FormField>
-
-                  <Stack gap="xs">
-                    <Inline justify="between" align="center">
-                      <Label htmlFor="manual-require-reason" weight="semibold">
-                        Require Justification Reason
-                      </Label>
-                      <Switch
-                        id="manual-require-reason"
-                        checked={manualRequireReason}
-                        onChange={(e) => setManualRequireReason(e.target.checked)}
-                      />
-                    </Inline>
-                    <p className="bezent-form-field__helper">
-                      Mandates entering a justification reason before submission.
-                    </p>
-                  </Stack>
-
-                  <Stack gap="xs">
-                    <span className="bezent-label">Supporting Attachment</span>
-                    <p className="bezent-form-field__helper">
-                      Files cannot be attached to manual entries yet, so an attachment cannot be
-                      required.
-                    </p>
-                  </Stack>
-                </Grid>
-              </Stack>
-            </Card>
-          )}
-        </Stack>
-      </Card>
-
-      {/* ── Section 4: Notifications & Automated Operations ── */}
-      <Card variant="flat" padding="lg">
-        <CardHeader>
-          <Inline gap="md" align="center">
-            <CardIcon>
-              <BezentIcon name="notifications" size={24} />
-            </CardIcon>
-            <Stack gap="none">
-              <CardTitle>Notifications & Automated Operations</CardTitle>
-              <CardDescription>
-                Configure real-time event triggers, recipient notification channels, and automated
-                sweeper daemons.
-              </CardDescription>
-            </Stack>
-          </Inline>
-        </CardHeader>
-
-        <Divider spacing="md" />
-
-        <Stack gap="md">
-          <Grid columns={2} gap="lg">
-            {/* Tile 1: Attendance Notifications & Alerts */}
-            <Stack gap="sm">
-              <Inline gap="xs" align="center">
-                <BezentIcon name="notifications" size={16} />
-                <span className="bezent-label">Attendance Notifications & Alerts</span>
-              </Inline>
+            {/* Tile 2: Workday Rollover Mode */}
+            <Stack gap="xs">
+              <span className="bezent-label">Workday Rollover Mode</span>
               <p className="bezent-form-field__helper">
-                Choose which attendance events send in-app alerts, and to whom.
+                Controls how attendance days roll over for overnight shifts.
               </p>
-              <Inline gap="sm" align="center">
-                <Badge variant="info">
+              <SettingsSelect
+                value={dayBoundaryMode}
+                onChange={(e) => setDayBoundaryMode(e.target.value)}
+                aria-label="Workday Rollover Mode"
+                options={[
                   {
-                    [
-                      alertMissingPunch,
-                      alertLateArrival,
-                      alertEarlyExit,
-                      alertRegularizationPending,
-                    ].filter(Boolean).length
-                  }{' '}
-                  Triggers Active
-                </Badge>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setAlertsExpanded(!alertsExpanded)}
-                >
-                  {alertsExpanded ? 'Collapse Options' : 'Configure Options'}
-                </Button>
-              </Inline>
+                    value: 'shift_workday_based',
+                    label: 'Shift-Based Rollover (Recommended for Night Shifts)',
+                  },
+                  {
+                    value: 'calendar_midnight',
+                    label: 'Standard Calendar Day (Midnight 12:00 AM)',
+                  },
+                ]}
+              />
             </Stack>
 
-            {/* Tile 2: Automated Missing Punch Sweeper (Tinted Blue Card) */}
-            <Card variant="tint-blue" padding="md">
+            {/* Tile 3: Overnight Rollover Cutoff Time (Tinted Amber) */}
+            <Card variant="tint-amber" padding="md">
               <Stack gap="xs">
                 <Inline gap="xs" align="center">
-                  <BezentIcon name="missingPunch" size={16} />
-                  <span className="bezent-label">Automated Missing Punch Sweeper</span>
+                  <BezentIcon name="clock" size={16} />
+                  <span className="bezent-label">Overnight Rollover Cutoff Time</span>
                 </Inline>
                 <p className="bezent-form-field__helper">
-                  Background daemon runs periodically to detect unclosed past workdays, enforce
-                  missing punch policy, and alert employees.
+                  Clock time when a new workday begins for employees without a shift schedule.
                 </p>
-                <Inline gap="sm" align="center">
-                  <Badge variant="success">Active (Periodic Daemon)</Badge>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={async () => {
-                      setSweepingMissingPunches(true);
-                      setError(null);
-                      try {
-                        const res = await triggerMissingPunchSweep();
-                        toast.info(
-                          res.detectedCount > 0
-                            ? `Missing punch sweep completed: detected ${res.detectedCount} missing punch(es) and dispatched ${res.alertCount} notification(s).`
-                            : 'Missing punch sweep completed: no pending missing punches detected.',
-                        );
-                      } catch (err: unknown) {
-                        setError(
-                          err instanceof Error
-                            ? err.message
-                            : 'Failed to execute missing punch sweep',
-                        );
-                      } finally {
-                        setSweepingMissingPunches(false);
-                      }
-                    }}
-                    disabled={sweepingMissingPunches}
-                  >
-                    {sweepingMissingPunches ? 'Sweeping...' : 'Run Sweep Now'}
-                  </Button>
+                {dayBoundaryMode === 'calendar_midnight' ? (
+                  <Inline align="center" gap="sm">
+                    <Badge variant="neutral">Fixed at 12:00 AM (00:00:00)</Badge>
+                  </Inline>
+                ) : (
+                  <Stack gap="xs">
+                    <TimePicker
+                      disabled={readOnly}
+                      value={unscheduledFallbackCutoff}
+                      onChange={(newTime) => setUnscheduledFallbackCutoff(newTime)}
+                    />
+                    {parseInt(unscheduledFallbackCutoff.split(':')[0] || '0', 10) >= 12 && (
+                      <Badge variant="warning">
+                        Warning: Afternoon cutoff (12:00 PM+) may split daytime shifts
+                      </Badge>
+                    )}
+                  </Stack>
+                )}
+              </Stack>
+            </Card>
+
+            {/* Tile 4: Attendance Tracking Start Date (Tinted Green) */}
+            <Card variant="tint-green" padding="md">
+              <Stack gap="xs">
+                <Inline gap="xs" align="center">
+                  <BezentIcon name="calendar" size={16} />
+                  <span className="bezent-label">Attendance Tracking Start Date</span>
                 </Inline>
+                <p className="bezent-form-field__helper">
+                  Effective inception date for live attendance calculations.
+                </p>
+                <LocaleDatePicker
+                  disabled={readOnly}
+                  value={trackingStartDate}
+                  onChange={(newDate) => setTrackingStartDate(newDate)}
+                />
+                {isTrackingDateChanged && (
+                  <Inline align="center" gap="xs">
+                    <Badge variant="warning">Date Modified</Badge>
+                    <span className="bezent-form-field__helper">
+                      Change reason required upon saving
+                    </span>
+                  </Inline>
+                )}
               </Stack>
             </Card>
           </Grid>
+        </Card>
 
-          {alertsExpanded && (
-            <Card variant="flat" padding="md">
-              <Stack gap="md">
-                <Alert variant="info">
-                  Alerts are delivered to the in-app notification feed. Email, digests, escalation,
-                  and alerts to HR or device admins are not available yet.
-                </Alert>
-                <FormSection title="Event Triggers">
-                  <Grid columns={3} gap="sm">
-                    <Checkbox
-                      label="Missing Punch"
-                      checked={alertMissingPunch}
-                      onChange={(e) => setAlertMissingPunch(e.target.checked)}
-                    />
-                    <Checkbox
-                      label="Late Arrival"
-                      checked={alertLateArrival}
-                      onChange={(e) => setAlertLateArrival(e.target.checked)}
-                    />
-                    <Checkbox
-                      label="Early Exit"
-                      checked={alertEarlyExit}
-                      onChange={(e) => setAlertEarlyExit(e.target.checked)}
-                    />
-                    <Checkbox
-                      label="Regularization Pending"
-                      checked={alertRegularizationPending}
-                      onChange={(e) => setAlertRegularizationPending(e.target.checked)}
-                    />
-                  </Grid>
-                </FormSection>
+        {/* ── Section 2: Processing Engine & History Rules ── */}
+        <Card variant="flat" padding="lg">
+          <CardHeader>
+            <Inline gap="md" align="center">
+              <CardIcon>
+                <BezentIcon name="operations" size={24} />
+              </CardIcon>
+              <Stack gap="none">
+                <CardTitle>Processing Engine & History Rules</CardTitle>
+                <CardDescription>
+                  How attendance is processed, and the default history window on attendance pages.
+                </CardDescription>
+              </Stack>
+            </Inline>
+          </CardHeader>
 
-                <FormSection title="Recipients & Channels">
-                  <Grid columns={2} gap="md">
-                    <div>
-                      <span className="bezent-label">Recipients</span>
+          <Divider spacing="md" />
+
+          <Grid columns={2} gap="lg">
+            {/* Column 1: Processing Mode */}
+            <Stack gap="sm">
+              <span className="bezent-label">Processing Mode</span>
+              <span className="bezent-text-secondary">Automatic</span>
+              <Alert variant="info">
+                Attendance is calculated as punches arrive and finalized by your policies; days that
+                need a decision are held for review. Manual and daily batch processing are not
+                available yet.
+              </Alert>
+            </Stack>
+
+            {/* Column 2: Default History View */}
+            <Stack gap="sm">
+              <span className="bezent-label">Default History View</span>
+              <p className="bezent-form-field__helper">
+                Initial operational display filter duration for attendance history.
+              </p>
+              <SettingsSelect
+                value={defaultHistoryView}
+                onChange={(e) => setDefaultHistoryView(e.target.value)}
+                aria-label="Default History View"
+                options={[
+                  { value: 'current_month', label: 'Current Month' },
+                  { value: 'today', label: 'Today' },
+                  { value: 'current_week', label: 'Current Week' },
+                  { value: 'previous_month', label: 'Previous Month' },
+                  { value: 'last_7_days', label: 'Last 7 Days' },
+                  { value: 'last_30_days', label: 'Last 30 Days' },
+                  { value: 'last_60_days', label: 'Last 60 Days' },
+                  { value: 'last_90_days', label: 'Last 90 Days' },
+                  { value: 'custom', label: 'Custom Rolling Window (Days)' },
+                ]}
+              />
+              {defaultHistoryView === 'custom' && (
+                <Inline gap="sm" align="center">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={customHistoryDaysInput}
+                    onChange={(e) => setCustomHistoryDaysInput(e.target.value)}
+                    placeholder="e.g. 30"
+                    aria-label="Custom rolling window days"
+                  />
+                  <Badge variant="neutral">Days</Badge>
+                </Inline>
+              )}
+              <Inline gap="xs" align="center">
+                <BezentIcon name="help" size={14} />
+                <span className="bezent-form-field__helper">
+                  {defaultHistoryView === 'custom'
+                    ? `Shows the latest ${customHistoryDaysInput || 0} days of attendance data by default.`
+                    : `Shows the ${defaultHistoryView.replace(/_/g, ' ')} of attendance data by default.`}
+                </span>
+              </Inline>
+            </Stack>
+          </Grid>
+        </Card>
+
+        {/* ── Section 3: Administrative Controls & Manual Entry ── */}
+        <Card variant="flat" padding="lg">
+          <CardHeader>
+            <Inline gap="md" align="center">
+              <CardIcon>
+                <BezentIcon name="security" size={24} />
+              </CardIcon>
+              <Stack gap="none">
+                <CardTitle>Administrative Controls & Manual Entry</CardTitle>
+                <CardDescription>
+                  Manage privileged administrative attendance adjustments, authorized roles, and
+                  approval safeguards.
+                </CardDescription>
+              </Stack>
+            </Inline>
+          </CardHeader>
+
+          <Divider spacing="md" />
+
+          <Stack gap="md">
+            {/* Row 7: Controlled Manual Attendance Entry */}
+            <SettingsRow
+              label="Manual Attendance Entry"
+              icon="edit"
+              info="Permits authorized administrative actors to record manual attendance entries subject to RBAC and audit logging."
+            >
+              <Inline justify="end" align="center">
+                <Switch
+                  checked={manualEntryAllowed}
+                  onChange={(e) => setManualEntryAllowed(e.target.checked)}
+                  aria-label="Manual Attendance Entry"
+                />
+              </Inline>
+            </SettingsRow>
+
+            {manualEntryAllowed && (
+              <Card variant="flat" padding="md">
+                <Stack gap="md">
+                  {/* Row 7a: Authorized Roles & Allowed Entry Methods (Two Columns) */}
+                  <Grid columns={2} gap="lg">
+                    <Stack gap="sm">
+                      <Inline gap="xs" align="center">
+                        <Label weight="semibold">Authorized Roles</Label>
+                        <span
+                          title="User roles authorized to record manual attendance entries"
+                          tabIndex={0}
+                          aria-label="User roles authorized to record manual attendance entries"
+                          className="bezent-text-secondary"
+                        >
+                          <BezentIcon name="help" size={14} />
+                        </span>
+                      </Inline>
                       <Stack gap="xs">
                         <Checkbox
-                          label="Employee"
-                          checked={recipientEmployee}
-                          onChange={(e) => setRecipientEmployee(e.target.checked)}
+                          label="HR Operations"
+                          checked={manualEntryRoles.includes('hr')}
+                          onChange={() => toggleManualRole('hr')}
                         />
                         <Checkbox
                           label="Reporting Manager"
-                          checked={recipientManager}
-                          onChange={(e) => setRecipientManager(e.target.checked)}
+                          checked={manualEntryRoles.includes('reporting_manager')}
+                          onChange={() => toggleManualRole('reporting_manager')}
                         />
                         <Checkbox
-                          label="Assigned Approver"
-                          checked={recipientApprover}
-                          onChange={(e) => setRecipientApprover(e.target.checked)}
+                          label="Company Admin"
+                          checked={manualEntryRoles.includes('company_admin')}
+                          onChange={() => toggleManualRole('company_admin')}
                         />
                       </Stack>
-                    </div>
+                    </Stack>
 
-                    <div>
-                      <span className="bezent-label">Delivery Channels</span>
+                    <Stack gap="sm">
+                      <Inline gap="xs" align="center">
+                        <Label weight="semibold">Allowed Entry Methods</Label>
+                        <span
+                          title="Permitted methods for manual attendance entries and credits"
+                          tabIndex={0}
+                          aria-label="Permitted methods for manual attendance entries and credits"
+                          className="bezent-text-secondary"
+                        >
+                          <BezentIcon name="help" size={14} />
+                        </span>
+                      </Inline>
                       <Stack gap="xs">
                         <Checkbox
-                          label="In-App Notification Drawer"
-                          checked={channelInApp}
-                          onChange={(e) => setChannelInApp(e.target.checked)}
+                          label="Actual Times (In/Out Punches)"
+                          checked={manualEntryMethods.includes('actual_times')}
+                          onChange={() => toggleManualMethod('actual_times')}
+                        />
+                        <Checkbox
+                          label="Full Day Present Credit"
+                          checked={manualEntryMethods.includes('full_day_admin')}
+                          onChange={() => toggleManualMethod('full_day_admin')}
+                        />
+                        <Checkbox
+                          label="Half Day Credit"
+                          checked={manualEntryMethods.includes('half_day_admin')}
+                          onChange={() => toggleManualMethod('half_day_admin')}
                         />
                       </Stack>
-                    </div>
+                    </Stack>
                   </Grid>
-                </FormSection>
+
+                  <Divider spacing="sm" />
+
+                  {/* Row 7b: Approval Mode & Requirements (Three Columns) */}
+                  <Grid columns={3} gap="lg">
+                    <FormField
+                      label="Approval Mode"
+                      htmlFor="manual-approval-mode"
+                      helperText={
+                        manualApprovalMode === 'direct_finalization'
+                          ? 'Authorized manual entries are finalized immediately without an approval queue.'
+                          : 'Manager submissions route to HR for authorization. HR entries are recorded directly.'
+                      }
+                    >
+                      <SettingsSelect
+                        id="manual-approval-mode"
+                        aria-label="Approval Mode"
+                        value={manualApprovalMode}
+                        onChange={(e) =>
+                          setManualApprovalMode(
+                            e.target.value as 'approval_required' | 'direct_finalization',
+                          )
+                        }
+                        options={[
+                          { value: 'approval_required', label: 'Approval Required' },
+                          { value: 'direct_finalization', label: 'Direct Finalization' },
+                        ]}
+                      />
+                    </FormField>
+
+                    <Stack gap="xs">
+                      <Inline justify="between" align="center">
+                        <Label htmlFor="manual-require-reason" weight="semibold">
+                          Require Justification Reason
+                        </Label>
+                        <Switch
+                          id="manual-require-reason"
+                          checked={manualRequireReason}
+                          onChange={(e) => setManualRequireReason(e.target.checked)}
+                        />
+                      </Inline>
+                      <p className="bezent-form-field__helper">
+                        Mandates entering a justification reason before submission.
+                      </p>
+                    </Stack>
+
+                    <Stack gap="xs">
+                      <span className="bezent-label">Supporting Attachment</span>
+                      <p className="bezent-form-field__helper">
+                        Files cannot be attached to manual entries yet, so an attachment cannot be
+                        required.
+                      </p>
+                    </Stack>
+                  </Grid>
+                </Stack>
+              </Card>
+            )}
+          </Stack>
+        </Card>
+
+        {/* ── Section 4: Notifications & Automated Operations ── */}
+        <Card variant="flat" padding="lg">
+          <CardHeader>
+            <Inline gap="md" align="center">
+              <CardIcon>
+                <BezentIcon name="notifications" size={24} />
+              </CardIcon>
+              <Stack gap="none">
+                <CardTitle>Notifications & Automated Operations</CardTitle>
+                <CardDescription>
+                  Configure real-time event triggers, recipient notification channels, and automated
+                  sweeper daemons.
+                </CardDescription>
               </Stack>
-            </Card>
-          )}
-        </Stack>
-      </Card>
+            </Inline>
+          </CardHeader>
 
-      {/* ── Save Action ── */}
-      <Actions align="end">
-        <Button
-          variant="primary"
-          onClick={handleSaveClick}
-          disabled={saving}
-          leftIcon={<BezentIcon name="check" size={16} />}
+          <Divider spacing="md" />
+
+          <Stack gap="md">
+            <Grid columns={2} gap="lg">
+              {/* Tile 1: Attendance Notifications & Alerts */}
+              <Stack gap="sm">
+                <Inline gap="xs" align="center">
+                  <BezentIcon name="notifications" size={16} />
+                  <span className="bezent-label">Attendance Notifications & Alerts</span>
+                </Inline>
+                <p className="bezent-form-field__helper">
+                  Choose which attendance events send in-app alerts, and to whom.
+                </p>
+                <Inline gap="sm" align="center">
+                  <Badge variant="info">
+                    {
+                      [
+                        alertMissingPunch,
+                        alertLateArrival,
+                        alertEarlyExit,
+                        alertRegularizationPending,
+                      ].filter(Boolean).length
+                    }{' '}
+                    Triggers Active
+                  </Badge>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setAlertsExpanded(!alertsExpanded)}
+                  >
+                    {alertsExpanded ? 'Collapse Options' : 'Configure Options'}
+                  </Button>
+                </Inline>
+              </Stack>
+
+              {/* Tile 2: Automated Missing Punch Sweeper (Tinted Blue Card) */}
+              <Card variant="tint-blue" padding="md">
+                <Stack gap="xs">
+                  <Inline gap="xs" align="center">
+                    <BezentIcon name="missingPunch" size={16} />
+                    <span className="bezent-label">Automated Missing Punch Sweeper</span>
+                  </Inline>
+                  <p className="bezent-form-field__helper">
+                    Background daemon runs periodically to detect unclosed past workdays, enforce
+                    missing punch policy, and alert employees.
+                  </p>
+                  <Inline gap="sm" align="center">
+                    <Badge variant="success">Active (Periodic Daemon)</Badge>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        setSweepingMissingPunches(true);
+                        setError(null);
+                        try {
+                          const res = await triggerMissingPunchSweep();
+                          toast.info(
+                            res.detectedCount > 0
+                              ? `Missing punch sweep completed: detected ${res.detectedCount} missing punch(es) and dispatched ${res.alertCount} notification(s).`
+                              : 'Missing punch sweep completed: no pending missing punches detected.',
+                          );
+                        } catch (err: unknown) {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : 'Failed to execute missing punch sweep',
+                          );
+                        } finally {
+                          setSweepingMissingPunches(false);
+                        }
+                      }}
+                      disabled={sweepingMissingPunches}
+                    >
+                      {sweepingMissingPunches ? 'Sweeping...' : 'Run Sweep Now'}
+                    </Button>
+                  </Inline>
+                </Stack>
+              </Card>
+            </Grid>
+
+            {alertsExpanded && (
+              <Card variant="flat" padding="md">
+                <Stack gap="md">
+                  <Alert variant="info">
+                    Alerts are delivered to the in-app notification feed. Email, digests,
+                    escalation, and alerts to HR or device admins are not available yet.
+                  </Alert>
+                  <FormSection title="Event Triggers">
+                    <Grid columns={3} gap="sm">
+                      <Checkbox
+                        label="Missing Punch"
+                        checked={alertMissingPunch}
+                        onChange={(e) => setAlertMissingPunch(e.target.checked)}
+                      />
+                      <Checkbox
+                        label="Late Arrival"
+                        checked={alertLateArrival}
+                        onChange={(e) => setAlertLateArrival(e.target.checked)}
+                      />
+                      <Checkbox
+                        label="Early Exit"
+                        checked={alertEarlyExit}
+                        onChange={(e) => setAlertEarlyExit(e.target.checked)}
+                      />
+                      <Checkbox
+                        label="Regularization Pending"
+                        checked={alertRegularizationPending}
+                        onChange={(e) => setAlertRegularizationPending(e.target.checked)}
+                      />
+                    </Grid>
+                  </FormSection>
+
+                  <FormSection title="Recipients & Channels">
+                    <Grid columns={2} gap="md">
+                      <div>
+                        <span className="bezent-label">Recipients</span>
+                        <Stack gap="xs">
+                          <Checkbox
+                            label="Employee"
+                            checked={recipientEmployee}
+                            onChange={(e) => setRecipientEmployee(e.target.checked)}
+                          />
+                          <Checkbox
+                            label="Reporting Manager"
+                            checked={recipientManager}
+                            onChange={(e) => setRecipientManager(e.target.checked)}
+                          />
+                          <Checkbox
+                            label="Assigned Approver"
+                            checked={recipientApprover}
+                            onChange={(e) => setRecipientApprover(e.target.checked)}
+                          />
+                        </Stack>
+                      </div>
+
+                      <div>
+                        <span className="bezent-label">Delivery Channels</span>
+                        <Stack gap="xs">
+                          <Checkbox
+                            label="In-App Notification Drawer"
+                            checked={channelInApp}
+                            onChange={(e) => setChannelInApp(e.target.checked)}
+                          />
+                        </Stack>
+                      </div>
+                    </Grid>
+                  </FormSection>
+                </Stack>
+              </Card>
+            )}
+          </Stack>
+        </Card>
+
+        {/* ── Save Action ── */}
+        <Actions align="end">
+          <Button
+            variant="primary"
+            onClick={handleSaveClick}
+            disabled={saving}
+            leftIcon={<BezentIcon name="check" size={16} />}
+          >
+            {saving ? 'Publishing...' : 'Save Changes'}
+          </Button>
+        </Actions>
+
+        {/* ── Controlled Modification Modal: Timezone & Tracking Start Date Change Reason ── */}
+        <Modal
+          isOpen={isStartDateModalOpen}
+          onClose={() => setIsStartDateModalOpen(false)}
+          title={
+            isTimezoneChanged && isTrackingDateChanged
+              ? 'Confirm Critical Attendance Configuration Changes'
+              : isTimezoneChanged
+                ? 'Confirm Company Attendance Timezone Modification'
+                : 'Confirm Attendance Go-Live Date Modification'
+          }
+          size="md"
+          footer={
+            <Inline justify="end" gap="sm">
+              <Button onClick={() => setIsStartDateModalOpen(false)}>Cancel</Button>
+              <Button variant="primary" onClick={handleConfirmStartDateChange} disabled={saving}>
+                {saving ? 'Publishing...' : 'Authorize & Publish Changes'}
+              </Button>
+            </Inline>
+          }
         >
-          {saving ? 'Publishing...' : 'Save Changes'}
-        </Button>
-      </Actions>
+          <Stack gap="md">
+            {isTimezoneChanged && (
+              <Alert variant="warning">
+                <strong>Timezone Impact Assessment:</strong> Modifying the company fallback timezone
+                shifts the live wall clock, 24-hour workday boundary cutoff, and punch evaluation
+                for all employees without an assigned shift schedule. Employees with specific shift
+                timezones will remain governed by their shift timezones. Past payroll-locked periods
+                remain strictly preserved.
+              </Alert>
+            )}
 
-      {/* ── Controlled Modification Modal: Timezone & Tracking Start Date Change Reason ── */}
-      <Modal
-        isOpen={isStartDateModalOpen}
-        onClose={() => setIsStartDateModalOpen(false)}
-        title={
-          isTimezoneChanged && isTrackingDateChanged
-            ? 'Confirm Critical Attendance Configuration Changes'
-            : isTimezoneChanged
-              ? 'Confirm Company Attendance Timezone Modification'
-              : 'Confirm Attendance Go-Live Date Modification'
-        }
-        size="md"
-        footer={
-          <Inline justify="end" gap="sm">
-            <Button onClick={() => setIsStartDateModalOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleConfirmStartDateChange} disabled={saving}>
-              {saving ? 'Publishing...' : 'Authorize & Publish Changes'}
-            </Button>
-          </Inline>
-        }
-      >
-        <Stack gap="md">
-          {isTimezoneChanged && (
-            <Alert variant="warning">
-              <strong>Timezone Impact Assessment:</strong> Modifying the company fallback timezone
-              shifts the live wall clock, 24-hour workday boundary cutoff, and punch evaluation for
-              all employees without an assigned shift schedule. Employees with specific shift
-              timezones will remain governed by their shift timezones. Past payroll-locked periods
-              remain strictly preserved.
-            </Alert>
-          )}
+            {isTrackingDateChanged && (
+              <Alert variant="warning">
+                <strong>Inception Date Impact Assessment:</strong> Adjusting the Attendance Tracking
+                Start Date changes the live inception threshold for automated absence generation.
+                Historical attendance logs, manual entries, and payroll-locked periods remain
+                strictly preserved.
+              </Alert>
+            )}
 
-          {isTrackingDateChanged && (
-            <Alert variant="warning">
-              <strong>Inception Date Impact Assessment:</strong> Adjusting the Attendance Tracking
-              Start Date changes the live inception threshold for automated absence generation.
-              Historical attendance logs, manual entries, and payroll-locked periods remain strictly
-              preserved.
-            </Alert>
-          )}
-
-          <div>
-            <label className="bezent-label">Mandatory Business Justification</label>
-            <Input
-              placeholder={
-                isTimezoneChanged && isTrackingDateChanged
-                  ? 'e.g. Operations realignment & corporate go-live approved by Operations Committee'
-                  : isTimezoneChanged
-                    ? 'e.g. Headquarters operational realignment approved by Operations Committee'
-                    : 'e.g. Corporate go-live postponement approved by HR Operations Committee'
-              }
-              value={startDateReason}
-              onChange={(e) => {
-                setStartDateReason(e.target.value);
-                if (startDateReasonError) setStartDateReasonError(null);
-              }}
-              error={startDateReasonError || undefined}
-            />
-            <span className="bezent-text-hint">
-              This justification will be recorded in the immutable attendance audit history
-              alongside your user identity and timestamp.
-            </span>
-          </div>
-        </Stack>
-      </Modal>
-    </Stack>
+            <div>
+              <label className="bezent-label">Mandatory Business Justification</label>
+              <Input
+                placeholder={
+                  isTimezoneChanged && isTrackingDateChanged
+                    ? 'e.g. Operations realignment & corporate go-live approved by Operations Committee'
+                    : isTimezoneChanged
+                      ? 'e.g. Headquarters operational realignment approved by Operations Committee'
+                      : 'e.g. Corporate go-live postponement approved by HR Operations Committee'
+                }
+                value={startDateReason}
+                onChange={(e) => {
+                  setStartDateReason(e.target.value);
+                  if (startDateReasonError) setStartDateReasonError(null);
+                }}
+                error={startDateReasonError || undefined}
+              />
+              <span className="bezent-text-hint">
+                This justification will be recorded in the immutable attendance audit history
+                alongside your user identity and timestamp.
+              </span>
+            </div>
+          </Stack>
+        </Modal>
+      </Stack>
+    </SettingsFieldset>
   );
 }
 

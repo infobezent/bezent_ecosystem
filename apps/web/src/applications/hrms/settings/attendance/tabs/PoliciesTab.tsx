@@ -5,7 +5,6 @@ import {
   CardTitle,
   Grid,
   Input,
-  Select,
   Switch,
   Checkbox,
   Stack,
@@ -24,6 +23,11 @@ import {
   Divider,
   LocaleDatePicker,
 } from '../../../../../design-system/components';
+import {
+  SettingsFieldset,
+  SettingsSelect,
+  type AttendanceSettingsTabProps,
+} from '../components/SettingsFieldset';
 import {
   fetchAttendancePoliciesList,
   fetchEffectiveAttendancePolicy,
@@ -98,11 +102,11 @@ const LEVEL_LABEL: Record<string, string> = {
   default: 'System Default',
 };
 
-export interface PoliciesTabProps {
+export interface PoliciesTabProps extends AttendanceSettingsTabProps {
   onNavigateTab?: (tab: 'shifts') => void;
 }
 
-export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
+export function PoliciesTab({ onNavigateTab, readOnly = false }: PoliciesTabProps = {}) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -956,6 +960,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           size="compact"
           label="Override"
           checked={overridden}
+          disabled={readOnly}
           onChange={(e) => handleOverrideToggle(section, e.target.checked)}
         />
       </Inline>
@@ -986,19 +991,24 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 <Button
                   variant="danger"
                   size="sm"
-                  disabled={saving}
+                  disabled={readOnly || saving}
                   onClick={() => setIsDeleteModalOpen(true)}
                 >
                   Delete Draft
                 </Button>
               )}
-              <Button variant="outline" size="sm" disabled={saving} onClick={handleSaveDraft}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={readOnly || saving}
+                onClick={handleSaveDraft}
+              >
                 Save Draft
               </Button>
               <Button
                 variant="primary"
                 size="sm"
-                disabled={saving}
+                disabled={readOnly || saving}
                 onClick={() => {
                   // A version that already took effect cannot be replaced, so
                   // suggest today unless this policy starts later.
@@ -1031,7 +1041,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
           <Grid columns={3} gap="md">
             <div>
               <label className="bezent-label">Effective Scope</label>
-              <Select
+              <SettingsSelect
                 value={selectedScope}
                 onChange={(e) => {
                   setSelectedScope(e.target.value as 'company' | 'department' | 'employee');
@@ -1048,7 +1058,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
             {selectedScope === 'department' && (
               <div>
                 <label className="bezent-label">Department Target</label>
-                <Select
+                <SettingsSelect
                   value={selectedScopeId}
                   onChange={(e) => setSelectedScopeId(e.target.value)}
                   options={[
@@ -1062,7 +1072,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
             {selectedScope === 'employee' && (
               <div>
                 <label className="bezent-label">Employee Target</label>
-                <Select
+                <SettingsSelect
                   value={selectedScopeId}
                   onChange={(e) => setSelectedScopeId(e.target.value)}
                   options={[
@@ -1077,6 +1087,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
               <label className="bezent-label">Policy Name</label>
               <Input
                 value={policyName}
+                disabled={readOnly}
                 onChange={(e) => {
                   setPolicyName(e.target.value);
                   handleFieldChange();
@@ -1119,10 +1130,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.workingHours && (
-          <fieldset
-            className="bezent-settings-inherited-fields"
-            disabled={inheritsSection('workingHours')}
-          >
+          <SettingsFieldset disabled={readOnly || inheritsSection('workingHours')}>
             <Stack gap="xs">
               <SettingsRow
                 label="Full Day Minimum Threshold (Hours)"
@@ -1166,7 +1174,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 label="Working Hours Evaluation Mode"
                 tooltip="Evaluate against fixed policy thresholds or scheduled shift length."
                 control={
-                  <Select
+                  <SettingsSelect
                     value={workingHoursMode}
                     onChange={(e) => {
                       setWorkingHoursMode(e.target.value as 'fixed_policy' | 'shift_based');
@@ -1191,7 +1199,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 label="Worked Hours Calculation"
                 tooltip="Calculate net hours by deducting breaks or gross span."
                 control={
-                  <Select
+                  <SettingsSelect
                     value={netOrGross}
                     onChange={(e) => {
                       setNetOrGross(e.target.value as 'net' | 'gross');
@@ -1210,7 +1218,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 label="Break Deduction Method"
                 tooltip="Scheduled break deduction or actual recorded break punches."
                 control={
-                  <Select
+                  <SettingsSelect
                     value={breakDeductionMethod}
                     onChange={(e) => {
                       setBreakDeductionMethod(e.target.value as 'scheduled' | 'actual' | 'none');
@@ -1414,7 +1422,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 </Stack>
               )}
             </Stack>
-          </fieldset>
+          </SettingsFieldset>
         )}
       </Card>
 
@@ -1438,10 +1446,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.lateArrival && (
-          <fieldset
-            className="bezent-settings-inherited-fields"
-            disabled={inheritsSection('lateArrival')}
-          >
+          <SettingsFieldset disabled={readOnly || inheritsSection('lateArrival')}>
             <Stack gap="xs">
               <SettingsRow
                 label="Enable Late Arrival Tracking"
@@ -1482,7 +1487,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Late Counting Mode"
                     tooltip="Count late duration only after grace expires or from shift start."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={lateCountingMode}
                         onChange={(e) => {
                           setLateCountingMode(e.target.value as 'after_grace' | 'from_start');
@@ -1525,7 +1530,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Extended Late Action"
                     tooltip="Action taken when check-in exceeds extended late threshold."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={extendedLateAction}
                         onChange={(e) => {
                           setExtendedLateAction(
@@ -1545,7 +1550,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 </>
               )}
             </Stack>
-          </fieldset>
+          </SettingsFieldset>
         )}
       </Card>
 
@@ -1569,10 +1574,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.earlyExit && (
-          <fieldset
-            className="bezent-settings-inherited-fields"
-            disabled={inheritsSection('earlyExit')}
-          >
+          <SettingsFieldset disabled={readOnly || inheritsSection('earlyExit')}>
             <Stack gap="xs">
               <SettingsRow
                 label="Enable Early Exit Tracking"
@@ -1631,7 +1633,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Extended Early Exit Action"
                     tooltip="Action taken when departure exceeds extended early threshold."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={extendedEarlyExitAction}
                         onChange={(e) => {
                           setExtendedEarlyExitAction(
@@ -1651,7 +1653,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 </>
               )}
             </Stack>
-          </fieldset>
+          </SettingsFieldset>
         )}
       </Card>
 
@@ -1675,16 +1677,13 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.classification && (
-          <fieldset
-            className="bezent-settings-inherited-fields"
-            disabled={inheritsSection('classification')}
-          >
+          <SettingsFieldset disabled={readOnly || inheritsSection('classification')}>
             <Stack gap="xs">
               <SettingsRow
                 label="Threshold Evaluation Mode"
                 tooltip="Evaluate full and half day credit using fixed hours or shift percentage."
                 control={
-                  <Select
+                  <SettingsSelect
                     value={thresholdMode}
                     onChange={(e) => {
                       setThresholdMode(e.target.value as 'fixed_hours' | 'percentage_of_shift');
@@ -1742,7 +1741,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Below-Minimum Hours Action"
                     tooltip="Status applied when worked hours fall below half day minimum threshold."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={belowMinimumAction}
                         onChange={(e) => {
                           setBelowMinimumAction(
@@ -1763,7 +1762,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Missing Punch Treatment"
                     tooltip="Provisional treatment for records with missing in or out punches."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={missingPunchPolicy}
                         onChange={(e) => {
                           setMissingPunchPolicy(
@@ -1783,7 +1782,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 </>
               )}
             </Stack>
-          </fieldset>
+          </SettingsFieldset>
         )}
       </Card>
 
@@ -1807,10 +1806,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.latePenalty && (
-          <fieldset
-            className="bezent-settings-inherited-fields"
-            disabled={inheritsSection('latePenalty')}
-          >
+          <SettingsFieldset disabled={readOnly || inheritsSection('latePenalty')}>
             <Stack gap="xs">
               <SettingsRow
                 label="Enable Automated Late Penalty Ledger"
@@ -1851,7 +1847,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Penalty Deduction Unit"
                     tooltip="Day-equivalent deduction unit transferred to payroll readiness."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={penaltyUnit}
                         onChange={(e) => {
                           setPenaltyUnit(
@@ -1878,7 +1874,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Counting Cycle Period"
                     tooltip="Period cycle for accumulating late marks."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={penaltyPeriod}
                         onChange={(e) => {
                           setPenaltyPeriod(
@@ -1900,7 +1896,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Threshold Frequency"
                     tooltip="Repeat penalty deduction for every threshold multiple or once per period."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={penaltyIsRepeating ? 'repeat' : 'once'}
                         onChange={(e) => {
                           setPenaltyIsRepeating(e.target.value === 'repeat');
@@ -1938,7 +1934,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 </>
               )}
             </Stack>
-          </fieldset>
+          </SettingsFieldset>
         )}
       </Card>
 
@@ -2031,7 +2027,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={saving || p.id === activePolicyId}
+                          disabled={readOnly || saving || p.id === activePolicyId}
                           onClick={() => handleRollback(p)}
                         >
                           Restore
@@ -2066,10 +2062,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
         </CardHeader>
 
         {expandedSections.onDuty && (
-          <fieldset
-            className="bezent-settings-inherited-fields"
-            disabled={inheritsSection('onDuty')}
-          >
+          <SettingsFieldset disabled={readOnly || inheritsSection('onDuty')}>
             <Stack gap="xs">
               <SettingsRow
                 label="Enable On-Duty (OD) Tracking"
@@ -2170,7 +2163,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     tooltip="Punch requirements and geofence exemption for OD duty."
                     control={
                       <Stack gap="xs">
-                        <Select
+                        <SettingsSelect
                           value={odPunchRule}
                           onChange={(e) => {
                             setOdPunchRule(e.target.value as 'exempt' | 'required_at_location');
@@ -2237,7 +2230,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                     label="Credit Evaluation"
                     tooltip="Credit treatment on attendance records upon OD approval."
                     control={
-                      <Select
+                      <SettingsSelect
                         value={odCreditTreatment}
                         onChange={(e) => {
                           setOdCreditTreatment(
@@ -2292,7 +2285,7 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                 </>
               )}
             </Stack>
-          </fieldset>
+          </SettingsFieldset>
         )}
       </Card>
 

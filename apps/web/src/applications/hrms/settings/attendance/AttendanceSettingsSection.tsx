@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useOptionalAuth } from '../../../../platform/auth/AuthProvider';
 import {
+  Alert,
   Stack,
   Tabs,
   type SettingsRailGroup,
@@ -27,6 +29,22 @@ export type AttendanceCategoryId =
   | 'audit_history';
 
 const DEFAULT_CATEGORY: AttendanceCategoryId = 'general';
+
+/**
+ * Saving attendance settings needs both of these (the attendance router's
+ * write permission and the settings permission). Without them the tabs are
+ * shown read-only instead of failing on save (audit ATT-42). Overtime checks
+ * its own permission, and Audit has nothing to change.
+ */
+export const ATTENDANCE_SETTINGS_EDIT_PERMISSIONS = [
+  'hrms.settings.manage',
+  'hrms.attendance.regularize',
+] as const;
+
+const OWN_PERMISSION_CATEGORIES = new Set<AttendanceCategoryId>([
+  'overtime_compoff',
+  'audit_history',
+]);
 
 export const ATTENDANCE_SETTINGS_GROUPS: SettingsRailGroup[] = [
   {
@@ -107,6 +125,9 @@ export function AttendanceSettingsSection({
   const [activeCategory, setActiveCategory] = useState<AttendanceCategoryId>(
     () => readCategoryFromUrl() ?? normalizeCategoryId(initialTab),
   );
+  const auth = useOptionalAuth();
+  // Outside an AuthProvider nothing is known: leave the server to decide.
+  const readOnly = auth ? !auth.canAll(ATTENDANCE_SETTINGS_EDIT_PERMISSIONS) : false;
 
   const handleCategoryChange = (categoryId: string) => {
     const normalized = normalizeCategoryId(categoryId);
@@ -117,21 +138,23 @@ export function AttendanceSettingsSection({
   const renderCategory = () => {
     switch (activeCategory) {
       case 'general':
-        return <GeneralTab />;
+        return <GeneralTab readOnly={readOnly} />;
       case 'policies':
-        return <PoliciesTab onNavigateTab={(tab) => handleCategoryChange(tab)} />;
+        return (
+          <PoliciesTab readOnly={readOnly} onNavigateTab={(tab) => handleCategoryChange(tab)} />
+        );
       case 'regularization':
-        return <RegularizationTab />;
+        return <RegularizationTab readOnly={readOnly} />;
       case 'overtime_compoff':
         return <OvertimeCompOffTab />;
       case 'shifts':
-        return <ShiftsTab />;
+        return <ShiftsTab readOnly={readOnly} />;
       case 'capture_devices':
-        return <CaptureDevicesTab />;
+        return <CaptureDevicesTab readOnly={readOnly} />;
       case 'location_security':
-        return <LocationSecurityTab />;
+        return <LocationSecurityTab readOnly={readOnly} />;
       case 'payroll_locking':
-        return <PayrollLockingTab />;
+        return <PayrollLockingTab readOnly={readOnly} />;
       case 'audit_history':
         return <AuditHistoryTab />;
       default:
@@ -147,6 +170,11 @@ export function AttendanceSettingsSection({
         onChange={handleCategoryChange}
         variant="underline"
       />
+      {readOnly && !OWN_PERMISSION_CATEGORIES.has(activeCategory) && (
+        <Alert variant="info" title="View only">
+          You can view these settings. Changing them needs the permission to manage settings.
+        </Alert>
+      )}
       {renderCategory()}
     </Stack>
   );
