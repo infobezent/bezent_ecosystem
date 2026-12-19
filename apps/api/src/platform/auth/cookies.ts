@@ -4,6 +4,9 @@ import { getDeploymentEnv } from '../../app/config/env.js';
 /** HttpOnly cookie carrying the session token (ADR-018). Never readable by JS. */
 export const SESSION_COOKIE_NAME = 'bezent_session';
 
+/** HttpOnly cookie carrying the bound device token for attendance device binding. */
+export const DEVICE_COOKIE_NAME = 'bezent_device_id';
+
 const LOCAL_DEPLOYMENT_ENVS = new Set(['development', 'test', 'local']);
 
 interface SessionCookieAttributes {
@@ -44,18 +47,25 @@ export function clearSessionCookie(res: Response): void {
   });
 }
 
-/**
- * Reads the session token from the raw `Cookie` request header. Deliberately
- * dependency-free: the token is always a 64-char hex string (security.ts),
- * so a minimal split is enough and a `cookie-parser` dependency isn't needed.
- */
-export function readSessionCookie(req: Request): string | undefined {
+export function setDeviceCookie(res: Response, token: string): void {
+  const { sameSite, secure } = sessionCookieAttributes();
+  const oneYearMs = 365 * 24 * 60 * 60 * 1000;
+  res.cookie(DEVICE_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure,
+    sameSite,
+    maxAge: oneYearMs,
+    path: '/',
+  });
+}
+
+function readCookie(req: Request, cookieName: string): string | undefined {
   const header = req.headers.cookie;
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
-    if (part.slice(0, idx).trim() !== SESSION_COOKIE_NAME) continue;
+    if (part.slice(0, idx).trim() !== cookieName) continue;
     const value = part.slice(idx + 1).trim();
     try {
       return decodeURIComponent(value);
@@ -64,4 +74,17 @@ export function readSessionCookie(req: Request): string | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * Reads the session token from the raw `Cookie` request header. Deliberately
+ * dependency-free: the token is always a 64-char hex string (security.ts),
+ * so a minimal split is enough and a `cookie-parser` dependency isn't needed.
+ */
+export function readSessionCookie(req: Request): string | undefined {
+  return readCookie(req, SESSION_COOKIE_NAME);
+}
+
+export function readDeviceCookie(req: Request): string | undefined {
+  return readCookie(req, DEVICE_COOKIE_NAME);
 }
