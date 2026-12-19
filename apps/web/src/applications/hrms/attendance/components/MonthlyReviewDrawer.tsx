@@ -140,6 +140,26 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
   const isApproved = statusBadge.key === 'approved';
   const isFrozen = statusBadge.key === 'frozen';
 
+  const totalAccountedDays =
+    metrics.presentDays +
+    metrics.leaveDays +
+    metrics.weeklyOffDays +
+    metrics.holidayDays +
+    metrics.lopDays;
+  const payableSharePct =
+    totalAccountedDays > 0 ? Math.round((metrics.payableDays / totalAccountedDays) * 100) : 0;
+  const openExceptionCount =
+    Number(summary.unresolvedExceptions || 0) + Number(summary.pendingCorrections || 0);
+  const missedPunches = Number(summary.missedPunchCount || 0);
+  const lateOccurrences = Number(summary.lateOccurrences || 0);
+  const earlyExitOccurrences = Number(summary.earlyExitOccurrences || 0);
+  const payrollReadinessLabel =
+    summary.payrollReadiness === 'ready'
+      ? 'Ready for payroll'
+      : summary.payrollReadiness === 'blocked'
+        ? 'Blocked'
+        : 'In review';
+
   const handleApplyQuickNoteChip = (chip: string) => {
     setReviewNote((prev) => {
       const trimmed = prev.trim();
@@ -380,11 +400,18 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                   </Alert>
                 )}
 
-                {/* Hero Card (Blue Tint): 34px Payable Days + Red LOP Days + Segmented Composition Bar */}
+                {/* Hero Card: Payable Days + LOP Callout + Segmented Composition Bar */}
                 <section className="bezent-mr-hero-card" aria-label="Payable days overview">
                   <div className="bezent-mr-hero-card__top">
                     <div className="bezent-mr-hero-card__payable">
-                      <span className="bezent-mr-hero-card__eyebrow">Payable Days</span>
+                      <div className="bezent-mr-hero-card__eyebrow-row">
+                        <span className="bezent-mr-hero-card__eyebrow">Payable Days</span>
+                        {totalAccountedDays > 0 && (
+                          <span className="bezent-mr-hero-card__share-pill">
+                            {`${payableSharePct}% of ${formatSummaryDays(totalAccountedDays)}d`}
+                          </span>
+                        )}
+                      </div>
                       <div className="bezent-mr-hero-card__metric-row">
                         <span
                           className="bezent-mr-hero-card__value"
@@ -392,11 +419,17 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                         >
                           {formatSummaryDays(metrics.payableDays)}
                         </span>
-                        <span className="bezent-mr-hero-card__unit">days</span>
+                        <span className="bezent-mr-hero-card__unit">
+                          {metrics.payableDays === 1 ? 'day' : 'days'}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="bezent-mr-hero-card__lop">
+                    <div
+                      className={`bezent-mr-hero-card__lop ${
+                        metrics.lopDays > 0 ? 'has-lop' : 'is-clear'
+                      }`}
+                    >
                       <span className="bezent-mr-hero-card__lop-label">LOP Days</span>
                       <strong
                         className="bezent-mr-hero-card__lop-value"
@@ -404,42 +437,54 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                       >
                         {`${formatSummaryDays(metrics.lopDays)} ${metrics.lopDays === 1 ? 'day' : 'days'}`}
                       </strong>
+                      <span className="bezent-mr-hero-card__lop-sub">
+                        {metrics.lopDays > 0 ? 'Unpaid deduction' : 'No deductions'}
+                      </span>
                     </div>
                   </div>
 
                   {/* Segmented Composition Bar (Weekly off, Absent, Present, Leave, Holiday) */}
                   <div className="bezent-mr-comp-wrap">
-                    <svg
-                      viewBox="0 0 100 8"
-                      preserveAspectRatio="none"
-                      className="bezent-mr-comp-bar"
-                      role="img"
-                      aria-label="Attendance day composition bar"
-                    >
-                      <rect x="0" y="0" width="100" height="8" className="bezent-mr-seg--track" />
-                      {svgSegments.map((seg) => (
-                        <rect
-                          key={seg.key}
-                          x={seg.x}
-                          y="0"
-                          width={seg.widthPct}
-                          height="8"
-                          className={`bezent-mr-seg ${seg.colorClass}`}
-                        >
-                          <title>{`${seg.label}: ${formatSummaryDays(seg.count)} days`}</title>
-                        </rect>
-                      ))}
-                    </svg>
+                    <div className="bezent-mr-comp-bar-frame">
+                      <svg
+                        viewBox="0 0 100 8"
+                        preserveAspectRatio="none"
+                        className="bezent-mr-comp-bar"
+                        role="img"
+                        aria-label="Attendance day composition bar"
+                      >
+                        <rect x="0" y="0" width="100" height="8" className="bezent-mr-seg--track" />
+                        {svgSegments.map((seg) => (
+                          <rect
+                            key={seg.key}
+                            x={seg.x}
+                            y="0"
+                            width={seg.widthPct}
+                            height="8"
+                            className={`bezent-mr-seg ${seg.colorClass}`}
+                          >
+                            <title>{`${seg.label}: ${formatSummaryDays(seg.count)} days`}</title>
+                          </rect>
+                        ))}
+                      </svg>
+                    </div>
 
                     <div className="bezent-mr-comp-legend">
                       {segments.map((seg) => (
-                        <span key={seg.key} className="bezent-mr-comp-legend__item">
+                        <span
+                          key={seg.key}
+                          className={`bezent-mr-comp-legend__item ${
+                            seg.count > 0 ? 'is-nonzero' : 'is-zero'
+                          }`}
+                        >
                           <span
                             className={`bezent-mr-comp-legend__dot ${seg.colorClass}`}
                             aria-hidden="true"
                           />
-                          <span>{seg.label}</span>
-                          <strong>{formatSummaryDays(seg.count)}</strong>
+                          <span className="bezent-mr-comp-legend__label">{seg.label}</span>
+                          <strong className="bezent-mr-comp-legend__count">
+                            {formatSummaryDays(seg.count)}
+                          </strong>
                         </span>
                       ))}
                     </div>
@@ -455,10 +500,15 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                   </Alert>
                 )}
 
-                {/* 3 Small Secondary Stat Tiles */}
+                {/* 3 Secondary Stat Tiles */}
                 <div className="bezent-mr-stat-tiles">
-                  <div className="bezent-mr-stat-tile">
-                    <span className="bezent-mr-stat-tile__label">Scheduled</span>
+                  <div className="bezent-mr-stat-tile is-scheduled">
+                    <div className="bezent-mr-stat-tile__head">
+                      <span className="bezent-mr-stat-tile__icon is-scheduled" aria-hidden="true">
+                        <BezentIcon name="calendar" size={14} />
+                      </span>
+                      <span className="bezent-mr-stat-tile__label">Scheduled</span>
+                    </div>
                     <strong className="bezent-mr-stat-tile__value">
                       {`${formatSummaryDays(summary.scheduledDays)} days`}
                     </strong>
@@ -467,8 +517,13 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                     </span>
                   </div>
 
-                  <div className="bezent-mr-stat-tile">
-                    <span className="bezent-mr-stat-tile__label">Present</span>
+                  <div className="bezent-mr-stat-tile is-present">
+                    <div className="bezent-mr-stat-tile__head">
+                      <span className="bezent-mr-stat-tile__icon is-present" aria-hidden="true">
+                        <BezentIcon name="checkCircle" size={14} />
+                      </span>
+                      <span className="bezent-mr-stat-tile__label">Present</span>
+                    </div>
                     <strong className="bezent-mr-stat-tile__value">
                       {`${formatSummaryDays(summary.presentDays)} days`}
                     </strong>
@@ -477,8 +532,13 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                     </span>
                   </div>
 
-                  <div className="bezent-mr-stat-tile">
-                    <span className="bezent-mr-stat-tile__label">Leave</span>
+                  <div className="bezent-mr-stat-tile is-leave">
+                    <div className="bezent-mr-stat-tile__head">
+                      <span className="bezent-mr-stat-tile__icon is-leave" aria-hidden="true">
+                        <BezentIcon name="leave" size={14} />
+                      </span>
+                      <span className="bezent-mr-stat-tile__label">Leave</span>
+                    </div>
                     <strong className="bezent-mr-stat-tile__value">
                       {`${formatSummaryDays(summary.leaveDays)} days`}
                     </strong>
@@ -486,12 +546,101 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Review Note Textarea + Quick-Fill Chips */}
-                <div className="bezent-mr-note-section">
+                {/* Attendance & Payroll Signals Card */}
+                <section className="bezent-mr-signals-card" aria-label="Attendance and payroll signals">
+                  <div className="bezent-mr-signals-card__header">
+                    <div className="bezent-mr-signals-card__title-wrap">
+                      <span className="bezent-mr-signals-card__title-icon" aria-hidden="true">
+                        <BezentIcon name="attendance" size={15} />
+                      </span>
+                      <span className="bezent-mr-signals-card__title">Attendance Signals</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="bezent-mr-signals-card__link"
+                      onClick={() => onTabChange('days')}
+                    >
+                      <span>Inspect daily log</span>
+                      <BezentIcon name="chevronRight" size={14} />
+                    </button>
+                  </div>
+
+                  <div className="bezent-mr-signals-grid">
+                    <div className="bezent-mr-signal-item">
+                      <span className="bezent-mr-signal-item__label">Shift &amp; Schedule</span>
+                      <strong className="bezent-mr-signal-item__value">
+                        {summary.shiftName || 'Standard Shift'}
+                      </strong>
+                      <span className="bezent-mr-signal-item__meta">
+                        {summary.locationName || summary.timezone}
+                      </span>
+                    </div>
+
+                    <div className="bezent-mr-signal-item">
+                      <span className="bezent-mr-signal-item__label">Punctuality</span>
+                      <strong
+                        className={`bezent-mr-signal-item__value ${
+                          lateOccurrences + earlyExitOccurrences > 0 ? 'is-warn' : 'is-ok'
+                        }`}
+                      >
+                        {lateOccurrences + earlyExitOccurrences > 0
+                          ? `${lateOccurrences} late · ${earlyExitOccurrences} early`
+                          : 'On time'}
+                      </strong>
+                      <span className="bezent-mr-signal-item__meta">
+                        {summary.lateMinutes > 0
+                          ? `${summary.lateMinutes}m total late`
+                          : 'No late penalties'}
+                      </span>
+                    </div>
+
+                    <div className="bezent-mr-signal-item">
+                      <span className="bezent-mr-signal-item__label">Missing Punches</span>
+                      <strong
+                        className={`bezent-mr-signal-item__value ${
+                          missedPunches > 0 ? 'is-warn' : 'is-ok'
+                        }`}
+                      >
+                        {missedPunches > 0 ? `${missedPunches} pending` : 'None'}
+                      </strong>
+                      <span className="bezent-mr-signal-item__meta">
+                        {missedPunches > 0 ? 'Requires regularization' : 'All punches paired'}
+                      </span>
+                    </div>
+
+                    <div className="bezent-mr-signal-item">
+                      <span className="bezent-mr-signal-item__label">Payroll &amp; Exceptions</span>
+                      <strong
+                        className={`bezent-mr-signal-item__value ${
+                          openExceptionCount > 0 || summary.payrollReadiness === 'blocked'
+                            ? 'is-danger'
+                            : 'is-ok'
+                        }`}
+                      >
+                        {openExceptionCount > 0
+                          ? `${openExceptionCount} open ${
+                              openExceptionCount === 1 ? 'exception' : 'exceptions'
+                            }`
+                          : payrollReadinessLabel}
+                      </strong>
+                      <span className="bezent-mr-signal-item__meta">
+                        {summary.onDutyDays > 0
+                          ? `${formatSummaryDays(summary.onDutyDays)}d on duty`
+                          : `Status: ${payrollReadinessLabel}`}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Review Note Card + Quick-Fill Chips */}
+                <div className="bezent-mr-note-section bezent-mr-note-card">
                   <div className="bezent-mr-note-header">
-                    <label htmlFor="monthly-review-note-input" className="bezent-mr-note-label">
-                      Review note
-                    </label>
+                    <div className="bezent-mr-note-label-wrap">
+                      <BezentIcon name="notes" size={14} className="bezent-mr-note-icon" />
+                      <label htmlFor="monthly-review-note-input" className="bezent-mr-note-label">
+                        Review note
+                      </label>
+                    </div>
                     <span className="bezent-mr-note-hint">Required for Send back</span>
                   </div>
 
@@ -500,16 +649,20 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                     role="group"
                     aria-label="Quick-fill review note phrases"
                   >
-                    {REVIEW_NOTE_QUICK_CHIPS.map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        className="bezent-mr-note-chip"
-                        onClick={() => handleApplyQuickNoteChip(chip)}
-                      >
-                        {chip}
-                      </button>
-                    ))}
+                    {REVIEW_NOTE_QUICK_CHIPS.map((chip) => {
+                      const isUsed = reviewNote.toLowerCase().includes(chip.toLowerCase());
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          className={`bezent-mr-note-chip ${isUsed ? 'is-selected' : ''}`}
+                          onClick={() => handleApplyQuickNoteChip(chip)}
+                        >
+                          {isUsed && <BezentIcon name="check" size={12} />}
+                          <span>{chip}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <textarea
