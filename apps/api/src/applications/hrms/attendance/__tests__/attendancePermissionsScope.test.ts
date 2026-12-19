@@ -28,6 +28,14 @@ describe.skipIf(!isDatabaseConfigured)(
   () => {
     const app = createApp();
     const tenantId = 'tenant_demo_01';
+    // A weekday two or more days ago: inside any regularization window, so the
+    // routing is tested on every run date (a fixed date fell out of the window).
+    const recentWeekday = (() => {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - 2);
+      while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+      return d.toISOString().slice(0, 10);
+    })();
     const companyId = 'comp_demo_01';
 
     const managerUserId = 'usr_mgr_c4_perm_test';
@@ -298,7 +306,7 @@ describe.skipIf(!isDatabaseConfigured)(
         .set(managerHeaders)
         .send({
           employeeId: directReportId,
-          date: '2026-11-25',
+          date: recentWeekday,
           checkInTime: '09:00',
           checkOutTime: '18:00',
           reason: 'C4 test: manager correction for direct report',
