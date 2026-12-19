@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
@@ -626,6 +627,51 @@ export class AttendanceSettingsRepository {
         .limit(1);
       return rows.length > 0;
     }
+  }
+
+  /**
+   * Creates the company's built-in default policy at most once. Its id is
+   * derived from the company, so when several first reads race, every insert
+   * targets the same row and the extra ones are ignored instead of leaving
+   * duplicate published policies behind (audit ATT-07).
+   */
+  async ensureDefaultCompanyPolicy(
+    tenantId: string,
+    companyId: string,
+    effectiveFrom: string,
+  ): Promise<AttendancePolicy> {
+    const digest = createHash('sha256').update(`${tenantId}:${companyId}`).digest('hex');
+    const id = `att_pol_default_${digest.slice(0, 40)}`;
+
+    await getDb()
+      .insert(attendancePolicies)
+      .values({
+        id,
+        tenantId,
+        companyId,
+        policyName: 'Standard Corporate Attendance Policy',
+        version: 1,
+        status: 'published',
+        scope: 'company',
+        scopeId: null,
+        overridesPriority: 0,
+        captureMethods: ['web', 'mobile', 'biometric'],
+        breakDeductionMethod: 'scheduled',
+        enableLateTracking: true,
+        gracePeriodMinutes: 15,
+        enableEarlyExitTracking: true,
+        halfDayThresholdHours: '4.00',
+        fullDayThresholdHours: '8.00',
+        missingPunchPolicy: 'flag_exception',
+        allowRegularization: true,
+        regularizationCutoffDays: 7,
+        requiresApproval: true,
+        effectiveFrom,
+        isActive: true,
+      })
+      .onDuplicateKeyUpdate({ set: { id: sql`${attendancePolicies.id}` } });
+
+    return (await this.getPolicyById(tenantId, companyId, id))!;
   }
 
   async getPolicyById(

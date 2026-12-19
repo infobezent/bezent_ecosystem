@@ -45,6 +45,7 @@ import type {
 } from '../types/attendance.types.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import { normalizeWorkingDaysWithWeeklyOff } from '../../shifts/utils/weeklyOff.js';
+import { isDuplicateKeyError } from '../../leave/rules/leaveValidation.js';
 
 /**
  * Stores the Below-Minimum Hours action in its canonical form ('mark_absent'
@@ -72,16 +73,37 @@ export class AttendanceSettingsService {
     private readonly attRepo: AttendanceRepository = attendanceRepository,
   ) {}
 
+  /**
+   * Returns a company's settings row, creating the defaults on first read.
+   * Concurrent first reads race on the company's unique index; the ones that
+   * lose read the row the winner created instead of failing (audit ATT-07).
+   */
+  private async readOrCreateDefaults<T>(
+    read: () => Promise<T | null>,
+    create: () => Promise<T>,
+  ): Promise<T> {
+    const existing = await read();
+    if (existing) return existing;
+    try {
+      return await create();
+    } catch (err) {
+      if (!isDuplicateKeyError(err)) throw err;
+      const created = await read();
+      if (!created) throw err;
+      return created;
+    }
+  }
+
   /* ── 1. General Settings ────────────────────────────────────────── */
 
   async getGeneralSettings(
     tenantId: string,
     companyId: string,
   ): Promise<AttendanceGeneralSettingsWithV1> {
-    const settings = await this.repo.getGeneralSettings(tenantId, companyId);
-    if (settings) return settings;
-    // Default bootstrap
-    return this.repo.upsertGeneralSettings(tenantId, companyId, {});
+    return this.readOrCreateDefaults(
+      () => this.repo.getGeneralSettings(tenantId, companyId),
+      () => this.repo.upsertGeneralSettings(tenantId, companyId, {}),
+    );
   }
 
   async updateGeneralSettings(
@@ -456,19 +478,11 @@ export class AttendanceSettingsService {
     if (!companyPolicy) {
       const genSettings = await this.repo.getGeneralSettings(tenantId, companyId);
       const trackingStart = genSettings?.trackingStartDate || '2000-01-01';
-      companyPolicy = await this.repo.createPolicy(tenantId, companyId, {
-        policyName: 'Standard Corporate Attendance Policy',
-        scope: 'company',
-        status: 'published',
-        effectiveFrom: trackingStart,
-        halfDayThresholdHours: 4.0,
-        fullDayThresholdHours: 8.0,
-        gracePeriodMinutes: 15,
-        enableLateTracking: true,
-        enableEarlyExitTracking: true,
-        breakDeductionMethod: 'scheduled',
-        missingPunchPolicy: 'flag_exception',
-      });
+      companyPolicy = await this.repo.ensureDefaultCompanyPolicy(
+        tenantId,
+        companyId,
+        trackingStart,
+      );
     }
 
     const deptPolicy = effectiveDeptId
@@ -772,9 +786,10 @@ export class AttendanceSettingsService {
     tenantId: string,
     companyId: string,
   ): Promise<AttendanceRegularizationSettings> {
-    const settings = await this.repo.getRegularizationSettings(tenantId, companyId);
-    if (settings) return settings;
-    return this.repo.upsertRegularizationSettings(tenantId, companyId, {});
+    return this.readOrCreateDefaults(
+      () => this.repo.getRegularizationSettings(tenantId, companyId),
+      () => this.repo.upsertRegularizationSettings(tenantId, companyId, {}),
+    );
   }
 
   async updateRegularizationSettings(
@@ -933,9 +948,10 @@ export class AttendanceSettingsService {
     tenantId: string,
     companyId: string,
   ): Promise<AttendanceSecuritySettingsWithRemote> {
-    const settings = await this.repo.getSecuritySettings(tenantId, companyId);
-    if (settings) return settings;
-    return this.repo.upsertSecuritySettings(tenantId, companyId, {});
+    return this.readOrCreateDefaults(
+      () => this.repo.getSecuritySettings(tenantId, companyId),
+      () => this.repo.upsertSecuritySettings(tenantId, companyId, {}),
+    );
   }
 
   async updateSecuritySettings(
@@ -968,9 +984,10 @@ export class AttendanceSettingsService {
     tenantId: string,
     companyId: string,
   ): Promise<AttendancePayrollSettings> {
-    const settings = await this.repo.getPayrollSettings(tenantId, companyId);
-    if (settings) return settings;
-    return this.repo.upsertPayrollSettings(tenantId, companyId, {});
+    return this.readOrCreateDefaults(
+      () => this.repo.getPayrollSettings(tenantId, companyId),
+      () => this.repo.upsertPayrollSettings(tenantId, companyId, {}),
+    );
   }
 
   async updatePayrollSettings(
