@@ -1,8 +1,8 @@
 {
+  "id": "cb6ba1c8-0025-45be-9554-6ed98d4059da",
+  "prevId": "615b1844-1be6-4ed7-92d8-0fce274cf332",
   "version": "5",
   "dialect": "mysql",
-  "id": "a34a93ac-60ef-4a91-870f-34f793a8cf0e",
-  "prevId": "1e647957-cc23-4621-be98-31a236912b81",
   "tables": {
     "attendance_adjustments": {
       "name": "attendance_adjustments",
@@ -178,20 +178,20 @@
         "attendance_adjustments_company_id_companies_id_fk": {
           "name": "attendance_adjustments_company_id_companies_id_fk",
           "tableFrom": "attendance_adjustments",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_adjustments_employee_id_employees_id_fk": {
           "name": "attendance_adjustments_employee_id_employees_id_fk",
           "tableFrom": "attendance_adjustments",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -308,11 +308,11 @@
         "attendance_comp_off_audits_company_id_companies_id_fk": {
           "name": "attendance_comp_off_audits_company_id_companies_id_fk",
           "tableFrom": "attendance_comp_off_audits",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -461,8 +461,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -491,29 +491,29 @@
         "attendance_comp_off_entitlements_company_id_companies_id_fk": {
           "name": "attendance_comp_off_entitlements_company_id_companies_id_fk",
           "tableFrom": "attendance_comp_off_entitlements",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_comp_off_entitlements_request_id_attendance_comp_off_requests_id_fk": {
           "name": "attendance_comp_off_entitlements_request_id_attendance_comp_off_requests_id_fk",
           "tableFrom": "attendance_comp_off_entitlements",
-          "tableTo": "attendance_comp_off_requests",
           "columnsFrom": ["request_id"],
+          "tableTo": "attendance_comp_off_requests",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "attendance_comp_off_entitlements_employee_id_employees_id_fk": {
           "name": "attendance_comp_off_entitlements_employee_id_employees_id_fk",
           "tableFrom": "attendance_comp_off_entitlements",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -664,8 +664,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -694,29 +694,29 @@
         "attendance_comp_off_handoffs_company_id_companies_id_fk": {
           "name": "attendance_comp_off_handoffs_company_id_companies_id_fk",
           "tableFrom": "attendance_comp_off_handoffs",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_comp_off_handoffs_entitlement_id_attendance_comp_off_entitlements_id_fk": {
           "name": "attendance_comp_off_handoffs_entitlement_id_attendance_comp_off_entitlements_id_fk",
           "tableFrom": "attendance_comp_off_handoffs",
-          "tableTo": "attendance_comp_off_entitlements",
           "columnsFrom": ["entitlement_id"],
+          "tableTo": "attendance_comp_off_entitlements",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "attendance_comp_off_handoffs_employee_id_employees_id_fk": {
           "name": "attendance_comp_off_handoffs_employee_id_employees_id_fk",
           "tableFrom": "attendance_comp_off_handoffs",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -970,8 +970,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -995,11 +995,11 @@
         "attendance_comp_off_policies_company_id_companies_id_fk": {
           "name": "attendance_comp_off_policies_company_id_companies_id_fk",
           "tableFrom": "attendance_comp_off_policies",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1285,8 +1285,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -1315,20 +1315,20 @@
         "attendance_comp_off_requests_company_id_companies_id_fk": {
           "name": "attendance_comp_off_requests_company_id_companies_id_fk",
           "tableFrom": "attendance_comp_off_requests",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_comp_off_requests_employee_id_employees_id_fk": {
           "name": "attendance_comp_off_requests_employee_id_employees_id_fk",
           "tableFrom": "attendance_comp_off_requests",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1457,8 +1457,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -1477,20 +1477,20 @@
         "attendance_devices_company_id_companies_id_fk": {
           "name": "attendance_devices_company_id_companies_id_fk",
           "tableFrom": "attendance_devices",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_devices_location_id_locations_id_fk": {
           "name": "attendance_devices_location_id_locations_id_fk",
           "tableFrom": "attendance_devices",
-          "tableTo": "locations",
           "columnsFrom": ["location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1795,8 +1795,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -1963,8 +1963,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -1983,11 +1983,11 @@
         "attendance_general_settings_company_id_companies_id_fk": {
           "name": "attendance_general_settings_company_id_companies_id_fk",
           "tableFrom": "attendance_general_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2113,8 +2113,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -2128,11 +2128,11 @@
         "attendance_import_batches_company_id_companies_id_fk": {
           "name": "attendance_import_batches_company_id_companies_id_fk",
           "tableFrom": "attendance_import_batches",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2242,11 +2242,11 @@
         "attendance_monthly_audits_monthly_summary_id_attendance_monthly_summaries_id_fk": {
           "name": "attendance_monthly_audits_monthly_summary_id_attendance_monthly_summaries_id_fk",
           "tableFrom": "attendance_monthly_audits",
-          "tableTo": "attendance_monthly_summaries",
           "columnsFrom": ["monthly_summary_id"],
+          "tableTo": "attendance_monthly_summaries",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2349,11 +2349,11 @@
         "attendance_monthly_readiness_evaluations_monthly_summary_id_attendance_monthly_summaries_id_fk": {
           "name": "attendance_monthly_readiness_evaluations_monthly_summary_id_attendance_monthly_summaries_id_fk",
           "tableFrom": "attendance_monthly_readiness_evaluations",
-          "tableTo": "attendance_monthly_summaries",
           "columnsFrom": ["monthly_summary_id"],
+          "tableTo": "attendance_monthly_summaries",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2456,11 +2456,11 @@
         "attendance_monthly_reviews_monthly_summary_id_attendance_monthly_summaries_id_fk": {
           "name": "attendance_monthly_reviews_monthly_summary_id_attendance_monthly_summaries_id_fk",
           "tableFrom": "attendance_monthly_reviews",
-          "tableTo": "attendance_monthly_summaries",
           "columnsFrom": ["monthly_summary_id"],
+          "tableTo": "attendance_monthly_summaries",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2787,8 +2787,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -2822,20 +2822,20 @@
         "attendance_monthly_summaries_company_id_companies_id_fk": {
           "name": "attendance_monthly_summaries_company_id_companies_id_fk",
           "tableFrom": "attendance_monthly_summaries",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_monthly_summaries_employee_id_employees_id_fk": {
           "name": "attendance_monthly_summaries_employee_id_employees_id_fk",
           "tableFrom": "attendance_monthly_summaries",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2938,11 +2938,11 @@
         "attendance_on_duty_audits_on_duty_request_id_attendance_on_duty_requests_id_fk": {
           "name": "attendance_on_duty_audits_on_duty_request_id_attendance_on_duty_requests_id_fk",
           "tableFrom": "attendance_on_duty_audits",
-          "tableTo": "attendance_on_duty_requests",
           "columnsFrom": ["on_duty_request_id"],
+          "tableTo": "attendance_on_duty_requests",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3301,8 +3301,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -3346,20 +3346,20 @@
         "attendance_on_duty_requests_company_id_companies_id_fk": {
           "name": "attendance_on_duty_requests_company_id_companies_id_fk",
           "tableFrom": "attendance_on_duty_requests",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_on_duty_requests_employee_id_employees_id_fk": {
           "name": "attendance_on_duty_requests_employee_id_employees_id_fk",
           "tableFrom": "attendance_on_duty_requests",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3505,8 +3505,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -3530,11 +3530,11 @@
         "attendance_on_duty_workdays_on_duty_request_id_attendance_on_duty_requests_id_fk": {
           "name": "attendance_on_duty_workdays_on_duty_request_id_attendance_on_duty_requests_id_fk",
           "tableFrom": "attendance_on_duty_workdays",
-          "tableTo": "attendance_on_duty_requests",
           "columnsFrom": ["on_duty_request_id"],
+          "tableTo": "attendance_on_duty_requests",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3651,11 +3651,11 @@
         "attendance_overtime_audits_company_id_companies_id_fk": {
           "name": "attendance_overtime_audits_company_id_companies_id_fk",
           "tableFrom": "attendance_overtime_audits",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3904,8 +3904,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -3929,11 +3929,11 @@
         "attendance_overtime_policies_company_id_companies_id_fk": {
           "name": "attendance_overtime_policies_company_id_companies_id_fk",
           "tableFrom": "attendance_overtime_policies",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4259,8 +4259,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -4294,20 +4294,20 @@
         "attendance_overtime_requests_company_id_companies_id_fk": {
           "name": "attendance_overtime_requests_company_id_companies_id_fk",
           "tableFrom": "attendance_overtime_requests",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_overtime_requests_employee_id_employees_id_fk": {
           "name": "attendance_overtime_requests_employee_id_employees_id_fk",
           "tableFrom": "attendance_overtime_requests",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4443,8 +4443,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -4473,29 +4473,29 @@
         "attendance_overtime_settlements_company_id_companies_id_fk": {
           "name": "attendance_overtime_settlements_company_id_companies_id_fk",
           "tableFrom": "attendance_overtime_settlements",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_overtime_settlements_request_id_attendance_overtime_requests_id_fk": {
           "name": "attendance_overtime_settlements_request_id_attendance_overtime_requests_id_fk",
           "tableFrom": "attendance_overtime_settlements",
-          "tableTo": "attendance_overtime_requests",
           "columnsFrom": ["request_id"],
+          "tableTo": "attendance_overtime_requests",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "attendance_overtime_settlements_employee_id_employees_id_fk": {
           "name": "attendance_overtime_settlements_employee_id_employees_id_fk",
           "tableFrom": "attendance_overtime_settlements",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4613,8 +4613,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -4628,20 +4628,20 @@
         "attendance_payroll_handover_batches_company_id_companies_id_fk": {
           "name": "attendance_payroll_handover_batches_company_id_companies_id_fk",
           "tableFrom": "attendance_payroll_handover_batches",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_payroll_handover_batches_period_id_attendance_periods_id_fk": {
           "name": "attendance_payroll_handover_batches_period_id_attendance_periods_id_fk",
           "tableFrom": "attendance_payroll_handover_batches",
-          "tableTo": "attendance_periods",
           "columnsFrom": ["period_id"],
+          "tableTo": "attendance_periods",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4731,8 +4731,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -4751,11 +4751,11 @@
         "attendance_payroll_settings_company_id_companies_id_fk": {
           "name": "attendance_payroll_settings_company_id_companies_id_fk",
           "tableFrom": "attendance_payroll_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4883,8 +4883,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -4903,11 +4903,11 @@
         "attendance_periods_company_id_companies_id_fk": {
           "name": "attendance_periods_company_id_companies_id_fk",
           "tableFrom": "attendance_periods",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -5111,13 +5111,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "overridden_fields": {
-          "name": "overridden_fields",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -5140,8 +5133,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -5165,11 +5158,11 @@
         "attendance_policies_company_id_companies_id_fk": {
           "name": "attendance_policies_company_id_companies_id_fk",
           "tableFrom": "attendance_policies",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -5450,8 +5443,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -5490,20 +5483,20 @@
         "attendance_punches_company_id_companies_id_fk": {
           "name": "attendance_punches_company_id_companies_id_fk",
           "tableFrom": "attendance_punches",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_punches_employee_id_employees_id_fk": {
           "name": "attendance_punches_employee_id_employees_id_fk",
           "tableFrom": "attendance_punches",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -5729,8 +5722,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -5749,11 +5742,11 @@
         "attendance_regularization_settings_company_id_companies_id_fk": {
           "name": "attendance_regularization_settings_company_id_companies_id_fk",
           "tableFrom": "attendance_regularization_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -6081,8 +6074,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -6136,20 +6129,20 @@
         "attendance_regularizations_company_id_companies_id_fk": {
           "name": "attendance_regularizations_company_id_companies_id_fk",
           "tableFrom": "attendance_regularizations",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_regularizations_employee_id_employees_id_fk": {
           "name": "attendance_regularizations_employee_id_employees_id_fk",
           "tableFrom": "attendance_regularizations",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -6302,11 +6295,11 @@
         "attendance_report_generations_company_id_companies_id_fk": {
           "name": "attendance_report_generations_company_id_companies_id_fk",
           "tableFrom": "attendance_report_generations",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -6398,8 +6391,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -6418,20 +6411,20 @@
         "attendance_saved_reports_company_id_companies_id_fk": {
           "name": "attendance_saved_reports_company_id_companies_id_fk",
           "tableFrom": "attendance_saved_reports",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "attendance_saved_reports_owner_user_id_users_id_fk": {
           "name": "attendance_saved_reports_owner_user_id_users_id_fk",
           "tableFrom": "attendance_saved_reports",
-          "tableTo": "users",
           "columnsFrom": ["owner_user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -6491,6 +6484,14 @@
         },
         "enforce_ip_restriction": {
           "name": "enforce_ip_restriction",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "enforce_device_binding": {
+          "name": "enforce_device_binding",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -6559,8 +6560,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -6579,11 +6580,11 @@
         "attendance_security_settings_company_id_companies_id_fk": {
           "name": "attendance_security_settings_company_id_companies_id_fk",
           "tableFrom": "attendance_security_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -6712,11 +6713,11 @@
         "attendance_settings_audit_logs_company_id_companies_id_fk": {
           "name": "attendance_settings_audit_logs_company_id_companies_id_fk",
           "tableFrom": "attendance_settings_audit_logs",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -6922,8 +6923,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -6947,11 +6948,11 @@
         "auth_otp_challenges_user_id_users_id_fk": {
           "name": "auth_otp_challenges_user_id_users_id_fk",
           "tableFrom": "auth_otp_challenges",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -7037,8 +7038,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -7057,20 +7058,20 @@
         "business_units_company_id_companies_id_fk": {
           "name": "business_units_company_id_companies_id_fk",
           "tableFrom": "business_units",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "business_units_head_employee_id_employees_id_fk": {
           "name": "business_units_head_employee_id_employees_id_fk",
           "tableFrom": "business_units",
-          "tableTo": "employees",
           "columnsFrom": ["head_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -7294,8 +7295,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -7334,56 +7335,56 @@
         "candidate_applications_company_id_companies_id_fk": {
           "name": "candidate_applications_company_id_companies_id_fk",
           "tableFrom": "candidate_applications",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "candidate_applications_candidate_id_candidates_id_fk": {
           "name": "candidate_applications_candidate_id_candidates_id_fk",
           "tableFrom": "candidate_applications",
-          "tableTo": "candidates",
           "columnsFrom": ["candidate_id"],
+          "tableTo": "candidates",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "candidate_applications_requisition_id_job_requisitions_id_fk": {
           "name": "candidate_applications_requisition_id_job_requisitions_id_fk",
           "tableFrom": "candidate_applications",
-          "tableTo": "job_requisitions",
           "columnsFrom": ["requisition_id"],
+          "tableTo": "job_requisitions",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "candidate_applications_job_posting_id_job_postings_id_fk": {
           "name": "candidate_applications_job_posting_id_job_postings_id_fk",
           "tableFrom": "candidate_applications",
-          "tableTo": "job_postings",
           "columnsFrom": ["job_posting_id"],
+          "tableTo": "job_postings",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "candidate_applications_current_stage_id_recruitment_stages_id_fk": {
           "name": "candidate_applications_current_stage_id_recruitment_stages_id_fk",
           "tableFrom": "candidate_applications",
-          "tableTo": "recruitment_stages",
           "columnsFrom": ["current_stage_id"],
+          "tableTo": "recruitment_stages",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "candidate_applications_assigned_recruiter_id_employees_id_fk": {
           "name": "candidate_applications_assigned_recruiter_id_employees_id_fk",
           "tableFrom": "candidate_applications",
-          "tableTo": "employees",
           "columnsFrom": ["assigned_recruiter_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -7711,8 +7712,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -7746,11 +7747,11 @@
         "candidates_company_id_companies_id_fk": {
           "name": "candidates_company_id_companies_id_fk",
           "tableFrom": "candidates",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -7991,8 +7992,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -8113,8 +8114,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -8128,11 +8129,11 @@
         "company_ai_settings_company_id_companies_id_fk": {
           "name": "company_ai_settings_company_id_companies_id_fk",
           "tableFrom": "company_ai_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -8262,8 +8263,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -8287,11 +8288,11 @@
         "company_feed_posts_company_id_companies_id_fk": {
           "name": "company_feed_posts_company_id_companies_id_fk",
           "tableFrom": "company_feed_posts",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -8370,8 +8371,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -8390,11 +8391,11 @@
         "custom_forms_company_id_companies_id_fk": {
           "name": "custom_forms_company_id_companies_id_fk",
           "tableFrom": "custom_forms",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -8501,8 +8502,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -8536,47 +8537,47 @@
         "departments_company_id_companies_id_fk": {
           "name": "departments_company_id_companies_id_fk",
           "tableFrom": "departments",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "departments_business_unit_id_business_units_id_fk": {
           "name": "departments_business_unit_id_business_units_id_fk",
           "tableFrom": "departments",
-          "tableTo": "business_units",
           "columnsFrom": ["business_unit_id"],
+          "tableTo": "business_units",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "departments_division_id_divisions_id_fk": {
           "name": "departments_division_id_divisions_id_fk",
           "tableFrom": "departments",
-          "tableTo": "divisions",
           "columnsFrom": ["division_id"],
+          "tableTo": "divisions",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "departments_parent_department_id_departments_id_fk": {
           "name": "departments_parent_department_id_departments_id_fk",
           "tableFrom": "departments",
-          "tableTo": "departments",
           "columnsFrom": ["parent_department_id"],
+          "tableTo": "departments",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "departments_head_employee_id_employees_id_fk": {
           "name": "departments_head_employee_id_employees_id_fk",
           "tableFrom": "departments",
-          "tableTo": "employees",
           "columnsFrom": ["head_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -8662,8 +8663,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -8687,20 +8688,20 @@
         "designations_company_id_companies_id_fk": {
           "name": "designations_company_id_companies_id_fk",
           "tableFrom": "designations",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "designations_department_id_departments_id_fk": {
           "name": "designations_department_id_departments_id_fk",
           "tableFrom": "designations",
-          "tableTo": "departments",
           "columnsFrom": ["department_id"],
+          "tableTo": "departments",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -8793,8 +8794,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -8818,29 +8819,29 @@
         "divisions_company_id_companies_id_fk": {
           "name": "divisions_company_id_companies_id_fk",
           "tableFrom": "divisions",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "divisions_business_unit_id_business_units_id_fk": {
           "name": "divisions_business_unit_id_business_units_id_fk",
           "tableFrom": "divisions",
-          "tableTo": "business_units",
           "columnsFrom": ["business_unit_id"],
+          "tableTo": "business_units",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "divisions_head_employee_id_employees_id_fk": {
           "name": "divisions_head_employee_id_employees_id_fk",
           "tableFrom": "divisions",
-          "tableTo": "employees",
           "columnsFrom": ["head_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -8897,8 +8898,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -9009,20 +9010,20 @@
         "employee_action_history_company_id_companies_id_fk": {
           "name": "employee_action_history_company_id_companies_id_fk",
           "tableFrom": "employee_action_history",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_action_history_action_id_employee_actions_id_fk": {
           "name": "employee_action_history_action_id_employee_actions_id_fk",
           "tableFrom": "employee_action_history",
-          "tableTo": "employee_actions",
           "columnsFrom": ["action_id"],
+          "tableTo": "employee_actions",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -9151,8 +9152,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -9176,20 +9177,20 @@
         "employee_actions_company_id_companies_id_fk": {
           "name": "employee_actions_company_id_companies_id_fk",
           "tableFrom": "employee_actions",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_actions_employee_id_employees_id_fk": {
           "name": "employee_actions_employee_id_employees_id_fk",
           "tableFrom": "employee_actions",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -9368,8 +9369,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -9398,20 +9399,20 @@
         "employee_attendance_company_id_companies_id_fk": {
           "name": "employee_attendance_company_id_companies_id_fk",
           "tableFrom": "employee_attendance",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_attendance_employee_id_employees_id_fk": {
           "name": "employee_attendance_employee_id_employees_id_fk",
           "tableFrom": "employee_attendance",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -9495,8 +9496,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -9510,20 +9511,20 @@
         "employee_bank_accounts_employee_id_employees_id_fk": {
           "name": "employee_bank_accounts_employee_id_employees_id_fk",
           "tableFrom": "employee_bank_accounts",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_bank_accounts_company_id_companies_id_fk": {
           "name": "employee_bank_accounts_company_id_companies_id_fk",
           "tableFrom": "employee_bank_accounts",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -9653,8 +9654,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -9678,29 +9679,29 @@
         "employee_clearance_items_company_id_companies_id_fk": {
           "name": "employee_clearance_items_company_id_companies_id_fk",
           "tableFrom": "employee_clearance_items",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_clearance_items_employee_id_employees_id_fk": {
           "name": "employee_clearance_items_employee_id_employees_id_fk",
           "tableFrom": "employee_clearance_items",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_clearance_items_action_id_employee_actions_id_fk": {
           "name": "employee_clearance_items_action_id_employee_actions_id_fk",
           "tableFrom": "employee_clearance_items",
-          "tableTo": "employee_actions",
           "columnsFrom": ["action_id"],
+          "tableTo": "employee_actions",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -9800,8 +9801,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -9830,20 +9831,20 @@
         "employee_documents_company_id_companies_id_fk": {
           "name": "employee_documents_company_id_companies_id_fk",
           "tableFrom": "employee_documents",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_documents_employee_id_employees_id_fk": {
           "name": "employee_documents_employee_id_employees_id_fk",
           "tableFrom": "employee_documents",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -9953,20 +9954,20 @@
         "employee_emergency_contacts_company_id_companies_id_fk": {
           "name": "employee_emergency_contacts_company_id_companies_id_fk",
           "tableFrom": "employee_emergency_contacts",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_emergency_contacts_employee_id_employees_id_fk": {
           "name": "employee_emergency_contacts_employee_id_employees_id_fk",
           "tableFrom": "employee_emergency_contacts",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -10062,20 +10063,20 @@
         "employee_family_members_company_id_companies_id_fk": {
           "name": "employee_family_members_company_id_companies_id_fk",
           "tableFrom": "employee_family_members",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_family_members_employee_id_employees_id_fk": {
           "name": "employee_family_members_employee_id_employees_id_fk",
           "tableFrom": "employee_family_members",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -10183,11 +10184,11 @@
         "employee_import_rows_import_id_employee_imports_id_fk": {
           "name": "employee_import_rows_import_id_employee_imports_id_fk",
           "tableFrom": "employee_import_rows",
-          "tableTo": "employee_imports",
           "columnsFrom": ["import_id"],
+          "tableTo": "employee_imports",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -10343,11 +10344,11 @@
         "employee_imports_company_id_companies_id_fk": {
           "name": "employee_imports_company_id_companies_id_fk",
           "tableFrom": "employee_imports",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -10478,8 +10479,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -10503,29 +10504,29 @@
         "employee_leave_balances_company_id_companies_id_fk": {
           "name": "employee_leave_balances_company_id_companies_id_fk",
           "tableFrom": "employee_leave_balances",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_leave_balances_employee_id_employees_id_fk": {
           "name": "employee_leave_balances_employee_id_employees_id_fk",
           "tableFrom": "employee_leave_balances",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_leave_balances_leave_type_id_leave_types_id_fk": {
           "name": "employee_leave_balances_leave_type_id_leave_types_id_fk",
           "tableFrom": "employee_leave_balances",
-          "tableTo": "leave_types",
           "columnsFrom": ["leave_type_id"],
+          "tableTo": "leave_types",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -10744,8 +10745,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -10779,29 +10780,29 @@
         "employee_leave_requests_company_id_companies_id_fk": {
           "name": "employee_leave_requests_company_id_companies_id_fk",
           "tableFrom": "employee_leave_requests",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_leave_requests_employee_id_employees_id_fk": {
           "name": "employee_leave_requests_employee_id_employees_id_fk",
           "tableFrom": "employee_leave_requests",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_leave_requests_leave_type_id_leave_types_id_fk": {
           "name": "employee_leave_requests_leave_type_id_leave_types_id_fk",
           "tableFrom": "employee_leave_requests",
-          "tableTo": "leave_types",
           "columnsFrom": ["leave_type_id"],
+          "tableTo": "leave_types",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -10937,8 +10938,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -10962,20 +10963,20 @@
         "employee_milestone_achievements_company_id_companies_id_fk": {
           "name": "employee_milestone_achievements_company_id_companies_id_fk",
           "tableFrom": "employee_milestone_achievements",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_milestone_achievements_employee_id_employees_id_fk": {
           "name": "employee_milestone_achievements_employee_id_employees_id_fk",
           "tableFrom": "employee_milestone_achievements",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -11064,20 +11065,20 @@
         "employee_nominees_company_id_companies_id_fk": {
           "name": "employee_nominees_company_id_companies_id_fk",
           "tableFrom": "employee_nominees",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_nominees_employee_id_employees_id_fk": {
           "name": "employee_nominees_employee_id_employees_id_fk",
           "tableFrom": "employee_nominees",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -11192,20 +11193,20 @@
         "employee_notifications_company_id_companies_id_fk": {
           "name": "employee_notifications_company_id_companies_id_fk",
           "tableFrom": "employee_notifications",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_notifications_employee_id_employees_id_fk": {
           "name": "employee_notifications_employee_id_employees_id_fk",
           "tableFrom": "employee_notifications",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -11451,8 +11452,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -11466,26 +11467,189 @@
         "employee_personal_details_employee_id_employees_id_fk": {
           "name": "employee_personal_details_employee_id_employees_id_fk",
           "tableFrom": "employee_personal_details",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_personal_details_company_id_companies_id_fk": {
           "name": "employee_personal_details_company_id_companies_id_fk",
           "tableFrom": "employee_personal_details",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
         "employee_personal_details_employee_id": {
           "name": "employee_personal_details_employee_id",
           "columns": ["employee_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "employee_registered_devices": {
+      "name": "employee_registered_devices",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "employee_id": {
+          "name": "employee_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "device_token_hash": {
+          "name": "device_token_hash",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "device_label": {
+          "name": "device_label",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "varchar(512)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "platform": {
+          "name": "platform",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'active'"
+        },
+        "registered_at": {
+          "name": "registered_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revoked_by": {
+          "name": "revoked_by",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revoke_reason": {
+          "name": "revoke_reason",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())",
+          "onUpdate": true
+        }
+      },
+      "indexes": {
+        "idx_emp_reg_devices_emp": {
+          "name": "idx_emp_reg_devices_emp",
+          "columns": ["tenant_id", "company_id", "employee_id", "status"],
+          "isUnique": false
+        },
+        "idx_emp_reg_devices_token": {
+          "name": "idx_emp_reg_devices_token",
+          "columns": ["company_id", "device_token_hash", "status"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "employee_registered_devices_company_id_companies_id_fk": {
+          "name": "employee_registered_devices_company_id_companies_id_fk",
+          "tableFrom": "employee_registered_devices",
+          "columnsFrom": ["company_id"],
+          "tableTo": "companies",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "employee_registered_devices_employee_id_employees_id_fk": {
+          "name": "employee_registered_devices_employee_id_employees_id_fk",
+          "tableFrom": "employee_registered_devices",
+          "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "employee_registered_devices_id": {
+          "name": "employee_registered_devices_id",
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -11579,8 +11743,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -11604,20 +11768,20 @@
         "employee_requests_company_id_companies_id_fk": {
           "name": "employee_requests_company_id_companies_id_fk",
           "tableFrom": "employee_requests",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_requests_employee_id_employees_id_fk": {
           "name": "employee_requests_employee_id_employees_id_fk",
           "tableFrom": "employee_requests",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -11738,8 +11902,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -11763,20 +11927,20 @@
         "employee_reward_assignments_company_id_companies_id_fk": {
           "name": "employee_reward_assignments_company_id_companies_id_fk",
           "tableFrom": "employee_reward_assignments",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_reward_assignments_employee_id_employees_id_fk": {
           "name": "employee_reward_assignments_employee_id_employees_id_fk",
           "tableFrom": "employee_reward_assignments",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -11907,47 +12071,47 @@
         "employee_skills_company_id_companies_id_fk": {
           "name": "employee_skills_company_id_companies_id_fk",
           "tableFrom": "employee_skills",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_skills_employee_id_employees_id_fk": {
           "name": "employee_skills_employee_id_employees_id_fk",
           "tableFrom": "employee_skills",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_skills_examiner_employee_id_employees_id_fk": {
           "name": "employee_skills_examiner_employee_id_employees_id_fk",
           "tableFrom": "employee_skills",
-          "tableTo": "employees",
           "columnsFrom": ["examiner_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_skills_verified_by_employee_id_employees_id_fk": {
           "name": "employee_skills_verified_by_employee_id_employees_id_fk",
           "tableFrom": "employee_skills",
-          "tableTo": "employees",
           "columnsFrom": ["verified_by_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_skills_mentor_employee_id_employees_id_fk": {
           "name": "employee_skills_mentor_employee_id_employees_id_fk",
           "tableFrom": "employee_skills",
-          "tableTo": "employees",
           "columnsFrom": ["mentor_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -12041,8 +12205,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -12066,20 +12230,20 @@
         "employee_tasks_company_id_companies_id_fk": {
           "name": "employee_tasks_company_id_companies_id_fk",
           "tableFrom": "employee_tasks",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_tasks_employee_id_employees_id_fk": {
           "name": "employee_tasks_employee_id_employees_id_fk",
           "tableFrom": "employee_tasks",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -12172,8 +12336,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -12202,20 +12366,20 @@
         "employee_timesheets_company_id_companies_id_fk": {
           "name": "employee_timesheets_company_id_companies_id_fk",
           "tableFrom": "employee_timesheets",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_timesheets_employee_id_employees_id_fk": {
           "name": "employee_timesheets_employee_id_employees_id_fk",
           "tableFrom": "employee_timesheets",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -12322,8 +12486,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -12337,20 +12501,20 @@
         "employee_work_schedules_employee_id_employees_id_fk": {
           "name": "employee_work_schedules_employee_id_employees_id_fk",
           "tableFrom": "employee_work_schedules",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_work_schedules_company_id_companies_id_fk": {
           "name": "employee_work_schedules_company_id_companies_id_fk",
           "tableFrom": "employee_work_schedules",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -12556,8 +12720,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -12616,56 +12780,56 @@
         "employees_company_id_companies_id_fk": {
           "name": "employees_company_id_companies_id_fk",
           "tableFrom": "employees",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employees_department_id_departments_id_fk": {
           "name": "employees_department_id_departments_id_fk",
           "tableFrom": "employees",
-          "tableTo": "departments",
           "columnsFrom": ["department_id"],
+          "tableTo": "departments",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employees_designation_id_designations_id_fk": {
           "name": "employees_designation_id_designations_id_fk",
           "tableFrom": "employees",
-          "tableTo": "designations",
           "columnsFrom": ["designation_id"],
+          "tableTo": "designations",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employees_location_id_locations_id_fk": {
           "name": "employees_location_id_locations_id_fk",
           "tableFrom": "employees",
-          "tableTo": "locations",
           "columnsFrom": ["location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employees_reporting_manager_id_employees_id_fk": {
           "name": "employees_reporting_manager_id_employees_id_fk",
           "tableFrom": "employees",
-          "tableTo": "employees",
           "columnsFrom": ["reporting_manager_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employees_referred_by_employee_id_employees_id_fk": {
           "name": "employees_referred_by_employee_id_employees_id_fk",
           "tableFrom": "employees",
-          "tableTo": "employees",
           "columnsFrom": ["referred_by_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -12792,8 +12956,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -12807,11 +12971,11 @@
         "form_custom_fields_company_id_companies_id_fk": {
           "name": "form_custom_fields_company_id_companies_id_fk",
           "tableFrom": "form_custom_fields",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -12883,8 +13047,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -12898,11 +13062,11 @@
         "form_customizations_company_id_companies_id_fk": {
           "name": "form_customizations_company_id_companies_id_fk",
           "tableFrom": "form_customizations",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -13008,8 +13172,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -13023,11 +13187,11 @@
         "form_field_overrides_company_id_companies_id_fk": {
           "name": "form_field_overrides_company_id_companies_id_fk",
           "tableFrom": "form_field_overrides",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -13113,8 +13277,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -13143,11 +13307,11 @@
         "grades_company_id_companies_id_fk": {
           "name": "grades_company_id_companies_id_fk",
           "tableFrom": "grades",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -13214,20 +13378,20 @@
         "holiday_calendar_locations_calendar_id_holiday_calendars_id_fk": {
           "name": "holiday_calendar_locations_calendar_id_holiday_calendars_id_fk",
           "tableFrom": "holiday_calendar_locations",
-          "tableTo": "holiday_calendars",
           "columnsFrom": ["calendar_id"],
+          "tableTo": "holiday_calendars",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "holiday_calendar_locations_location_id_locations_id_fk": {
           "name": "holiday_calendar_locations_location_id_locations_id_fk",
           "tableFrom": "holiday_calendar_locations",
-          "tableTo": "locations",
           "columnsFrom": ["location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -13337,8 +13501,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -13362,11 +13526,11 @@
         "holiday_calendars_company_id_companies_id_fk": {
           "name": "holiday_calendars_company_id_companies_id_fk",
           "tableFrom": "holiday_calendars",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -13452,8 +13616,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -13472,11 +13636,11 @@
         "holidays_calendar_id_holiday_calendars_id_fk": {
           "name": "holidays_calendar_id_holiday_calendars_id_fk",
           "tableFrom": "holidays",
-          "tableTo": "holiday_calendars",
           "columnsFrom": ["calendar_id"],
+          "tableTo": "holiday_calendars",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -13604,8 +13768,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -13644,47 +13808,47 @@
         "hrms_shift_assignments_company_id_companies_id_fk": {
           "name": "hrms_shift_assignments_company_id_companies_id_fk",
           "tableFrom": "hrms_shift_assignments",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "hrms_shift_assignments_shift_id_hrms_shifts_id_fk": {
           "name": "hrms_shift_assignments_shift_id_hrms_shifts_id_fk",
           "tableFrom": "hrms_shift_assignments",
-          "tableTo": "hrms_shifts",
           "columnsFrom": ["shift_id"],
+          "tableTo": "hrms_shifts",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "hrms_shift_assignments_employee_id_employees_id_fk": {
           "name": "hrms_shift_assignments_employee_id_employees_id_fk",
           "tableFrom": "hrms_shift_assignments",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "hrms_shift_assignments_department_id_departments_id_fk": {
           "name": "hrms_shift_assignments_department_id_departments_id_fk",
           "tableFrom": "hrms_shift_assignments",
-          "tableTo": "departments",
           "columnsFrom": ["department_id"],
+          "tableTo": "departments",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "hrms_shift_assignments_location_id_locations_id_fk": {
           "name": "hrms_shift_assignments_location_id_locations_id_fk",
           "tableFrom": "hrms_shift_assignments",
-          "tableTo": "locations",
           "columnsFrom": ["location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -13845,8 +14009,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -13870,11 +14034,11 @@
         "hrms_shifts_company_id_companies_id_fk": {
           "name": "hrms_shifts_company_id_companies_id_fk",
           "tableFrom": "hrms_shifts",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -13990,8 +14154,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -14020,29 +14184,29 @@
         "invitations_tenant_id_tenants_id_fk": {
           "name": "invitations_tenant_id_tenants_id_fk",
           "tableFrom": "invitations",
-          "tableTo": "tenants",
           "columnsFrom": ["tenant_id"],
+          "tableTo": "tenants",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "invitations_company_id_companies_id_fk": {
           "name": "invitations_company_id_companies_id_fk",
           "tableFrom": "invitations",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "invitations_invited_by_user_id_users_id_fk": {
           "name": "invitations_invited_by_user_id_users_id_fk",
           "tableFrom": "invitations",
-          "tableTo": "users",
           "columnsFrom": ["invited_by_user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -14128,8 +14292,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -14158,11 +14322,11 @@
         "job_levels_company_id_companies_id_fk": {
           "name": "job_levels_company_id_companies_id_fk",
           "tableFrom": "job_levels",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -14285,8 +14449,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -14315,20 +14479,20 @@
         "job_postings_company_id_companies_id_fk": {
           "name": "job_postings_company_id_companies_id_fk",
           "tableFrom": "job_postings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "job_postings_requisition_id_job_requisitions_id_fk": {
           "name": "job_postings_requisition_id_job_requisitions_id_fk",
           "tableFrom": "job_postings",
-          "tableTo": "job_requisitions",
           "columnsFrom": ["requisition_id"],
+          "tableTo": "job_requisitions",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -14597,8 +14761,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -14627,56 +14791,56 @@
         "job_requisitions_company_id_companies_id_fk": {
           "name": "job_requisitions_company_id_companies_id_fk",
           "tableFrom": "job_requisitions",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "job_requisitions_department_id_departments_id_fk": {
           "name": "job_requisitions_department_id_departments_id_fk",
           "tableFrom": "job_requisitions",
-          "tableTo": "departments",
           "columnsFrom": ["department_id"],
+          "tableTo": "departments",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "job_requisitions_designation_id_designations_id_fk": {
           "name": "job_requisitions_designation_id_designations_id_fk",
           "tableFrom": "job_requisitions",
-          "tableTo": "designations",
           "columnsFrom": ["designation_id"],
+          "tableTo": "designations",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "job_requisitions_location_id_locations_id_fk": {
           "name": "job_requisitions_location_id_locations_id_fk",
           "tableFrom": "job_requisitions",
-          "tableTo": "locations",
           "columnsFrom": ["location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "job_requisitions_hiring_manager_id_employees_id_fk": {
           "name": "job_requisitions_hiring_manager_id_employees_id_fk",
           "tableFrom": "job_requisitions",
-          "tableTo": "employees",
           "columnsFrom": ["hiring_manager_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "job_requisitions_recruiter_id_employees_id_fk": {
           "name": "job_requisitions_recruiter_id_employees_id_fk",
           "tableFrom": "job_requisitions",
-          "tableTo": "employees",
           "columnsFrom": ["recruiter_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -14898,11 +15062,11 @@
         "leave_accrual_rules_leave_type_id_leave_types_id_fk": {
           "name": "leave_accrual_rules_leave_type_id_leave_types_id_fk",
           "tableFrom": "leave_accrual_rules",
-          "tableTo": "leave_types",
           "columnsFrom": ["leave_type_id"],
+          "tableTo": "leave_types",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -15034,8 +15198,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -15054,11 +15218,11 @@
         "leave_approval_workflows_company_id_companies_id_fk": {
           "name": "leave_approval_workflows_company_id_companies_id_fk",
           "tableFrom": "leave_approval_workflows",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -15199,11 +15363,11 @@
         "leave_balance_transactions_balance_id_employee_leave_balances_id_fk": {
           "name": "leave_balance_transactions_balance_id_employee_leave_balances_id_fk",
           "tableFrom": "leave_balance_transactions",
-          "tableTo": "employee_leave_balances",
           "columnsFrom": ["balance_id"],
+          "tableTo": "employee_leave_balances",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -15317,8 +15481,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -15332,11 +15496,11 @@
         "leave_cycle_close_runs_company_id_companies_id_fk": {
           "name": "leave_cycle_close_runs_company_id_companies_id_fk",
           "tableFrom": "leave_cycle_close_runs",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -15576,8 +15740,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -15596,11 +15760,11 @@
         "leave_general_settings_company_id_companies_id_fk": {
           "name": "leave_general_settings_company_id_companies_id_fk",
           "tableFrom": "leave_general_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -15701,11 +15865,11 @@
         "leave_general_settings_versions_company_id_companies_id_fk": {
           "name": "leave_general_settings_versions_company_id_companies_id_fk",
           "tableFrom": "leave_general_settings_versions",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -15850,8 +16014,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -15885,11 +16049,11 @@
         "leave_policies_company_id_companies_id_fk": {
           "name": "leave_policies_company_id_companies_id_fk",
           "tableFrom": "leave_policies",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -15967,8 +16131,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -15992,20 +16156,20 @@
         "leave_policy_entitlements_policy_id_leave_policies_id_fk": {
           "name": "leave_policy_entitlements_policy_id_leave_policies_id_fk",
           "tableFrom": "leave_policy_entitlements",
-          "tableTo": "leave_policies",
           "columnsFrom": ["policy_id"],
+          "tableTo": "leave_policies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "leave_policy_entitlements_leave_type_id_leave_types_id_fk": {
           "name": "leave_policy_entitlements_leave_type_id_leave_types_id_fk",
           "tableFrom": "leave_policy_entitlements",
-          "tableTo": "leave_types",
           "columnsFrom": ["leave_type_id"],
+          "tableTo": "leave_types",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -16163,11 +16327,11 @@
         "leave_request_approvals_request_id_employee_leave_requests_id_fk": {
           "name": "leave_request_approvals_request_id_employee_leave_requests_id_fk",
           "tableFrom": "leave_request_approvals",
-          "tableTo": "employee_leave_requests",
           "columnsFrom": ["request_id"],
+          "tableTo": "employee_leave_requests",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -16291,11 +16455,11 @@
         "leave_restriction_rules_company_id_companies_id_fk": {
           "name": "leave_restriction_rules_company_id_companies_id_fk",
           "tableFrom": "leave_restriction_rules",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -16643,8 +16807,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         },
         "weekly_off_treatment": {
           "name": "weekly_off_treatment",
@@ -16696,11 +16860,11 @@
         "leave_types_company_id_companies_id_fk": {
           "name": "leave_types_company_id_companies_id_fk",
           "tableFrom": "leave_types",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -16836,8 +17000,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -16861,11 +17025,11 @@
         "locations_company_id_companies_id_fk": {
           "name": "locations_company_id_companies_id_fk",
           "tableFrom": "locations",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -16993,8 +17157,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -17084,8 +17248,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -17109,20 +17273,20 @@
         "memberships_user_id_users_id_fk": {
           "name": "memberships_user_id_users_id_fk",
           "tableFrom": "memberships",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "memberships_company_id_companies_id_fk": {
           "name": "memberships_company_id_companies_id_fk",
           "tableFrom": "memberships",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -17240,8 +17404,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -17260,11 +17424,11 @@
         "milestone_configs_company_id_companies_id_fk": {
           "name": "milestone_configs_company_id_companies_id_fk",
           "tableFrom": "milestone_configs",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -17365,20 +17529,20 @@
         "onboarding_case_stage_history_company_id_companies_id_fk": {
           "name": "onboarding_case_stage_history_company_id_companies_id_fk",
           "tableFrom": "onboarding_case_stage_history",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "onboarding_case_stage_history_case_id_onboarding_cases_id_fk": {
           "name": "onboarding_case_stage_history_case_id_onboarding_cases_id_fk",
           "tableFrom": "onboarding_case_stage_history",
-          "tableTo": "onboarding_cases",
           "columnsFrom": ["case_id"],
+          "tableTo": "onboarding_cases",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -17544,8 +17708,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -17574,38 +17738,38 @@
         "onboarding_cases_company_id_companies_id_fk": {
           "name": "onboarding_cases_company_id_companies_id_fk",
           "tableFrom": "onboarding_cases",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "onboarding_cases_department_id_departments_id_fk": {
           "name": "onboarding_cases_department_id_departments_id_fk",
           "tableFrom": "onboarding_cases",
-          "tableTo": "departments",
           "columnsFrom": ["department_id"],
+          "tableTo": "departments",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "onboarding_cases_designation_id_designations_id_fk": {
           "name": "onboarding_cases_designation_id_designations_id_fk",
           "tableFrom": "onboarding_cases",
-          "tableTo": "designations",
           "columnsFrom": ["designation_id"],
+          "tableTo": "designations",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "onboarding_cases_location_id_locations_id_fk": {
           "name": "onboarding_cases_location_id_locations_id_fk",
           "tableFrom": "onboarding_cases",
-          "tableTo": "locations",
           "columnsFrom": ["location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -17716,8 +17880,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -17736,11 +17900,11 @@
         "onboarding_checklist_templates_company_id_companies_id_fk": {
           "name": "onboarding_checklist_templates_company_id_companies_id_fk",
           "tableFrom": "onboarding_checklist_templates",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -17830,8 +17994,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -17845,11 +18009,11 @@
         "onboarding_conversion_settings_company_id_companies_id_fk": {
           "name": "onboarding_conversion_settings_company_id_companies_id_fk",
           "tableFrom": "onboarding_conversion_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -17960,8 +18124,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -17980,11 +18144,11 @@
         "onboarding_document_requirements_company_id_companies_id_fk": {
           "name": "onboarding_document_requirements_company_id_companies_id_fk",
           "tableFrom": "onboarding_document_requirements",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -18080,8 +18244,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -18100,11 +18264,11 @@
         "onboarding_field_configs_company_id_companies_id_fk": {
           "name": "onboarding_field_configs_company_id_companies_id_fk",
           "tableFrom": "onboarding_field_configs",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -18185,8 +18349,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -18200,20 +18364,20 @@
         "onboarding_general_settings_company_id_companies_id_fk": {
           "name": "onboarding_general_settings_company_id_companies_id_fk",
           "tableFrom": "onboarding_general_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "onboarding_general_settings_default_location_id_locations_id_fk": {
           "name": "onboarding_general_settings_default_location_id_locations_id_fk",
           "tableFrom": "onboarding_general_settings",
-          "tableTo": "locations",
           "columnsFrom": ["default_location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -18324,8 +18488,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -18344,11 +18508,11 @@
         "onboarding_stage_configs_company_id_companies_id_fk": {
           "name": "onboarding_stage_configs_company_id_companies_id_fk",
           "tableFrom": "onboarding_stage_configs",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -18420,8 +18584,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -18440,11 +18604,11 @@
         "plan_entitlements_plan_id_plans_id_fk": {
           "name": "plan_entitlements_plan_id_plans_id_fk",
           "tableFrom": "plan_entitlements",
-          "tableTo": "plans",
           "columnsFrom": ["plan_id"],
+          "tableTo": "plans",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -18532,8 +18696,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -18547,11 +18711,11 @@
         "plan_prices_plan_id_plans_id_fk": {
           "name": "plan_prices_plan_id_plans_id_fk",
           "tableFrom": "plan_prices",
-          "tableTo": "plans",
           "columnsFrom": ["plan_id"],
+          "tableTo": "plans",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -18685,8 +18849,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -18845,8 +19009,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -18870,20 +19034,20 @@
         "provisioning_jobs_tenant_id_tenants_id_fk": {
           "name": "provisioning_jobs_tenant_id_tenants_id_fk",
           "tableFrom": "provisioning_jobs",
-          "tableTo": "tenants",
           "columnsFrom": ["tenant_id"],
+          "tableTo": "tenants",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "provisioning_jobs_company_id_companies_id_fk": {
           "name": "provisioning_jobs_company_id_companies_id_fk",
           "tableFrom": "provisioning_jobs",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -18926,8 +19090,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {},
@@ -19051,29 +19215,29 @@
         "recruitment_activities_company_id_companies_id_fk": {
           "name": "recruitment_activities_company_id_companies_id_fk",
           "tableFrom": "recruitment_activities",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_activities_application_id_candidate_applications_id_fk": {
           "name": "recruitment_activities_application_id_candidate_applications_id_fk",
           "tableFrom": "recruitment_activities",
-          "tableTo": "candidate_applications",
           "columnsFrom": ["application_id"],
+          "tableTo": "candidate_applications",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_activities_candidate_id_candidates_id_fk": {
           "name": "recruitment_activities_candidate_id_candidates_id_fk",
           "tableFrom": "recruitment_activities",
-          "tableTo": "candidates",
           "columnsFrom": ["candidate_id"],
+          "tableTo": "candidates",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -19293,8 +19457,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -19318,38 +19482,38 @@
         "recruitment_assessments_company_id_companies_id_fk": {
           "name": "recruitment_assessments_company_id_companies_id_fk",
           "tableFrom": "recruitment_assessments",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_assessments_candidate_id_candidates_id_fk": {
           "name": "recruitment_assessments_candidate_id_candidates_id_fk",
           "tableFrom": "recruitment_assessments",
-          "tableTo": "candidates",
           "columnsFrom": ["candidate_id"],
+          "tableTo": "candidates",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "fk_rec_asmt_app": {
           "name": "fk_rec_asmt_app",
           "tableFrom": "recruitment_assessments",
-          "tableTo": "candidate_applications",
           "columnsFrom": ["application_id"],
+          "tableTo": "candidate_applications",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "fk_rec_asmt_req": {
           "name": "fk_rec_asmt_req",
           "tableFrom": "recruitment_assessments",
-          "tableTo": "job_requisitions",
           "columnsFrom": ["job_requisition_id"],
+          "tableTo": "job_requisitions",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -19385,8 +19549,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {},
@@ -19470,20 +19634,20 @@
         "recruitment_interview_interviewers_interview_id_recruitment_interviews_id_fk": {
           "name": "recruitment_interview_interviewers_interview_id_recruitment_interviews_id_fk",
           "tableFrom": "recruitment_interview_interviewers",
-          "tableTo": "recruitment_interviews",
           "columnsFrom": ["interview_id"],
+          "tableTo": "recruitment_interviews",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_interview_interviewers_employee_id_employees_id_fk": {
           "name": "recruitment_interview_interviewers_employee_id_employees_id_fk",
           "tableFrom": "recruitment_interview_interviewers",
-          "tableTo": "employees",
           "columnsFrom": ["employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -19657,8 +19821,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -19687,29 +19851,29 @@
         "recruitment_interviews_company_id_companies_id_fk": {
           "name": "recruitment_interviews_company_id_companies_id_fk",
           "tableFrom": "recruitment_interviews",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_interviews_application_id_candidate_applications_id_fk": {
           "name": "recruitment_interviews_application_id_candidate_applications_id_fk",
           "tableFrom": "recruitment_interviews",
-          "tableTo": "candidate_applications",
           "columnsFrom": ["application_id"],
+          "tableTo": "candidate_applications",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_interviews_candidate_id_candidates_id_fk": {
           "name": "recruitment_interviews_candidate_id_candidates_id_fk",
           "tableFrom": "recruitment_interviews",
-          "tableTo": "candidates",
           "columnsFrom": ["candidate_id"],
+          "tableTo": "candidates",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -19910,8 +20074,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -19940,38 +20104,38 @@
         "recruitment_offers_company_id_companies_id_fk": {
           "name": "recruitment_offers_company_id_companies_id_fk",
           "tableFrom": "recruitment_offers",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_offers_candidate_id_candidates_id_fk": {
           "name": "recruitment_offers_candidate_id_candidates_id_fk",
           "tableFrom": "recruitment_offers",
-          "tableTo": "candidates",
           "columnsFrom": ["candidate_id"],
+          "tableTo": "candidates",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "fk_rec_offers_app": {
           "name": "fk_rec_offers_app",
           "tableFrom": "recruitment_offers",
-          "tableTo": "candidate_applications",
           "columnsFrom": ["application_id"],
+          "tableTo": "candidate_applications",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "fk_rec_offers_req": {
           "name": "fk_rec_offers_req",
           "tableFrom": "recruitment_offers",
-          "tableTo": "job_requisitions",
           "columnsFrom": ["job_requisition_id"],
+          "tableTo": "job_requisitions",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -20163,8 +20327,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -20198,74 +20362,74 @@
         "recruitment_onboardings_company_id_companies_id_fk": {
           "name": "recruitment_onboardings_company_id_companies_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_onboardings_candidate_id_candidates_id_fk": {
           "name": "recruitment_onboardings_candidate_id_candidates_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "candidates",
           "columnsFrom": ["candidate_id"],
+          "tableTo": "candidates",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_onboardings_application_id_candidate_applications_id_fk": {
           "name": "recruitment_onboardings_application_id_candidate_applications_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "candidate_applications",
           "columnsFrom": ["application_id"],
+          "tableTo": "candidate_applications",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_onboardings_created_employee_id_employees_id_fk": {
           "name": "recruitment_onboardings_created_employee_id_employees_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "employees",
           "columnsFrom": ["created_employee_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "recruitment_onboardings_department_id_departments_id_fk": {
           "name": "recruitment_onboardings_department_id_departments_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "departments",
           "columnsFrom": ["department_id"],
+          "tableTo": "departments",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "recruitment_onboardings_designation_id_designations_id_fk": {
           "name": "recruitment_onboardings_designation_id_designations_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "designations",
           "columnsFrom": ["designation_id"],
+          "tableTo": "designations",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "recruitment_onboardings_location_id_locations_id_fk": {
           "name": "recruitment_onboardings_location_id_locations_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "locations",
           "columnsFrom": ["location_id"],
+          "tableTo": "locations",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "recruitment_onboardings_reporting_manager_id_employees_id_fk": {
           "name": "recruitment_onboardings_reporting_manager_id_employees_id_fk",
           "tableFrom": "recruitment_onboardings",
-          "tableTo": "employees",
           "columnsFrom": ["reporting_manager_id"],
+          "tableTo": "employees",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -20585,8 +20749,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -20605,11 +20769,11 @@
         "recruitment_settings_company_id_companies_id_fk": {
           "name": "recruitment_settings_company_id_companies_id_fk",
           "tableFrom": "recruitment_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -20727,11 +20891,11 @@
         "recruitment_staged_resumes_company_id_companies_id_fk": {
           "name": "recruitment_staged_resumes_company_id_companies_id_fk",
           "tableFrom": "recruitment_staged_resumes",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -20834,8 +20998,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -20854,11 +21018,11 @@
         "recruitment_stages_company_id_companies_id_fk": {
           "name": "recruitment_stages_company_id_companies_id_fk",
           "tableFrom": "recruitment_stages",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -21074,8 +21238,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21099,20 +21263,20 @@
         "recruitment_talent_pool_company_id_companies_id_fk": {
           "name": "recruitment_talent_pool_company_id_companies_id_fk",
           "tableFrom": "recruitment_talent_pool",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recruitment_talent_pool_candidate_id_candidates_id_fk": {
           "name": "recruitment_talent_pool_candidate_id_candidates_id_fk",
           "tableFrom": "recruitment_talent_pool",
-          "tableTo": "candidates",
           "columnsFrom": ["candidate_id"],
+          "tableTo": "candidates",
           "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -21206,8 +21370,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21226,11 +21390,11 @@
         "rewards_catalogue_company_id_companies_id_fk": {
           "name": "rewards_catalogue_company_id_companies_id_fk",
           "tableFrom": "rewards_catalogue",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -21323,8 +21487,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21353,29 +21517,29 @@
         "role_assignments_user_id_users_id_fk": {
           "name": "role_assignments_user_id_users_id_fk",
           "tableFrom": "role_assignments",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "role_assignments_role_id_roles_id_fk": {
           "name": "role_assignments_role_id_roles_id_fk",
           "tableFrom": "role_assignments",
-          "tableTo": "roles",
           "columnsFrom": ["role_id"],
+          "tableTo": "roles",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "role_assignments_company_id_companies_id_fk": {
           "name": "role_assignments_company_id_companies_id_fk",
           "tableFrom": "role_assignments",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -21439,8 +21603,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21459,20 +21623,20 @@
         "role_permissions_company_id_companies_id_fk": {
           "name": "role_permissions_company_id_companies_id_fk",
           "tableFrom": "role_permissions",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "role_permissions_role_id_roles_id_fk": {
           "name": "role_permissions_role_id_roles_id_fk",
           "tableFrom": "role_permissions",
-          "tableTo": "roles",
           "columnsFrom": ["role_id"],
+          "tableTo": "roles",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -21580,8 +21744,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21600,11 +21764,11 @@
         "roles_company_id_companies_id_fk": {
           "name": "roles_company_id_companies_id_fk",
           "tableFrom": "roles",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -21668,8 +21832,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21693,11 +21857,11 @@
         "sessions_user_id_users_id_fk": {
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -21763,8 +21927,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "as": "(CASE WHEN `is_primary` = 1 AND `status` = 'active' THEN `tenant_id` ELSE NULL END)",
-            "type": "virtual"
+            "type": "virtual",
+            "as": "(CASE WHEN `is_primary` = 1 AND `status` = 'active' THEN `tenant_id` ELSE NULL END)"
           }
         },
         "created_at": {
@@ -21781,8 +21945,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21816,20 +21980,20 @@
         "tenant_admins_tenant_id_tenants_id_fk": {
           "name": "tenant_admins_tenant_id_tenants_id_fk",
           "tableFrom": "tenant_admins",
-          "tableTo": "tenants",
           "columnsFrom": ["tenant_id"],
+          "tableTo": "tenants",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "tenant_admins_user_id_users_id_fk": {
           "name": "tenant_admins_user_id_users_id_fk",
           "tableFrom": "tenant_admins",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -21886,8 +22050,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -21901,11 +22065,11 @@
         "tenant_details_tenant_id_tenants_id_fk": {
           "name": "tenant_details_tenant_id_tenants_id_fk",
           "tableFrom": "tenant_details",
-          "tableTo": "tenants",
           "columnsFrom": ["tenant_id"],
+          "tableTo": "tenants",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -22034,8 +22198,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -22054,38 +22218,38 @@
         "tenant_entitlement_overrides_tenant_id_tenants_id_fk": {
           "name": "tenant_entitlement_overrides_tenant_id_tenants_id_fk",
           "tableFrom": "tenant_entitlement_overrides",
-          "tableTo": "tenants",
           "columnsFrom": ["tenant_id"],
+          "tableTo": "tenants",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_entitlement_overrides_company_id_companies_id_fk": {
           "name": "tenant_entitlement_overrides_company_id_companies_id_fk",
           "tableFrom": "tenant_entitlement_overrides",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_entitlement_overrides_authorized_by_user_id_users_id_fk": {
           "name": "tenant_entitlement_overrides_authorized_by_user_id_users_id_fk",
           "tableFrom": "tenant_entitlement_overrides",
-          "tableTo": "users",
           "columnsFrom": ["authorized_by_user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_entitlement_overrides_revoked_by_user_id_users_id_fk": {
           "name": "tenant_entitlement_overrides_revoked_by_user_id_users_id_fk",
           "tableFrom": "tenant_entitlement_overrides",
-          "tableTo": "users",
           "columnsFrom": ["revoked_by_user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -22188,20 +22352,20 @@
         "tenant_lifecycle_events_tenant_id_tenants_id_fk": {
           "name": "tenant_lifecycle_events_tenant_id_tenants_id_fk",
           "tableFrom": "tenant_lifecycle_events",
-          "tableTo": "tenants",
           "columnsFrom": ["tenant_id"],
+          "tableTo": "tenants",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_lifecycle_events_actor_user_id_users_id_fk": {
           "name": "tenant_lifecycle_events_actor_user_id_users_id_fk",
           "tableFrom": "tenant_lifecycle_events",
-          "tableTo": "users",
           "columnsFrom": ["actor_user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -22281,8 +22445,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -22463,8 +22627,8 @@
           "notNull": false,
           "autoincrement": false,
           "generated": {
-            "as": "(CASE WHEN `status` IN ('active', 'trial') THEN CONCAT(`tenant_id`, ':', `application_code`) ELSE NULL END)",
-            "type": "stored"
+            "type": "stored",
+            "as": "(CASE WHEN `status` IN ('active', 'trial') THEN CONCAT(`tenant_id`, ':', `application_code`) ELSE NULL END)"
           }
         },
         "created_at": {
@@ -22481,8 +22645,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -22511,29 +22675,29 @@
         "tenant_subscriptions_tenant_id_tenants_id_fk": {
           "name": "tenant_subscriptions_tenant_id_tenants_id_fk",
           "tableFrom": "tenant_subscriptions",
-          "tableTo": "tenants",
           "columnsFrom": ["tenant_id"],
+          "tableTo": "tenants",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_subscriptions_company_id_companies_id_fk": {
           "name": "tenant_subscriptions_company_id_companies_id_fk",
           "tableFrom": "tenant_subscriptions",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tenant_subscriptions_plan_id_plans_id_fk": {
           "name": "tenant_subscriptions_plan_id_plans_id_fk",
           "tableFrom": "tenant_subscriptions",
-          "tableTo": "plans",
           "columnsFrom": ["plan_id"],
+          "tableTo": "plans",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -22627,8 +22791,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {},
@@ -22746,8 +22910,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -22866,8 +23030,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -22973,11 +23137,11 @@
         "workforce_clearance_checklist_templates_company_id_companies_id_fk": {
           "name": "workforce_clearance_checklist_templates_company_id_companies_id_fk",
           "tableFrom": "workforce_clearance_checklist_templates",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -23080,8 +23244,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -23100,11 +23264,11 @@
         "workforce_employment_types_company_id_companies_id_fk": {
           "name": "workforce_employment_types_company_id_companies_id_fk",
           "tableFrom": "workforce_employment_types",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -23248,8 +23412,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -23268,11 +23432,11 @@
         "workforce_general_settings_company_id_companies_id_fk": {
           "name": "workforce_general_settings_company_id_companies_id_fk",
           "tableFrom": "workforce_general_settings",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -23354,8 +23518,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -23374,11 +23538,11 @@
         "workforce_lifecycle_policies_company_id_companies_id_fk": {
           "name": "workforce_lifecycle_policies_company_id_companies_id_fk",
           "tableFrom": "workforce_lifecycle_policies",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -23476,8 +23640,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -23496,11 +23660,11 @@
         "workforce_offboarding_policies_company_id_companies_id_fk": {
           "name": "workforce_offboarding_policies_company_id_companies_id_fk",
           "tableFrom": "workforce_offboarding_policies",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -23598,8 +23762,8 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "onUpdate": true,
-          "default": "(now())"
+          "default": "(now())",
+          "onUpdate": true
         }
       },
       "indexes": {
@@ -23618,11 +23782,11 @@
         "workforce_probation_policies_company_id_companies_id_fk": {
           "name": "workforce_probation_policies_company_id_companies_id_fk",
           "tableFrom": "workforce_probation_policies",
-          "tableTo": "companies",
           "columnsFrom": ["company_id"],
+          "tableTo": "companies",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -23637,9 +23801,9 @@
   },
   "views": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
+    "tables": {}
   },
   "internal": {
     "tables": {},
