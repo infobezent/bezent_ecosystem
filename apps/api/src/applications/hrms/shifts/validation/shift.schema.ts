@@ -7,6 +7,13 @@ import type {
   EndShiftAssignmentDto,
   ShiftAssignmentScope,
 } from '../types/shift.types.js';
+import {
+  normalizeWorkingDaysWithWeeklyOff,
+  parseWeeklyOffConfigFromWorkingDays,
+  SATURDAY_RULE_VALUES,
+  SUNDAY_RULE_VALUES,
+  type WeeklyOffConfig,
+} from '../utils/weeklyOff.js';
 
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -51,7 +58,53 @@ function normalizeWorkingDayToken(raw: unknown): string | null {
       return `${canonicalDay}:off:${[...new Set(parts)].join(',')}`;
     }
   }
+  if (/^saturday:custom_off_[1-5](_[1-5])*$/i.test(trimmed)) {
+    const weeks = Array.from(
+      new Set(
+        trimmed
+          .slice('saturday:custom_off_'.length)
+          .split('_')
+          .map(Number)
+          .filter((n) => n >= 1 && n <= 5),
+      ),
+    ).sort((a, b) => a - b);
+    return weeks.length > 0 ? `Saturday:custom_off_${weeks.join('_')}` : 'Saturday';
+  }
   return null;
+}
+
+function parseWeeklyOffInput(raw: unknown): Partial<WeeklyOffConfig> | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'object') {
+    throw new ValidationError('weeklyOffConfig must be an object');
+  }
+  const obj = raw as Record<string, unknown>;
+  const config: Partial<WeeklyOffConfig> = {};
+  if (obj.saturdayRule !== undefined) {
+    if (
+      typeof obj.saturdayRule !== 'string' ||
+      !SATURDAY_RULE_VALUES.includes(obj.saturdayRule as WeeklyOffConfig['saturdayRule'])
+    ) {
+      throw new ValidationError('Invalid Saturday rule in weeklyOffConfig');
+    }
+    config.saturdayRule = obj.saturdayRule as WeeklyOffConfig['saturdayRule'];
+  }
+  if (obj.customSaturdayOffWeeks !== undefined) {
+    if (!Array.isArray(obj.customSaturdayOffWeeks)) {
+      throw new ValidationError('customSaturdayOffWeeks must be an array of week numbers (1-5)');
+    }
+    config.customSaturdayOffWeeks = obj.customSaturdayOffWeeks.map(Number);
+  }
+  if (obj.sundayRule !== undefined) {
+    if (
+      typeof obj.sundayRule !== 'string' ||
+      !SUNDAY_RULE_VALUES.includes(obj.sundayRule as WeeklyOffConfig['sundayRule'])
+    ) {
+      throw new ValidationError('Invalid Sunday rule in weeklyOffConfig');
+    }
+    config.sundayRule = obj.sundayRule as WeeklyOffConfig['sundayRule'];
+  }
+  return config;
 }
 
 export function timeToMinutes(timeStr: string): number {
@@ -106,14 +159,20 @@ export function validateCreateShift(input: unknown): CreateShiftDto {
 
   const graceMinutes = typeof raw.graceMinutes === 'number' ? Math.max(0, raw.graceMinutes) : 15;
 
-  let workingDays: string[] = [];
+  let rawWorkingDays: string[] = [];
   if (Array.isArray(raw.workingDays) && raw.workingDays.length > 0) {
-    workingDays = raw.workingDays
+    rawWorkingDays = raw.workingDays
       .map(normalizeWorkingDayToken)
       .filter((d): d is string => d !== null);
   }
-  if (workingDays.length === 0) {
-    workingDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  if (rawWorkingDays.length === 0) {
+    rawWorkingDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  }
+
+  const explicitWeeklyOff = parseWeeklyOffInput(raw.weeklyOffConfig);
+  const normalized = normalizeWorkingDaysWithWeeklyOff(rawWorkingDays, explicitWeeklyOff);
+  if (normalized.error) {
+    throw new ValidationError(normalized.error);
   }
 
   return {
@@ -123,7 +182,8 @@ export function validateCreateShift(input: unknown): CreateShiftDto {
     description: typeof raw.description === 'string' ? raw.description.trim() : null,
     startTime,
     endTime,
-    workingDays,
+    workingDays: normalized.workingDays,
+    weeklyOffConfig: normalized.weeklyOffConfig,
     breakMinutes,
     lunchMinutes,
     graceMinutes,
@@ -188,6 +248,8 @@ export function validateUpdateShift(input: unknown): UpdateShiftDto {
     dto.graceMinutes = typeof raw.graceMinutes === 'number' ? Math.max(0, raw.graceMinutes) : 0;
   }
 
+  const explicitWeeklyOff = parseWeeklyOffInput(raw.weeklyOffConfig);
+
   if (raw.workingDays !== undefined && Array.isArray(raw.workingDays)) {
     const days = raw.workingDays
       .map(normalizeWorkingDayToken)
@@ -195,7 +257,14 @@ export function validateUpdateShift(input: unknown): UpdateShiftDto {
     if (days.length === 0) {
       throw new ValidationError('Shift must have at least one valid working day');
     }
-    dto.workingDays = days;
+    const normalized = normalizeWorkingDaysWithWeeklyOff(days, explicitWeeklyOff);
+    if (normalized.error) {
+      throw new ValidationError(normalized.error);
+    }
+    dto.workingDays = normalized.workingDays;
+    dto.weeklyOffConfig = normalized.weeklyOffConfig;
+  } else if (explicitWeeklyOff) {
+    dto.weeklyOffConfig = parseWeeklyOffConfigFromWorkingDays([], explicitWeeklyOff);
   }
 
   if (raw.color !== undefined) {

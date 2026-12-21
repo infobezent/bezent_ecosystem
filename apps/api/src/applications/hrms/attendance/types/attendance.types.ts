@@ -49,6 +49,9 @@ export interface CheckInInput {
   deviceMetadata?: Record<string, unknown>;
   /** Set by the server from the request, never from the client body. */
   clientIp?: string;
+  deviceToken?: string;
+  userAgent?: string;
+  onDeviceRegistered?: (token: string) => void;
   verifiedSource?: 'web' | 'mobile' | 'biometric' | 'manual' | 'api' | 'kiosk';
   strictChannelValidation?: boolean;
 }
@@ -773,6 +776,22 @@ export interface EarlyExitConfig {
   reconcileApprovedExceptions?: boolean;
 }
 
+export interface HourlySlabDeductionConfig {
+  enabled: boolean;
+  thresholdMinutes: number;
+  firstSlabMinutes: number;
+  firstSlabPenaltyHours: number;
+  stepMinutes: number;
+  stepPenaltyHours: number;
+  standardDayHours?: number;
+}
+
+export interface EarlyDepartureAllowanceConfig {
+  enabled: boolean;
+  maxMinutesPerOccurrence: number;
+  maxOccurrencesPerMonth: number;
+}
+
 export interface PenaltyRulesConfig {
   enabled: boolean;
   lateMarksThreshold: number;
@@ -781,6 +800,9 @@ export interface PenaltyRulesConfig {
   isRepeating?: boolean;
   maxPenaltyUnits?: number | null;
   warningOnly?: boolean;
+  monthlyGraceAllowanceCount?: number | null;
+  hourlySlabDeduction?: HourlySlabDeductionConfig | null;
+  earlyDepartureAllowance?: EarlyDepartureAllowanceConfig | null;
 }
 
 export interface OnDutyRulesConfig {
@@ -979,6 +1001,7 @@ export interface SecuritySettingsInput {
   geofenceConfigs?: GeofenceConfigItem[];
   ipAllowlist?: string[];
   enforceIpRestriction?: boolean;
+  enforceDeviceBinding?: boolean;
   maxDevicesPerEmployee?: number;
   allowSharedKiosk?: boolean;
   detectMockLocation?: boolean;
@@ -999,6 +1022,7 @@ export interface AttendanceSecuritySettingsWithRemote {
   geofenceConfigs?: GeofenceConfigItem[] | null;
   ipAllowlist?: string[] | null;
   enforceIpRestriction: boolean;
+  enforceDeviceBinding: boolean;
   maxDevicesPerEmployee: number;
   allowSharedKiosk: boolean;
   detectMockLocation: boolean;
@@ -1011,6 +1035,24 @@ export interface AttendanceSecuritySettingsWithRemote {
   allowPunchOutsideGeofence?: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface EmployeeRegisteredDeviceRecord {
+  id: string;
+  tenantId: string;
+  companyId: string;
+  employeeId: string;
+  employeeName: string;
+  employeeNumber: string;
+  departmentName?: string | null;
+  deviceLabel: string;
+  platform?: string | null;
+  status: 'active' | 'revoked';
+  registeredAt: Date;
+  lastUsedAt: Date;
+  revokedAt?: Date | null;
+  revokedBy?: string | null;
+  revokeReason?: string | null;
 }
 
 export interface PayrollSettingsInput {
@@ -1051,6 +1093,8 @@ export interface SettingsAuditFilter {
   offset?: number;
 }
 
+import type { WeeklyOffConfig } from '../../shifts/utils/weeklyOff.js';
+
 export interface CompanyShiftTemplate {
   id: string;
   name: string;
@@ -1058,6 +1102,7 @@ export interface CompanyShiftTemplate {
   startTime: string; // 'HH:mm'
   endTime: string; // 'HH:mm'
   workingDays: string[]; // ['Monday', 'Tuesday', ...]
+  weeklyOffConfig?: WeeklyOffConfig | null;
   breakMinutes: number;
   lunchMinutes: number;
   graceMinutes: number;

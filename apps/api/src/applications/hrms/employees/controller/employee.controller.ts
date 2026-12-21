@@ -53,6 +53,32 @@ export class EmployeeController {
     }
   };
 
+  getNextCompanyEmail = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyContext = req.companyContext;
+      if (!companyContext) {
+        throw new AppError('Context not resolved', 400, 'CONTEXT_MISSING');
+      }
+
+      const firstName = typeof req.query.firstName === 'string' ? req.query.firstName : undefined;
+      const lastName = typeof req.query.lastName === 'string' ? req.query.lastName : undefined;
+      const employeeNumber =
+        typeof req.query.employeeNumber === 'string' ? req.query.employeeNumber : undefined;
+
+      const result = await this.service.previewNextCompanyEmail(
+        companyContext.tenantId,
+        companyContext.companyId,
+        { firstName, lastName, employeeNumber },
+      );
+
+      res.json({
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   resolveReferral = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const companyContext = req.companyContext;

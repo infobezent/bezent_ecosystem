@@ -10,6 +10,7 @@ import {
   daysBetweenInclusive,
   periodCodeForDate,
 } from './attendancePeriodCalendar.js';
+import { attendanceMonthlySummaryService } from './attendanceMonthlySummary.service.js';
 import type {
   AttendancePolicy,
   AttendanceGeneralSettingsWithV1,
@@ -17,6 +18,7 @@ import type {
   AttendanceDevice,
   AttendanceImportBatch,
   AttendanceSecuritySettingsWithRemote,
+  EmployeeRegisteredDeviceRecord,
   AttendancePayrollSettings,
   AttendancePeriod,
   AttendancePayrollHandoverBatch,
@@ -41,6 +43,7 @@ import type {
   UpdateShiftInput,
 } from '../types/attendance.types.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
+import { normalizeWorkingDaysWithWeeklyOff } from '../../shifts/utils/weeklyOff.js';
 
 export class AttendanceSettingsService {
   constructor(
@@ -787,6 +790,71 @@ export class AttendanceSettingsService {
     return this.repo.listDevices(tenantId, companyId);
   }
 
+  async listRegisteredDevices(
+    tenantId: string,
+    companyId: string,
+    filter?: { employeeId?: string; status?: 'active' | 'revoked' | 'all' },
+  ): Promise<EmployeeRegisteredDeviceRecord[]> {
+    return this.repo.listEmployeeRegisteredDevices(tenantId, companyId, filter);
+  }
+
+  async revokeRegisteredDevice(
+    tenantId: string,
+    companyId: string,
+    deviceId: string,
+    userId?: string,
+    clientIp?: string,
+    reason?: string,
+  ): Promise<{ revoked: true }> {
+    const revoked = await this.repo.revokeEmployeeDevice(
+      tenantId,
+      companyId,
+      deviceId,
+      userId ?? null,
+      reason,
+    );
+    if (!revoked) {
+      throw new NotFoundError('Active registered device not found');
+    }
+    await this.repo.recordAuditLog(tenantId, companyId, {
+      category: 'location_security',
+      action: 'device_revoked',
+      entityId: deviceId,
+      entityType: 'employee_registered_devices',
+      newValues: { status: 'revoked', reason: reason ?? null },
+      changedByUserId: userId,
+      clientIp,
+    });
+    return { revoked: true };
+  }
+
+  async resetEmployeeDevices(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    userId?: string,
+    clientIp?: string,
+    reason?: string,
+  ): Promise<{ revokedCount: number }> {
+    const revokedCount = await this.repo.resetEmployeeDevices(
+      tenantId,
+      companyId,
+      employeeId,
+      userId ?? null,
+      reason,
+    );
+    await this.repo.recordAuditLog(tenantId, companyId, {
+      category: 'location_security',
+      action: 'employee_devices_reset',
+      entityId: employeeId,
+      entityType: 'employee_registered_devices',
+      newValues: { revokedCount, reason: reason ?? null },
+      changedByUserId: userId,
+      clientIp,
+    });
+    return { revokedCount };
+  }
+
   async registerDevice(
     tenantId: string,
     companyId: string,
@@ -1383,7 +1451,19 @@ export class AttendanceSettingsService {
       throw new BadRequestError('Shift name, code, start time, and end time are required');
     }
 
-    const created = await this.repo.createCompanyShift(tenantId, companyId, input);
+    const normalized = normalizeWorkingDaysWithWeeklyOff(
+      input.workingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      input.weeklyOffConfig,
+    );
+    if (normalized.error) {
+      throw new BadRequestError(normalized.error);
+    }
+
+    const created = await this.repo.createCompanyShift(tenantId, companyId, {
+      ...input,
+      workingDays: normalized.workingDays,
+      weeklyOffConfig: normalized.weeklyOffConfig,
+    });
 
     await this.repo.recordAuditLog(tenantId, companyId, {
       category: 'general',
@@ -1412,7 +1492,23 @@ export class AttendanceSettingsService {
       throw new NotFoundError(`Shift template '${shiftId}' was not found`);
     }
 
-    const updated = await this.repo.updateCompanyShift(tenantId, companyId, shiftId, input);
+    let nextInput: UpdateShiftInput = input;
+    if (input.workingDays !== undefined || input.weeklyOffConfig !== undefined) {
+      const normalized = normalizeWorkingDaysWithWeeklyOff(
+        input.workingDays ?? prevShift.workingDays,
+        input.weeklyOffConfig ?? (input.workingDays ? undefined : prevShift.weeklyOffConfig),
+      );
+      if (normalized.error) {
+        throw new BadRequestError(normalized.error);
+      }
+      nextInput = {
+        ...input,
+        workingDays: normalized.workingDays,
+        weeklyOffConfig: normalized.weeklyOffConfig,
+      };
+    }
+
+    const updated = await this.repo.updateCompanyShift(tenantId, companyId, shiftId, nextInput);
     if (!updated) {
       throw new NotFoundError(`Shift template '${shiftId}' was not found`);
     }

@@ -69,6 +69,14 @@ export function isScheduledWorkingDay(
       if (token === 'saturday:1st_last_off') return nthOccurrence !== 1 && !isLastOccurrence;
       if (token === 'saturday:2nd_last_off') return nthOccurrence !== 2 && !isLastOccurrence;
       if (token === 'saturday:last_off') return !isLastOccurrence;
+      if (token.startsWith('saturday:custom_off_')) {
+        const offWeeks = token
+          .slice('saturday:custom_off_'.length)
+          .split('_')
+          .map(Number)
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+        return !offWeeks.includes(nthOccurrence);
+      }
     }
     const offPrefix = `${dayName}:off:`;
     if (token.startsWith(offPrefix)) {
@@ -252,14 +260,24 @@ export class AttendanceCalculationService {
           arrivalMinutes = checkInMinutes + 1440;
         }
 
+        const rawLateMinutes = Math.max(0, arrivalMinutes - startMinutes);
+        const hasMonthlyGraceCap =
+          typeof (policy.penaltyRules as { monthlyGraceAllowanceCount?: number | null } | null)
+            ?.monthlyGraceAllowanceCount === 'number' &&
+          ((policy.penaltyRules as { monthlyGraceAllowanceCount?: number | null })
+            .monthlyGraceAllowanceCount ?? 0) > 0;
+
         if (arrivalMinutes > startMinutes + gracePeriod) {
           isLate = true;
           // Count late minutes either from start or only excess after grace
           if (lateConfig?.countingMode === 'after_grace') {
             lateMinutes = arrivalMinutes - (startMinutes + gracePeriod);
           } else {
-            lateMinutes = arrivalMinutes - startMinutes;
+            lateMinutes = rawLateMinutes;
           }
+        } else if (hasMonthlyGraceCap && rawLateMinutes > 0) {
+          // Preserve raw late minutes within grace window so monthly allowance cap can track 1..gracePeriod arrivals
+          lateMinutes = rawLateMinutes;
         }
       }
     } else {
@@ -577,6 +595,149 @@ export class AttendanceCalculationService {
       isWarningOnly: false,
       unitType: penaltyRules.penaltyUnit,
       explanation,
+    };
+  }
+
+  /**
+   * Evaluates full monthly late/early policy deductions:
+   * 1. Monthly grace allowance cap (e.g. max 2 arrivals/month within gracePeriodMinutes)
+   * 2. Hourly late deduction slabs (e.g. 30-60m = 1 hr, each further 30m = +1 hr)
+   * 3. Monthly late-count threshold penalty (e.g. >4 lates = half day)
+   * 4. Monthly early departure permission allowance (e.g. 1 hr once/month)
+   */
+  calculateMonthlyPolicyPenalties(
+    days: Array<{ lateMinutes: number; earlyMinutes: number }>,
+    options: {
+      gracePeriodMinutes?: number | null;
+      penaltyRules?: {
+        enabled: boolean;
+        lateMarksThreshold: number;
+        penaltyUnit: string;
+        isRepeating?: boolean;
+        maxPenaltyUnits?: number | null;
+        warningOnly?: boolean;
+        monthlyGraceAllowanceCount?: number | null;
+        hourlySlabDeduction?: {
+          enabled: boolean;
+          thresholdMinutes: number;
+          firstSlabMinutes: number;
+          firstSlabPenaltyHours: number;
+          stepMinutes: number;
+          stepPenaltyHours: number;
+          standardDayHours?: number;
+        } | null;
+        earlyDepartureAllowance?: {
+          enabled: boolean;
+          maxMinutesPerOccurrence: number;
+          maxOccurrencesPerMonth: number;
+        } | null;
+      } | null;
+    },
+  ): {
+    effectiveLateMarksCount: number;
+    graceUsedCount: number;
+    lateMarkPenaltyUnits: number;
+    hourlySlabPenaltyHours: number;
+    hourlySlabPenaltyUnits: number;
+    totalPenaltyUnits: number;
+    earlyAllowanceUsedCount: number;
+    unexcusedEarlyExits: number;
+    explanation: string;
+  } {
+    const rules = options.penaltyRules;
+    const graceMins = options.gracePeriodMinutes ?? 15;
+    const monthlyGraceCap =
+      rules?.monthlyGraceAllowanceCount != null && rules.monthlyGraceAllowanceCount >= 0
+        ? rules.monthlyGraceAllowanceCount
+        : null;
+
+    let graceUsedCount = 0;
+    let effectiveLateMarksCount = 0;
+    let hourlySlabPenaltyHours = 0;
+
+    const slab = rules?.hourlySlabDeduction;
+    const slabEnabled = Boolean(rules?.enabled && slab?.enabled);
+
+    for (const day of days) {
+      const late = Math.max(0, day.lateMinutes || 0);
+      if (late > 0) {
+        if (late <= graceMins) {
+          if (monthlyGraceCap !== null) {
+            if (graceUsedCount < monthlyGraceCap) {
+              graceUsedCount++;
+            } else {
+              effectiveLateMarksCount++;
+            }
+          }
+        } else {
+          effectiveLateMarksCount++;
+        }
+
+        if (slabEnabled && slab && late > slab.thresholdMinutes) {
+          if (late <= slab.firstSlabMinutes) {
+            hourlySlabPenaltyHours += slab.firstSlabPenaltyHours;
+          } else {
+            const excess = late - slab.firstSlabMinutes;
+            const extraSteps = Math.ceil(excess / Math.max(1, slab.stepMinutes));
+            hourlySlabPenaltyHours +=
+              slab.firstSlabPenaltyHours + extraSteps * slab.stepPenaltyHours;
+          }
+        }
+      }
+    }
+
+    const lateMarkResult = this.calculatePenaltyUnits(effectiveLateMarksCount, rules);
+    const standardDayHours =
+      slab?.standardDayHours && slab.standardDayHours > 0 ? slab.standardDayHours : 8;
+    const hourlySlabPenaltyUnits = Number((hourlySlabPenaltyHours / standardDayHours).toFixed(4));
+    const totalPenaltyUnits = Number(
+      (lateMarkResult.penaltyUnits + hourlySlabPenaltyUnits).toFixed(4),
+    );
+
+    const earlyRule = rules?.earlyDepartureAllowance;
+    let earlyAllowanceUsedCount = 0;
+    let unexcusedEarlyExits = 0;
+    for (const day of days) {
+      const early = Math.max(0, day.earlyMinutes || 0);
+      if (early <= 0) continue;
+      if (
+        earlyRule?.enabled &&
+        early <= earlyRule.maxMinutesPerOccurrence &&
+        earlyAllowanceUsedCount < earlyRule.maxOccurrencesPerMonth
+      ) {
+        earlyAllowanceUsedCount++;
+      } else {
+        unexcusedEarlyExits++;
+      }
+    }
+
+    const parts: string[] = [];
+    if (monthlyGraceCap !== null) {
+      parts.push(`Grace used ${graceUsedCount}/${monthlyGraceCap}`);
+    }
+    parts.push(`Effective lates: ${effectiveLateMarksCount}`);
+    if (lateMarkResult.penaltyUnits > 0) {
+      parts.push(`Count penalty: ${lateMarkResult.penaltyUnits}d`);
+    }
+    if (hourlySlabPenaltyHours > 0) {
+      parts.push(`Hourly slab deduction: ${hourlySlabPenaltyHours}h (${hourlySlabPenaltyUnits}d)`);
+    }
+    if (earlyRule?.enabled) {
+      parts.push(
+        `Early permission used ${earlyAllowanceUsedCount}/${earlyRule.maxOccurrencesPerMonth}`,
+      );
+    }
+
+    return {
+      effectiveLateMarksCount,
+      graceUsedCount,
+      lateMarkPenaltyUnits: lateMarkResult.penaltyUnits,
+      hourlySlabPenaltyHours,
+      hourlySlabPenaltyUnits,
+      totalPenaltyUnits,
+      earlyAllowanceUsedCount,
+      unexcusedEarlyExits,
+      explanation: parts.join(' | ') || 'No penalties applied',
     };
   }
 

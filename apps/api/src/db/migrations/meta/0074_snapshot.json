@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "ce6b372b-a4b4-48ce-b0f7-8d96bd026659",
+  "id": "ed6480f3-d1e4-455e-b49c-b445ec615d94",
   "prevId": "bf79f91c-6872-4380-8c71-ff7831cdd59f",
   "tables": {
     "attendance_adjustments": {
@@ -12258,6 +12258,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "shift_id": {
+          "name": "shift_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "working_days": {
           "name": "working_days",
           "type": "json",
@@ -13748,6 +13755,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "weekly_off_config": {
+          "name": "weekly_off_config",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "break_minutes": {
           "name": "break_minutes",
           "type": "int",
@@ -14887,96 +14901,6 @@
       "compositePrimaryKeys": {
         "leave_accrual_rules_id": {
           "name": "leave_accrual_rules_id",
-          "columns": ["id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
-    "leave_approval_delegations": {
-      "name": "leave_approval_delegations",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "delegator_employee_id": {
-          "name": "delegator_employee_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "delegate_employee_id": {
-          "name": "delegate_employee_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(now())"
-        }
-      },
-      "indexes": {
-        "idx_leave_deleg_delegator": {
-          "name": "idx_leave_deleg_delegator",
-          "columns": ["company_id", "delegator_employee_id"],
-          "isUnique": false
-        },
-        "idx_leave_deleg_delegate": {
-          "name": "idx_leave_deleg_delegate",
-          "columns": ["company_id", "delegate_employee_id"],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "leave_approval_delegations_id": {
-          "name": "leave_approval_delegations_id",
           "columns": ["id"]
         }
       },

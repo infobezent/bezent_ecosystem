@@ -14,6 +14,7 @@ import {
   type AnyMySqlColumn,
 } from 'drizzle-orm/mysql-core';
 import { sql } from 'drizzle-orm';
+import type { WeeklyOffConfig } from '../applications/hrms/shifts/utils/weeklyOff.js';
 
 /**
  * Platform: Tenants
@@ -914,6 +915,7 @@ export const employeeWorkSchedules = mysqlTable(
       .references(() => companies.id),
     workingCalendar: varchar('working_calendar', { length: 100 }),
     workSchedule: varchar('work_schedule', { length: 100 }),
+    shiftId: varchar('shift_id', { length: 64 }),
     workingDays: json('working_days').$type<string[]>().notNull(),
     startTime: varchar('start_time', { length: 5 }).notNull(),
     endTime: varchar('end_time', { length: 5 }).notNull(),
@@ -2913,6 +2915,7 @@ export const attendanceSecuritySettings = mysqlTable(
     >(),
     ipAllowlist: json('ip_allowlist').$type<string[]>(),
     enforceIpRestriction: boolean('enforce_ip_restriction').default(false).notNull(),
+    enforceDeviceBinding: boolean('enforce_device_binding').default(false).notNull(),
     maxDevicesPerEmployee: int('max_devices_per_employee').default(2).notNull(),
     allowSharedKiosk: boolean('allow_shared_kiosk').default(true).notNull(),
     detectMockLocation: boolean('detect_mock_location').default(true).notNull(),
@@ -2930,6 +2933,47 @@ export const attendanceSecuritySettings = mysqlTable(
 
 export type AttendanceSecuritySettings = typeof attendanceSecuritySettings.$inferSelect;
 export type NewAttendanceSecuritySettings = typeof attendanceSecuritySettings.$inferInsert;
+
+/**
+ * HRMS Domain: Attendance — Employee Registered Devices (1:1 Device Binding)
+ */
+export const employeeRegisteredDevices = mysqlTable(
+  'employee_registered_devices',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id),
+    employeeId: varchar('employee_id', { length: 64 })
+      .notNull()
+      .references(() => employees.id),
+    deviceTokenHash: varchar('device_token_hash', { length: 128 }).notNull(),
+    deviceLabel: varchar('device_label', { length: 255 }).notNull(),
+    userAgent: varchar('user_agent', { length: 512 }),
+    platform: varchar('platform', { length: 64 }),
+    status: varchar('status', { length: 32 }).default('active').notNull(),
+    registeredAt: timestamp('registered_at').defaultNow().notNull(),
+    lastUsedAt: timestamp('last_used_at').defaultNow().notNull(),
+    revokedAt: timestamp('revoked_at'),
+    revokedBy: varchar('revoked_by', { length: 64 }),
+    revokeReason: varchar('revoke_reason', { length: 500 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    index('idx_emp_reg_devices_emp').on(
+      table.tenantId,
+      table.companyId,
+      table.employeeId,
+      table.status,
+    ),
+    index('idx_emp_reg_devices_token').on(table.companyId, table.deviceTokenHash, table.status),
+  ],
+);
+
+export type EmployeeRegisteredDevice = typeof employeeRegisteredDevices.$inferSelect;
+export type NewEmployeeRegisteredDevice = typeof employeeRegisteredDevices.$inferInsert;
 
 /**
  * HRMS Domain: Attendance — Payroll Integration & Period Locking Settings
@@ -6137,6 +6181,7 @@ export const hrmsShifts = mysqlTable(
     startTime: varchar('start_time', { length: 5 }).notNull(), // 'HH:mm'
     endTime: varchar('end_time', { length: 5 }).notNull(), // 'HH:mm'
     workingDays: json('working_days').$type<string[]>().notNull(),
+    weeklyOffConfig: json('weekly_off_config').$type<WeeklyOffConfig | null>(),
     breakMinutes: int('break_minutes').default(60).notNull(),
     lunchMinutes: int('lunch_minutes').default(30).notNull(),
     graceMinutes: int('grace_minutes').default(15).notNull(),

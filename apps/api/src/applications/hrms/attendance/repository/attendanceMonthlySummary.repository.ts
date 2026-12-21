@@ -1056,6 +1056,7 @@ export class AttendanceMonthlySummaryRepository {
       employeeId,
       workingCalendar: matchedShift.name,
       workSchedule: matchedShift.name,
+      shiftId: matchedShift.id,
       workingDays: matchedShift.workingDays,
       startTime: matchedShift.startTime,
       endTime: matchedShift.endTime,

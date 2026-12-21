@@ -115,6 +115,72 @@ export class EmployeeService {
     return { employeeNumber: preview.nextId };
   }
 
+  /**
+   * Generates a unique company email address for an employee being registered,
+   * using the company's configured email/website domain (or code/name slug)
+   * and deduplicating against existing company employees.
+   */
+  async previewNextCompanyEmail(
+    tenantId: string,
+    companyId: string,
+    params: { firstName?: string; lastName?: string; employeeNumber?: string },
+  ): Promise<{ email: string }> {
+    const profile = await this.orgRepo.getProfile(tenantId, companyId);
+    let domain = '';
+
+    if (profile?.primaryEmail && profile.primaryEmail.includes('@')) {
+      const candidateDomain = profile.primaryEmail.split('@')[1]?.trim().toLowerCase() ?? '';
+      if (candidateDomain && candidateDomain.includes('.')) {
+        domain = candidateDomain;
+      }
+    }
+
+    if (!domain && profile?.website) {
+      try {
+        const rawUrl = profile.website.trim();
+        const url = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
+        const host = url.hostname.replace(/^www\./i, '').toLowerCase();
+        if (host && host.includes('.')) {
+          domain = host;
+        }
+      } catch {
+        // Fall through to company code/name slug
+      }
+    }
+
+    if (!domain) {
+      const slug = (profile?.code || profile?.name || 'company')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      domain = `${slug || 'company'}.com`;
+    }
+
+    const first = (params.firstName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const last = (params.lastName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const empNum = (params.employeeNumber || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    let localPart = 'employee';
+    if (first && last) {
+      localPart = `${first}.${last}`;
+    } else if (first) {
+      localPart = first;
+    } else if (last) {
+      localPart = last;
+    } else if (empNum) {
+      localPart = empNum;
+    }
+
+    let suffix = 0;
+    let candidate = `${localPart}@${domain}`;
+    while (await this.repo.getByEmail(tenantId, companyId, candidate)) {
+      suffix += 1;
+      candidate = `${localPart}${suffix}@${domain}`;
+    }
+
+    return { email: candidate };
+  }
+
   async getNextEmployeeNumber(
     tenantId: string,
     companyId: string,
