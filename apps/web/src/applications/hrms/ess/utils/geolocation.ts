@@ -23,6 +23,7 @@ export async function readCurrentPosition(options?: PositionOptions): Promise<Pu
     latitude: coords.latitude,
     longitude: coords.longitude,
     accuracy: coords.accuracy,
+    capturedAt: coords.capturedAt,
   };
 }
 
@@ -82,7 +83,21 @@ export function formatPunchErrorMessage(err: unknown): string {
     if (e.code === 'SELFIE_REQUIRED') {
       return e.message || 'Selfie photo verification is required to punch attendance.';
     }
+    if (e.code === 'POOR_GPS_ACCURACY' || e.code === 'INVALID_GPS_ACCURACY') {
+      return (
+        e.message ||
+        'Your GPS signal accuracy is too low to verify your office location. Please move near a window or open area and retry.'
+      );
+    }
+    if (e.code === 'GPS_TIMESTAMP_STALE' || e.code === 'GPS_TIMESTAMP_INVALID') {
+      return (
+        e.message || 'Your location reading expired. Please retry to capture a fresh GPS location.'
+      );
+    }
     if (e.message) {
+      if (/failed to fetch|networkerror|load failed|network request failed/i.test(e.message)) {
+        return 'Network connection error. Please check your internet connection and try again.';
+      }
       // Prevent stack trace or raw coordinate leakage in UI
       if (
         e.message.includes('at ') ||
