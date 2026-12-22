@@ -167,20 +167,39 @@ export function EssProfessionalTab({
   careerHistoryLoading = false,
   careerHistoryError = null,
 }: EssProfessionalTabProps) {
-  const { employee: emp, skills = [], workSchedule } = profile;
+  const { employee: emp, skills = [], workSchedule, assignedShift } = profile;
 
   // Filter verified documents for education and previous employment
   const educationDocs = documents.filter((d) => d.category === 'education');
   const experienceDocs = documents.filter((d) => d.category === 'previous_employment');
 
-  // Verify whether an effective schedule exists
   const hasEffectiveSchedule = Boolean(
-    workSchedule &&
-    (workSchedule.workSchedule ||
-      workSchedule.workingCalendar ||
-      workSchedule.startTime ||
-      workSchedule.endTime),
+    assignedShift ||
+    (workSchedule &&
+      (workSchedule.workSchedule ||
+        workSchedule.workingCalendar ||
+        workSchedule.startTime ||
+        workSchedule.endTime)),
   );
+
+  const resolvedShiftName = assignedShift?.name ?? workSchedule?.workSchedule ?? null;
+  const resolvedStartTime = assignedShift?.startTime ?? workSchedule?.startTime ?? null;
+  const resolvedEndTime = assignedShift?.endTime ?? workSchedule?.endTime ?? null;
+  const resolvedWorkingDays =
+    assignedShift?.workingDays && assignedShift.workingDays.length > 0
+      ? assignedShift.workingDays
+      : Array.isArray(workSchedule?.workingDays) && workSchedule.workingDays.length > 0
+        ? workSchedule.workingDays
+        : null;
+  const resolvedBreakMinutes = assignedShift?.breakMinutes ?? workSchedule?.breakMinutes ?? null;
+  const resolvedLunchMinutes = assignedShift?.lunchMinutes ?? workSchedule?.lunchMinutes ?? null;
+  const resolvedTimeZone = assignedShift?.timeZone ?? workSchedule?.timeZone ?? null;
+
+  const assignedShiftDisplay = resolvedShiftName
+    ? resolvedStartTime && resolvedEndTime
+      ? `${resolvedShiftName} (${resolvedStartTime} – ${resolvedEndTime})`
+      : resolvedShiftName
+    : null;
 
   const effectiveCareerHistory = careerHistory ?? profile.careerHistory ?? [];
   const effectiveMgrDesignation = reportingManagerDesignation ?? emp.reportingManagerDesignation;
@@ -291,6 +310,11 @@ export function EssProfessionalTab({
             empty={!emp.designationTitle}
           />
           <FieldItem
+            label="Employee Grade / Level"
+            value={emp.gradeName || '—'}
+            empty={!emp.gradeName}
+          />
+          <FieldItem
             label="Work Location"
             value={emp.locationName || 'Not set'}
             empty={!emp.locationName}
@@ -321,51 +345,65 @@ export function EssProfessionalTab({
         title="Work Arrangement & Schedule"
         description="Assigned operational schedule, calendar cycle, and designated working hours"
       >
-        {hasEffectiveSchedule && workSchedule ? (
-          <div className="ess-profile-field-grid">
-            <FieldItem
-              label="Work Schedule"
-              value={workSchedule.workSchedule || 'Standard General Shift'}
-            />
-            <FieldItem
-              label="Working Calendar"
-              value={workSchedule.workingCalendar || '5-Day Standard Calendar'}
-            />
-            <FieldItem
-              label="Working Days"
-              value={
-                Array.isArray(workSchedule.workingDays) && workSchedule.workingDays.length > 0
-                  ? workSchedule.workingDays.join(', ')
-                  : 'Monday – Friday'
-              }
-            />
-            <FieldItem
-              label="Working Hours"
-              value={
-                workSchedule.startTime && workSchedule.endTime
-                  ? `${workSchedule.startTime} – ${workSchedule.endTime}`
-                  : '09:00 – 18:00'
-              }
-            />
-            <FieldItem
-              label="Break Duration"
-              value={
-                workSchedule.breakMinutes !== null && workSchedule.breakMinutes !== undefined
-                  ? `${workSchedule.breakMinutes} mins`
-                  : '—'
-              }
-            />
-            <FieldItem
-              label="Lunch Duration"
-              value={
-                workSchedule.lunchMinutes !== null && workSchedule.lunchMinutes !== undefined
-                  ? `${workSchedule.lunchMinutes} mins`
-                  : '—'
-              }
-            />
-            <FieldItem label="Time Zone" value={workSchedule.timeZone || 'Asia/Kolkata (IST)'} />
-          </div>
-        ) : (
+        <div className="ess-profile-field-grid">
+          <FieldItem
+            label="Work Mode"
+            value={emp.workMode ? formatLabel(emp.workMode) : '—'}
+            empty={!emp.workMode}
+          />
+          <FieldItem
+            label="Assigned Shift"
+            value={assignedShiftDisplay || 'Not assigned'}
+            empty={!assignedShiftDisplay}
+          />
+          {hasEffectiveSchedule && (
+            <>
+              <FieldItem
+                label="Working Calendar"
+                value={workSchedule?.workingCalendar || '—'}
+                empty={!workSchedule?.workingCalendar}
+              />
+              <FieldItem
+                label="Working Days"
+                value={resolvedWorkingDays ? resolvedWorkingDays.join(', ') : '—'}
+                empty={!resolvedWorkingDays}
+              />
+              <FieldItem
+                label="Working Hours"
+                value={
+                  resolvedStartTime && resolvedEndTime
+                    ? `${resolvedStartTime} – ${resolvedEndTime}`
+                    : '—'
+                }
+                empty={!(resolvedStartTime && resolvedEndTime)}
+              />
+              <FieldItem
+                label="Break Duration"
+                value={
+                  resolvedBreakMinutes !== null && resolvedBreakMinutes !== undefined
+                    ? `${resolvedBreakMinutes} mins`
+                    : '—'
+                }
+                empty={resolvedBreakMinutes === null || resolvedBreakMinutes === undefined}
+              />
+              <FieldItem
+                label="Lunch Duration"
+                value={
+                  resolvedLunchMinutes !== null && resolvedLunchMinutes !== undefined
+                    ? `${resolvedLunchMinutes} mins`
+                    : '—'
+                }
+                empty={resolvedLunchMinutes === null || resolvedLunchMinutes === undefined}
+              />
+              <FieldItem
+                label="Time Zone"
+                value={resolvedTimeZone || '—'}
+                empty={!resolvedTimeZone}
+              />
+            </>
+          )}
+        </div>
+        {!hasEffectiveSchedule && (
           <CompactEmptyInline
             iconName="shifts"
             title="No work schedule assigned"
