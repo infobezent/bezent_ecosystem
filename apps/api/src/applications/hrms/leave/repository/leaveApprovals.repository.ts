@@ -55,10 +55,17 @@ export interface ApprovalQueueItem {
   totalDays: number;
   session: string | null;
   reason: string;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
   requestStatus: string;
   submittedAt: Date;
   /** Teammates also off during these dates. */
   teamOnLeave: TeamMemberOnLeave[];
+}
+
+/** Where a stored leave attachment is served from. */
+export function leaveAttachmentUrl(storageKey: string | null): string | null {
+  return storageKey ? `/api/v1/platform/media/${storageKey}` : null;
 }
 
 export class LeaveApprovalsRepository {
@@ -392,6 +399,8 @@ export class LeaveApprovalsRepository {
         totalDays: employeeLeaveRequests.totalDays,
         session: employeeLeaveRequests.session,
         reason: employeeLeaveRequests.reason,
+        attachmentName: employeeLeaveRequests.attachmentName,
+        attachmentStorageKey: employeeLeaveRequests.attachmentStorageKey,
         requestStatus: employeeLeaveRequests.status,
         submittedAt: employeeLeaveRequests.createdAt,
       })
@@ -409,8 +418,17 @@ export class LeaveApprovalsRepository {
     const to = rows.map((r) => r.endDate).reduce((a, b) => (a > b ? a : b));
     const candidates = await this.listLeaveBetween(tenantId, companyId, from, to);
     return rows.map(
-      ({ firstName, lastName, totalDays, reportingManagerId, departmentId, ...r }) => ({
+      ({
+        firstName,
+        lastName,
+        totalDays,
+        reportingManagerId,
+        departmentId,
+        attachmentStorageKey,
+        ...r
+      }) => ({
         ...r,
+        attachmentUrl: leaveAttachmentUrl(attachmentStorageKey),
         employeeName: `${firstName} ${lastName ?? ''}`.trim(),
         totalDays: Number(totalDays),
         teamOnLeave: findTeamClashes({ ...r, reportingManagerId, departmentId }, candidates),
