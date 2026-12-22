@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Avatar,
   Badge,
@@ -34,6 +34,8 @@ import {
   WorkSection,
 } from './ProfileSections';
 import { MilestonesSection } from './MilestonesSection';
+import { ChangeShiftModal } from '../../shifts/components/ChangeShiftModal';
+import { useToast } from '../../../../platform/toast';
 
 /**
  * 8 Canonical sections organized for the modern enterprise Employee Profile workspace:
@@ -78,6 +80,8 @@ export interface EmployeeProfileViewProps {
   /** Edit profile action callback (permission checked by caller) */
   onEditProfile?: () => void;
   canEdit?: boolean;
+  /** Shows "Change Shift" on Working Hours (permission checked by caller). */
+  canChangeShift?: boolean;
   onEditSection?: (section: EditableSectionType) => void;
   onReload?: () => void;
   /** Documents tab state */
@@ -97,6 +101,50 @@ export interface EmployeeProfileViewProps {
   history: ReactNode;
 }
 
+/**
+ * Working Hours, with the Change Shift dialog for users who may change shifts. Kept apart
+ * so that EmployeeProfileView itself stays free of hooks.
+ */
+function WorkingHoursSection({
+  profile,
+  canChangeShift,
+  onReload,
+}: {
+  profile: EmployeeProfile;
+  canChangeShift: boolean;
+  onReload?: () => void;
+}) {
+  const toast = useToast();
+  const [changingShift, setChangingShift] = useState(false);
+  const { employee } = profile;
+  // People who have left keep their last working hours.
+  const showChangeShift =
+    canChangeShift &&
+    employee.employmentStatus !== 'terminated' &&
+    employee.employmentStatus !== 'resigned';
+
+  return (
+    <>
+      <WorkSection
+        workSchedule={profile.workSchedule}
+        onChangeShift={showChangeShift ? () => setChangingShift(true) : undefined}
+      />
+      {showChangeShift && (
+        <ChangeShiftModal
+          isOpen={changingShift}
+          employeeId={employee.id}
+          employeeName={employee.fullName}
+          onClose={() => setChangingShift(false)}
+          onChanged={(message) => {
+            toast.success(message);
+            onReload?.();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 /** Canonical Employee Profile View Mode: the employee's current HR record. */
 export function EmployeeProfileView({
   profile,
@@ -107,6 +155,7 @@ export function EmployeeProfileView({
   onNavigateWorkflow = () => {},
   onEditProfile,
   canEdit = false,
+  canChangeShift = false,
   onEditSection,
   onReload,
   documents = [],
@@ -285,7 +334,11 @@ export function EmployeeProfileView({
 
           {/* 11. Working Hours & Schedule */}
           <div id="sec-work">
-            <WorkSection workSchedule={profile.workSchedule} />
+            <WorkingHoursSection
+              profile={profile}
+              canChangeShift={canChangeShift}
+              onReload={onReload}
+            />
           </div>
         </>
       )}

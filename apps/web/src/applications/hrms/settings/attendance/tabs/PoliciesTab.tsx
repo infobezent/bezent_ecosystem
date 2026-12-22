@@ -235,6 +235,16 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
     useState<PenaltyRulesConfig['period']>('calendar_month');
   const [penaltyIsRepeating, setPenaltyIsRepeating] = useState(true);
   const [maxPenaltyUnits, setMaxPenaltyUnits] = useState<string>('2.0');
+  const [monthlyGraceAllowanceCount, setMonthlyGraceAllowanceCount] = useState<string>('');
+  const [hourlySlabEnabled, setHourlySlabEnabled] = useState(false);
+  const [hourlyThresholdMins, setHourlyThresholdMins] = useState(30);
+  const [hourlyFirstSlabMins, setHourlyFirstSlabMins] = useState(60);
+  const [hourlyFirstPenaltyHrs, setHourlyFirstPenaltyHrs] = useState(1);
+  const [hourlyStepMins, setHourlyStepMins] = useState(30);
+  const [hourlyStepPenaltyHrs, setHourlyStepPenaltyHrs] = useState(1);
+  const [earlyAllowanceEnabled, setEarlyAllowanceEnabled] = useState(false);
+  const [earlyAllowanceMaxCount, setEarlyAllowanceMaxCount] = useState(1);
+  const [earlyAllowanceMaxMins, setEarlyAllowanceMaxMins] = useState(60);
 
   // 6. Policy Assignment & Overrides
   const [allowRegularization, setAllowRegularization] = useState(true);
@@ -453,6 +463,22 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
             ? String(pol.penaltyRules.maxPenaltyUnits)
             : '2.0',
         );
+        setMonthlyGraceAllowanceCount(
+          pol.penaltyRules.monthlyGraceAllowanceCount != null
+            ? String(pol.penaltyRules.monthlyGraceAllowanceCount)
+            : '',
+        );
+        const slab = pol.penaltyRules.hourlySlabDeduction;
+        setHourlySlabEnabled(Boolean(slab?.enabled));
+        setHourlyThresholdMins(slab?.thresholdMinutes ?? 30);
+        setHourlyFirstSlabMins(slab?.firstSlabMinutes ?? 60);
+        setHourlyFirstPenaltyHrs(slab?.firstSlabPenaltyHours ?? 1);
+        setHourlyStepMins(slab?.stepMinutes ?? 30);
+        setHourlyStepPenaltyHrs(slab?.stepPenaltyHours ?? 1);
+        const earlyPerm = pol.penaltyRules.earlyDepartureAllowance;
+        setEarlyAllowanceEnabled(Boolean(earlyPerm?.enabled));
+        setEarlyAllowanceMaxCount(earlyPerm?.maxOccurrencesPerMonth ?? 1);
+        setEarlyAllowanceMaxMins(earlyPerm?.maxMinutesPerOccurrence ?? 60);
       }
 
       if (want('onDuty') && pol.odRules) {
@@ -665,6 +691,27 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
       isRepeating: penaltyIsRepeating,
       maxPenaltyUnits: maxPenaltyUnits ? Number(maxPenaltyUnits) : null,
       warningOnly: penaltyUnit === 'warning_only',
+      monthlyGraceAllowanceCount: monthlyGraceAllowanceCount
+        ? Number(monthlyGraceAllowanceCount)
+        : null,
+      hourlySlabDeduction: hourlySlabEnabled
+        ? {
+            enabled: true,
+            thresholdMinutes: Number(hourlyThresholdMins) || 30,
+            firstSlabMinutes: Number(hourlyFirstSlabMins) || 60,
+            firstSlabPenaltyHours: Number(hourlyFirstPenaltyHrs) || 1,
+            stepMinutes: Number(hourlyStepMins) || 30,
+            stepPenaltyHours: Number(hourlyStepPenaltyHrs) || 1,
+            standardDayHours: Number(fullDayHours) || 8,
+          }
+        : null,
+      earlyDepartureAllowance: earlyAllowanceEnabled
+        ? {
+            enabled: true,
+            maxOccurrencesPerMonth: Number(earlyAllowanceMaxCount) || 1,
+            maxMinutesPerOccurrence: Number(earlyAllowanceMaxMins) || 60,
+          }
+        : null,
     };
 
     const odRules: OnDutyRulesConfig = {
@@ -763,6 +810,16 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
     penaltyUnit,
     penaltyPeriod,
     penaltyIsRepeating,
+    monthlyGraceAllowanceCount,
+    hourlySlabEnabled,
+    hourlyThresholdMins,
+    hourlyFirstSlabMins,
+    hourlyFirstPenaltyHrs,
+    hourlyStepMins,
+    hourlyStepPenaltyHrs,
+    earlyAllowanceEnabled,
+    earlyAllowanceMaxCount,
+    earlyAllowanceMaxMins,
     maxPenaltyUnits,
     odEnabled,
     odTypes,
@@ -2020,6 +2077,137 @@ export function PoliciesTab({ onNavigateTab }: PoliciesTabProps = {}) {
                       />
                     }
                   />
+                  <Divider spacing="sm" />
+
+                  <SettingsRow
+                    label="Monthly Grace Allowance (Times / Month)"
+                    tooltip="Max times per month an employee can use the daily grace period (leave blank for unlimited daily grace)."
+                    control={
+                      <Input
+                        type="number"
+                        min="0"
+                        max="31"
+                        placeholder="Unlimited"
+                        value={monthlyGraceAllowanceCount}
+                        onChange={(e) => {
+                          setMonthlyGraceAllowanceCount(e.target.value);
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  <Divider spacing="sm" />
+
+                  <SettingsRow
+                    label="Hourly Late Salary Deduction Slabs"
+                    tooltip="Deduct hourly salary for late arrivals beyond threshold (e.g. 30–60m = 1 hr, each extra 30m = +1 hr)."
+                    control={
+                      <Switch
+                        checked={hourlySlabEnabled}
+                        onChange={(e) => {
+                          setHourlySlabEnabled(e.target.checked);
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  {hourlySlabEnabled && (
+                    <Grid columns={3} gap="sm">
+                      <Input
+                        label="Start Deducting After (Mins)"
+                        type="number"
+                        min="1"
+                        value={String(hourlyThresholdMins)}
+                        onChange={(e) => {
+                          setHourlyThresholdMins(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label="First Slab Up To (Mins)"
+                        type="number"
+                        min="1"
+                        value={String(hourlyFirstSlabMins)}
+                        onChange={(e) => {
+                          setHourlyFirstSlabMins(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label="First Slab Deduction (Hrs)"
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        value={String(hourlyFirstPenaltyHrs)}
+                        onChange={(e) => {
+                          setHourlyFirstPenaltyHrs(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label="Each Further Step (Mins)"
+                        type="number"
+                        min="1"
+                        value={String(hourlyStepMins)}
+                        onChange={(e) => {
+                          setHourlyStepMins(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label="Extra Deduction / Step (Hrs)"
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        value={String(hourlyStepPenaltyHrs)}
+                        onChange={(e) => {
+                          setHourlyStepPenaltyHrs(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    </Grid>
+                  )}
+                  <Divider spacing="sm" />
+
+                  <SettingsRow
+                    label="Monthly Early Departure Permission"
+                    tooltip="Allow employees to leave early up to N minutes, M times per month without penalty."
+                    control={
+                      <Switch
+                        checked={earlyAllowanceEnabled}
+                        onChange={(e) => {
+                          setEarlyAllowanceEnabled(e.target.checked);
+                          handleFieldChange();
+                        }}
+                      />
+                    }
+                  />
+                  {earlyAllowanceEnabled && (
+                    <Grid columns={2} gap="sm">
+                      <Input
+                        label="Allowed Times / Month"
+                        type="number"
+                        min="1"
+                        max="10"
+                        value={String(earlyAllowanceMaxCount)}
+                        onChange={(e) => {
+                          setEarlyAllowanceMaxCount(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                      <Input
+                        label="Max Early Minutes / Time"
+                        type="number"
+                        min="1"
+                        max="240"
+                        value={String(earlyAllowanceMaxMins)}
+                        onChange={(e) => {
+                          setEarlyAllowanceMaxMins(Number(e.target.value));
+                          handleFieldChange();
+                        }}
+                      />
+                    </Grid>
+                  )}
                 </>
               )}
             </Stack>

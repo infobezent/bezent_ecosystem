@@ -52,6 +52,7 @@ describe('Shared Geolocation Utility', () => {
       latitude: 37.7749,
       longitude: -122.4194,
       accuracy: 15,
+      capturedAt: expect.any(Number),
     });
   });
 });
