@@ -363,4 +363,33 @@ describe('EssLeavePage Component — Render & Integration Tests', () => {
     expect(html).toContain('No leave requests found');
     expect(html).toContain('When you apply for leave, your requests will appear here.');
   });
+
+  it('links the supporting document on a team request awaiting approval', () => {
+    const approval: EssLeaveApprovalItem = {
+      approvalId: 'ap-1',
+      requestId: 'r-1',
+      level: 1,
+      purpose: 'approval',
+      slaDueAt: null,
+      employeeName: 'Meera Nair',
+      employeeNumber: 'EMP-7',
+      leaveTypeName: 'Sick Leave',
+      leaveTypeCode: 'SL',
+      startDate: '2026-11-10',
+      endDate: '2026-11-10',
+      totalDays: 1,
+      session: null,
+      reason: 'Fever',
+      attachmentName: 'certificate.pdf',
+      attachmentUrl: '/api/v1/platform/media/tenants/t/ess/leave/a.pdf',
+    };
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <EssLeavePage initialWorkspace={mockWorkspace} initialApprovals={[approval]} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('href="/api/v1/platform/media/tenants/t/ess/leave/a.pdf"');
+    expect(html).toContain('certificate.pdf');
+  });
 });
