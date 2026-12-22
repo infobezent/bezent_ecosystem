@@ -244,6 +244,22 @@ describe('Leave Operations pages (P1)', () => {
     expect(html).toContain('Cancel Leave');
   });
 
+  it('Request drawer links the supporting document for the approver', () => {
+    const html = wrap(
+      <LeaveRequestDrawer
+        requestId="r1"
+        onClose={() => undefined}
+        initialDetail={{
+          ...detail,
+          attachmentName: 'certificate.pdf',
+          attachmentUrl: '/api/v1/platform/media/tenants/t/ess/leave/a.pdf',
+        }}
+      />,
+    );
+    expect(html).toContain('href="/api/v1/platform/media/tenants/t/ess/leave/a.pdf"');
+    expect(html).toContain('certificate.pdf');
+  });
+
   it('formats ranges and SLA labels', () => {
     expect(formatRange('2026-11-04', '2026-11-04')).toBe('04 Nov 2026');
     expect(slaLabel(null, null).text).toBe('No SLA');

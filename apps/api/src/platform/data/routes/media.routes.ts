@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { getStorageProvider } from '../files/fileStorage.js';
+import { findMediaAccessRule, isCanonicalMediaKey } from '../files/mediaAccessRules.js';
 import { requirePlatformAuth } from '../../auth/middleware/auth.middleware.js';
 import { tenantAdminRepository } from '../../../administration/tenant-admin/repository/tenantAdmin.repository.js';
 import { ForbiddenError, BadRequestError } from '../../../app/errors/AppError.js';
@@ -21,7 +22,7 @@ function extractOwnerTenantId(rawPath: string): string | null {
 mediaRouter.get('/*', requirePlatformAuth, async (req: Request, res: Response) => {
   try {
     const rawPath = req.params[0] || '';
-    if (!rawPath || rawPath.includes('..')) {
+    if (!rawPath || rawPath.includes('..') || !isCanonicalMediaKey(rawPath)) {
       res.status(400).json({ error: 'Invalid media path' });
       return;
     }
@@ -43,6 +44,11 @@ mediaRouter.get('/*', requirePlatformAuth, async (req: Request, res: Response) =
       throw new ForbiddenError("No access to this tenant's media assets");
     }
 
+    const rule = findMediaAccessRule(rawPath);
+    if (rule && !(await rule.canRead(user, ownerTenantId, rawPath))) {
+      throw new ForbiddenError('No access to this file');
+    }
+
     const provider = getStorageProvider();
     const result = await provider.get(rawPath);
     if (!result) {
@@ -59,7 +65,8 @@ mediaRouter.get('/*', requirePlatformAuth, async (req: Request, res: Response) =
     else if (rawPath.endsWith('.pdf')) contentType = 'application/pdf';
 
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'public, max-age=86400'); // 1 day cache
+    // Private files are re-checked on every open; others are cached for a day.
+    res.setHeader('Cache-Control', rule ? 'private, no-store' : 'public, max-age=86400');
     res.send(Buffer.from(result.data));
   } catch (err: unknown) {
     const status = (err as { statusCode?: number })?.statusCode || 500;

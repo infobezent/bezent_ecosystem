@@ -87,6 +87,8 @@ export interface EssLeaveDelegation {
 }
 
 export interface EssLeaveApprovalItem {
+  attachmentName?: string | null;
+  attachmentUrl?: string | null;
   teamOnLeave?: import('../../leave/types/leaveOperations.types').TeamMemberOnLeave[];
   approvalId: string;
   requestId: string;

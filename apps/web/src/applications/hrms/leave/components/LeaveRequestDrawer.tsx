@@ -28,6 +28,7 @@ import {
   initialsOf,
   sessionLabel,
 } from './leaveDisplay';
+import { AttachmentLink } from './AttachmentLink';
 
 export interface LeaveRequestDrawerProps {
   requestId: string | null;
@@ -281,6 +282,7 @@ export function LeaveRequestDrawer({
           <Stack gap="xs">
             <CardDescription>Reason</CardDescription>
             <span>{detail.reason}</span>
+            <AttachmentLink url={detail.attachmentUrl} name={detail.attachmentName} />
           </Stack>
 
           {detail.rejectionReason && (
