@@ -36,6 +36,8 @@ export interface EssEmployeeSummary {
   noticePeriodDays?: number | null;
   gender?: string | null;
   avatarPreference?: 'male' | 'female' | 'neutral' | string | null;
+  gradeName?: string | null;
+  workMode?: string | null;
 }
 
 export interface EssCareerEvent {
@@ -165,6 +167,19 @@ export interface EssWorkSchedule {
   timeZone?: string | null;
 }
 
+export interface EssAssignedShift {
+  id: string | null;
+  name: string;
+  code: string | null;
+  startTime: string;
+  endTime: string;
+  workingDays: string[];
+  breakMinutes: number;
+  lunchMinutes: number;
+  timeZone: string | null;
+  resolutionSource: string;
+}
+
 export interface EssFullProfile {
   employee: EssEmployeeSummary;
   personal: EssPersonalDetails | null;
@@ -180,6 +195,7 @@ export interface EssFullProfile {
   } | null;
   skills: EssSkill[];
   workSchedule: EssWorkSchedule | null;
+  assignedShift?: EssAssignedShift | null;
   careerHistory?: EssCareerEvent[];
 }
 

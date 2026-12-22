@@ -23,7 +23,7 @@ const SIZE_MAP = {
 
 /**
  * Official BEZENT Ecosystem Brand Logo.
- * Displays the authentic 3D circular purple badge with the white 'b + z' monogram,
+ * Displays the authentic circular black badge with the white 'b + z' monogram,
  * representing "BEZENT" (Business Ecosystem Zentram).
  */
 export function BezentLogo({
