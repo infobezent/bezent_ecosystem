@@ -1194,7 +1194,8 @@ export class EmployeeImportService {
     if (clean.includes('personalemail')) return 'personalEmail';
     if (clean.includes('phone') || clean.includes('contactnumber') || clean.includes('mobile'))
       return 'phone';
-    if (clean.includes('department')) return 'department';
+    if (clean.includes('department') || clean === 'dept' || clean === 'deptname')
+      return 'department';
     if (clean.includes('designation') || clean.includes('jobtitle')) return 'designation';
     if (
       clean.includes('worklocation') ||
