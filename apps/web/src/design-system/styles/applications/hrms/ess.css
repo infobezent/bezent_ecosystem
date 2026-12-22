@@ -2472,6 +2472,52 @@ button.ess-hero-btn--break-start:hover:not(:disabled) .bezent-material-icon {
   color: var(--text-tertiary, #64748b);
 }
 
+.ess-profile-header-completion {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle, #eef2f6);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+[data-theme='dark'] .ess-profile-header-completion {
+  border-top-color: var(--border-default, #2a313d);
+}
+
+.ess-profile-header-completion-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.ess-profile-header-completion-label {
+  font-weight: 600;
+  color: var(--text-secondary, #475569);
+}
+
+.ess-profile-header-completion-pct {
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+}
+
+[data-theme='dark'] .ess-profile-header-completion-label {
+  color: var(--text-secondary, #94a3b8);
+}
+
+[data-theme='dark'] .ess-profile-header-completion-pct {
+  color: var(--text-primary, #f1f5f9);
+}
+
+.ess-profile-header-completion-bar {
+  flex: 1;
+  min-width: 140px;
+  max-width: 260px;
+}
+
 /* Compact Profile Completeness Strip */
 .ess-profile-completeness-strip {
   background: var(--bg-surface-secondary, #f0f7ff);
@@ -10043,6 +10089,39 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
 
   .ess-profile-mobile-hero-stats strong {
     color: var(--text-primary, #0f172a);
+  }
+
+  .ess-profile-mobile-hero-completion {
+    margin: 10px 16px 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle, #f1f5f9);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ess-profile-mobile-hero-completion-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-secondary, #64748b);
+  }
+
+  .ess-profile-mobile-hero-completion-row strong {
+    color: var(--text-primary, #0f172a);
+  }
+
+  [data-theme='dark'] .ess-profile-mobile-hero-completion {
+    border-top-color: var(--border-default, #2a313d);
+  }
+
+  [data-theme='dark'] .ess-profile-mobile-hero-completion-row {
+    color: var(--text-secondary, #94a3b8);
+  }
+
+  [data-theme='dark'] .ess-profile-mobile-hero-completion-row strong {
+    color: var(--text-primary, #f1f5f9);
   }
 
   .ess-profile-mobile-completeness {
