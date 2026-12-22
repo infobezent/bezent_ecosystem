@@ -163,7 +163,7 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(html).toContain('bezent-page-header');
     expect(html).toContain('Employee Registration');
 
-    // 10 JourneyNav Steps remain completely frozen and intact
+    // 9 JourneyNav Steps (Working Hours removed)
     expect(html).toContain('General');
     expect(html).toContain('Personal Information');
     expect(html).toContain('Onboarding');
@@ -171,7 +171,7 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(html).toContain('Emergency Contact');
     expect(html).toContain('Accounts');
     expect(html).toContain('Online Access');
-    expect(html).toContain('Working Hours');
+    expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');
 

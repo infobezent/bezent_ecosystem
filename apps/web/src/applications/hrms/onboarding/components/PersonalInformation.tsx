@@ -21,7 +21,7 @@ import { RegistrationField, useRegistrationConfig } from '../registration/regist
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
 import type { ResolvedFormField } from '../../settings/api/formsApi';
 import { getGroupsForSection } from '../../settings/administration/forms/types';
-import type { Chapter02PersonalState } from '../types/registration.types';
+import type { Chapter02PersonalState, EducationEntry } from '../types/registration.types';
 
 // Comprehensive Head/GPO PIN Code & State map for major Indian cities
 // Comprehensive Head/GPO PIN Code & State map for major Indian cities
@@ -368,6 +368,136 @@ export function PersonalInformation({
     return [];
   });
 
+  // 16b. Education Details (Repeatable)
+  const [educationDetails, setEducationDetails] = useState<EducationEntry[]>(() =>
+    Array.isArray(data?.educationDetails) ? data.educationDetails : [],
+  );
+  const [editingEducationId, setEditingEducationId] = useState<string | null>(null);
+  const [eduForm, setEduForm] = useState<Omit<EducationEntry, 'id'>>({
+    qualificationLevel: '',
+    degreeCourse: '',
+    specialisation: '',
+    institution: '',
+    yearOfPassing: '',
+    score: '',
+  });
+  const [eduError, setEduError] = useState<string | null>(null);
+  const [showEduForm, setShowEduForm] = useState(
+    () => !(Array.isArray(data?.educationDetails) && data.educationDetails.length > 0),
+  );
+
+  const yearOptions = useMemo(() => {
+    const maxYear = new Date().getFullYear() + 6;
+    const opts: Array<{ value: string; label: string }> = [];
+    for (let y = maxYear; y >= 1950; y -= 1) {
+      opts.push({ value: String(y), label: String(y) });
+    }
+    return opts;
+  }, []);
+
+  const resetEduForm = () => {
+    setEditingEducationId(null);
+    setEduForm({
+      qualificationLevel: '',
+      degreeCourse: '',
+      specialisation: '',
+      institution: '',
+      yearOfPassing: '',
+      score: '',
+    });
+  };
+
+  const validateAndSaveEduForm = (keepOpenAfterSave: boolean): boolean => {
+    if (!eduForm.qualificationLevel.trim() || !eduForm.institution.trim()) {
+      setEduError('Qualification Level and Institution / University are required.');
+      return false;
+    }
+    if (eduForm.yearOfPassing) {
+      const y = Number(eduForm.yearOfPassing);
+      const maxY = new Date().getFullYear() + 6;
+      if (!Number.isInteger(y) || y < 1950 || y > maxY) {
+        setEduError(`Year of Passing must be between 1950 and ${maxY}.`);
+        return false;
+      }
+    }
+    if (eduForm.score.trim()) {
+      const cleaned = eduForm.score.trim().replace(/%$/, '');
+      const num = Number(cleaned);
+      if (Number.isNaN(num) || num < 0 || num > 100) {
+        setEduError('Percentage / CGPA must be a valid number between 0 and 100.');
+        return false;
+      }
+    }
+    const norm = (s: string) => s.trim().toLowerCase();
+    const isDuplicate = educationDetails.some(
+      (item) =>
+        item.id !== editingEducationId &&
+        norm(item.qualificationLevel) === norm(eduForm.qualificationLevel) &&
+        norm(item.degreeCourse) === norm(eduForm.degreeCourse) &&
+        norm(item.institution) === norm(eduForm.institution) &&
+        norm(item.yearOfPassing) === norm(eduForm.yearOfPassing),
+    );
+    if (isDuplicate) {
+      setEduError('This education record has already been added.');
+      return false;
+    }
+
+    setEduError(null);
+    if (editingEducationId) {
+      setEducationDetails((prev) =>
+        prev.map((item) =>
+          item.id === editingEducationId ? { id: editingEducationId, ...eduForm } : item,
+        ),
+      );
+    } else {
+      setEducationDetails((prev) => [...prev, { id: `edu_${Date.now()}`, ...eduForm }]);
+    }
+    resetEduForm();
+    setShowEduForm(keepOpenAfterSave);
+    return true;
+  };
+
+  const handleSaveEducation = () => {
+    validateAndSaveEduForm(false);
+  };
+
+  const handleAddEducationClick = () => {
+    if (showEduForm) {
+      // Save the active form if valid before opening a new blank one; otherwise show validation.
+      validateAndSaveEduForm(true);
+      return;
+    }
+    resetEduForm();
+    setEduError(null);
+    setShowEduForm(true);
+  };
+
+  const handleEditEducation = (entry: EducationEntry) => {
+    setEditingEducationId(entry.id);
+    setEduForm({
+      qualificationLevel: entry.qualificationLevel,
+      degreeCourse: entry.degreeCourse,
+      specialisation: entry.specialisation,
+      institution: entry.institution,
+      yearOfPassing: entry.yearOfPassing,
+      score: entry.score,
+    });
+    setEduError(null);
+    setShowEduForm(true);
+  };
+
+  const handleRemoveEducation = (entryId: string) => {
+    if (educationDetails.length <= 1) {
+      setEduError('At least one education record is required.');
+      return;
+    }
+    setEducationDetails((prev) => prev.filter((item) => item.id !== entryId));
+    if (editingEducationId === entryId) {
+      setEditingEducationId(null);
+      setShowEduForm(false);
+    }
+  };
+
   // 17. Time Zone
   const [timeZone, setTimeZone] = useState('(GMT+05:30) Asia/Kolkata (IST)');
 
@@ -459,6 +589,7 @@ export function PersonalInformation({
         relationship: n.relationship === 'other' ? n.otherRelationship || 'Other' : n.relationship,
         percentage: Number(n.sharePercentage) || 0,
       })),
+      educationDetails,
     };
 
     if (data && JSON.stringify(updated) === JSON.stringify(data)) {
@@ -501,6 +632,7 @@ export function PersonalInformation({
     familyMembers,
     parentGuardians,
     nominees,
+    educationDetails,
     data,
     onChange,
   ]);
@@ -1649,6 +1781,197 @@ export function PersonalInformation({
           </Card>
         );
       })}
+
+      {/* Education Details (Repeatable) */}
+      <Card padding="lg">
+        <FormSection title="Education Details">
+          <Stack gap="md">
+            <span className="bezent-card__desc">
+              Add academic qualifications, degrees, and certifications. At least one education
+              record is required.
+            </span>
+
+            {showEduForm && (
+              <Card variant="flat" padding="md">
+                <Stack gap="md">
+                  <FormGrid columns={2} layout="horizontal" labelWidth="md">
+                    <FormField label="Qualification Level" htmlFor="edu-qual-level" required>
+                      <Select
+                        id="edu-qual-level"
+                        placeholder="Select qualification..."
+                        value={eduForm.qualificationLevel}
+                        onChange={(e) =>
+                          setEduForm((prev) => ({ ...prev, qualificationLevel: e.target.value }))
+                        }
+                        options={[
+                          { value: 'SSLC (10th)', label: 'SSLC (10th)' },
+                          { value: 'HSC (12th)', label: 'HSC (12th)' },
+                          { value: 'Diploma', label: 'Diploma' },
+                          { value: "UG (Bachelor's Degree)", label: "UG (Bachelor's Degree)" },
+                          { value: "PG (Master's Degree)", label: "PG (Master's Degree)" },
+                          { value: 'PhD (Doctorate)', label: 'PhD (Doctorate)' },
+                          {
+                            value: 'Professional Certification',
+                            label: 'Professional Certification',
+                          },
+                        ]}
+                      />
+                    </FormField>
+                    <FormField label="Degree / Course" htmlFor="edu-degree-course">
+                      <Input
+                        id="edu-degree-course"
+                        placeholder="e.g. B.Tech, MBA, B.Sc"
+                        value={eduForm.degreeCourse}
+                        onChange={(e) =>
+                          setEduForm((prev) => ({ ...prev, degreeCourse: e.target.value }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Specialisation / Branch" htmlFor="edu-specialisation">
+                      <Input
+                        id="edu-specialisation"
+                        placeholder="e.g. Computer Science, Finance"
+                        value={eduForm.specialisation}
+                        onChange={(e) =>
+                          setEduForm((prev) => ({ ...prev, specialisation: e.target.value }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Institution / University" htmlFor="edu-institution" required>
+                      <Input
+                        id="edu-institution"
+                        placeholder="University or Board name"
+                        value={eduForm.institution}
+                        onChange={(e) =>
+                          setEduForm((prev) => ({ ...prev, institution: e.target.value }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Year of Passing" htmlFor="edu-year-passing">
+                      <Select
+                        id="edu-year-passing"
+                        placeholder="Select year..."
+                        value={eduForm.yearOfPassing}
+                        onChange={(e) =>
+                          setEduForm((prev) => ({ ...prev, yearOfPassing: e.target.value }))
+                        }
+                        options={yearOptions}
+                      />
+                    </FormField>
+                    <FormField label="Percentage / CGPA" htmlFor="edu-score">
+                      <Input
+                        id="edu-score"
+                        placeholder="e.g. 85.5% or 8.7"
+                        value={eduForm.score}
+                        onChange={(e) => setEduForm((prev) => ({ ...prev, score: e.target.value }))}
+                      />
+                    </FormField>
+                  </FormGrid>
+
+                  {eduError && (
+                    <span className="bezent-input-feedback is-error" role="alert">
+                      {eduError}
+                    </span>
+                  )}
+
+                  <Toolbar
+                    right={
+                      <Stack gap="xs">
+                        {educationDetails.length > 0 && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setEditingEducationId(null);
+                              setEduError(null);
+                              setShowEduForm(false);
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={handleSaveEducation}
+                        >
+                          {editingEducationId ? 'Update Education' : 'Save Education'}
+                        </Button>
+                      </Stack>
+                    }
+                  />
+                </Stack>
+              </Card>
+            )}
+
+            {educationDetails.length > 0 && (
+              <Stack gap="sm">
+                {educationDetails.map((edu) => (
+                  <Card key={edu.id} variant="flat" padding="sm">
+                    <Toolbar
+                      left={
+                        <Stack gap="xs">
+                          <strong>
+                            {edu.qualificationLevel}
+                            {edu.degreeCourse ? ` — ${edu.degreeCourse}` : ''}
+                          </strong>
+                          <span className="bezent-card__desc">
+                            {[
+                              edu.specialisation,
+                              edu.institution,
+                              edu.yearOfPassing ? `Class of ${edu.yearOfPassing}` : '',
+                              edu.score ? `Score: ${edu.score}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </Stack>
+                      }
+                      right={
+                        <Stack gap="xs">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleEditEducation(edu)}
+                          >
+                            Edit
+                          </Button>
+                          {educationDetails.length > 1 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleRemoveEducation(edu.id)}
+                            >
+                              Remove
+                            </Button>
+                          )}
+                        </Stack>
+                      }
+                    />
+                  </Card>
+                ))}
+              </Stack>
+            )}
+
+            <Toolbar
+              left={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleAddEducationClick}
+                >
+                  + Add Education
+                </Button>
+              }
+            />
+          </Stack>
+        </FormSection>
+      </Card>
 
       {/* SECTION: FAMILY & NOMINATION (Dedicated repeatable collections) */}
       <Card padding="lg">

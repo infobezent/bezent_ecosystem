@@ -1,14 +1,7 @@
-import {
-  useState,
-  useRef,
-  useEffect,
-  useLayoutEffect,
-  useCallback,
-  useMemo,
-  type KeyboardEvent,
-} from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo, type KeyboardEvent } from 'react';
 import { formatDate, formatDateIso } from '../../../shared/globalization';
 import { BezentIcon } from '../../icons';
+import { renderFloatingPortal, useFloatingPopup } from '../../utils/useFloatingPopup';
 import './LocaleDatePicker.css';
 
 export interface LocaleDatePickerProps {
@@ -84,18 +77,19 @@ export function LocaleDatePicker({
   const [openMenu, setOpenMenu] = useState<'month' | 'year' | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const monthMenuWrapRef = useRef<HTMLDivElement>(null);
   const yearMenuWrapRef = useRef<HTMLDivElement>(null);
   const yearMenuListRef = useRef<HTMLUListElement>(null);
 
-  // Open leftwards when the calendar would run past the right edge of the window.
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [alignEnd, setAlignEnd] = useState(false);
-  useLayoutEffect(() => {
-    if (!isOpen || !containerRef.current || !popoverRef.current) return;
-    const { left } = containerRef.current.getBoundingClientRect();
-    setAlignEnd(left + popoverRef.current.offsetWidth > window.innerWidth);
-  }, [isOpen]);
+  useFloatingPopup({
+    isOpen,
+    triggerRef,
+    popupRef: popoverRef,
+    maxHeight: 380,
+    estimatedHeight: 340,
+  });
 
   // Year options
   const yearOptions = useMemo(() => {
@@ -129,7 +123,9 @@ export function LocaleDatePicker({
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       const target = e.target as Node;
-      if (containerRef.current && !containerRef.current.contains(target)) {
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inPopover = popoverRef.current?.contains(target) ?? false;
+      if (!inContainer && !inPopover) {
         setIsOpen(false);
         setOpenMenu(null);
         return;
@@ -328,6 +324,7 @@ export function LocaleDatePicker({
       {name && <input type="hidden" name={name} value={value || ''} />}
 
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         className={`bezent-date-picker-trigger ${isOpen ? 'is-open' : ''} ${error ? 'has-error' : ''}`}
@@ -353,150 +350,151 @@ export function LocaleDatePicker({
         </span>
       </button>
 
-      {isOpen && (
-        <div
-          ref={popoverRef}
-          className={`bezent-date-picker-popover ${alignEnd ? 'bezent-date-picker-popover--align-end' : ''}`}
-          role="dialog"
-          aria-label="Choose date"
-        >
-          {/* Header with month & year selects + prev/next nav */}
-          <div className="bezent-date-picker-header">
-            <button
-              type="button"
-              className="bezent-date-picker-nav-btn"
-              onClick={handlePrevMonth}
-              aria-label="Previous month"
-            >
-              <BezentIcon name="chevron_left" size={16} />
-            </button>
-
-            <div className="bezent-date-picker-header-selects">
-              <div
-                className="bezent-date-picker-select-wrap"
-                ref={monthMenuWrapRef}
-                onKeyDown={(e) => e.key === 'Escape' && setOpenMenu(null)}
+      {isOpen &&
+        renderFloatingPortal(
+          <div
+            ref={popoverRef}
+            className="bezent-date-picker-popover"
+            role="dialog"
+            aria-label="Choose date"
+          >
+            {/* Header with month & year selects + prev/next nav */}
+            <div className="bezent-date-picker-header">
+              <button
+                type="button"
+                className="bezent-date-picker-nav-btn"
+                onClick={handlePrevMonth}
+                aria-label="Previous month"
               >
-                <button
-                  type="button"
-                  className={`bezent-date-picker-month-select ${openMenu === 'month' ? 'is-open' : ''}`}
-                  onClick={() => setOpenMenu((m) => (m === 'month' ? null : 'month'))}
-                  aria-haspopup="listbox"
-                  aria-expanded={openMenu === 'month'}
+                <BezentIcon name="chevron_left" size={16} />
+              </button>
+
+              <div className="bezent-date-picker-header-selects">
+                <div
+                  className="bezent-date-picker-select-wrap"
+                  ref={monthMenuWrapRef}
+                  onKeyDown={(e) => e.key === 'Escape' && setOpenMenu(null)}
                 >
-                  {MONTH_NAMES_EN[viewMonth]}
-                </button>
-                {openMenu === 'month' && (
-                  <ul
-                    className="bezent-date-picker-select-menu bezent-date-picker-select-menu--month"
-                    role="listbox"
-                    aria-label="Select month"
+                  <button
+                    type="button"
+                    className={`bezent-date-picker-month-select ${openMenu === 'month' ? 'is-open' : ''}`}
+                    onClick={() => setOpenMenu((m) => (m === 'month' ? null : 'month'))}
+                    aria-haspopup="listbox"
+                    aria-expanded={openMenu === 'month'}
                   >
-                    {monthOptions.map((m) => (
-                      <li key={m.index}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={m.index === viewMonth}
-                          className={`bezent-date-picker-select-option ${m.index === viewMonth ? 'is-selected' : ''}`}
-                          onClick={() => handleSelectMonth(m.index)}
-                        >
-                          {m.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                    {MONTH_NAMES_EN[viewMonth]}
+                  </button>
+                  {openMenu === 'month' && (
+                    <ul
+                      className="bezent-date-picker-select-menu bezent-date-picker-select-menu--month"
+                      role="listbox"
+                      aria-label="Select month"
+                    >
+                      {monthOptions.map((m) => (
+                        <li key={m.index}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={m.index === viewMonth}
+                            className={`bezent-date-picker-select-option ${m.index === viewMonth ? 'is-selected' : ''}`}
+                            onClick={() => handleSelectMonth(m.index)}
+                          >
+                            {m.name}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div
+                  className="bezent-date-picker-select-wrap"
+                  ref={yearMenuWrapRef}
+                  onKeyDown={(e) => e.key === 'Escape' && setOpenMenu(null)}
+                >
+                  <button
+                    type="button"
+                    className={`bezent-date-picker-year-select ${openMenu === 'year' ? 'is-open' : ''}`}
+                    onClick={() => setOpenMenu((m) => (m === 'year' ? null : 'year'))}
+                    aria-haspopup="listbox"
+                    aria-expanded={openMenu === 'year'}
+                  >
+                    {viewYear}
+                  </button>
+                  {openMenu === 'year' && (
+                    <ul
+                      ref={yearMenuListRef}
+                      className="bezent-date-picker-select-menu bezent-date-picker-select-menu--year"
+                      role="listbox"
+                      aria-label="Select year"
+                    >
+                      {yearOptions.map((y) => (
+                        <li key={y}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={y === viewYear}
+                            className={`bezent-date-picker-select-option ${y === viewYear ? 'is-selected' : ''}`}
+                            onClick={() => handleSelectYear(y)}
+                          >
+                            {y}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
 
-              <div
-                className="bezent-date-picker-select-wrap"
-                ref={yearMenuWrapRef}
-                onKeyDown={(e) => e.key === 'Escape' && setOpenMenu(null)}
+              <button
+                type="button"
+                className="bezent-date-picker-nav-btn"
+                onClick={handleNextMonth}
+                aria-label="Next month"
               >
-                <button
-                  type="button"
-                  className={`bezent-date-picker-year-select ${openMenu === 'year' ? 'is-open' : ''}`}
-                  onClick={() => setOpenMenu((m) => (m === 'year' ? null : 'year'))}
-                  aria-haspopup="listbox"
-                  aria-expanded={openMenu === 'year'}
-                >
-                  {viewYear}
-                </button>
-                {openMenu === 'year' && (
-                  <ul
-                    ref={yearMenuListRef}
-                    className="bezent-date-picker-select-menu bezent-date-picker-select-menu--year"
-                    role="listbox"
-                    aria-label="Select year"
-                  >
-                    {yearOptions.map((y) => (
-                      <li key={y}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={y === viewYear}
-                          className={`bezent-date-picker-select-option ${y === viewYear ? 'is-selected' : ''}`}
-                          onClick={() => handleSelectYear(y)}
-                        >
-                          {y}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+                <BezentIcon name="chevron_right" size={16} />
+              </button>
             </div>
 
-            <button
-              type="button"
-              className="bezent-date-picker-nav-btn"
-              onClick={handleNextMonth}
-              aria-label="Next month"
-            >
-              <BezentIcon name="chevron_right" size={16} />
-            </button>
-          </div>
+            <div className="bezent-date-picker-grid" role="grid">
+              {weekdayHeaders.map((w, idx) => (
+                <span key={idx} className="bezent-date-picker-weekday">
+                  {w}
+                </span>
+              ))}
 
-          <div className="bezent-date-picker-grid" role="grid">
-            {weekdayHeaders.map((w, idx) => (
-              <span key={idx} className="bezent-date-picker-weekday">
-                {w}
-              </span>
-            ))}
+              {calendarDays.map((d) => {
+                const isSelected = value === d.dateIso;
+                return (
+                  <button
+                    key={d.dateIso}
+                    type="button"
+                    className={`bezent-date-picker-day ${isSelected ? 'is-selected' : ''} ${d.isToday ? 'is-today' : ''} ${!d.isCurrentMonth ? 'is-outside-month' : ''}`}
+                    disabled={d.isDisabled}
+                    onClick={() => handleSelectDay(d.dateIso)}
+                    aria-label={d.dateIso}
+                    aria-selected={isSelected}
+                  >
+                    {d.dayNumber}
+                  </button>
+                );
+              })}
+            </div>
 
-            {calendarDays.map((d) => {
-              const isSelected = value === d.dateIso;
-              return (
-                <button
-                  key={d.dateIso}
-                  type="button"
-                  className={`bezent-date-picker-day ${isSelected ? 'is-selected' : ''} ${d.isToday ? 'is-today' : ''} ${!d.isCurrentMonth ? 'is-outside-month' : ''}`}
-                  disabled={d.isDisabled}
-                  onClick={() => handleSelectDay(d.dateIso)}
-                  aria-label={d.dateIso}
-                  aria-selected={isSelected}
-                >
-                  {d.dayNumber}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="bezent-date-picker-footer">
-            <button type="button" className="bezent-date-picker-action-btn" onClick={handleClear}>
-              Clear
-            </button>
-            <button
-              type="button"
-              className="bezent-date-picker-action-btn"
-              onClick={handleSelectToday}
-            >
-              Today
-            </button>
-          </div>
-        </div>
-      )}
+            <div className="bezent-date-picker-footer">
+              <button type="button" className="bezent-date-picker-action-btn" onClick={handleClear}>
+                Clear
+              </button>
+              <button
+                type="button"
+                className="bezent-date-picker-action-btn"
+                onClick={handleSelectToday}
+              >
+                Today
+              </button>
+            </div>
+          </div>,
+        )}
 
       {error ? (
         <span className="bezent-date-picker-error" role="alert">

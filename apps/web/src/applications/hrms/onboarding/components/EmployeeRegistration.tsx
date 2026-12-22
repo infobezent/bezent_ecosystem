@@ -20,6 +20,7 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
+import { deepEqual } from '../utils/dirtyDetection';
 import { GeneralInformation } from './GeneralInformation';
 import { PersonalInformation } from './PersonalInformation';
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
@@ -28,7 +29,6 @@ import { SkillsSection } from './SkillsSection';
 import { EmergencyContactSection } from './EmergencyContactSection';
 import { AccountsSection } from './AccountsSection';
 import { OnlineAccessSection } from './OnlineAccessSection';
-import { WorkingHoursSection } from './WorkingHoursSection';
 import {
   DocumentsSection,
   buildDocumentItemsFromConfig,
@@ -48,7 +48,6 @@ import {
   type Chapter05EmergencyState,
   type Chapter06AccountsState,
   type Chapter07OnlineAccessState,
-  type Chapter08WorkingHoursState,
   type Chapter09DocumentsState,
 } from '../types/registration.types';
 
@@ -130,31 +129,22 @@ export const REGISTRATION_CHAPTERS: readonly RegistrationChapterMeta[] = [
     kicker: 'CHAPTER // 07',
   },
   {
-    id: 'working_hours',
-    stepNumber: '08',
-    label: 'Working Hours',
-    title: 'WORKING HOURS & SCHEDULE',
-    description:
-      'Assigned shift schedule, weekly calendar, holiday calendar, and time tracking policy',
-    kicker: 'CHAPTER // 08',
-  },
-  {
     id: 'documents',
-    stepNumber: '09',
+    stepNumber: '08',
     label: 'Documents',
     title: 'DOCUMENT REPOSITORY & VERIFICATION',
     description:
       'Mandatory identification proof, experience letters, certificates, and photo upload',
-    kicker: 'CHAPTER // 09',
+    kicker: 'CHAPTER // 08',
   },
   {
     id: 'review',
-    stepNumber: '10',
+    stepNumber: '09',
     label: 'Review',
     title: 'REGISTRATION REVIEW & SUBMISSION',
     description:
       'Comprehensive overview of all registration chapters prior to employee profile activation',
-    kicker: 'CHAPTER // 10',
+    kicker: 'CHAPTER // 09',
   },
 ];
 
@@ -166,7 +156,6 @@ export const REGISTRATION_SECTIONS: readonly RegistrationSection[] = [
   { id: 'emergency', label: 'Emergency Contact' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'online_access', label: 'Online Access' },
-  { id: 'working_hours', label: 'Working Hours' },
   { id: 'documents', label: 'Documents' },
   { id: 'review', label: 'Review' },
 ];
@@ -237,7 +226,7 @@ export function EmployeeRegistration({
       if (registrationConfig?.sections && registrationConfig.sections.length > 0) {
         const canonicalLabels = new Map(REGISTRATION_SECTIONS.map((cs) => [cs.id, cs.label]));
         const ordered = registrationConfig.sections
-          .filter((s) => s.visible !== false)
+          .filter((s) => s.visible !== false && s.id !== 'working_hours')
           .map((s) => ({
             id: s.id,
             label: s.label || canonicalLabels.get(s.id) || s.id,
@@ -363,10 +352,6 @@ export function EmployeeRegistration({
 
   const updateOnlineAccess = (val: Chapter07OnlineAccessState) => {
     setFormData((prev) => ({ ...prev, onlineAccess: val }));
-  };
-
-  const updateWorkingHours = (val: Chapter08WorkingHoursState) => {
-    setFormData((prev) => ({ ...prev, workingHours: val }));
   };
 
   // General Form State
@@ -776,9 +761,13 @@ export function EmployeeRegistration({
     [formData, documentsList, isExperiencedHire, passportPhoto, customFieldValues],
   );
 
-  // Initialize checkpoint on mount for the initial activeSection
+  const hasUserInteractedRef = useRef(false);
+
+  // Sync baseline checkpoint until the user actually interacts with the form body,
+  // so async defaults (employeeId, companyEmail, masters, child initializers) are not
+  // treated as unsaved user edits.
   useEffect(() => {
-    if (!savedStepDataRef.current[activeSection]) {
+    if (!hasUserInteractedRef.current || !savedStepDataRef.current[activeSection]) {
       savedStepDataRef.current[activeSection] = getSectionSnapshot(activeSection);
     }
   }, [activeSection, getSectionSnapshot]);
@@ -789,10 +778,19 @@ export function EmployeeRegistration({
       const snapshot = savedStepDataRef.current[sectionId];
       if (!snapshot) return false;
       const current = getSectionSnapshot(sectionId);
-      return JSON.stringify(current) !== JSON.stringify(snapshot);
+      return !deepEqual(current, snapshot);
     },
     [getSectionSnapshot],
   );
+
+  const markAllSectionsSaved = useCallback(() => {
+    for (const section of allSections) {
+      if (section.id !== 'review') {
+        savedStepDataRef.current[section.id] = getSectionSnapshot(section.id);
+      }
+    }
+    hasUserInteractedRef.current = false;
+  }, [allSections, getSectionSnapshot]);
 
   const revertSectionToSnapshot = useCallback((sectionId: string) => {
     const snapshot = savedStepDataRef.current[sectionId];
@@ -947,8 +945,8 @@ export function EmployeeRegistration({
         return nextList;
       });
 
-      // Update checkpoint for the active section so it is considered saved
-      savedStepDataRef.current[activeSection] = getSectionSnapshot(activeSection);
+      // Update checkpoint for all sections so the saved draft is treated as clean
+      markAllSectionsSaved();
 
       showToast('Draft saved successfully.');
 
@@ -966,31 +964,30 @@ export function EmployeeRegistration({
       currentEmployeeNumber,
       employeeId,
       activeSection,
-      getSectionSnapshot,
       onCancel,
       showToast,
+      markAllSectionsSaved,
     ],
   );
 
-  // Protected navigation handler that verifies unsaved changes before moving
+  // Protected navigation handler: internal step navigation never triggers the popup;
+  // exiting checks whether any section has actual unsaved modifications.
   const requestNavigation = useCallback(
     (destination: string | '__EXIT__') => {
       if (destination === activeSection) return;
 
-      const isDirty =
-        destination === '__EXIT__'
-          ? allSections.some((s) => isSectionDirty(s.id))
-          : isSectionDirty(activeSection);
+      if (destination !== '__EXIT__') {
+        navigateToSection(destination);
+        return;
+      }
+
+      const isDirty = allSections.some((s) => isSectionDirty(s.id));
 
       if (isDirty) {
         setPendingDestination(destination);
         setShowUnsavedModal(true);
       } else {
-        if (destination === '__EXIT__') {
-          onCancel();
-        } else {
-          navigateToSection(destination);
-        }
+        onCancel();
       }
     },
     [activeSection, allSections, isSectionDirty, onCancel, navigateToSection],
@@ -1139,6 +1136,7 @@ export function EmployeeRegistration({
       );
     }
     savedStepDataRef.current[draft.activeSection] = getSectionSnapshot(draft.activeSection);
+    hasUserInteractedRef.current = false;
 
     setIsDraftsModalOpen(false);
     showToast(`Draft restored for ${draft.employeeName || draft.employeeId}.`);
@@ -1233,6 +1231,12 @@ export function EmployeeRegistration({
       <div
         ref={contentContainerRef}
         className="bezent-modal__body employee-registration-workspace-content"
+        onPointerDownCapture={() => {
+          hasUserInteractedRef.current = true;
+        }}
+        onKeyDownCapture={() => {
+          hasUserInteractedRef.current = true;
+        }}
       >
         <Stack gap="xl">
           {/* Animated Chapter Page Container */}
@@ -1265,8 +1269,6 @@ export function EmployeeRegistration({
               />
             ) : activeSection === 'online_access' ? (
               <OnlineAccessSection value={formData.onlineAccess} onChange={updateOnlineAccess} />
-            ) : activeSection === 'working_hours' ? (
-              <WorkingHoursSection value={formData.workingHours} onChange={updateWorkingHours} />
             ) : activeSection === 'documents' ? (
               <DocumentsSection
                 documents={documentsList}

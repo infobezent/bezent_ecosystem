@@ -7,6 +7,7 @@ import {
 } from '../../../shared/globalization';
 import { CountryFlag } from '../CountryFlag';
 import { BezentIcon } from '../../icons';
+import { renderFloatingPortal, useFloatingPopup } from '../../utils/useFloatingPopup';
 import './CountrySelect.css';
 
 export interface CountrySelectProps {
@@ -41,8 +42,19 @@ export function CountrySelect({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+
+  useFloatingPopup({
+    isOpen,
+    triggerRef,
+    popupRef: dropdownRef,
+    maxHeight: 320,
+    estimatedHeight: 280,
+    widthMode: 'match-trigger',
+  });
 
   const selectedCountry = useMemo(() => getCountry(value), [value]);
   const filteredCountries = useMemo(
@@ -53,7 +65,10 @@ export function CountrySelect({
   // Close when clicking outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inDropdown = dropdownRef.current?.contains(target) ?? false;
+      if (!inContainer && !inDropdown) {
         setIsOpen(false);
       }
     }
@@ -137,6 +152,7 @@ export function CountrySelect({
       {name && <input type="hidden" name={name} value={selectedCountry?.code || value || ''} />}
 
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         className={`bezent-country-select-trigger ${isOpen ? 'is-open' : ''} ${error ? 'has-error' : ''}`}
@@ -161,60 +177,61 @@ export function CountrySelect({
         </span>
       </button>
 
-      {isOpen && (
-        <div className="bezent-country-select-dropdown" role="presentation">
-          <div className="bezent-country-select-search">
-            <input
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search by country or calling code..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setHighlightedIndex(0);
-              }}
-              onKeyDown={handleSearchKeyDown}
-              aria-label="Filter countries"
-            />
-          </div>
+      {isOpen &&
+        renderFloatingPortal(
+          <div ref={dropdownRef} className="bezent-country-select-dropdown" role="presentation">
+            <div className="bezent-country-select-search">
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Search by country or calling code..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                aria-label="Filter countries"
+              />
+            </div>
 
-          <ul
-            ref={listRef}
-            className="bezent-country-select-list"
-            role="listbox"
-            tabIndex={-1}
-            aria-label="Available countries"
-          >
-            {filteredCountries.length > 0 ? (
-              filteredCountries.map((c, index) => {
-                const isSelected = selectedCountry?.code === c.code;
-                const isHighlighted = index === highlightedIndex;
+            <ul
+              ref={listRef}
+              className="bezent-country-select-list"
+              role="listbox"
+              tabIndex={-1}
+              aria-label="Available countries"
+            >
+              {filteredCountries.length > 0 ? (
+                filteredCountries.map((c, index) => {
+                  const isSelected = selectedCountry?.code === c.code;
+                  const isHighlighted = index === highlightedIndex;
 
-                return (
-                  <li
-                    key={c.code}
-                    className={`bezent-country-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    onClick={() => handleSelect(c)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                  >
-                    <div className="bezent-country-select-option__main">
-                      <CountryFlag countryCode={c.code} size="sm" />
-                      <span>{c.name}</span>
-                    </div>
-                    <span className="bezent-country-select-option__meta">{c.callingCode}</span>
-                  </li>
-                );
-              })
-            ) : (
-              <li className="bezent-country-select-empty" role="presentation">
-                No countries found
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
+                  return (
+                    <li
+                      key={c.code}
+                      className={`bezent-country-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => handleSelect(c)}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                    >
+                      <div className="bezent-country-select-option__main">
+                        <CountryFlag countryCode={c.code} size="sm" />
+                        <span>{c.name}</span>
+                      </div>
+                      <span className="bezent-country-select-option__meta">{c.callingCode}</span>
+                    </li>
+                  );
+                })
+              ) : (
+                <li className="bezent-country-select-empty" role="presentation">
+                  No countries found
+                </li>
+              )}
+            </ul>
+          </div>,
+        )}
 
       {error ? (
         <span className="bezent-country-select-error" role="alert">

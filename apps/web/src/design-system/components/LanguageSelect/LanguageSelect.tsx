@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo, type KeyboardEvent } from 'react';
 import { getAllLanguages, searchLanguages, type LanguageInfo } from '../../../shared/globalization';
 import { BezentIcon } from '../../icons';
+import { renderFloatingPortal, useFloatingPopup } from '../../utils/useFloatingPopup';
 import './LanguageSelect.css';
 
 export interface LanguageSelectProps {
@@ -35,8 +36,19 @@ export function LanguageSelect({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+
+  useFloatingPopup({
+    isOpen,
+    triggerRef,
+    popupRef: dropdownRef,
+    maxHeight: 320,
+    estimatedHeight: 280,
+    widthMode: 'match-trigger',
+  });
 
   const selectedLanguage = useMemo(() => {
     if (!value) return undefined;
@@ -50,7 +62,10 @@ export function LanguageSelect({
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inDropdown = dropdownRef.current?.contains(target) ?? false;
+      if (!inContainer && !inDropdown) {
         setIsOpen(false);
       }
     }
@@ -131,6 +146,7 @@ export function LanguageSelect({
       {name && <input type="hidden" name={name} value={selectedLanguage?.code || value || ''} />}
 
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         className={`bezent-language-select-trigger ${isOpen ? 'is-open' : ''} ${error ? 'has-error' : ''}`}
@@ -154,57 +170,58 @@ export function LanguageSelect({
         </span>
       </button>
 
-      {isOpen && (
-        <div className="bezent-language-select-dropdown" role="presentation">
-          <div className="bezent-language-select-search">
-            <input
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search by language..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setHighlightedIndex(0);
-              }}
-              onKeyDown={handleSearchKeyDown}
-              aria-label="Filter languages"
-            />
-          </div>
+      {isOpen &&
+        renderFloatingPortal(
+          <div ref={dropdownRef} className="bezent-language-select-dropdown" role="presentation">
+            <div className="bezent-language-select-search">
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Search by language..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                aria-label="Filter languages"
+              />
+            </div>
 
-          <ul
-            ref={listRef}
-            className="bezent-language-select-list"
-            role="listbox"
-            tabIndex={-1}
-            aria-label="Available languages"
-          >
-            {filteredLanguages.length > 0 ? (
-              filteredLanguages.map((l, index) => {
-                const isSelected = selectedLanguage?.code === l.code;
-                const isHighlighted = index === highlightedIndex;
+            <ul
+              ref={listRef}
+              className="bezent-language-select-list"
+              role="listbox"
+              tabIndex={-1}
+              aria-label="Available languages"
+            >
+              {filteredLanguages.length > 0 ? (
+                filteredLanguages.map((l, index) => {
+                  const isSelected = selectedLanguage?.code === l.code;
+                  const isHighlighted = index === highlightedIndex;
 
-                return (
-                  <li
-                    key={l.code}
-                    className={`bezent-language-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    onClick={() => handleSelect(l)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                  >
-                    <span className="bezent-language-select-option__main">{l.name}</span>
-                    <span className="bezent-language-select-option__meta">{l.nativeName}</span>
-                  </li>
-                );
-              })
-            ) : (
-              <li className="bezent-language-select-empty" role="presentation">
-                No languages found
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
+                  return (
+                    <li
+                      key={l.code}
+                      className={`bezent-language-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => handleSelect(l)}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                    >
+                      <span className="bezent-language-select-option__main">{l.name}</span>
+                      <span className="bezent-language-select-option__meta">{l.nativeName}</span>
+                    </li>
+                  );
+                })
+              ) : (
+                <li className="bezent-language-select-empty" role="presentation">
+                  No languages found
+                </li>
+              )}
+            </ul>
+          </div>,
+        )}
 
       {error ? (
         <span className="bezent-language-select-error" role="alert">

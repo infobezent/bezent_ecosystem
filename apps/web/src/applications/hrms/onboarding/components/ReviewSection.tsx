@@ -1,20 +1,9 @@
-import { useState } from 'react';
-import {
-  Card,
-  CardTitle,
-  Label,
-  Button,
-  Badge,
-  Modal,
-  Alert,
-  Stack,
-  Inline,
-  Grid,
-  Divider,
-} from '../../../../design-system';
-import { BezentIcon } from '../../../../design-system/icons';
+import { useState, type ReactNode } from 'react';
+import { Button, Badge, Modal, Alert, Stack, Inline } from '../../../../design-system';
+import { BezentIcon, type BezentIconName } from '../../../../design-system/icons';
 import { RegistrationSectionId } from './EmployeeRegistration';
 import { DocumentItemState } from './DocumentsSection';
+import type { EducationEntry } from '../types/registration.types';
 
 export interface PendingFieldItem {
   sectionId: RegistrationSectionId;
@@ -41,6 +30,7 @@ export interface ReviewSectionData {
     sourceOfHire: string;
     probationPeriod: string;
     noticePeriod: string;
+    shiftPattern?: string;
   };
   personal: {
     fullName: string;
@@ -65,6 +55,7 @@ export interface ReviewSectionData {
     permanentState: string;
     permanentPin: string;
     permanentCountry: string;
+    educationDetails?: EducationEntry[];
     familyMembers: Array<{
       id: string;
       name: string;
@@ -225,6 +216,110 @@ export interface ReviewSectionProps {
   mode?: 'registration' | 'edit';
 }
 
+function formatText(val?: string | number | null): string {
+  if (val === undefined || val === null || String(val).trim() === '') return '—';
+  return String(val);
+}
+
+function formatEnum(val?: string | null): string {
+  if (!val || !val.trim()) return '—';
+  return val.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function maskAccountNumber(num?: string | null): string {
+  const clean = (num ?? '').trim();
+  if (!clean) return '—';
+  if (clean.length <= 4) return '•••• ••••';
+  return `•••• •••• ${clean.slice(-4)}`;
+}
+
+interface KvItemProps {
+  label: string;
+  value: ReactNode;
+  fullWidth?: boolean;
+}
+
+function KvItem({ label, value, fullWidth }: KvItemProps) {
+  const isEmpty = value === '—' || value === null || value === undefined || value === '';
+  return (
+    <div className={`reg-review-kv-item${fullWidth ? ' reg-review-kv-item--full' : ''}`}>
+      <span className="reg-review-kv-label">{label}</span>
+      <span className={`reg-review-kv-value${isEmpty ? ' is-empty' : ''}`}>{value || '—'}</span>
+    </div>
+  );
+}
+
+type CardStatus = 'complete' | 'action_required' | 'optional';
+
+interface ReviewSummaryCardProps {
+  title: string;
+  icon: BezentIconName;
+  status: CardStatus;
+  sectionId: RegistrationSectionId;
+  onEdit: (sectionId: RegistrationSectionId) => void;
+  summaryFields: ReactNode;
+  expandedContent?: ReactNode;
+}
+
+function ReviewSummaryCard({
+  title,
+  icon,
+  status,
+  sectionId,
+  onEdit,
+  summaryFields,
+  expandedContent,
+}: ReviewSummaryCardProps) {
+  const [expanded, setExpanded] = useState(false);
+
+  const badgeVariant =
+    status === 'complete' ? 'success' : status === 'action_required' ? 'warning' : 'neutral';
+  const badgeLabel =
+    status === 'complete'
+      ? 'Complete'
+      : status === 'action_required'
+        ? 'Action Required'
+        : 'Not Configured';
+
+  return (
+    <div className="reg-review-card">
+      <div className="reg-review-card-header">
+        <div className="reg-review-card-title-wrap">
+          <span className="reg-review-card-icon" aria-hidden="true">
+            <BezentIcon name={icon} size={15} />
+          </span>
+          <h4 className="reg-review-card-title">{title}</h4>
+          <Badge variant={badgeVariant} size="sm">
+            {badgeLabel}
+          </Badge>
+        </div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(sectionId)}>
+          Edit
+        </Button>
+      </div>
+
+      <div className="reg-review-kv-list">{summaryFields}</div>
+
+      {expanded && expandedContent && (
+        <div className="reg-review-expanded-block">{expandedContent}</div>
+      )}
+
+      {expandedContent && (
+        <div className="reg-review-card-footer">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            {expanded ? 'Show Less' : 'View All'}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ReviewSection({
   data,
   onEditSection,
@@ -244,15 +339,13 @@ export function ReviewSection({
 }: ReviewSectionProps) {
   const [showValidationModal, setShowValidationModal] = useState(false);
 
-  // Dynamic calculation of pending work across all sections
   const calculatePendingFields = (): PendingFieldItem[] => {
     const pending: PendingFieldItem[] = [];
 
-    // 1. General (Core Required)
     if (!data.general.employeeId?.trim()) {
       pending.push({
         sectionId: 'general',
-        sectionLabel: 'General',
+        sectionLabel: 'General Information',
         fieldName: 'Employee ID',
         reason: 'Required',
       });
@@ -260,7 +353,7 @@ export function ReviewSection({
     if (!data.general.joiningDate?.trim()) {
       pending.push({
         sectionId: 'general',
-        sectionLabel: 'General',
+        sectionLabel: 'General Information',
         fieldName: 'Joining Date',
         reason: 'Required',
       });
@@ -268,13 +361,12 @@ export function ReviewSection({
     if (!data.general.department?.trim()) {
       pending.push({
         sectionId: 'general',
-        sectionLabel: 'General',
+        sectionLabel: 'General Information',
         fieldName: 'Department',
         reason: 'Required',
       });
     }
 
-    // 2. Personal Information (Core Required)
     if (!data.personal.fullName?.trim()) {
       pending.push({
         sectionId: 'personal',
@@ -299,8 +391,15 @@ export function ReviewSection({
         reason: 'Required',
       });
     }
+    if ((data.personal.educationDetails?.length ?? 0) === 0) {
+      pending.push({
+        sectionId: 'personal',
+        sectionLabel: 'Personal Information',
+        fieldName: 'Education Details',
+        reason: 'At least one qualification required',
+      });
+    }
 
-    // 5. Emergency Contact (If partially provided, validate consistency)
     if (data.emergency.primaryContact?.name && !data.emergency.primaryContact?.phone?.trim()) {
       pending.push({
         sectionId: 'emergency',
@@ -310,7 +409,6 @@ export function ReviewSection({
       });
     }
 
-    // 6. Accounts (If entered, validate consistency)
     if (data.accounts) {
       if (data.accounts.accountNumber && !data.accounts.ifscCode) {
         pending.push({
@@ -334,18 +432,16 @@ export function ReviewSection({
       }
     }
 
-    // 9. Documents (If documents exist and are rejected)
     if (data.documents.items.length > 0) {
       data.documents.items.forEach((doc) => {
         if (!data.documents.isExperiencedHire && doc.category?.includes('Professional History')) {
           return;
         }
-        // Missing uploads do not block creation: documents are collected during onboarding.
         if (doc.isRequired && doc.status === 'Rejected') {
           pending.push({
             sectionId: 'documents',
             sectionLabel: 'Documents',
-            fieldName: `${doc.name}`,
+            fieldName: doc.name,
             reason: 'Verification Rejected',
           });
         }
@@ -358,13 +454,12 @@ export function ReviewSection({
   const pendingItems = calculatePendingFields();
   const isComplete = pendingItems.length === 0;
 
-  // Group pending items by section
   const sectionPendingMap: Record<string, PendingFieldItem[]> = {};
   pendingItems.forEach((item) => {
-    if (!sectionPendingMap[item.sectionLabel]) {
-      sectionPendingMap[item.sectionLabel] = [];
+    if (!sectionPendingMap[item.sectionId]) {
+      sectionPendingMap[item.sectionId] = [];
     }
-    sectionPendingMap[item.sectionLabel]!.push(item);
+    sectionPendingMap[item.sectionId]!.push(item);
   });
 
   const handleFinalCreateClick = () => {
@@ -385,11 +480,45 @@ export function ReviewSection({
     }
   };
 
-  const hasSectionPending = (secLabel: string) => Boolean(sectionPendingMap[secLabel]?.length);
+  const sectionStatus = (id: RegistrationSectionId, hasData: boolean): CardStatus => {
+    if (sectionPendingMap[id]?.length) return 'action_required';
+    return hasData ? 'complete' : 'optional';
+  };
+
+  const currentAddress = [
+    data.personal.currentStreet,
+    data.personal.currentCity,
+    data.personal.currentState,
+    data.personal.currentPin,
+    data.personal.currentCountry,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const permanentAddress = [
+    data.personal.permanentStreet,
+    data.personal.permanentCity,
+    data.personal.permanentState,
+    data.personal.permanentPin,
+    data.personal.permanentCountry,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const enabledModules = data.onlineAccess.moduleAccess
+    ? Object.entries(data.onlineAccess.moduleAccess)
+        .filter(([, enabled]) => enabled)
+        .map(([mod]) => formatEnum(mod))
+    : [];
+
+  const enabledBenefits = data.accounts?.benefits
+    ? Object.entries(data.accounts.benefits)
+        .filter(([, enabled]) => enabled)
+        .map(([name]) => formatEnum(name))
+    : [];
 
   return (
-    <Stack gap="xl" className="review-section">
-      {/* Actionable Error Alert if backend submission failed */}
+    <div className="review-section">
       {submitError && (
         <Alert variant="danger">
           <Stack gap="xs">
@@ -399,944 +528,603 @@ export function ReviewSection({
         </Alert>
       )}
 
-      {/* Prominent REGISTRATION STATUS Alert */}
       <Alert variant={isComplete ? 'success' : 'warning'}>
-        <Inline justify="between" align="center">
-          <Stack gap="xs">
+        <Inline justify="between" align="center" wrap>
+          <span>
             <strong>{isComplete ? 'Registration Ready' : 'Pending Action Required'}</strong>
-            <span>
-              {isComplete
-                ? 'Core registration details verified. Ready to create employee record.'
-                : `${pendingItems.length} item${pendingItems.length > 1 ? 's' : ''} require attention across ${
-                    Object.keys(sectionPendingMap).length
-                  } sections.`}
-            </span>
-          </Stack>
+            {' — '}
+            {isComplete
+              ? 'Core registration details verified. Ready to create employee record.'
+              : `${pendingItems.length} required field${pendingItems.length > 1 ? 's' : ''} need attention across ${Object.keys(sectionPendingMap).length} section(s).`}
+          </span>
           <Badge variant={isComplete ? 'success' : 'warning'}>
-            {isComplete ? 'Verified' : 'Pending Items'}
+            {isComplete ? 'Verified' : `${pendingItems.length} Pending`}
           </Badge>
         </Inline>
       </Alert>
 
-      {/* SECTION & FIELD PENDING WORK SUMMARY */}
       {!isComplete && (
-        <Card variant="flat">
-          <Stack gap="md">
-            <CardTitle>Pending Work Summary ({pendingItems.length} Items)</CardTitle>
-
-            <Stack gap="sm">
-              {Object.entries(sectionPendingMap).map(([sectionLabel, items]) => (
-                <Stack key={sectionLabel} gap="xs">
-                  <span className="bezent-card__desc">
-                    <strong>{sectionLabel}</strong> ({items.length} pending)
-                  </span>
-                  <Inline gap="xs" wrap>
-                    {items.map((item, idx) => (
-                      <Button
-                        key={idx}
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => onEditSection(item.sectionId)}
-                      >
-                        {item.fieldName} — {item.reason} →
-                      </Button>
-                    ))}
-                  </Inline>
-                </Stack>
-              ))}
-            </Stack>
-          </Stack>
-        </Card>
+        <div className="reg-review-pending-bar">
+          <div className="reg-review-pending-header">
+            <span>Pending Work Summary ({pendingItems.length})</span>
+          </div>
+          <div className="reg-review-pending-pills">
+            {pendingItems.map((item, idx) => (
+              <Button
+                key={`${item.sectionId}-${item.fieldName}-${idx}`}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onEditSection(item.sectionId)}
+              >
+                {item.sectionLabel}: {item.fieldName} →
+              </Button>
+            ))}
+          </div>
+        </div>
       )}
 
-      {/* 1. GENERAL INFORMATION */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>1. General Information</CardTitle>
-              {hasSectionPending('General') ? (
-                <Badge variant="warning">Action Required</Badge>
-              ) : (
-                <Badge variant="success">Complete</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('general')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          <Grid columns={3} gap="md">
-            <Stack gap="xs">
-              <Label size="sm">Employee ID</Label>
-              <strong>{data.general.employeeId || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Employment Type</Label>
-              <strong>{data.general.employmentType}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Employment Status</Label>
-              <strong>{data.general.employmentStatus}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Department</Label>
-              <strong>{data.general.department || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Team</Label>
-              <strong>{data.general.team || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Designation</Label>
-              <strong>{data.general.designation || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Grade / Level</Label>
-              <strong>{data.general.gradeLevel || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Reporting Manager</Label>
-              <strong>{data.general.reportingManager || 'Unassigned'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Organisation Unit</Label>
-              <strong>{data.general.organisationUnit || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Office Location</Label>
-              <strong>{data.general.officeLocation || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Joining Date</Label>
-              <strong>{data.general.joiningDate || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Confirmed Joining Date</Label>
-              <strong>{data.general.confirmedJoiningDate || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Source of Hire</Label>
-              <strong>{data.general.sourceOfHire}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Probation Period</Label>
-              <strong>{data.general.probationPeriod}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Notice Period</Label>
-              <strong>{data.general.noticePeriod}</strong>
-            </Stack>
-          </Grid>
-        </Stack>
-      </Card>
-
-      {/* 2. PERSONAL INFORMATION */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>2. Personal Information</CardTitle>
-              {hasSectionPending('Personal Information') ? (
-                <Badge variant="warning">Action Required</Badge>
-              ) : (
-                <Badge variant="success">Complete</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('personal')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          {/* Photo & Identity Summary */}
-          <Inline gap="md" align="center">
-            {data.documents.passportPhoto?.previewUrl ? (
-              <img
-                src={data.documents.passportPhoto.previewUrl}
-                alt="Passport Photo"
-                className="bezent-photo-preview"
-              />
-            ) : (
-              <div className="bezent-photo-placeholder">
-                <BezentIcon name="employees" size={32} />
-              </div>
-            )}
-            <Stack gap="xs">
-              <CardTitle>{data.personal.fullName || '—'}</CardTitle>
-              <span className="bezent-card__desc">
-                {data.personal.gender || '—'} • DOB: {data.personal.dob || '—'} • Nationality:{' '}
-                {data.personal.nationality || '—'}
-              </span>
-              {(data.personal.aadhaarNumber || data.personal.panNumber) && (
-                <span className="bezent-card__desc">
-                  {data.personal.aadhaarNumber ? `Aadhaar: ${data.personal.aadhaarNumber}` : ''}
-                  {data.personal.aadhaarNumber && data.personal.panNumber ? ' | ' : ''}
-                  {data.personal.panNumber ? `PAN: ${data.personal.panNumber}` : ''}
-                </span>
-              )}
-            </Stack>
-          </Inline>
-
-          <Grid columns={3} gap="md">
-            <Stack gap="xs">
-              <Label size="sm">Personal Email</Label>
-              <strong>{data.personal.personalEmail || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Mobile Phone</Label>
-              <strong>{data.personal.mobilePhone || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Marital Status</Label>
-              <strong>{data.personal.maritalStatus || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Blood Group</Label>
-              <strong>{data.personal.bloodGroup || '—'}</strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Current Address</Label>
-              <strong>
-                {[
-                  data.personal.currentStreet,
-                  data.personal.currentCity,
-                  data.personal.currentState,
-                  data.personal.currentPin,
-                ]
-                  .filter(Boolean)
-                  .join(', ') || '—'}
-              </strong>
-            </Stack>
-            <Stack gap="xs">
-              <Label size="sm">Permanent Address</Label>
-              <strong>
-                {[
-                  data.personal.permanentStreet,
-                  data.personal.permanentCity,
-                  data.personal.permanentState,
-                  data.personal.permanentPin,
-                ]
-                  .filter(Boolean)
-                  .join(', ') || '—'}
-              </strong>
-            </Stack>
-          </Grid>
-
-          {/* Family Members */}
-          {data.personal.familyMembers.length > 0 && (
-            <Stack gap="xs">
-              <Divider />
-              <Label size="md">Family Members ({data.personal.familyMembers.length})</Label>
-              <Stack gap="xs">
-                {data.personal.familyMembers.map((fam) => (
-                  <Inline key={fam.id} justify="between" align="center">
-                    <span>
-                      <strong>{fam.name}</strong> ({fam.relationship})
-                      {fam.dob ? ` — DOB: ${fam.dob}` : ''}{' '}
-                      {fam.dependent && <Badge variant="neutral">Dependent</Badge>}
-                    </span>
-                    {onDeleteFamilyMember && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          confirmAndDelete(fam.name, () => onDeleteFamilyMember(fam.id))
-                        }
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </Inline>
-                ))}
-              </Stack>
-            </Stack>
-          )}
-
-          {/* Nomination Details */}
-          {data.personal.nominationDetails.length > 0 && (
-            <Stack gap="xs">
-              <Divider />
-              <Label size="md">Nomination Details ({data.personal.nominationDetails.length})</Label>
-              <Stack gap="xs">
-                {data.personal.nominationDetails.map((nom) => (
-                  <Inline key={nom.id} justify="between" align="center">
-                    <span>
-                      <strong>{nom.nomineeName}</strong> ({nom.relationship}) — {nom.percentage}%
-                      Allocation {nom.isMinor && <Badge variant="warning">Minor</Badge>}
-                    </span>
-                    {onDeleteNominee && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          confirmAndDelete(nom.nomineeName, () => onDeleteNominee(nom.id))
-                        }
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </Inline>
-                ))}
-              </Stack>
-            </Stack>
-          )}
-        </Stack>
-      </Card>
-
-      {/* 3. ONBOARDING */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>3. Onboarding Tasks &amp; Assets</CardTitle>
-              {data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
-                <Badge variant="success">Configured</Badge>
-              ) : (
-                <Badge variant="neutral">Not Configured</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('onboarding')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          {data.onboarding.tasks.length === 0 && data.onboarding.assets.length === 0 ? (
-            <span className="bezent-card__desc">
-              No onboarding tasks or assets configured for this registration.
-            </span>
-          ) : (
+      <div className="reg-review-grid">
+        {/* 1. General Information */}
+        <ReviewSummaryCard
+          title="1. General Information"
+          icon="workforce"
+          status={sectionStatus('general', Boolean(data.general.employeeId))}
+          sectionId="general"
+          onEdit={onEditSection}
+          summaryFields={
             <>
-              {/* Tasks */}
-              {data.onboarding.tasks.length > 0 && (
+              <KvItem label="Employee ID" value={formatText(data.general.employeeId)} />
+              <KvItem label="Department" value={formatText(data.general.department)} />
+              <KvItem label="Designation" value={formatText(data.general.designation)} />
+              <KvItem label="Joining Date" value={formatText(data.general.joiningDate)} />
+              <KvItem label="Employment Type" value={formatEnum(data.general.employmentType)} />
+              <KvItem label="Shift Pattern" value={formatText(data.general.shiftPattern)} />
+            </>
+          }
+          expandedContent={
+            <div className="reg-review-kv-list">
+              <KvItem label="Status" value={formatEnum(data.general.employmentStatus)} />
+              <KvItem label="Team" value={formatText(data.general.team)} />
+              <KvItem label="Grade / Level" value={formatText(data.general.gradeLevel)} />
+              <KvItem
+                label="Reporting Manager"
+                value={data.general.reportingManager || 'Unassigned'}
+              />
+              <KvItem label="Organisation Unit" value={formatText(data.general.organisationUnit)} />
+              <KvItem label="Office Location" value={formatText(data.general.officeLocation)} />
+              <KvItem
+                label="Confirmed Joining"
+                value={formatText(data.general.confirmedJoiningDate)}
+              />
+              <KvItem label="End Date" value={formatText(data.general.endDate)} />
+              <KvItem label="Source of Hire" value={formatEnum(data.general.sourceOfHire)} />
+              <KvItem label="Probation Period" value={formatText(data.general.probationPeriod)} />
+              <KvItem label="Notice Period" value={formatText(data.general.noticePeriod)} />
+            </div>
+          }
+        />
+
+        {/* 2. Personal Information */}
+        <ReviewSummaryCard
+          title="2. Personal Information"
+          icon="user"
+          status={sectionStatus('personal', Boolean(data.personal.fullName))}
+          sectionId="personal"
+          onEdit={onEditSection}
+          summaryFields={
+            <>
+              <KvItem label="Full Name" value={formatText(data.personal.fullName)} />
+              <KvItem label="Personal Email" value={formatText(data.personal.personalEmail)} />
+              <KvItem label="Mobile Phone" value={formatText(data.personal.mobilePhone)} />
+              <KvItem label="Gender" value={formatEnum(data.personal.gender)} />
+            </>
+          }
+          expandedContent={
+            <>
+              <div className="reg-review-kv-list">
+                <KvItem label="Date of Birth" value={formatText(data.personal.dob)} />
+                <KvItem label="Marital Status" value={formatEnum(data.personal.maritalStatus)} />
+                <KvItem label="Nationality" value={formatText(data.personal.nationality)} />
+                <KvItem label="Blood Group" value={formatText(data.personal.bloodGroup)} />
+                <KvItem label="Aadhaar" value={formatText(data.personal.aadhaarNumber)} />
+                <KvItem label="PAN" value={formatText(data.personal.panNumber)} />
+                <KvItem
+                  label="Differently Abled"
+                  value={formatText(data.personal.differentlyAbled)}
+                />
+                <KvItem label="Emergency Phone" value={formatText(data.personal.emergencyPhone)} />
+                <KvItem label="Current Address" value={currentAddress || '—'} fullWidth />
+                <KvItem label="Permanent Address" value={permanentAddress || '—'} fullWidth />
+              </div>
+              {(data.personal.educationDetails?.length ?? 0) > 0 && (
                 <Stack gap="xs">
-                  <Label size="md">Onboarding Tasks ({data.onboarding.tasks.length})</Label>
-                  <Stack gap="xs">
-                    {data.onboarding.tasks.map((tsk) => (
-                      <Inline key={tsk.id} justify="between" align="center">
-                        <span>
-                          <strong>{tsk.taskDescription}</strong> • Assigned: {tsk.assignedTo} • Due:{' '}
-                          {tsk.dueDate} <Badge variant="neutral">{tsk.status}</Badge>
-                        </span>
-                        {onDeleteTask && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              confirmAndDelete(tsk.taskDescription, () => onDeleteTask(tsk.id))
-                            }
-                          >
-                            Delete
-                          </Button>
-                        )}
-                      </Inline>
-                    ))}
-                  </Stack>
+                  <span className="reg-review-kv-label">
+                    Education Details ({data.personal.educationDetails!.length})
+                  </span>
+                  {data.personal.educationDetails!.map((edu) => (
+                    <div key={edu.id} className="reg-review-subitem">
+                      <span>
+                        <strong>{edu.qualificationLevel}</strong>
+                        {edu.degreeCourse ? ` — ${edu.degreeCourse}` : ''}
+                        {edu.institution ? ` (${edu.institution})` : ''}
+                        {edu.yearOfPassing ? ` · ${edu.yearOfPassing}` : ''}
+                        {edu.score ? ` · ${edu.score}` : ''}
+                      </span>
+                    </div>
+                  ))}
                 </Stack>
               )}
-
-              {/* Assets */}
-              {data.onboarding.assets.length > 0 && (
+              {data.personal.familyMembers.length > 0 && (
                 <Stack gap="xs">
-                  <Divider />
-                  <Label size="md">Assigned Assets ({data.onboarding.assets.length})</Label>
-                  <Stack gap="xs">
-                    {data.onboarding.assets.map((ast) => (
-                      <Inline key={ast.id} justify="between" align="center">
-                        <span>
-                          <strong>{ast.assetName}</strong>
-                          {ast.category ? ` (${ast.category})` : ''}
-                          {ast.serialNumber ? ` — S/N: ${ast.serialNumber}` : ''} • Issued:{' '}
-                          {ast.issueDate} (Qty: {ast.quantity})
-                        </span>
-                        {onDeleteAsset && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              confirmAndDelete(ast.assetName, () => onDeleteAsset(ast.id))
-                            }
-                          >
-                            Delete
-                          </Button>
-                        )}
-                      </Inline>
-                    ))}
-                  </Stack>
+                  <span className="reg-review-kv-label">
+                    Family Members ({data.personal.familyMembers.length})
+                  </span>
+                  {data.personal.familyMembers.map((fm) => (
+                    <div key={fm.id} className="reg-review-subitem">
+                      <span>
+                        <strong>{fm.name}</strong> ({fm.relationship})
+                      </span>
+                      {onDeleteFamilyMember && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            confirmAndDelete(fm.name, () => onDeleteFamilyMember(fm.id))
+                          }
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </Stack>
+              )}
+              {data.personal.nominationDetails.length > 0 && (
+                <Stack gap="xs">
+                  <span className="reg-review-kv-label">
+                    Nominations ({data.personal.nominationDetails.length})
+                  </span>
+                  {data.personal.nominationDetails.map((nom) => (
+                    <div key={nom.id} className="reg-review-subitem">
+                      <span>
+                        <strong>{nom.nomineeName}</strong> ({nom.relationship} · {nom.percentage}%)
+                      </span>
+                      {onDeleteNominee && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            confirmAndDelete(nom.nomineeName, () => onDeleteNominee(nom.id))
+                          }
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  ))}
                 </Stack>
               )}
             </>
+          }
+        />
+
+        {/* 3. Onboarding */}
+        <ReviewSummaryCard
+          title="3. Onboarding"
+          icon="onboarding"
+          status={sectionStatus(
+            'onboarding',
+            data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0,
           )}
-        </Stack>
-      </Card>
-
-      {/* 4. SKILLS */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>4. Skills &amp; Qualifications</CardTitle>
-              {data.skills.length > 0 ? (
-                <Badge variant="success">Configured</Badge>
-              ) : (
-                <Badge variant="neutral">Not Configured</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('skills')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          {data.skills.length === 0 ? (
-            <span className="bezent-card__desc">
-              No skills or qualifications recorded for this registration.
-            </span>
-          ) : (
-            <Stack gap="xs">
-              {data.skills.map((skl) => (
-                <Inline key={skl.id} justify="between" align="center">
-                  <Stack gap="xs">
+          sectionId="onboarding"
+          onEdit={onEditSection}
+          summaryFields={
+            data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
+              <>
+                <KvItem label="Tasks Assigned" value={String(data.onboarding.tasks.length)} />
+                <KvItem label="Assets Allocated" value={String(data.onboarding.assets.length)} />
+                <KvItem
+                  label="Next Task"
+                  value={data.onboarding.tasks[0]?.taskDescription || 'None'}
+                  fullWidth
+                />
+              </>
+            ) : (
+              <KvItem
+                label="Onboarding"
+                value="No onboarding tasks or assets configured for this registration."
+                fullWidth
+              />
+            )
+          }
+          expandedContent={
+            data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
+              <>
+                {data.onboarding.tasks.map((task) => (
+                  <div key={task.id} className="reg-review-subitem">
                     <span>
-                      <strong>{skl.skill}</strong> {skl.skillType ? `(${skl.skillType})` : ''}
-                      {skl.level ? ` — Level: ${skl.level}` : ''}
-                      {skl.levelType ? ` (${skl.levelType})` : ''}
-                      {skl.yearsExperience ? ` • ${skl.yearsExperience} yrs exp` : ''}
+                      <strong>{task.taskDescription}</strong>
+                      {task.assignedTo ? ` · ${task.assignedTo}` : ''}
                     </span>
-                    {(skl.examiner || skl.verifiedBy || skl.mentor) && (
-                      <span className="bezent-card__desc">
-                        {skl.examiner ? `Examiner: ${skl.examiner}` : ''}
-                        {skl.examiner && skl.verifiedBy ? ' | ' : ''}
-                        {skl.verifiedBy ? `Verified By: ${skl.verifiedBy}` : ''}
-                        {(skl.examiner || skl.verifiedBy) && skl.mentor ? ' | ' : ''}
-                        {skl.mentor ? `Mentor: ${skl.mentor}` : ''}
-                      </span>
+                    {onDeleteTask && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          confirmAndDelete(task.taskDescription, () => onDeleteTask(task.id))
+                        }
+                      >
+                        Delete
+                      </Button>
                     )}
-                  </Stack>
-                  {onDeleteSkill && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => confirmAndDelete(skl.skill, () => onDeleteSkill(skl.id))}
-                    >
-                      Delete
-                    </Button>
-                  )}
-                </Inline>
-              ))}
-            </Stack>
-          )}
-        </Stack>
-      </Card>
+                  </div>
+                ))}
+                {data.onboarding.assets.map((asset) => (
+                  <div key={asset.id} className="reg-review-subitem">
+                    <span>
+                      <strong>{asset.assetName}</strong> ({asset.category} × {asset.quantity})
+                    </span>
+                    {onDeleteAsset && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          confirmAndDelete(asset.assetName, () => onDeleteAsset(asset.id))
+                        }
+                      >
+                        Delete
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </>
+            ) : undefined
+          }
+        />
 
-      {/* 5. EMERGENCY CONTACT */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>5. Emergency Contacts</CardTitle>
-              {data.emergency.primaryContact ? (
-                hasSectionPending('Emergency Contact') ? (
-                  <Badge variant="warning">Action Required</Badge>
-                ) : (
-                  <Badge variant="success">Complete</Badge>
-                )
-              ) : (
-                <Badge variant="neutral">Not Configured</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('emergency')}
-            >
-              Edit
-            </Button>
-          </Inline>
+        {/* 4. Skills & Qualifications */}
+        <ReviewSummaryCard
+          title="4. Skills & Qualifications"
+          icon="learning"
+          status={sectionStatus('skills', data.skills.length > 0)}
+          sectionId="skills"
+          onEdit={onEditSection}
+          summaryFields={
+            data.skills.length > 0 ? (
+              <>
+                <KvItem label="Total Skills" value={String(data.skills.length)} />
+                <KvItem label="Primary Skill" value={data.skills[0]?.skill || '—'} />
+                <KvItem
+                  label="Proficiency / Exp"
+                  value={
+                    data.skills[0]
+                      ? `${data.skills[0].level || '—'} · ${data.skills[0].yearsExperience} yrs`
+                      : '—'
+                  }
+                  fullWidth
+                />
+              </>
+            ) : (
+              <KvItem
+                label="Skills"
+                value="No skills or qualifications recorded for this registration."
+                fullWidth
+              />
+            )
+          }
+          expandedContent={
+            data.skills.length > 0 ? (
+              <>
+                {data.skills.map((skill) => (
+                  <div key={skill.id} className="reg-review-subitem">
+                    <span>
+                      <strong>{skill.skill}</strong> ({skill.level} · {skill.yearsExperience} yrs)
+                    </span>
+                    {onDeleteSkill && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => confirmAndDelete(skill.skill, () => onDeleteSkill(skill.id))}
+                      >
+                        Delete
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </>
+            ) : undefined
+          }
+        />
 
-          {data.emergency.primaryContact ? (
-            <>
-              <Grid columns={3} gap="md">
-                <Stack gap="xs">
-                  <Label size="sm">Primary Contact</Label>
-                  <strong>
-                    {data.emergency.primaryContact.name} (
-                    {data.emergency.primaryContact.relationship})
-                  </strong>
-                </Stack>
-                <Stack gap="xs">
-                  <Label size="sm">Primary Phone</Label>
-                  <strong>{data.emergency.primaryContact.phone}</strong>
-                </Stack>
-                <Stack gap="xs">
-                  <Label size="sm">Primary Email</Label>
-                  <strong>{data.emergency.primaryContact.email || '—'}</strong>
-                </Stack>
-                <Stack gap="xs">
-                  <Label size="sm">Primary Address</Label>
-                  <strong>{data.emergency.primaryContact.address || '—'}</strong>
-                </Stack>
-              </Grid>
-
-              {data.emergency.secondaryContact && (
-                <Stack gap="xs">
-                  <Divider />
-                  <Inline justify="between" align="center">
-                    <Label size="md">Secondary Contact</Label>
+        {/* 5. Emergency Contact */}
+        <ReviewSummaryCard
+          title="5. Emergency Contact"
+          icon="employees"
+          status={sectionStatus('emergency', Boolean(data.emergency.primaryContact?.name))}
+          sectionId="emergency"
+          onEdit={onEditSection}
+          summaryFields={
+            data.emergency.primaryContact ? (
+              <>
+                <KvItem
+                  label="Primary Contact"
+                  value={formatText(data.emergency.primaryContact.name)}
+                />
+                <KvItem
+                  label="Relationship"
+                  value={formatText(data.emergency.primaryContact.relationship)}
+                />
+                <KvItem
+                  label="Phone"
+                  value={formatText(data.emergency.primaryContact.phone)}
+                  fullWidth
+                />
+              </>
+            ) : (
+              <KvItem
+                label="Emergency Contact"
+                value="No emergency contacts registered for this employee."
+                fullWidth
+              />
+            )
+          }
+          expandedContent={
+            data.emergency.primaryContact || data.emergency.secondaryContact ? (
+              <>
+                {data.emergency.primaryContact && (
+                  <div className="reg-review-kv-list">
+                    <KvItem
+                      label="Alt Phone"
+                      value={formatText(data.emergency.primaryContact.altPhone)}
+                    />
+                    <KvItem label="Email" value={formatText(data.emergency.primaryContact.email)} />
+                    <KvItem
+                      label="Address"
+                      value={formatText(data.emergency.primaryContact.address)}
+                      fullWidth
+                    />
+                  </div>
+                )}
+                {data.emergency.secondaryContact && (
+                  <div className="reg-review-subitem">
+                    <span>
+                      Secondary: <strong>{data.emergency.secondaryContact.name}</strong> (
+                      {data.emergency.secondaryContact.relationship} ·{' '}
+                      {data.emergency.secondaryContact.phone})
+                    </span>
                     {onDeleteSecondaryContact && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
                         onClick={() =>
-                          confirmAndDelete('Secondary Contact', onDeleteSecondaryContact)
+                          confirmAndDelete('secondary contact', onDeleteSecondaryContact)
                         }
                       >
-                        Delete Contact
+                        Delete
                       </Button>
                     )}
-                  </Inline>
-                  <Grid columns={2} gap="md">
-                    <Stack gap="xs">
-                      <Label size="sm">Name</Label>
-                      <strong>
-                        {data.emergency.secondaryContact.name} (
-                        {data.emergency.secondaryContact.relationship})
-                      </strong>
-                    </Stack>
-                    <Stack gap="xs">
-                      <Label size="sm">Phone</Label>
-                      <strong>{data.emergency.secondaryContact.phone}</strong>
-                    </Stack>
-                  </Grid>
-                </Stack>
-              )}
-            </>
-          ) : (
-            <span className="bezent-card__desc">
-              No emergency contacts registered for this employee.
-            </span>
+                  </div>
+                )}
+              </>
+            ) : undefined
+          }
+        />
+
+        {/* 6. Accounts */}
+        <ReviewSummaryCard
+          title="6. Accounts"
+          icon="payroll"
+          status={sectionStatus(
+            'accounts',
+            Boolean(
+              data.accounts?.bankName || data.accounts?.accountNumber || data.accounts?.annualCtc,
+            ),
           )}
-        </Stack>
-      </Card>
-
-      {/* 6. ACCOUNTS */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>6. Accounts &amp; Salary Breakdown</CardTitle>
-              {data.accounts ? (
-                hasSectionPending('Accounts') ? (
-                  <Badge variant="warning">Action Required</Badge>
-                ) : (
-                  <Badge variant="success">Complete</Badge>
-                )
-              ) : (
-                <Badge variant="neutral">Not Configured</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('accounts')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          {data.accounts ? (
-            <>
-              <Grid columns={3} gap="md">
-                <Stack gap="xs">
-                  <Label size="sm">Bank &amp; Branch</Label>
-                  <strong>
-                    {data.accounts.bankName}
-                    {data.accounts.branchName ? ` — ${data.accounts.branchName}` : ''}
-                  </strong>
-                </Stack>
-                <Stack gap="xs">
-                  <Label size="sm">IFSC Code</Label>
-                  <strong>{data.accounts.ifscCode}</strong>
-                </Stack>
-                <Stack gap="xs">
-                  <Label size="sm">Account Holder</Label>
-                  <strong>{data.accounts.accountHolderName}</strong>
-                </Stack>
-                <Stack gap="xs">
-                  <Label size="sm">Account Number</Label>
-                  <strong>
-                    {data.accounts.accountNumber
-                      ? `•••• •••• ${data.accounts.accountNumber.slice(-4)}`
-                      : '—'}
-                  </strong>
-                </Stack>
-                {data.accounts.salaryStructure && (
-                  <Stack gap="xs">
-                    <Label size="sm">Salary Structure</Label>
-                    <strong>
-                      {data.accounts.salaryStructure}
-                      {data.accounts.payGrade ? ` (${data.accounts.payGrade})` : ''}
-                    </strong>
-                  </Stack>
-                )}
-                {typeof data.accounts.annualCtc === 'number' && data.accounts.annualCtc > 0 && (
-                  <Stack gap="xs">
-                    <Label size="sm">Annual CTC</Label>
-                    <strong>₹{data.accounts.annualCtc.toLocaleString('en-IN')} / yr</strong>
-                  </Stack>
-                )}
-                {typeof data.accounts.monthlyBasic === 'number' &&
-                  data.accounts.monthlyBasic > 0 && (
-                    <Stack gap="xs">
-                      <Label size="sm">Monthly Basic</Label>
-                      <strong>₹{data.accounts.monthlyBasic.toLocaleString('en-IN')} / mo</strong>
-                    </Stack>
-                  )}
-                {typeof data.accounts.grossSalary === 'number' && data.accounts.grossSalary > 0 && (
-                  <Stack gap="xs">
-                    <Label size="sm">Monthly Gross</Label>
-                    <strong>₹{data.accounts.grossSalary.toLocaleString('en-IN')} / mo</strong>
-                  </Stack>
-                )}
-                {data.accounts.payrollGroup && (
-                  <Stack gap="xs">
-                    <Label size="sm">Payroll Group</Label>
-                    <strong>{data.accounts.payrollGroup}</strong>
-                  </Stack>
-                )}
-                {data.accounts.taxRegime && (
-                  <Stack gap="xs">
-                    <Label size="sm">Tax Regime</Label>
-                    <strong>{data.accounts.taxRegime}</strong>
-                  </Stack>
-                )}
-              </Grid>
-
-              {data.accounts.benefits?.Medical && data.accounts.medicalDetails && (
-                <Stack gap="xs">
-                  <Divider />
-                  <Label size="md">Medical Insurance Policy</Label>
-                  <Grid columns={3} gap="md">
-                    <Stack gap="xs">
-                      <Label size="sm">Provider</Label>
-                      <strong>{data.accounts.medicalDetails.provider || '—'}</strong>
-                    </Stack>
-                    <Stack gap="xs">
-                      <Label size="sm">Policy Number</Label>
-                      <strong>{data.accounts.medicalDetails.policyNumber || '—'}</strong>
-                    </Stack>
-                    <Stack gap="xs">
-                      <Label size="sm">Coverage</Label>
-                      <strong>{data.accounts.medicalDetails.coverage || '—'}</strong>
-                    </Stack>
-                  </Grid>
-                </Stack>
-              )}
-            </>
-          ) : (
-            <span className="bezent-card__desc">
-              Bank account and statutory details not configured.
-            </span>
-          )}
-        </Stack>
-      </Card>
-
-      {/* 7. ONLINE ACCESS */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>7. Online Access &amp; Permissions</CardTitle>
-              {data.onlineAccess.username || data.onlineAccess.officialEmail ? (
-                <Badge variant="success">Configured</Badge>
-              ) : (
-                <Badge variant="neutral">Not Configured</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('online_access')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          {data.onlineAccess.username || data.onlineAccess.officialEmail ? (
-            <>
-              <Grid columns={2} gap="md">
-                <Stack gap="xs">
-                  <Label size="sm">Employee Username</Label>
-                  <strong>{data.onlineAccess.username || '—'}</strong>
-                </Stack>
-                <Stack gap="xs">
-                  <Label size="sm">Official Company Email</Label>
-                  <strong>{data.onlineAccess.officialEmail || '—'}</strong>
-                </Stack>
-                {data.onlineAccess.invitationStatus && (
-                  <Stack gap="xs">
-                    <Label size="sm">Invitation Status</Label>
-                    <strong>
-                      {data.onlineAccess.invitationStatus}
-                      {data.onlineAccess.invitationSentDate
-                        ? ` (Sent: ${data.onlineAccess.invitationSentDate})`
-                        : ''}
-                    </strong>
-                  </Stack>
-                )}
-                {data.onlineAccess.employeeRole && (
-                  <Stack gap="xs">
-                    <Label size="sm">Role &amp; Scope</Label>
-                    <strong>
-                      {data.onlineAccess.employeeRole}
-                      {data.onlineAccess.portalRoleScope
-                        ? ` (${data.onlineAccess.portalRoleScope})`
-                        : ''}
-                    </strong>
-                  </Stack>
-                )}
-              </Grid>
-
-              {data.onlineAccess.moduleAccess && (
-                <Stack gap="xs">
-                  <Divider />
-                  <Label size="md">Granted Module Permissions</Label>
-                  <Inline gap="xs" wrap>
-                    {Object.entries(data.onlineAccess.moduleAccess).map(([mod, granted]) => (
-                      <Badge key={mod} size="sm" variant={granted ? 'info' : 'neutral'}>
-                        {mod}
-                      </Badge>
-                    ))}
-                  </Inline>
-                </Stack>
-              )}
-            </>
-          ) : (
-            <span className="bezent-card__desc">
-              Online access and credentials not yet configured.
-            </span>
-          )}
-        </Stack>
-      </Card>
-
-      {/* 8. WORKING HOURS */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>8. Working Hours &amp; Calendar</CardTitle>
-              {data.workingHours.workSchedule || data.workingHours.startTime ? (
-                <Badge variant="success">Configured</Badge>
-              ) : (
-                <Badge variant="neutral">Not Configured</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('working_hours')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          {data.workingHours.workSchedule || data.workingHours.startTime ? (
-            <Grid columns={2} gap="md">
-              <Stack gap="xs">
-                <Label size="sm">Work Schedule</Label>
-                <strong>{data.workingHours.workSchedule || '—'}</strong>
-              </Stack>
-              <Stack gap="xs">
-                <Label size="sm">Shift Hours</Label>
-                <strong>
-                  {data.workingHours.startTime} – {data.workingHours.endTime}
-                  {data.workingHours.standardHours ? ` (${data.workingHours.standardHours})` : ''}
-                </strong>
-              </Stack>
-              <Stack gap="xs">
-                <Label size="sm">Working Days</Label>
-                <strong>{data.workingHours.workingDays?.join(', ') || '—'}</strong>
-              </Stack>
-              <Stack gap="xs">
-                <Label size="sm">Calendar &amp; Timezone</Label>
-                <strong>
-                  {data.workingHours.assignedCalendar || 'Default Calendar'}{' '}
-                  {data.workingHours.timeZone ? `(${data.workingHours.timeZone})` : ''}
-                </strong>
-              </Stack>
-            </Grid>
-          ) : (
-            <span className="bezent-card__desc">
-              Working hours and shift schedule not configured yet.
-            </span>
-          )}
-        </Stack>
-      </Card>
-
-      {/* 9. DOCUMENTS */}
-      <Card variant="flat">
-        <Stack gap="md">
-          <Inline justify="between" align="center">
-            <Inline gap="sm" align="center">
-              <CardTitle>9. Documents Vault &amp; Verification</CardTitle>
-              {data.documents.items.length > 0 || data.documents.passportPhoto?.fileName ? (
-                <Badge variant="success">Configured</Badge>
-              ) : (
-                <Badge variant="neutral">Not Configured</Badge>
-              )}
-            </Inline>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onEditSection('documents')}
-            >
-              Edit
-            </Button>
-          </Inline>
-
-          {data.documents.passportPhoto?.previewUrl ? (
-            <Inline gap="md" align="center">
-              <img
-                src={data.documents.passportPhoto.previewUrl}
-                alt="Passport Photo"
-                className="bezent-photo-preview"
-              />
-              <Stack gap="xs">
-                <Label size="md">Passport-size Photograph</Label>
-                <span className="bezent-card__desc">
-                  File: {data.documents.passportPhoto.fileName || 'Uploaded'}
-                </span>
-                <Badge size="sm" variant="neutral">
-                  {data.documents.passportPhoto.status}
-                </Badge>
-              </Stack>
-            </Inline>
-          ) : null}
-
-          {data.documents.items.length > 0 ? (
-            <Stack gap="xs">
-              <Divider />
-              <Label size="md">Document Vault Records</Label>
-              <Stack gap="xs">
-                {data.documents.items.map((doc) => {
-                  if (
-                    !data.documents.isExperiencedHire &&
-                    doc.category?.includes('Professional History')
-                  ) {
-                    return null;
+          sectionId="accounts"
+          onEdit={onEditSection}
+          summaryFields={
+            data.accounts ? (
+              <>
+                <KvItem label="Bank Name" value={formatText(data.accounts.bankName)} />
+                <KvItem label="IFSC Code" value={formatText(data.accounts.ifscCode)} />
+                <KvItem
+                  label="Account Number"
+                  value={maskAccountNumber(data.accounts.accountNumber)}
+                />
+                <KvItem
+                  label="Annual CTC"
+                  value={
+                    data.accounts.annualCtc
+                      ? `₹${data.accounts.annualCtc.toLocaleString('en-IN')}`
+                      : '—'
                   }
-                  return (
-                    <Inline key={doc.id} justify="between" align="center">
-                      <Stack gap="xs">
-                        <span>
-                          <strong>{doc.name}</strong> {doc.category ? `(${doc.category})` : ''}
-                        </span>
-                        <span className="bezent-card__desc">
-                          Doc #: {doc.docNumber || 'N/A'} | File: {doc.fileName || 'No File'}{' '}
-                          {doc.fileSizeFormatted ? `(${doc.fileSizeFormatted})` : ''}
-                        </span>
-                      </Stack>
-                      <Inline gap="sm" align="center">
-                        <Badge
-                          size="sm"
-                          variant={
-                            doc.status === 'Verified'
-                              ? 'success'
-                              : doc.status === 'Rejected'
-                                ? 'danger'
-                                : 'neutral'
-                          }
-                        >
-                          {doc.status || 'Pending'}
-                        </Badge>
-                        {onDeleteDocument && doc.fileName && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              confirmAndDelete(doc.name, () => onDeleteDocument(doc.id))
-                            }
-                          >
-                            Delete
-                          </Button>
-                        )}
-                      </Inline>
-                    </Inline>
-                  );
-                })}
-              </Stack>
-            </Stack>
-          ) : !data.documents.passportPhoto?.previewUrl ? (
-            <span className="bezent-card__desc">No documents uploaded yet for this employee.</span>
-          ) : null}
+                />
+              </>
+            ) : (
+              <KvItem
+                label="Accounts"
+                value="Bank account and statutory details not configured."
+                fullWidth
+              />
+            )
+          }
+          expandedContent={
+            data.accounts ? (
+              <div className="reg-review-kv-list">
+                <KvItem label="Holder Name" value={formatText(data.accounts.accountHolderName)} />
+                <KvItem label="Branch" value={formatText(data.accounts.branchName)} />
+                <KvItem label="Pay Grade" value={formatText(data.accounts.payGrade)} />
+                <KvItem
+                  label="Salary Structure"
+                  value={formatText(data.accounts.salaryStructure)}
+                />
+                <KvItem label="Payroll Group" value={formatText(data.accounts.payrollGroup)} />
+                <KvItem label="Tax Regime" value={formatText(data.accounts.taxRegime)} />
+                <KvItem
+                  label="Statutory"
+                  value={
+                    [
+                      data.accounts.pfApplicable ? 'PF' : null,
+                      data.accounts.esiApplicable ? 'ESI' : null,
+                      data.accounts.ptApplicable ? 'PT' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || '—'
+                  }
+                />
+                <KvItem
+                  label="Benefits"
+                  value={enabledBenefits.length > 0 ? enabledBenefits.join(', ') : '—'}
+                />
+              </div>
+            ) : undefined
+          }
+        />
+
+        {/* 7. Online Access */}
+        <ReviewSummaryCard
+          title="7. Online Access"
+          icon="settings"
+          status={sectionStatus(
+            'online_access',
+            Boolean(data.onlineAccess.officialEmail || data.onlineAccess.username),
+          )}
+          sectionId="online_access"
+          onEdit={onEditSection}
+          summaryFields={
+            data.onlineAccess.officialEmail || data.onlineAccess.username ? (
+              <>
+                <KvItem
+                  label="Official Email"
+                  value={formatText(data.onlineAccess.officialEmail)}
+                  fullWidth
+                />
+                <KvItem label="Username" value={formatText(data.onlineAccess.username)} />
+                <KvItem
+                  label="Role"
+                  value={formatText(
+                    data.onlineAccess.employeeRole || data.onlineAccess.portalRoleScope,
+                  )}
+                />
+              </>
+            ) : (
+              <KvItem
+                label="Online Access"
+                value="Online access and credentials not yet configured."
+                fullWidth
+              />
+            )
+          }
+          expandedContent={
+            <div className="reg-review-kv-list">
+              <KvItem
+                label="Account Active"
+                value={data.onlineAccess.accountActive ? 'Active' : 'Inactive'}
+              />
+              <KvItem label="MFA Required" value={data.onlineAccess.mfaRequired ? 'Yes' : 'No'} />
+              <KvItem label="Invitation" value={formatText(data.onlineAccess.invitationStatus)} />
+              <KvItem
+                label="Modules"
+                value={enabledModules.length > 0 ? enabledModules.join(', ') : 'Standard'}
+              />
+            </div>
+          }
+        />
+
+        {/* 8. Documents */}
+        <ReviewSummaryCard
+          title="8. Documents"
+          icon="documents"
+          status={sectionStatus(
+            'documents',
+            data.documents.items.length > 0 || Boolean(data.documents.passportPhoto?.fileName),
+          )}
+          sectionId="documents"
+          onEdit={onEditSection}
+          summaryFields={
+            data.documents.items.length > 0 || Boolean(data.documents.passportPhoto?.fileName) ? (
+              <>
+                <KvItem
+                  label="Hire Type"
+                  value={data.documents.isExperiencedHire ? 'Experienced' : 'Fresher'}
+                />
+                <KvItem label="Documents" value={String(data.documents.items.length)} />
+                <KvItem
+                  label="Passport Photo"
+                  value={data.documents.passportPhoto?.fileName || 'Not Uploaded'}
+                  fullWidth
+                />
+              </>
+            ) : (
+              <KvItem
+                label="Documents"
+                value="No documents uploaded yet for this employee."
+                fullWidth
+              />
+            )
+          }
+          expandedContent={
+            data.documents.items.length > 0 ? (
+              <>
+                {data.documents.items.map((doc) => (
+                  <div key={doc.id} className="reg-review-subitem">
+                    <span>
+                      <strong>{doc.name}</strong> · {doc.status || 'Pending'}
+                    </span>
+                    {onDeleteDocument && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => confirmAndDelete(doc.name, () => onDeleteDocument(doc.id))}
+                      >
+                        Delete
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </>
+            ) : undefined
+          }
+        />
+      </div>
+
+      {/* FINAL CREATE / SAVE ACTION BAR */}
+      <div className="reg-review-complete-bar">
+        <Stack gap="xs">
+          <strong>
+            {mode === 'edit' ? 'Update Review & Save Changes' : 'Registration Review & Completion'}
+          </strong>
+          <span className="reg-review-kv-label">
+            {mode === 'edit'
+              ? 'Verify updated sections before saving changes to the employee record.'
+              : 'Verify required sections before creating the official employee record.'}
+          </span>
         </Stack>
-      </Card>
+        <Button
+          type="button"
+          variant="primary"
+          size="lg"
+          disabled={isSubmitting}
+          onClick={handleFinalCreateClick}
+        >
+          {isSubmitting
+            ? mode === 'edit'
+              ? 'Saving Changes...'
+              : 'Creating Employee...'
+            : mode === 'edit'
+              ? 'Save Changes'
+              : 'Create Employee'}
+        </Button>
+      </div>
 
-      {/* FINAL CREATE EMPLOYEE ACTION CARD */}
-      <Card>
-        <Inline justify="between" align="center">
-          <Stack gap="xs">
-            <CardTitle>
-              {mode === 'edit'
-                ? 'Update Review & Save Changes'
-                : 'Registration Review & Completion'}
-            </CardTitle>
-            <span className="bezent-card__desc">
-              {mode === 'edit'
-                ? 'Ensure all updated sections are verified before saving changes to the employee record.'
-                : 'Ensure all sections are verified before generating the official employee record.'}
-            </span>
-          </Stack>
-          <Button
-            type="button"
-            variant="primary"
-            size="lg"
-            disabled={isSubmitting}
-            onClick={handleFinalCreateClick}
-          >
-            {isSubmitting
-              ? mode === 'edit'
-                ? 'Saving Changes...'
-                : 'Creating Employee...'
-              : mode === 'edit'
-                ? 'Save Changes'
-                : 'Create Employee'}
-          </Button>
-        </Inline>
-      </Card>
-
-      {/* VALIDATION WARNING MODAL */}
       {showValidationModal && (
         <Modal
           isOpen={showValidationModal}
@@ -1385,7 +1173,6 @@ export function ReviewSection({
         </Modal>
       )}
 
-      {/* SUCCESS CONFIRMATION MODAL - Only shown after backend confirmation */}
       {Boolean(createdEmployee) && (
         <Modal
           isOpen={Boolean(createdEmployee)}
@@ -1414,6 +1201,6 @@ export function ReviewSection({
           </Stack>
         </Modal>
       )}
-    </Stack>
+    </div>
   );
 }

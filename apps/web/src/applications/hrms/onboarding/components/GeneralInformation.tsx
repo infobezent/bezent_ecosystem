@@ -3,12 +3,15 @@ import {
   Card,
   FormSection,
   FormGrid,
+  FormField,
   Input,
   LocaleDatePicker,
   Select,
   Checkbox,
   Stack,
 } from '../../../../design-system/components';
+
+import { fetchShifts, type FrontendShift } from '../../shifts/api/shiftApi';
 
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
@@ -110,6 +113,25 @@ export function GeneralInformation({
   );
   const [probationPeriod, setProbationPeriod] = useState(data?.probationPeriod ?? '6_months');
   const [noticePeriod, setNoticePeriod] = useState(data?.noticePeriod ?? '30_days');
+  const [shiftId, setShiftId] = useState(data?.shiftId ?? '');
+  const [shiftPatternName, setShiftPatternName] = useState(data?.shiftPatternName ?? '');
+  const [shiftTemplates, setShiftTemplates] = useState<FrontendShift[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchShifts({ status: 'active' })
+      .then((res) => {
+        if (!active) return;
+        const activeList = (res.items || []).filter((s) => s.isActive);
+        setShiftTemplates(activeList);
+      })
+      .catch(() => {
+        // Non-blocking: Shift Pattern dropdown remains empty if shifts endpoint is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Dynamic workforce settings data (Employment Types & Probation Policy)
   const [employmentTypesList, setEmploymentTypesList] = useState<
@@ -296,6 +318,8 @@ export function GeneralInformation({
       referredByEmployeeId,
       probationPeriod,
       noticePeriod,
+      shiftId,
+      shiftPatternName,
     };
 
     if (data && JSON.stringify(updated) === JSON.stringify(data)) {
@@ -323,6 +347,8 @@ export function GeneralInformation({
     referredByEmployeeId,
     probationPeriod,
     noticePeriod,
+    shiftId,
+    shiftPatternName,
     data,
     onChange,
   ]);
@@ -947,8 +973,12 @@ export function GeneralInformation({
 
   return (
     <Stack gap="xl">
-      {groups.map((group) => {
+      {groups.map((group, groupIndex) => {
         if (group.fields.length === 0) return null;
+        const showShiftPattern =
+          group.key === 'employment_details' ||
+          group.title.toLowerCase().includes('employment') ||
+          (groups.length === 1 && groupIndex === 0);
 
         return (
           <Card key={group.key} padding="lg">
@@ -956,6 +986,37 @@ export function GeneralInformation({
               <FormGrid columns={2} layout="horizontal" labelWidth="md">
                 {group.fields.map((field) =>
                   renderField(field as unknown as RegistrationFieldConfig),
+                )}
+                {showShiftPattern && (
+                  <FormField label="Shift Pattern" htmlFor="reg-shift-pattern">
+                    <Select
+                      id="reg-shift-pattern"
+                      placeholder="Select shift pattern..."
+                      value={shiftId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        const matched = shiftTemplates.find((s) => s.id === nextId);
+                        setShiftId(nextId);
+                        setShiftPatternName(
+                          matched
+                            ? matched.code
+                              ? `${matched.name} (${matched.code})`
+                              : matched.name
+                            : '',
+                        );
+                      }}
+                      options={(() => {
+                        const opts = shiftTemplates.map((s) => ({
+                          value: s.id,
+                          label: s.code ? `${s.name} (${s.code})` : s.name,
+                        }));
+                        if (shiftId && !opts.some((o) => o.value === shiftId)) {
+                          return [{ value: shiftId, label: shiftPatternName || shiftId }, ...opts];
+                        }
+                        return opts;
+                      })()}
+                    />
+                  </FormField>
                 )}
               </FormGrid>
             </FormSection>

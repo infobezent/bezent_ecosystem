@@ -21,6 +21,8 @@ export interface Chapter01GeneralState {
   referredByEmployeeId: string | null;
   probationPeriod: string;
   noticePeriod: string;
+  shiftId?: string;
+  shiftPatternName?: string;
 }
 
 export interface FamilyMemberItem {
@@ -44,6 +46,16 @@ export interface NomineeItem {
   relationship: string;
   percentage: number;
   isMinor?: boolean;
+}
+
+export interface EducationEntry {
+  id: string;
+  qualificationLevel: string;
+  degreeCourse: string;
+  specialisation: string;
+  institution: string;
+  yearOfPassing: string;
+  score: string;
 }
 
 export interface Chapter02PersonalState {
@@ -77,6 +89,7 @@ export interface Chapter02PersonalState {
   familyMembers: FamilyMemberItem[];
   parentGuardians: ParentGuardianItem[];
   nominationDetails: NomineeItem[];
+  educationDetails?: EducationEntry[];
 }
 
 export interface Chapter03OnboardingState {
@@ -340,6 +353,7 @@ export function toReviewSectionData(formData: RegistrationFormData): ReviewSecti
       sourceOfHire: g.sourceOfHire.replace('_', ' ').toUpperCase(),
       probationPeriod: g.probationPeriod.replace('_', ' '),
       noticePeriod: g.noticePeriod.replace('_', ' '),
+      shiftPattern: g.shiftPatternName || g.shiftId || formData.workingHours?.workSchedule || '',
     },
     personal: {
       fullName,
@@ -364,6 +378,7 @@ export function toReviewSectionData(formData: RegistrationFormData): ReviewSecti
       permanentState: p.isPermanentSameAsCurrent ? p.currentState : p.permanentState,
       permanentPin: p.isPermanentSameAsCurrent ? p.currentPin : p.permanentPin,
       permanentCountry: p.isPermanentSameAsCurrent ? p.currentCountry : p.permanentCountry,
+      educationDetails: p.educationDetails ?? [],
       familyMembers: p.familyMembers.map((fam) => ({
         id: fam.id,
         name: fam.name,
