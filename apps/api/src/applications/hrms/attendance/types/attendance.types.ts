@@ -155,6 +155,7 @@ export interface DailyAttendanceItem {
   isPayrollReady?: boolean;
   shiftScheduleRef: string | null;
   shiftName?: string | null;
+  scheduledMinutes?: number;
   locationId?: string | null;
   locationName?: string | null;
   punchSource?: string | null;
