@@ -424,50 +424,6 @@ export function EmployeeRegistration({
       });
   }, [isEditMode, initialFormData?.general.employeeId, employeeIdProp, initialDraft?.employeeId]);
 
-  // Auto-generate unique Company Email from employee details via backend (Registration mode only)
-  const firstNameForEmail = formData.personal.firstName.trim();
-  const lastNameForEmail = formData.personal.lastName.trim();
-  const employeeNumberForEmail = (formData.general.employeeId || employeeId || '').trim();
-
-  useEffect(() => {
-    if (isEditMode) return;
-    if (!firstNameForEmail && !lastNameForEmail && !employeeNumberForEmail) return;
-
-    let active = true;
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams();
-      if (firstNameForEmail) params.set('firstName', firstNameForEmail);
-      if (lastNameForEmail) params.set('lastName', lastNameForEmail);
-      if (employeeNumberForEmail) params.set('employeeNumber', employeeNumberForEmail);
-
-      authorizedFetch(`${appConfig.apiBaseUrl}/hrms/employees/next-email?${params.toString()}`)
-        .then((res) => {
-          if (!res.ok) throw new Error('Failed to generate company email');
-          return res.json();
-        })
-        .then((body) => {
-          const generatedEmail = body?.data?.email;
-          if (!active || typeof generatedEmail !== 'string' || !generatedEmail) return;
-          setFormData((prev) => ({
-            ...prev,
-            onlineAccess: { ...prev.onlineAccess, officialEmail: generatedEmail },
-          }));
-          if (savedStepDataRef.current['online_access']) {
-            (savedStepDataRef.current['online_access'] as Record<string, unknown>).officialEmail =
-              generatedEmail;
-          }
-        })
-        .catch(() => {
-          // Non-blocking: leave field state untouched if preview endpoint is unavailable
-        });
-    }, 250);
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [isEditMode, firstNameForEmail, lastNameForEmail, employeeNumberForEmail]);
-
   // Document Section State
   const [documentsList, setDocumentsList] = useState<DocumentItemState[]>(
     initialDraft?.reviewData?.documents?.items
@@ -764,7 +720,7 @@ export function EmployeeRegistration({
   const hasUserInteractedRef = useRef(false);
 
   // Sync baseline checkpoint until the user actually interacts with the form body,
-  // so async defaults (employeeId, companyEmail, masters, child initializers) are not
+  // so async defaults (employeeId, masters, child initializers) are not
   // treated as unsaved user edits.
   useEffect(() => {
     if (!hasUserInteractedRef.current || !savedStepDataRef.current[activeSection]) {
@@ -1268,7 +1224,11 @@ export function EmployeeRegistration({
                 grades={masters?.grades}
               />
             ) : activeSection === 'online_access' ? (
-              <OnlineAccessSection value={formData.onlineAccess} onChange={updateOnlineAccess} />
+              <OnlineAccessSection
+                employeeId={employeeIdProp || employeeId}
+                value={formData.onlineAccess}
+                onChange={updateOnlineAccess}
+              />
             ) : activeSection === 'documents' ? (
               <DocumentsSection
                 documents={documentsList}

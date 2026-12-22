@@ -222,6 +222,10 @@ export async function saveEmployeeEdits(
   if (formData.personal.lastName.trim() !== (currentProfile.employee.lastName || '')) {
     corePayload.lastName = formData.personal.lastName.trim();
   }
+  const officialEmail = formData.onlineAccess.officialEmail.trim();
+  if (officialEmail && officialEmail !== (currentProfile.employee.email || '')) {
+    corePayload.email = officialEmail;
+  }
   if (
     formData.personal.mobilePhone.trim() &&
     formData.personal.mobilePhone.trim() !== (currentProfile.employee.phone || '')
