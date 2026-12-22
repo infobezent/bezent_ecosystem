@@ -263,6 +263,10 @@
   filter: none;
 }
 
+[data-theme='dark'] .top-nav__logo:not(.top-nav__logo--custom) {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
 [data-theme='dark'] .top-nav__logo:hover {
   filter: none;
 }

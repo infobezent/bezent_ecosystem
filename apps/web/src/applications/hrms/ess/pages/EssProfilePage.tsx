@@ -4,7 +4,6 @@ import {
   Page,
   PageHeader,
   Card,
-  Grid,
   Stack,
   Inline,
   Badge,
@@ -263,7 +262,6 @@ export function EssProfilePage() {
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<string>('personal');
-  const [showMissingTray, setShowMissingTray] = useState(false);
 
   // ── Contact Details Edit State ──────────────────────────────────────
   const [isEditingContact, setIsEditingContact] = useState(false);
@@ -914,57 +912,23 @@ export function EssProfilePage() {
             </span>
           </div>
         </Inline>
-      </div>
 
-      {/* ── Compact Profile Completeness Strip ─────────────────────── */}
-      <div className="ess-profile-completeness-strip">
-        <div className="ess-profile-completeness-left">
-          <BezentIcon name="check" size={16} />
-          <span className="ess-profile-completeness-title">Profile Completeness</span>
-          <Badge variant={completeness.percentage >= 80 ? 'success' : 'warning'} size="sm">
-            {completeness.percentage}%
-          </Badge>
-          <div className="ess-profile-completeness-bar-wrap">
+        <div className="ess-profile-header-completion">
+          <div className="ess-profile-header-completion-meta">
+            <span className="ess-profile-header-completion-label">Profile Completion</span>
+            <span className="ess-profile-header-completion-pct">{completeness.percentage}%</span>
+          </div>
+          <div className="ess-profile-header-completion-bar">
             <ProgressBar
               value={completeness.percentage}
               max={100}
               variant={completeness.percentage >= 80 ? 'success' : 'primary'}
               size="sm"
-              aria-label="Profile completeness progress"
+              aria-label="Profile completion progress"
             />
           </div>
-          <span className="ess-profile-completeness-count">
-            {completeness.completedCount} of {completeness.totalCount} attributes verified
-          </span>
         </div>
-
-        <Button variant="secondary" size="sm" onClick={() => setShowMissingTray(!showMissingTray)}>
-          {showMissingTray ? 'Hide Missing Details' : 'Review Missing Details'}
-        </Button>
       </div>
-
-      {showMissingTray && completeness.missingItems.length > 0 && (
-        <div className="ess-profile-completeness-tray">
-          <Card variant="flat" padding="sm">
-            <Stack gap="xs">
-              <strong>Actionable Steps to Reach 100% Completeness:</strong>
-              <Grid columns={2} gap="sm">
-                {completeness.missingItems.map((item, idx) => (
-                  <Card key={idx} variant="default" padding="sm">
-                    <Stack gap="xs">
-                      <Inline gap="xs" align="center">
-                        <BezentIcon name="warning" size={14} />
-                        <strong>{item.label}</strong>
-                      </Inline>
-                      <span>{item.reminder}</span>
-                    </Stack>
-                  </Card>
-                ))}
-              </Grid>
-            </Stack>
-          </Card>
-        </div>
-      )}
 
       {/* ── Mobile Curved Hero & Grouped Cards (≤ 767px) ──────────── */}
       {mobileSection === null ? (
@@ -1044,6 +1008,20 @@ export function EssProfilePage() {
                   {reportingManager?.name || emp.reportingManagerName || 'Unassigned'}
                 </strong>
               </span>
+            </div>
+
+            <div className="ess-profile-mobile-hero-completion">
+              <div className="ess-profile-mobile-hero-completion-row">
+                <span>Profile Completion</span>
+                <strong>{completeness.percentage}%</strong>
+              </div>
+              <ProgressBar
+                value={completeness.percentage}
+                max={100}
+                variant={completeness.percentage >= 80 ? 'success' : 'primary'}
+                size="sm"
+                aria-label="Profile completion progress"
+              />
             </div>
           </div>
 
