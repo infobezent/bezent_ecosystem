@@ -220,4 +220,27 @@ describe('AiPolicyParserService', () => {
       ]),
     );
   });
+
+  it('reads common leave rule wording without Gemini', async () => {
+    const service = new AiPolicyParserService(createStubSettings(null));
+    const read = async (policyText: string) => {
+      const result = await service.parsePolicy('t_1', 'c_1', { policyText, targetModule: 'leave' });
+      return Object.fromEntries(result.changes.map((c) => [c.key, c.value]));
+    };
+
+    expect(
+      await read(
+        'Half day leave is allowed. Apply 3 days in advance. Negative leave balance is not permitted. ' +
+          'A medical certificate is required for sick leave of more than 2 consecutive days.',
+      ),
+    ).toEqual({
+      allowHalfDayLeave: true,
+      minAdvanceNoticeDays: 3,
+      allowNegativeBalance: false,
+      requireAttachmentAfterDays: 2,
+    });
+    expect(
+      await read('For more than 4 days, submit a doctor’s note. Half-day leaves are not allowed.'),
+    ).toEqual({ requireAttachmentAfterDays: 4, allowHalfDayLeave: false });
+  });
 });
