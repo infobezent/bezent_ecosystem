@@ -1413,6 +1413,10 @@ describe.skipIf(!isDatabaseConfigured)(
             });
             expect(outRes.status).toBe(403);
             expect(outRes.body.error.code).toBe('OUTSIDE_GEOFENCE');
+            expect(outRes.body.error.message).toContain('HQ 30m Office');
+            expect(outRes.body.error.message).toMatch(
+              /\d+m away from HQ 30m Office \(allowed: 30m\)\. Move \d+m closer/,
+            );
           }
 
           // 3. Poor GPS accuracy (>30m: 50m, 100m) and negative/zero accuracy rejected on 30m strict fence
