@@ -64,7 +64,30 @@ export interface EssLeaveTransactionsResponse {
 }
 
 /** A leave approval step assigned to the signed-in employee. */
+export interface EssLeaveForecast {
+  date: string;
+  cycleEnd: string;
+  lines: Array<{
+    leaveTypeId: string;
+    leaveTypeName: string;
+    leaveTypeCode: string;
+    availableToday: number;
+    accruing: number;
+    projected: number;
+  }>;
+}
+
+export interface EssLeaveDelegation {
+  id: string;
+  startDate: string;
+  endDate: string;
+  direction: 'given' | 'received';
+  delegatorName: string;
+  delegateName: string;
+}
+
 export interface EssLeaveApprovalItem {
+  teamOnLeave?: import('../../leave/types/leaveOperations.types').TeamMemberOnLeave[];
   approvalId: string;
   requestId: string;
   level: number;
@@ -137,6 +160,18 @@ export const essLeaveApi = {
       holidayCalendarMissing: boolean;
       optionalHolidayQuota: number;
     }>('/leave'),
+  getForecast: (date: string) => essRequest<EssLeaveForecast>(`/leave/forecast?date=${date}`),
+  getCalendarSubscription: () => essRequest<{ path: string }>('/leave/calendar-subscription'),
+  listDelegations: () => essRequest<EssLeaveDelegation[]>('/leave/delegations'),
+  listDelegationColleagues: () =>
+    essRequest<Array<{ id: string; name: string }>>('/leave/delegations/colleagues'),
+  createDelegation: (dto: { delegateEmployeeId: string; startDate: string; endDate: string }) =>
+    essRequest<{ id: string }>('/leave/delegations', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  revokeDelegation: (id: string) =>
+    essRequest<{ id: string }>(`/leave/delegations/${id}/revoke`, { method: 'POST' }),
   getLeaveApprovals: () => essRequest<EssLeaveApprovalItem[]>('/leave/approvals'),
   approveLeave: (approvalId: string, comment?: string) =>
     essRequest<{ status: string }>(`/leave/approvals/${approvalId}/approve`, {

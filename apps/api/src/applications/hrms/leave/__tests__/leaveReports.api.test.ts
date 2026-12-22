@@ -13,7 +13,15 @@ import { hrmsTestHeaders } from '../../../../platform/__tests__/support/testSess
 import { addDays, weekdayName } from '../rules/leaveCalendar.js';
 
 const SEEDED_HOLIDAYS = new Set(['01-26', '05-01', '08-15', '10-02', '12-25', '03-14']);
-const REPORTS = ['utilisation', 'lop', 'liability', 'absenteeism', 'approval_sla', 'audit'];
+const REPORTS = [
+  'utilisation',
+  'lop',
+  'liability',
+  'absenteeism',
+  'department',
+  'approval_sla',
+  'audit',
+];
 
 /** A working Tuesday at least four weeks out, clear of seeded holidays and the year end. */
 function lopDate(): string {
