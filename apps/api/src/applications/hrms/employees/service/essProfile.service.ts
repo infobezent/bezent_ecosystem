@@ -3,12 +3,17 @@ import { EssAttendanceRepository } from '../../attendance/repository/essAttendan
 import { attendanceRegularizationService } from '../../attendance/service/attendanceRegularization.service.js';
 import { essCompOffService } from '../../attendance/service/essCompOff.service.js';
 import {
+  ShiftResolutionService,
+  shiftResolutionService,
+} from '../../shifts/service/shiftResolution.service.js';
+import {
   essNotificationRepository,
   type EssNotificationWriter,
 } from '../../ess/shared/essNotification.repository.js';
 import type { EmployeeContext } from '../../../../platform/auth/middleware/auth.middleware.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import type {
+  EssAssignedShift,
   EssFullProfile,
   EssCareerEvent,
   CreateProfileChangeRequestInput,
@@ -37,6 +42,10 @@ export class EssProfileService {
       | 'getAttendanceCompOffRequests'
     > = new EssAttendanceRepository(),
     private readonly notifications: EssNotificationWriter = essNotificationRepository,
+    private readonly shiftResolution: Pick<
+      ShiftResolutionService,
+      'resolveEmployeeShift'
+    > = shiftResolutionService,
   ) {}
 
   async getFullProfile(ctx: EmployeeContext): Promise<EssFullProfile> {
@@ -44,7 +53,56 @@ export class EssProfileService {
     if (!profile) {
       throw new NotFoundError('Employee profile not found');
     }
-    return profile;
+
+    let assignedShift: EssAssignedShift | null = null;
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const resolved = await this.shiftResolution.resolveEmployeeShift(
+        ctx.tenantId,
+        ctx.companyId,
+        ctx.id,
+        todayIso,
+      );
+      if (resolved.shift) {
+        assignedShift = {
+          id: resolved.shift.id,
+          name: resolved.shift.name,
+          code: resolved.shift.code ?? null,
+          startTime: resolved.shift.startTime,
+          endTime: resolved.shift.endTime,
+          workingDays: resolved.schedule.workingDays,
+          breakMinutes: resolved.schedule.breakMinutes,
+          lunchMinutes: resolved.schedule.lunchMinutes,
+          timeZone: resolved.schedule.timeZone ?? null,
+          resolutionSource: resolved.resolutionSource,
+        };
+      } else if (resolved.resolutionSource === 'legacy_schedule' && profile.workSchedule) {
+        const wsName =
+          typeof profile.workSchedule.workSchedule === 'string' &&
+          profile.workSchedule.workSchedule.trim()
+            ? profile.workSchedule.workSchedule
+            : 'Standard General Shift';
+        assignedShift = {
+          id: null,
+          name: wsName,
+          code: null,
+          startTime: resolved.schedule.startTime,
+          endTime: resolved.schedule.endTime,
+          workingDays: resolved.schedule.workingDays,
+          breakMinutes: resolved.schedule.breakMinutes,
+          lunchMinutes: resolved.schedule.lunchMinutes,
+          timeZone: resolved.schedule.timeZone ?? null,
+          resolutionSource: resolved.resolutionSource,
+        };
+      }
+    } catch {
+      assignedShift = null;
+    }
+
+    return {
+      ...profile,
+      assignedShift,
+    };
   }
 
   async getCareerHistory(ctx: EmployeeContext): Promise<EssCareerEvent[]> {
