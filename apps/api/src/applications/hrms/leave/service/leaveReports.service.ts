@@ -1,3 +1,5 @@
+import { payrollRows } from '../rules/leavePayroll.js';
+import { departmentTrend } from '../rules/leaveDepartmentTrend.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import {
   LeaveOperationsRepository,
@@ -29,6 +31,8 @@ export const LEAVE_REPORT_IDS: LeaveReportId[] = [
   'lop',
   'liability',
   'absenteeism',
+  'department',
+  'payroll',
   'approval_sla',
   'audit',
 ];
@@ -107,6 +111,10 @@ export class LeaveReportsService {
         return this.liability(ctx);
       case 'absenteeism':
         return this.absenteeism(ctx);
+      case 'department':
+        return this.department(ctx);
+      case 'payroll':
+        return this.payroll(ctx);
       case 'approval_sla':
         return this.approvalSla(ctx);
       case 'audit':
@@ -383,6 +391,114 @@ export class LeaveReportsService {
           label: 'Mon/Fri share',
           value: total > 0 ? `${round((monFriTotal / total) * 100, 1)}%` : '—',
         },
+      ],
+    });
+  }
+
+  private async department(ctx: ReportContext): Promise<LeaveReport> {
+    const [leave, people] = await Promise.all([
+      this.leaveRows(ctx),
+      this.ops.listEmployees(ctx.tenantId, ctx.companyId, ctx.scopeIds, {
+        departmentId: ctx.departmentId,
+        locationId: ctx.locationId,
+        anyStatus: true,
+      }),
+    ]);
+    const departmentById = new Map(
+      people.items.map((p) => [p.id, p.departmentName || 'No department']),
+    );
+    const entries = leave.flatMap((row) =>
+      [...chargedWithin(row, ctx.from, ctx.to)].map(([date, days]) => ({
+        employeeId: row.employeeId,
+        date,
+        days,
+      })),
+    );
+    const rows: LeaveReportRow[] = departmentTrend(
+      entries,
+      (id) => departmentById.get(id) ?? 'No department',
+    ).map((r) => ({ ...r }));
+    const totals = new Map<string, number>();
+    for (const r of rows) {
+      totals.set(
+        String(r.department),
+        (totals.get(String(r.department)) ?? 0) + Number(r.leaveDays),
+      );
+    }
+    const top = [...totals.entries()].sort((a, b) => b[1] - a[1])[0];
+    return this.build(ctx, 'department', {
+      title: 'Absence by Department',
+      description: 'Leave days taken per department and month, busiest departments first.',
+      columns: [
+        col('department', 'Department'),
+        col('month', 'Month'),
+        col('leaveDays', 'Leave Days', true),
+        col('employees', 'Employees', true),
+        col('daysPerEmployee', 'Days / Employee', true),
+      ],
+      rows,
+      summary: [
+        { label: 'Leave days', value: round([...totals.values()].reduce((s, n) => s + n, 0)) },
+        { label: 'Departments', value: totals.size },
+        { label: 'Busiest department', value: top ? top[0] : '—' },
+      ],
+    });
+  }
+
+  private async payroll(ctx: ReportContext): Promise<LeaveReport> {
+    const [leave, encashed, people] = await Promise.all([
+      this.leaveRows(ctx),
+      this.repo.listEncashments(
+        ctx.tenantId,
+        ctx.companyId,
+        ctx.employeeIds,
+        this.instantRange(ctx),
+      ),
+      this.ops.listEmployees(ctx.tenantId, ctx.companyId, ctx.scopeIds, {
+        departmentId: ctx.departmentId,
+        locationId: ctx.locationId,
+        anyStatus: true,
+      }),
+    ]);
+    const lop = leave
+      .filter((r) => r.payrollImpact === 'unpaid')
+      .flatMap((row) =>
+        [...chargedWithin(row, ctx.from, ctx.to)].map(([date, days]) => ({
+          employeeId: row.employeeId,
+          date,
+          days,
+        })),
+      );
+    const rows: LeaveReportRow[] = payrollRows(
+      lop,
+      encashed,
+      new Map(
+        people.items.map((p) => [
+          p.id,
+          { name: p.name, employeeNumber: p.employeeNumber, department: p.departmentName ?? '' },
+        ]),
+      ),
+    ).map((r) => ({ ...r }));
+    return this.build(ctx, 'payroll', {
+      title: 'Payroll Hand-off',
+      description:
+        'Unpaid-leave days to deduct and leave days encashed, per employee and month, ready to export to payroll.',
+      columns: [
+        col('employee', 'Employee'),
+        col('employeeNumber', 'Employee No.'),
+        col('department', 'Department'),
+        col('month', 'Month'),
+        col('lopDays', 'LOP Days', true),
+        col('encashedDays', 'Encashed Days', true),
+      ],
+      rows,
+      summary: [
+        { label: 'LOP days', value: round(rows.reduce((s, r) => s + Number(r.lopDays), 0)) },
+        {
+          label: 'Encashed days',
+          value: round(rows.reduce((s, r) => s + Number(r.encashedDays), 0)),
+        },
+        { label: 'Employees', value: new Set(rows.map((r) => r.employeeNumber)).size },
       ],
     });
   }

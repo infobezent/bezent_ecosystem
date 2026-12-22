@@ -1,5 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import { EssLeaveService } from '../service/essLeave.service.js';
+import { leaveForecastService } from '../service/leaveForecast.service.js';
+import { leaveCalendarFeedService } from '../service/leaveCalendarFeed.service.js';
+import { leaveDelegationsService } from '../service/leaveDelegations.service.js';
 import { requireRecordId } from '../../ess/shared/essRecordId.js';
 
 /** ESS endpoints of the Leave module: /leave*. */
@@ -9,6 +12,60 @@ export class EssLeaveController {
   getLeaveWorkspace = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = await this.service.getLeaveWorkspace(req.employeeContext!);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getForecast = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await leaveForecastService.forecast(req.employeeContext!, req.query.date);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getCalendarSubscription = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const token = leaveCalendarFeedService.tokenFor(req.employeeContext!);
+      res.status(200).json({ data: { path: `/public/leave-calendar/${token}.ics` } });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listDelegations = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await leaveDelegationsService.list(req.employeeContext!);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listDelegationColleagues = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await leaveDelegationsService.colleagues(req.employeeContext!);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  createDelegation = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await leaveDelegationsService.create(req.employeeContext!, req.body ?? {});
+      res.status(201).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  revokeDelegation = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await leaveDelegationsService.revoke(req.employeeContext!, requireRecordId(req));
       res.status(200).json({ data });
     } catch (err) {
       next(err);

@@ -62,6 +62,10 @@ export function EmployeeProfilePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const auth = useOptionalAuth();
   const canEdit = auth ? auth.can('hrms.employees.update') : true;
+  // Changing a shift lists the shift templates, so it needs both permissions.
+  const canChangeShift = auth
+    ? auth.can('hrms.shift_assignments.manage') && auth.can('hrms.shifts.view')
+    : true;
 
   const requestedTab = searchParams.get('tab');
   const activeTab: ProfileTabId = isProfileTab(requestedTab) ? requestedTab : 'personal';
@@ -225,6 +229,7 @@ export function EmployeeProfilePage() {
           onNavigateWorkflow={(path) => navigate(path)}
           onEditProfile={handleStartEdit}
           canEdit={canEdit}
+          canChangeShift={canChangeShift}
           onReload={reload}
           documents={documentsState.documents}
           documentsLoading={documentsState.status === 'loading'}
