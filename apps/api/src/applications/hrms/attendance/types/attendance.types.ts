@@ -792,6 +792,22 @@ export interface EarlyExitConfig {
   reconcileApprovedExceptions?: boolean;
 }
 
+export interface HourlySlabDeductionConfig {
+  enabled: boolean;
+  thresholdMinutes: number;
+  firstSlabMinutes: number;
+  firstSlabPenaltyHours: number;
+  stepMinutes: number;
+  stepPenaltyHours: number;
+  standardDayHours?: number;
+}
+
+export interface EarlyDepartureAllowanceConfig {
+  enabled: boolean;
+  maxMinutesPerOccurrence: number;
+  maxOccurrencesPerMonth: number;
+}
+
 export interface PenaltyRulesConfig {
   enabled: boolean;
   lateMarksThreshold: number;
@@ -800,6 +816,9 @@ export interface PenaltyRulesConfig {
   isRepeating?: boolean;
   maxPenaltyUnits?: number | null;
   warningOnly?: boolean;
+  monthlyGraceAllowanceCount?: number | null;
+  hourlySlabDeduction?: HourlySlabDeductionConfig | null;
+  earlyDepartureAllowance?: EarlyDepartureAllowanceConfig | null;
 }
 
 export interface OnDutyRulesConfig {

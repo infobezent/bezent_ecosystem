@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useToast } from '../../../../platform/toast';
+import { useOptionalAuth } from '../../../../platform/auth';
 import {
   Page,
   PageHeader,
@@ -15,10 +16,8 @@ import {
   Input,
   Select,
   Switch,
-  Checkbox,
   Modal,
   Alert,
-  LoadingState,
   EmptyState,
   TableSkeleton,
   Tabs,
@@ -26,7 +25,6 @@ import {
   Divider,
   LocaleDatePicker,
 } from '../../../../design-system/components';
-import { BezentIcon } from '../../../../design-system/icons';
 import { WeeklyOffConfigSection } from '../components/WeeklyOffConfigSection';
 import {
   isSaturdayToken,
@@ -41,15 +39,28 @@ import {
   setShiftStatus,
   deleteShift,
   fetchShiftAssignments,
-  createShiftAssignment,
   endShiftAssignment,
   deleteShiftAssignment,
   type FrontendShift,
   type FrontendShiftAssignment,
   type CreateShiftInput,
-  type CreateShiftAssignmentInput,
 } from '../api/shiftApi';
 import { WorkingDaysEditor, formatWorkingDayBadge } from '../components/WorkingDaysEditor';
+import { AssignShiftModal } from '../components/AssignShiftModal';
+import { ReassignShiftModal } from '../components/ReassignShiftModal';
+import {
+  ASSIGNMENT_STATUS_LABELS,
+  assignmentStatus,
+  localTodayIso,
+  type AssignmentStatus,
+} from '../utils/assignmentDates';
+
+const STATUS_BADGE: Record<AssignmentStatus, 'success' | 'info' | 'neutral'> = {
+  active: 'success',
+  upcoming: 'info',
+  ended: 'neutral',
+  inactive: 'neutral',
+};
 
 export interface ShiftsPageProps {
   initialShifts?: FrontendShift[];
@@ -58,6 +69,10 @@ export interface ShiftsPageProps {
 
 export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProps = {}) {
   const toast = useToast();
+  const auth = useOptionalAuth();
+  const canManageShifts = auth ? auth.can('hrms.shifts.manage') : true;
+  const canManageAssignments = auth ? auth.can('hrms.shift_assignments.manage') : true;
+  const today = localTodayIso();
   const [activeTab, setActiveTab] = useState<'shifts' | 'assignments'>('shifts');
 
   // Shifts state
@@ -103,20 +118,13 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
   const [shiftModalError, setShiftModalError] = useState<string | null>(null);
   const [shiftModalSaving, setShiftModalSaving] = useState(false);
 
-  // Modal: Shift Assignment Create
+  // Modals: Assign and Reassign
   const [isAsgnModalOpen, setIsAsgnModalOpen] = useState(false);
-  const [asgnShiftId, setAsgnShiftId] = useState('');
-  const [asgnScope, setAsgnScope] = useState<'employee' | 'department' | 'location'>('employee');
-  const [asgnTargetId, setAsgnTargetId] = useState('');
-  const [asgnStartDate, setAsgnStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [asgnEndDate, setAsgnEndDate] = useState('');
-  const [asgnNotes, setAsgnNotes] = useState('');
-  const [asgnModalError, setAsgnModalError] = useState<string | null>(null);
-  const [asgnModalSaving, setAsgnModalSaving] = useState(false);
+  const [reassigning, setReassigning] = useState<FrontendShiftAssignment | null>(null);
 
   // Modal: End Assignment
   const [endingAsgnId, setEndingAsgnId] = useState<string | null>(null);
-  const [endAsgnDate, setEndAsgnDate] = useState(new Date().toISOString().slice(0, 10));
+  const [endAsgnDate, setEndAsgnDate] = useState(localTodayIso());
   const [endAsgnNotes, setEndAsgnNotes] = useState('');
   const [endAsgnSaving, setEndAsgnSaving] = useState(false);
 
@@ -199,9 +207,9 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
     const total = shifts.length;
     const active = shifts.filter((s) => s.isActive).length;
     const overnight = shifts.filter((s) => s.isOvernight).length;
-    const activeAsgns = assignments.filter((a) => a.isActive).length;
+    const activeAsgns = assignments.filter((a) => assignmentStatus(a, today) === 'active').length;
     return { total, active, overnight, activeAsgns };
-  }, [shifts, assignments]);
+  }, [shifts, assignments, today]);
 
   // ---------------------------------------------------------------------------
   // Shift Modal Handlers
@@ -322,52 +330,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
   // Assignment Modal Handlers
   // ---------------------------------------------------------------------------
 
-  const handleOpenAssignModal = () => {
-    setAsgnShiftId(shifts[0]?.id || '');
-    setAsgnScope('employee');
-    setAsgnTargetId('');
-    setAsgnStartDate(new Date().toISOString().slice(0, 10));
-    setAsgnEndDate('');
-    setAsgnNotes('');
-    setAsgnModalError(null);
-    setIsAsgnModalOpen(true);
-  };
+  const handleOpenAssignModal = () => setIsAsgnModalOpen(true);
 
-  const handleSaveAssignment = async () => {
-    if (!asgnShiftId) {
-      setAsgnModalError('Please select a shift');
-      return;
-    }
-    if (!asgnTargetId.trim()) {
-      setAsgnModalError(`Please enter a valid ${asgnScope} ID`);
-      return;
-    }
-    if (!asgnStartDate) {
-      setAsgnModalError('Effective start date is required');
-      return;
-    }
-
-    setAsgnModalSaving(true);
-    setAsgnModalError(null);
-    try {
-      const payload: CreateShiftAssignmentInput = {
-        shiftId: asgnShiftId,
-        assignmentScope: asgnScope,
-        targetId: asgnTargetId.trim(),
-        effectiveStartDate: asgnStartDate,
-        effectiveEndDate: asgnEndDate.trim() || undefined,
-        notes: asgnNotes.trim() || undefined,
-      };
-
-      const created = await createShiftAssignment(payload);
-      setAssignments((prev) => [created, ...prev]);
-      toast.success('Shift assignment created successfully');
-      setIsAsgnModalOpen(false);
-    } catch (err: unknown) {
-      setAsgnModalError(err instanceof Error ? err.message : 'Failed to create assignment');
-    } finally {
-      setAsgnModalSaving(false);
-    }
+  const handleAssignmentsChanged = (message: string) => {
+    toast.success(message);
+    void loadAssignments();
   };
 
   const handleConfirmEndAssignment = async () => {
@@ -379,10 +346,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
 
     setEndAsgnSaving(true);
     try {
-      const updated = await endShiftAssignment(endingAsgnId, endAsgnDate, endAsgnNotes);
-      setAssignments((prev) => prev.map((a) => (a.id === endingAsgnId ? updated : a)));
+      await endShiftAssignment(endingAsgnId, endAsgnDate, endAsgnNotes);
       toast.success('Assignment ended successfully');
       setEndingAsgnId(null);
+      // The list rows carry shift and target names, so reload rather than patch.
+      void loadAssignments();
     } catch (err: unknown) {
       toast.danger(err instanceof Error ? err.message : 'Failed to end assignment');
     } finally {
@@ -413,15 +381,17 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
           subtitle="Manage company work shifts, rotating schedules, and department or employee assignments."
           actions={
             <Inline gap="sm">
-              {activeTab === 'shifts' ? (
-                <Button variant="primary" onClick={handleOpenCreateShift}>
-                  + Create Shift
-                </Button>
-              ) : (
-                <Button variant="primary" onClick={handleOpenAssignModal}>
-                  + Assign Shift
-                </Button>
-              )}
+              {activeTab === 'shifts'
+                ? canManageShifts && (
+                    <Button variant="primary" onClick={handleOpenCreateShift}>
+                      + Create Shift
+                    </Button>
+                  )
+                : canManageAssignments && (
+                    <Button variant="primary" onClick={handleOpenAssignModal}>
+                      + Assign Shift
+                    </Button>
+                  )}
             </Inline>
           }
         />
@@ -542,10 +512,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
               <EmptyState
                 title="No shifts found"
                 description="Create a work shift template to configure employee working hours, break allowances, and grace periods."
-                primaryAction={{
-                  label: 'Create First Shift',
-                  onClick: handleOpenCreateShift,
-                }}
+                primaryAction={
+                  canManageShifts
+                    ? { label: 'Create First Shift', onClick: handleOpenCreateShift }
+                    : undefined
+                }
               />
             ) : (
               <Card>
@@ -591,7 +562,8 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                         </td>
                         <td>
                           <span className="text-xs text-slate-600">
-                            Break: {shift.breakMinutes}m | Grace: {shift.graceMinutes}m
+                            Break: {shift.breakMinutes}m | Lunch: {shift.lunchMinutes}m | Grace:{' '}
+                            {shift.graceMinutes}m
                           </span>
                         </td>
                         <td>
@@ -605,6 +577,8 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                           <Inline gap="xs" align="center">
                             <Switch
                               checked={shift.isActive}
+                              disabled={!canManageShifts}
+                              aria-label={`${shift.isActive ? 'Deactivate' : 'Activate'} ${shift.name}`}
                               onChange={() => void handleToggleShiftStatus(shift)}
                             />
                             <span className="text-xs text-slate-600">
@@ -613,22 +587,24 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                           </Inline>
                         </td>
                         <td>
-                          <Inline gap="xs">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => handleOpenEditShift(shift)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => void handleDeleteShift(shift)}
-                            >
-                              Delete
-                            </Button>
-                          </Inline>
+                          {canManageShifts && (
+                            <Inline gap="xs">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleOpenEditShift(shift)}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                onClick={() => void handleDeleteShift(shift)}
+                              >
+                                Delete
+                              </Button>
+                            </Inline>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -695,10 +671,11 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
               <EmptyState
                 title="No shift assignments found"
                 description="Assign shifts to individual employees, departments, or entire work locations with effective date periods."
-                primaryAction={{
-                  label: 'Assign First Shift',
-                  onClick: handleOpenAssignModal,
-                }}
+                primaryAction={
+                  canManageAssignments
+                    ? { label: 'Assign First Shift', onClick: handleOpenAssignModal }
+                    : undefined
+                }
               />
             ) : (
               <Card>
@@ -714,87 +691,104 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredAssignments.map((asgn) => (
-                      <tr key={asgn.id}>
-                        <td>
-                          <Stack gap="xs">
+                    {filteredAssignments.map((asgn) => {
+                      const status = assignmentStatus(asgn, today);
+                      const current = status === 'active' || status === 'upcoming';
+                      return (
+                        <tr key={asgn.id}>
+                          <td>
+                            <Stack gap="xs">
+                              <Inline gap="xs" align="center">
+                                <span className="font-semibold text-slate-900">
+                                  {asgn.targetName}
+                                </span>
+                                {asgn.targetCode && (
+                                  <Badge variant="neutral">{asgn.targetCode}</Badge>
+                                )}
+                              </Inline>
+                              <Badge
+                                variant={
+                                  asgn.assignmentScope === 'employee'
+                                    ? 'info'
+                                    : asgn.assignmentScope === 'department'
+                                      ? 'neutral'
+                                      : 'warning'
+                                }
+                                size="sm"
+                              >
+                                {asgn.assignmentScope.toUpperCase()}
+                              </Badge>
+                            </Stack>
+                          </td>
+                          <td>
+                            <Stack gap="xs">
+                              <span className="font-medium text-slate-800">{asgn.shiftName}</span>
+                              <span className="text-xs text-slate-500">{asgn.shiftCode}</span>
+                            </Stack>
+                          </td>
+                          <td>
                             <Inline gap="xs" align="center">
-                              <span className="font-semibold text-slate-900">
-                                {asgn.targetName}
+                              <span>
+                                {asgn.shiftStartTime} – {asgn.shiftEndTime}
                               </span>
-                              {asgn.targetCode && (
-                                <Badge variant="neutral">{asgn.targetCode}</Badge>
+                              {asgn.shiftIsOvernight && (
+                                <Badge variant="info" size="sm">
+                                  +1d
+                                </Badge>
                               )}
                             </Inline>
-                            <Badge
-                              variant={
-                                asgn.assignmentScope === 'employee'
-                                  ? 'info'
-                                  : asgn.assignmentScope === 'department'
-                                    ? 'neutral'
-                                    : 'warning'
-                              }
-                              size="sm"
-                            >
-                              {asgn.assignmentScope.toUpperCase()}
-                            </Badge>
-                          </Stack>
-                        </td>
-                        <td>
-                          <Stack gap="xs">
-                            <span className="font-medium text-slate-800">{asgn.shiftName}</span>
-                            <span className="text-xs text-slate-500">{asgn.shiftCode}</span>
-                          </Stack>
-                        </td>
-                        <td>
-                          <Inline gap="xs" align="center">
-                            <span>
-                              {asgn.shiftStartTime} – {asgn.shiftEndTime}
+                          </td>
+                          <td>
+                            <span className="text-xs text-slate-700">
+                              {asgn.effectiveStartDate} ➔ {asgn.effectiveEndDate || 'Indefinite'}
                             </span>
-                            {asgn.shiftIsOvernight && (
-                              <Badge variant="info" size="sm">
-                                +1d
-                              </Badge>
+                          </td>
+                          <td>
+                            <Badge variant={STATUS_BADGE[status]}>
+                              {ASSIGNMENT_STATUS_LABELS[status]}
+                            </Badge>
+                          </td>
+                          <td>
+                            {canManageAssignments && (
+                              <Inline gap="xs">
+                                {current && (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => setReassigning(asgn)}
+                                  >
+                                    Reassign
+                                  </Button>
+                                )}
+                                {current && (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => {
+                                      setEndingAsgnId(asgn.id);
+                                      setEndAsgnDate(
+                                        asgn.effectiveStartDate > today
+                                          ? asgn.effectiveStartDate
+                                          : today,
+                                      );
+                                    }}
+                                  >
+                                    End
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  onClick={() => void handleDeleteAssignment(asgn)}
+                                >
+                                  Delete
+                                </Button>
+                              </Inline>
                             )}
-                          </Inline>
-                        </td>
-                        <td>
-                          <span className="text-xs text-slate-700">
-                            {asgn.effectiveStartDate} ➔ {asgn.effectiveEndDate || 'Indefinite'}
-                          </span>
-                        </td>
-                        <td>
-                          {asgn.isActive ? (
-                            <Badge variant="success">Active</Badge>
-                          ) : (
-                            <Badge variant="neutral">Expired</Badge>
-                          )}
-                        </td>
-                        <td>
-                          <Inline gap="xs">
-                            {asgn.isActive && !asgn.effectiveEndDate && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => {
-                                  setEndingAsgnId(asgn.id);
-                                  setEndAsgnDate(new Date().toISOString().slice(0, 10));
-                                }}
-                              >
-                                End
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => void handleDeleteAssignment(asgn)}
-                            >
-                              Delete
-                            </Button>
-                          </Inline>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </Table>
               </Card>
@@ -867,6 +861,7 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
                 type="number"
                 value={String(graceMinutes)}
                 onChange={(e) => setGraceMinutes(Number(e.target.value))}
+                helperText="Applies to employees on this shift instead of the attendance policy grace."
               />
             </Stack>
           </Grid>
@@ -921,99 +916,19 @@ export function ShiftsPage({ initialShifts, initialAssignments }: ShiftsPageProp
         </Stack>
       </Modal>
 
-      {/* MODAL: ASSIGN SHIFT */}
-      <Modal
+      {/* MODALS: ASSIGN AND REASSIGN SHIFT */}
+      <AssignShiftModal
         isOpen={isAsgnModalOpen}
+        shifts={shifts}
         onClose={() => setIsAsgnModalOpen(false)}
-        title="Assign Work Shift"
-      >
-        <Stack gap="md">
-          {asgnModalError && <Alert variant="danger">{asgnModalError}</Alert>}
-
-          <Stack gap="xs">
-            <label className="text-xs font-semibold text-slate-700">Select Shift *</label>
-            <Select value={asgnShiftId} onChange={(e) => setAsgnShiftId(e.target.value)}>
-              {shifts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.code}) — {s.startTime} to {s.endTime}
-                </option>
-              ))}
-            </Select>
-          </Stack>
-
-          <Grid columns={2} gap="sm">
-            <Stack gap="xs">
-              <label className="text-xs font-semibold text-slate-700">Assignment Scope *</label>
-              <Select value={asgnScope} onChange={(e) => setAsgnScope(e.target.value as any)}>
-                <option value="employee">Individual Employee</option>
-                <option value="department">Department</option>
-                <option value="location">Work Location</option>
-              </Select>
-            </Stack>
-            <Stack gap="xs">
-              <label className="text-xs font-semibold text-slate-700">
-                {asgnScope === 'employee'
-                  ? 'Employee ID *'
-                  : asgnScope === 'department'
-                    ? 'Department ID *'
-                    : 'Location ID *'}
-              </label>
-              <Input
-                placeholder={
-                  asgnScope === 'employee'
-                    ? 'e.g. emp_1001'
-                    : asgnScope === 'department'
-                      ? 'e.g. dept_eng'
-                      : 'e.g. loc_blr'
-                }
-                value={asgnTargetId}
-                onChange={(e) => setAsgnTargetId(e.target.value)}
-              />
-            </Stack>
-          </Grid>
-
-          <Grid columns={2} gap="sm">
-            <Stack gap="xs">
-              <LocaleDatePicker
-                label="Effective Start Date *"
-                value={asgnStartDate}
-                onChange={(val) => setAsgnStartDate(val)}
-              />
-            </Stack>
-            <Stack gap="xs">
-              <LocaleDatePicker
-                label="Effective End Date (Optional)"
-                value={asgnEndDate}
-                onChange={(val) => setAsgnEndDate(val)}
-              />
-            </Stack>
-          </Grid>
-
-          <Stack gap="xs">
-            <label className="text-xs font-semibold text-slate-700">Notes / Reason</label>
-            <Input
-              placeholder="e.g. Assigned for Q4 Project Roster"
-              value={asgnNotes}
-              onChange={(e) => setAsgnNotes(e.target.value)}
-            />
-          </Stack>
-
-          <Divider />
-
-          <Inline justify="end" gap="sm">
-            <Button variant="secondary" onClick={() => setIsAsgnModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => void handleSaveAssignment()}
-              disabled={asgnModalSaving}
-            >
-              {asgnModalSaving ? 'Saving…' : 'Create Assignment'}
-            </Button>
-          </Inline>
-        </Stack>
-      </Modal>
+        onAssigned={handleAssignmentsChanged}
+      />
+      <ReassignShiftModal
+        assignment={reassigning}
+        shifts={shifts}
+        onClose={() => setReassigning(null)}
+        onReassigned={handleAssignmentsChanged}
+      />
 
       {/* MODAL: END ASSIGNMENT */}
       <Modal

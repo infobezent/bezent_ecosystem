@@ -3754,6 +3754,30 @@ export const leaveRestrictionRules = mysqlTable(
   ],
 );
 
+/**
+ * HRMS Domain: Leave — an approver hands their pending leave approvals to a colleague for a date range.
+ */
+export const leaveApprovalDelegations = mysqlTable(
+  'leave_approval_delegations',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 }).notNull(),
+    delegatorEmployeeId: varchar('delegator_employee_id', { length: 64 }).notNull(),
+    delegateEmployeeId: varchar('delegate_employee_id', { length: 64 }).notNull(),
+    startDate: varchar('start_date', { length: 10 }).notNull(),
+    endDate: varchar('end_date', { length: 10 }).notNull(),
+    revokedAt: timestamp('revoked_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_leave_deleg_delegator').on(table.companyId, table.delegatorEmployeeId),
+    index('idx_leave_deleg_delegate').on(table.companyId, table.delegateEmployeeId),
+  ],
+);
+
+export type LeaveApprovalDelegationRecord = typeof leaveApprovalDelegations.$inferSelect;
+
 export type LeaveRestrictionRuleRecord = typeof leaveRestrictionRules.$inferSelect;
 export type NewLeaveRestrictionRuleRecord = typeof leaveRestrictionRules.$inferInsert;
 
