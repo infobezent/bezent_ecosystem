@@ -464,841 +464,853 @@ export function WorkforceOverviewPage({
     (bundle: WorkforceOverviewBundle, period: TimePeriodKey) => {
       const dateRange = getDateRangeForPeriod(period);
       const { overviewRes, leaveRes, attendanceRes } = bundle;
-    const failed = <T,>(): PromiseSettledResult<T> => ({
-      status: 'rejected',
-      reason: overviewRes.status === 'rejected' ? overviewRes.reason : null,
-    });
-    const sections = overviewRes.status === 'fulfilled' ? overviewRes.value : null;
-    const totalRes = sections?.total ?? failed();
-    const activeRes = sections?.active ?? failed();
-    const newHiresRes = sections?.newHires ?? failed();
-    const listRes = sections?.list ?? failed();
-    const pendingActionsRes = sections?.pendingActions ?? failed();
-    const docsRes = sections?.pendingDocuments ?? failed();
-    const expiringDocsRes = sections?.expiringDocuments ?? failed();
-    const recentActionsRes = sections?.recentActions ?? failed();
-    const transferActionsRes = sections?.transfers ?? failed();
-    const promotionActionsRes = sections?.promotions ?? failed();
-    const separationActionsRes = sections?.separations ?? failed();
-    const pendingTransfersRes = sections?.pendingTransfers ?? failed();
-    const pendingPromotionsRes = sections?.pendingPromotions ?? failed();
-    const pendingSeparationsRes = sections?.pendingSeparations ?? failed();
-    const requisitionsRes = sections?.requisitions ?? failed();
-
-    const totalEmployees =
-      totalRes.status === 'fulfilled' ? totalRes.value.pagination.totalItems : 0;
-    const activeEmployees =
-      activeRes.status === 'fulfilled' ? activeRes.value.pagination.totalItems : 0;
-
-    const newJoiners =
-      newHiresRes.status === 'fulfilled'
-        ? (newHiresRes.value.counts?.all ?? newHiresRes.value.pagination.totalItems ?? 0)
-        : 0;
-
-    const exits =
-      separationActionsRes.status === 'fulfilled'
-        ? (separationActionsRes.value.statusCounts?.applied ??
-          separationActionsRes.value.statusCounts?.pending ??
-          separationActionsRes.value.pagination.totalItems ??
-          0)
-        : 0;
-
-    const fullList: EmployeeRecord[] = listRes.status === 'fulfilled' ? listRes.value.data : [];
-    setRawEmployees(fullList);
-    const probationEmployees = fullList.filter((e) => e.employmentStatus === 'probation').length;
-    const confirmedEmployees = fullList.filter((e) => e.employmentStatus === 'active').length;
-    const pendingActivationEmployees = fullList.filter(
-      (e) => e.employmentStatus === 'pending_activation',
-    ).length;
-
-    // Percentage of total workforce
-    const activePct =
-      totalEmployees > 0 ? Math.round((activeEmployees / totalEmployees) * 1000) / 10 : 0;
-
-    // Retention Rate
-    const periodStartHeadcount = Math.max(1, totalEmployees - (newJoiners - exits));
-    const retentionRate = Math.min(
-      100,
-      Math.max(0, Math.round(((periodStartHeadcount - exits) / periodStartHeadcount) * 1000) / 10),
-    );
-
-    // Workforce Growth
-    const netGrowth = totalEmployees - periodStartHeadcount;
-    const growthPct = Math.round((netGrowth / periodStartHeadcount) * 1000) / 10;
-
-    setKpiData({
-      totalEmployees,
-      activeEmployees,
-      probationEmployees,
-      newJoiners,
-      exits,
-      retentionRate: isNaN(retentionRate) ? 0 : retentionRate,
-      growthPct: isNaN(growthPct) ? 0 : growthPct,
-      netGrowth,
-      activePct: isNaN(activePct) ? 0 : activePct,
-    });
-
-    const activeEmployeesFromList = fullList.filter(
-      (e) => e.employmentStatus === 'active' || e.employmentStatus === 'notice',
-    ).length;
-    const pendingEmployees = fullList.filter(
-      (e) => e.employmentStatus === 'pending_activation',
-    ).length;
-    const separatedEmployees = fullList.filter(
-      (e) =>
-        e.employmentStatus === 'terminated' ||
-        e.employmentStatus === 'resigned' ||
-        e.employmentStatus === 'suspended',
-    ).length;
-
-    if (listRes.status === 'fulfilled' || totalRes.status === 'fulfilled') {
-      const totalCount =
-        totalRes.status === 'fulfilled' ? totalRes.value.pagination.totalItems : fullList.length;
-      setEmployeeStatusBreakdown({
-        total: totalCount,
-        active: activeEmployeesFromList,
-        probation: probationEmployees,
-        pending: pendingEmployees,
-        separated: separatedEmployees,
+      const failed = <T,>(): PromiseSettledResult<T> => ({
+        status: 'rejected',
+        reason: overviewRes.status === 'rejected' ? overviewRes.reason : null,
       });
-    }
+      const sections = overviewRes.status === 'fulfilled' ? overviewRes.value : null;
+      const totalRes = sections?.total ?? failed();
+      const activeRes = sections?.active ?? failed();
+      const newHiresRes = sections?.newHires ?? failed();
+      const listRes = sections?.list ?? failed();
+      const pendingActionsRes = sections?.pendingActions ?? failed();
+      const docsRes = sections?.pendingDocuments ?? failed();
+      const expiringDocsRes = sections?.expiringDocuments ?? failed();
+      const recentActionsRes = sections?.recentActions ?? failed();
+      const transferActionsRes = sections?.transfers ?? failed();
+      const promotionActionsRes = sections?.promotions ?? failed();
+      const separationActionsRes = sections?.separations ?? failed();
+      const pendingTransfersRes = sections?.pendingTransfers ?? failed();
+      const pendingPromotionsRes = sections?.pendingPromotions ?? failed();
+      const pendingSeparationsRes = sections?.pendingSeparations ?? failed();
+      const requisitionsRes = sections?.requisitions ?? failed();
 
-    // ── Onboarding Journey Breakdown: real per-stage aggregates from the backend ──
-    // `counts` reflects the true totals across all onboarding cases, not just the
-    // fetched page, so every stage — including a genuine 0 — is accurate.
-    if (newHiresRes.status === 'fulfilled') {
-      const stageCounts = newHiresRes.value.counts;
-      setOnboardingJourneyBreakdown({
-        total: stageCounts?.all ?? newHiresRes.value.pagination.totalItems,
-        stages: [
-          {
-            id: 'documents',
-            name: 'Documents',
-            status: 'completed',
-            count: stageCounts?.documents ?? 0,
-          },
-          {
-            id: 'verification',
-            name: 'Verification',
-            status: 'completed',
-            count: stageCounts?.preboarding ?? 0,
-          },
-          {
-            id: 'setup',
-            name: 'Account Setup',
-            status: 'in_progress',
-            count: stageCounts?.induction ?? 0,
-          },
-          {
-            id: 'orientation',
-            name: 'Orientation',
-            status: 'pending',
-            count: stageCounts?.completed ?? 0,
-          },
-        ],
-      });
-    }
+      const totalEmployees =
+        totalRes.status === 'fulfilled' ? totalRes.value.pagination.totalItems : 0;
+      const activeEmployees =
+        activeRes.status === 'fulfilled' ? activeRes.value.pagination.totalItems : 0;
 
-    // ── Transfers Breakdown: real aggregates for the 'transfer' category ──
-    // `total` is scoped by Location/Department + the selected Time Period
-    // (effectiveDate). `pendingApproval` comes from the separate, non-period
-    // `pendingActionsRes` fetch — "pending" is always a current queue, not a
-    // historical window.
-    if (transferActionsRes.status === 'fulfilled') {
-      const pendingByCategory =
-        pendingActionsRes.status === 'fulfilled' ? pendingActionsRes.value.counts : null;
-      setTransfersBreakdown({
-        total: transferActionsRes.value.pagination.totalItems,
-        pendingApproval:
-          pendingTransfersRes.status === 'fulfilled'
-            ? pendingTransfersRes.value.pagination.totalItems
-            : (pendingByCategory?.transfer ?? 0),
-        // The backend's 'transfer' category tracks only location transfers — there
-        // is no branch/department/designation transfer actionType to break down by.
-        transferTypes: [],
-      });
-    }
+      const newJoiners =
+        newHiresRes.status === 'fulfilled'
+          ? (newHiresRes.value.counts?.all ?? newHiresRes.value.pagination.totalItems ?? 0)
+          : 0;
 
-    // ── Promotions Breakdown: real aggregates for the 'job_changes' category ──
-    if (promotionActionsRes.status === 'fulfilled') {
-      const { data: jobChangeActions, pagination } = promotionActionsRes.value;
+      const exits =
+        separationActionsRes.status === 'fulfilled'
+          ? (separationActionsRes.value.statusCounts?.applied ??
+            separationActionsRes.value.statusCounts?.pending ??
+            separationActionsRes.value.pagination.totalItems ??
+            0)
+          : 0;
 
-      const desigChange = jobChangeActions.filter(
-        (a) => a.actionType === 'designation_change',
+      const fullList: EmployeeRecord[] = listRes.status === 'fulfilled' ? listRes.value.data : [];
+      setRawEmployees(fullList);
+      const probationEmployees = fullList.filter((e) => e.employmentStatus === 'probation').length;
+      const confirmedEmployees = fullList.filter((e) => e.employmentStatus === 'active').length;
+      const pendingActivationEmployees = fullList.filter(
+        (e) => e.employmentStatus === 'pending_activation',
       ).length;
-      const deptPromo = jobChangeActions.filter((a) => a.actionType === 'department_change').length;
-      // BEZENT does not track salary grade or job level as changeable employee
-      // fields — there is no backend data source for these two categories, so they
-      // honestly report 0 rather than guessing from free-text reason strings.
-      const gradeChange = 0;
-      const levelChange = 0;
 
-      let roleProgression: CareerProgressionItem | null = null;
-      const withRoleChange = jobChangeActions.find(
-        (a) =>
-          a.actionType === 'designation_change' &&
-          a.changes?.some((c) => c.field === 'designationId'),
+      // Percentage of total workforce
+      const activePct =
+        totalEmployees > 0 ? Math.round((activeEmployees / totalEmployees) * 1000) / 10 : 0;
+
+      // Retention Rate
+      const periodStartHeadcount = Math.max(1, totalEmployees - (newJoiners - exits));
+      const retentionRate = Math.min(
+        100,
+        Math.max(
+          0,
+          Math.round(((periodStartHeadcount - exits) / periodStartHeadcount) * 1000) / 10,
+        ),
       );
-      if (withRoleChange) {
-        const change = withRoleChange.changes.find((c) => c.field === 'designationId');
-        if (change?.fromLabel && change?.toLabel) {
-          roleProgression = {
-            fromRole: change.fromLabel,
-            toRole: change.toLabel,
-          };
+
+      // Workforce Growth
+      const netGrowth = totalEmployees - periodStartHeadcount;
+      const growthPct = Math.round((netGrowth / periodStartHeadcount) * 1000) / 10;
+
+      setKpiData({
+        totalEmployees,
+        activeEmployees,
+        probationEmployees,
+        newJoiners,
+        exits,
+        retentionRate: isNaN(retentionRate) ? 0 : retentionRate,
+        growthPct: isNaN(growthPct) ? 0 : growthPct,
+        netGrowth,
+        activePct: isNaN(activePct) ? 0 : activePct,
+      });
+
+      const activeEmployeesFromList = fullList.filter(
+        (e) => e.employmentStatus === 'active' || e.employmentStatus === 'notice',
+      ).length;
+      const pendingEmployees = fullList.filter(
+        (e) => e.employmentStatus === 'pending_activation',
+      ).length;
+      const separatedEmployees = fullList.filter(
+        (e) =>
+          e.employmentStatus === 'terminated' ||
+          e.employmentStatus === 'resigned' ||
+          e.employmentStatus === 'suspended',
+      ).length;
+
+      if (listRes.status === 'fulfilled' || totalRes.status === 'fulfilled') {
+        const totalCount =
+          totalRes.status === 'fulfilled' ? totalRes.value.pagination.totalItems : fullList.length;
+        setEmployeeStatusBreakdown({
+          total: totalCount,
+          active: activeEmployeesFromList,
+          probation: probationEmployees,
+          pending: pendingEmployees,
+          separated: separatedEmployees,
+        });
+      }
+
+      // ── Onboarding Journey Breakdown: real per-stage aggregates from the backend ──
+      // `counts` reflects the true totals across all onboarding cases, not just the
+      // fetched page, so every stage — including a genuine 0 — is accurate.
+      if (newHiresRes.status === 'fulfilled') {
+        const stageCounts = newHiresRes.value.counts;
+        setOnboardingJourneyBreakdown({
+          total: stageCounts?.all ?? newHiresRes.value.pagination.totalItems,
+          stages: [
+            {
+              id: 'documents',
+              name: 'Documents',
+              status: 'completed',
+              count: stageCounts?.documents ?? 0,
+            },
+            {
+              id: 'verification',
+              name: 'Verification',
+              status: 'completed',
+              count: stageCounts?.preboarding ?? 0,
+            },
+            {
+              id: 'setup',
+              name: 'Account Setup',
+              status: 'in_progress',
+              count: stageCounts?.induction ?? 0,
+            },
+            {
+              id: 'orientation',
+              name: 'Orientation',
+              status: 'pending',
+              count: stageCounts?.completed ?? 0,
+            },
+          ],
+        });
+      }
+
+      // ── Transfers Breakdown: real aggregates for the 'transfer' category ──
+      // `total` is scoped by Location/Department + the selected Time Period
+      // (effectiveDate). `pendingApproval` comes from the separate, non-period
+      // `pendingActionsRes` fetch — "pending" is always a current queue, not a
+      // historical window.
+      if (transferActionsRes.status === 'fulfilled') {
+        const pendingByCategory =
+          pendingActionsRes.status === 'fulfilled' ? pendingActionsRes.value.counts : null;
+        setTransfersBreakdown({
+          total: transferActionsRes.value.pagination.totalItems,
+          pendingApproval:
+            pendingTransfersRes.status === 'fulfilled'
+              ? pendingTransfersRes.value.pagination.totalItems
+              : (pendingByCategory?.transfer ?? 0),
+          // The backend's 'transfer' category tracks only location transfers — there
+          // is no branch/department/designation transfer actionType to break down by.
+          transferTypes: [],
+        });
+      }
+
+      // ── Promotions Breakdown: real aggregates for the 'job_changes' category ──
+      if (promotionActionsRes.status === 'fulfilled') {
+        const { data: jobChangeActions, pagination } = promotionActionsRes.value;
+
+        const desigChange = jobChangeActions.filter(
+          (a) => a.actionType === 'designation_change',
+        ).length;
+        const deptPromo = jobChangeActions.filter(
+          (a) => a.actionType === 'department_change',
+        ).length;
+        // BEZENT does not track salary grade or job level as changeable employee
+        // fields — there is no backend data source for these two categories, so they
+        // honestly report 0 rather than guessing from free-text reason strings.
+        const gradeChange = 0;
+        const levelChange = 0;
+
+        let roleProgression: CareerProgressionItem | null = null;
+        const withRoleChange = jobChangeActions.find(
+          (a) =>
+            a.actionType === 'designation_change' &&
+            a.changes?.some((c) => c.field === 'designationId'),
+        );
+        if (withRoleChange) {
+          const change = withRoleChange.changes.find((c) => c.field === 'designationId');
+          if (change?.fromLabel && change?.toLabel) {
+            roleProgression = {
+              fromRole: change.fromLabel,
+              toRole: change.toLabel,
+            };
+          }
         }
-      }
 
-      setPromotionsBreakdown({
-        total: pagination.totalItems,
-        pendingApproval:
-          pendingPromotionsRes.status === 'fulfilled'
-            ? pendingPromotionsRes.value.pagination.totalItems
-            : 0,
-        progression: roleProgression,
-        promotionTypes: [
-          {
-            id: 'designation',
-            label: 'Designation Change',
-            count: desigChange,
-            colorClass: 'designation',
-          },
-          {
-            id: 'grade',
-            label: 'Salary Grade Change',
-            count: gradeChange,
-            colorClass: 'grade',
-          },
-          {
-            id: 'level',
-            label: 'Job Level Change',
-            count: levelChange,
-            colorClass: 'level',
-          },
-          {
-            id: 'department',
-            label: 'Department-based Promotion',
-            count: deptPromo,
-            colorClass: 'department',
-          },
-        ],
-      });
-    }
-
-    // ── Offboarding Breakdown: real aggregates for the 'separation' category ──
-    // `total`/`settledCount` are scoped by Location/Department + Time Period
-    // (effectiveDate). `noticePeriodCount` comes from the separate, non-period
-    // `pendingActionsRes` fetch — employees currently serving notice are a
-    // present-tense queue, not a historical window.
-    if (separationActionsRes.status === 'fulfilled') {
-      const { pagination, statusCounts } = separationActionsRes.value;
-      const pendingByCategory =
-        pendingActionsRes.status === 'fulfilled' ? pendingActionsRes.value.counts : null;
-      const inProgress =
-        pendingSeparationsRes?.status === 'fulfilled' ? pendingSeparationsRes.value.data : [];
-      const noticePeriodCount =
-        pendingSeparationsRes?.status === 'fulfilled'
-          ? pendingSeparationsRes.value.pagination.totalItems
-          : (pendingByCategory?.separation ?? 0);
-      // In-progress exits dated after the selected period are not in the windowed total yet.
-      const windowEnd = dateRange?.to;
-      const beyondWindow = windowEnd
-        ? inProgress.filter((a) => a.effectiveDate > windowEnd).length
-        : 0;
-      const settledCount = statusCounts?.applied ?? 0;
-      setExpectedExits(noticePeriodCount);
-
-      setOffboardingBreakdown({
-        total: pagination.totalItems + beyondWindow,
-        pendingClearance: noticePeriodCount,
-        stages: [
-          {
-            id: 'notice_period',
-            name: 'Notice Period',
-            status: 'active',
-            count: noticePeriodCount,
-          },
-          // Handover and clearance are not tracked as distinct sub-stages by the
-          // backend yet — honestly reported as 0 rather than fabricated.
-          { id: 'handover', name: 'Handover', status: 'completed', count: 0 },
-          { id: 'clearance', name: 'Clearance', status: 'in_progress', count: 0 },
-          {
-            id: 'final_settlement',
-            name: 'Final Settlement',
-            status: 'pending',
-            count: settledCount,
-          },
-        ],
-      });
-    }
-
-    // ── Records Breakdown: real document & profile-completeness aggregates ──
-    const docsData = docsRes.status === 'fulfilled' ? docsRes.value : null;
-    const expiredDocsCount = docsData?.counts?.expired ?? 0;
-    const pendingDocsReview = docsData?.counts?.pending_review ?? 0;
-    const expiringDocsCount = docsData?.counts?.expiring ?? 0;
-    const incompleteProfilesCount = fullList.filter(
-      (e) => !e.departmentId || !e.designationId || !e.locationId,
-    ).length;
-
-    const recExpired = expiredDocsCount;
-    const recPending = pendingDocsReview + incompleteProfilesCount;
-    const recExpiring = expiringDocsCount;
-    const recTotal = fullList.length;
-    const recVerified = Math.max(0, recTotal - (recPending + recExpiring + recExpired));
-
-    setRecordsBreakdown({
-      total: recTotal,
-      verifiedCount: recVerified,
-      pendingCount: recPending,
-      expiringCount: recExpiring,
-      expiredCount: recExpired,
-    });
-
-    // ── Drawer source data: real records only, never fabricated employees ──
-    setExpiringDocuments(expiringDocsRes.status === 'fulfilled' ? expiringDocsRes.value.data : []);
-    setRegularizationItems(attendanceRes.status === 'fulfilled' ? attendanceRes.value : []);
-    setRecentSeparations(
-      separationActionsRes.status === 'fulfilled' ? separationActionsRes.value.data : [],
-    );
-
-    const totalBase = fullList.length || totalEmployees || 1;
-    setTotalWorkforceCount(totalBase);
-
-    // ── 01. Department Distribution ──
-    // A missing departmentName is a real, distinct state (no department
-    // assigned) — never relabeled as an invented department.
-    const deptCounts = new Map<string, number>();
-    for (const emp of fullList) {
-      const dName = emp.departmentName || 'Unassigned';
-      deptCounts.set(dName, (deptCounts.get(dName) || 0) + 1);
-    }
-    setTotalDeptsCount(deptCounts.size);
-
-    const sortedDepts = Array.from(deptCounts.entries())
-      .map(([name, count]) => ({
-        name,
-        count,
-        percentage: Math.round((count / totalBase) * 100),
-        rank: 0,
-      }))
-      .sort((a, b) => b.count - a.count);
-
-    if (sortedDepts.length > 0) {
-      const firstDept = sortedDepts[0];
-      const lastDept = sortedDepts[sortedDepts.length - 1];
-      if (firstDept) {
-        setLargestDeptInfo({
-          name: firstDept.name,
-          count: firstDept.count,
+        setPromotionsBreakdown({
+          total: pagination.totalItems,
+          pendingApproval:
+            pendingPromotionsRes.status === 'fulfilled'
+              ? pendingPromotionsRes.value.pagination.totalItems
+              : 0,
+          progression: roleProgression,
+          promotionTypes: [
+            {
+              id: 'designation',
+              label: 'Designation Change',
+              count: desigChange,
+              colorClass: 'designation',
+            },
+            {
+              id: 'grade',
+              label: 'Salary Grade Change',
+              count: gradeChange,
+              colorClass: 'grade',
+            },
+            {
+              id: 'level',
+              label: 'Job Level Change',
+              count: levelChange,
+              colorClass: 'level',
+            },
+            {
+              id: 'department',
+              label: 'Department-based Promotion',
+              count: deptPromo,
+              colorClass: 'department',
+            },
+          ],
         });
       }
-      if (lastDept) {
-        setSmallestDeptInfo({
-          name: lastDept.name,
-          count: lastDept.count,
+
+      // ── Offboarding Breakdown: real aggregates for the 'separation' category ──
+      // `total`/`settledCount` are scoped by Location/Department + Time Period
+      // (effectiveDate). `noticePeriodCount` comes from the separate, non-period
+      // `pendingActionsRes` fetch — employees currently serving notice are a
+      // present-tense queue, not a historical window.
+      if (separationActionsRes.status === 'fulfilled') {
+        const { pagination, statusCounts } = separationActionsRes.value;
+        const pendingByCategory =
+          pendingActionsRes.status === 'fulfilled' ? pendingActionsRes.value.counts : null;
+        const inProgress =
+          pendingSeparationsRes?.status === 'fulfilled' ? pendingSeparationsRes.value.data : [];
+        const noticePeriodCount =
+          pendingSeparationsRes?.status === 'fulfilled'
+            ? pendingSeparationsRes.value.pagination.totalItems
+            : (pendingByCategory?.separation ?? 0);
+        // In-progress exits dated after the selected period are not in the windowed total yet.
+        const windowEnd = dateRange?.to;
+        const beyondWindow = windowEnd
+          ? inProgress.filter((a) => a.effectiveDate > windowEnd).length
+          : 0;
+        const settledCount = statusCounts?.applied ?? 0;
+        setExpectedExits(noticePeriodCount);
+
+        setOffboardingBreakdown({
+          total: pagination.totalItems + beyondWindow,
+          pendingClearance: noticePeriodCount,
+          stages: [
+            {
+              id: 'notice_period',
+              name: 'Notice Period',
+              status: 'active',
+              count: noticePeriodCount,
+            },
+            // Handover and clearance are not tracked as distinct sub-stages by the
+            // backend yet — honestly reported as 0 rather than fabricated.
+            { id: 'handover', name: 'Handover', status: 'completed', count: 0 },
+            { id: 'clearance', name: 'Clearance', status: 'in_progress', count: 0 },
+            {
+              id: 'final_settlement',
+              name: 'Final Settlement',
+              status: 'pending',
+              count: settledCount,
+            },
+          ],
         });
       }
-    }
 
-    let deptResult: DistributionItem[] = [];
-    if (sortedDepts.length <= 4) {
-      deptResult = sortedDepts.map((d, i) => ({ ...d, rank: i + 1 }));
-    } else {
-      const top4 = sortedDepts.slice(0, 4).map((d, i) => ({ ...d, rank: i + 1 }));
-      const othersCount = sortedDepts.slice(4).reduce((sum, d) => sum + d.count, 0);
-      const othersPct = Math.round((othersCount / totalBase) * 100);
-      deptResult = [
-        ...top4,
-        { name: 'Others', count: othersCount, percentage: othersPct, rank: 5 },
-      ];
-    }
-    setDepartmentDisplay(deptResult);
+      // ── Records Breakdown: real document & profile-completeness aggregates ──
+      const docsData = docsRes.status === 'fulfilled' ? docsRes.value : null;
+      const expiredDocsCount = docsData?.counts?.expired ?? 0;
+      const pendingDocsReview = docsData?.counts?.pending_review ?? 0;
+      const expiringDocsCount = docsData?.counts?.expiring ?? 0;
+      const incompleteProfilesCount = fullList.filter(
+        (e) => !e.departmentId || !e.designationId || !e.locationId,
+      ).length;
 
-    // ── Location Distribution ──
-    // A missing locationName is a real, distinct state (no location
-    // assigned) — never relabeled as an invented location.
-    const locCounts = new Map<string, number>();
-    for (const emp of fullList) {
-      const lName = emp.locationName || 'Unassigned';
-      locCounts.set(lName, (locCounts.get(lName) || 0) + 1);
-    }
-    setTotalLocsCount(locCounts.size);
+      const recExpired = expiredDocsCount;
+      const recPending = pendingDocsReview + incompleteProfilesCount;
+      const recExpiring = expiringDocsCount;
+      const recTotal = fullList.length;
+      const recVerified = Math.max(0, recTotal - (recPending + recExpiring + recExpired));
 
-    const sortedLocs = Array.from(locCounts.entries())
-      .map(([name, count]) => ({
-        name,
-        count,
-        percentage: Math.round((count / totalBase) * 100),
-        rank: 0,
-      }))
-      .sort((a, b) => b.count - a.count);
-
-    if (sortedLocs.length > 0) {
-      const firstLoc = sortedLocs[0];
-      const lastLoc = sortedLocs[sortedLocs.length - 1];
-      if (firstLoc) {
-        setLargestLocInfo({
-          name: firstLoc.name,
-          count: firstLoc.count,
-          pct: firstLoc.percentage,
-        });
-      }
-      if (lastLoc) {
-        setSmallestLocInfo({
-          name: lastLoc.name,
-          count: lastLoc.count,
-        });
-      }
-    }
-
-    let locResult: DistributionItem[] = [];
-    if (sortedLocs.length <= 4) {
-      locResult = sortedLocs.map((l, i) => ({ ...l, rank: i + 1 }));
-    } else {
-      const top4 = sortedLocs.slice(0, 4).map((l, i) => ({ ...l, rank: i + 1 }));
-      const othersCount = sortedLocs.slice(4).reduce((sum, l) => sum + l.count, 0);
-      const othersPct = Math.round((othersCount / totalBase) * 100);
-      locResult = [...top4, { name: 'Others', count: othersCount, percentage: othersPct, rank: 5 }];
-    }
-    setLocationDisplay(locResult);
-
-    // ── 03. Workforce Composition ──
-    // 1. Employment Type
-    const empTypeCounts = new Map<string, number>([
-      ['Full-Time', 0],
-      ['Part-Time', 0],
-      ['Contract', 0],
-      ['Intern', 0],
-      ['Temporary', 0],
-    ]);
-    for (const emp of fullList) {
-      const type = emp.employmentType ? emp.employmentType.toLowerCase() : 'full_time';
-      if (type.includes('part')) {
-        empTypeCounts.set('Part-Time', (empTypeCounts.get('Part-Time') || 0) + 1);
-      } else if (type.includes('contract')) {
-        empTypeCounts.set('Contract', (empTypeCounts.get('Contract') || 0) + 1);
-      } else if (type.includes('intern')) {
-        empTypeCounts.set('Intern', (empTypeCounts.get('Intern') || 0) + 1);
-      } else if (type.includes('temp')) {
-        empTypeCounts.set('Temporary', (empTypeCounts.get('Temporary') || 0) + 1);
-      } else {
-        empTypeCounts.set('Full-Time', (empTypeCounts.get('Full-Time') || 0) + 1);
-      }
-    }
-    const empTypePalette = ['#93c5fd', '#86efac', '#c4b5fd', '#f9a8d4', '#bae6fd'];
-    let colorIdx = 0;
-    const empTypeArr: CompItem[] = [];
-    for (const [name, count] of empTypeCounts.entries()) {
-      empTypeArr.push({
-        name,
-        count,
-        percentage: Math.round((count / totalBase) * 100),
-        color: empTypePalette[colorIdx++ % empTypePalette.length] || '#93c5fd',
+      setRecordsBreakdown({
+        total: recTotal,
+        verifiedCount: recVerified,
+        pendingCount: recPending,
+        expiringCount: recExpiring,
+        expiredCount: recExpired,
       });
-    }
-    setEmpTypeItems(empTypeArr);
 
-    // 2. Professional Experience Distribution
-    const expBuckets = [
-      { name: 'Fresher (0-1y)', count: 0, min: 0, max: 1, color: '#c4b5fd' },
-      { name: 'Junior (1-3y)', count: 0, min: 1, max: 3, color: '#93c5fd' },
-      { name: 'Mid-Level (3-5y)', count: 0, min: 3, max: 5, color: '#86efac' },
-      { name: 'Senior (5-10y)', count: 0, min: 5, max: 10, color: '#f9a8d4' },
-      { name: 'Expert (10+y)', count: 0, min: 10, max: 100, color: '#bae6fd' },
-    ];
-    let totalTenureMonths = 0;
-    const nowTime = new Date().getTime();
-    let employeesWithKnownTenure = 0;
-    for (const emp of fullList) {
-      // joiningDate is a required field, but guard against an unparseable
-      // value rather than guessing a tenure for the bucketing below.
-      const jDate = new Date(emp.joiningDate);
-      if (isNaN(jDate.getTime())) continue;
+      // ── Drawer source data: real records only, never fabricated employees ──
+      setExpiringDocuments(
+        expiringDocsRes.status === 'fulfilled' ? expiringDocsRes.value.data : [],
+      );
+      setRegularizationItems(attendanceRes.status === 'fulfilled' ? attendanceRes.value : []);
+      setRecentSeparations(
+        separationActionsRes.status === 'fulfilled' ? separationActionsRes.value.data : [],
+      );
 
-      const months = Math.max(0, (nowTime - jDate.getTime()) / (1000 * 60 * 60 * 24 * 30.4375));
-      const tenureYears = months / 12;
-      totalTenureMonths += months;
-      employeesWithKnownTenure += 1;
+      const totalBase = fullList.length || totalEmployees || 1;
+      setTotalWorkforceCount(totalBase);
 
-      const b0 = expBuckets[0];
-      const b1 = expBuckets[1];
-      const b2 = expBuckets[2];
-      const b3 = expBuckets[3];
-      const b4 = expBuckets[4];
-      if (tenureYears < 1 && b0) b0.count++;
-      else if (tenureYears < 3 && b1) b1.count++;
-      else if (tenureYears < 5 && b2) b2.count++;
-      else if (tenureYears < 10 && b3) b3.count++;
-      else if (b4) b4.count++;
-    }
-    const expArr: CompItem[] = expBuckets.map((b) => ({
-      name: b.name,
-      count: b.count,
-      percentage: Math.round((b.count / totalBase) * 100),
-      color: b.color,
-    }));
-    setExperienceItems(expArr);
-    const avgY = (totalTenureMonths / (employeesWithKnownTenure || 1) / 12).toFixed(1);
-    setAvgExperienceYears(avgY);
-    const highestBucket = [...expArr].sort((a, b) => b.count - a.count)[0];
-    setHighestExpGroup(highestBucket ? highestBucket.name : 'Fresher (0-1y)');
-    const entryPct = (expArr[0]?.percentage || 0) + (expArr[1]?.percentage || 0);
-    setEntryWorkforcePct(entryPct);
-    setExpWorkforcePct(Math.max(0, 100 - entryPct));
-
-    // 3. Job Level Distribution
-    const jobLevelCounts = new Map<string, number>([
-      ['Executive / Director', 0],
-      ['Manager', 0],
-      ['Lead', 0],
-      ['Senior', 0],
-      ['Associate / Mid', 0],
-      ['Entry-Level / Intern', 0],
-    ]);
-    let mgmtCount = 0;
-    let icCount = 0;
-    let leadCount = 0;
-    for (const emp of fullList) {
-      const dName = (emp.designationName || '').toLowerCase();
-      if (
-        dName.includes('director') ||
-        dName.includes('vp') ||
-        dName.includes('head') ||
-        dName.includes('executive')
-      ) {
-        jobLevelCounts.set(
-          'Executive / Director',
-          (jobLevelCounts.get('Executive / Director') || 0) + 1,
-        );
-        mgmtCount++;
-      } else if (dName.includes('manager')) {
-        jobLevelCounts.set('Manager', (jobLevelCounts.get('Manager') || 0) + 1);
-        mgmtCount++;
-      } else if (dName.includes('lead')) {
-        jobLevelCounts.set('Lead', (jobLevelCounts.get('Lead') || 0) + 1);
-        leadCount++;
-      } else if (dName.includes('senior') || dName.includes('sr.')) {
-        jobLevelCounts.set('Senior', (jobLevelCounts.get('Senior') || 0) + 1);
-        icCount++;
-      } else if (
-        dName.includes('associate') ||
-        dName.includes('engineer') ||
-        dName.includes('developer') ||
-        dName.includes('designer') ||
-        dName.includes('analyst')
-      ) {
-        jobLevelCounts.set('Associate / Mid', (jobLevelCounts.get('Associate / Mid') || 0) + 1);
-        icCount++;
-      } else {
-        jobLevelCounts.set(
-          'Entry-Level / Intern',
-          (jobLevelCounts.get('Entry-Level / Intern') || 0) + 1,
-        );
-        icCount++;
+      // ── 01. Department Distribution ──
+      // A missing departmentName is a real, distinct state (no department
+      // assigned) — never relabeled as an invented department.
+      const deptCounts = new Map<string, number>();
+      for (const emp of fullList) {
+        const dName = emp.departmentName || 'Unassigned';
+        deptCounts.set(dName, (deptCounts.get(dName) || 0) + 1);
       }
-    }
-    const jobLevelColors = ['#93c5fd', '#86efac', '#c4b5fd', '#f9a8d4', '#bae6fd', '#e9d5ff'];
-    let jColorIdx = 0;
-    const jobArr: CompItem[] = [];
-    for (const [name, count] of jobLevelCounts.entries()) {
-      jobArr.push({
-        name,
-        count,
-        percentage: Math.round((count / totalBase) * 100),
-        color: jobLevelColors[jColorIdx++ % jobLevelColors.length] || '#c4b5fd',
-      });
-    }
-    setJobLevelItems(jobArr);
-    setMgmtWorkforceCount(mgmtCount);
-    setIcWorkforceCount(icCount);
-    setLeadWorkforceCount(leadCount);
-    setTotalJobLevelsCount(jobArr.filter((j) => j.count > 0).length);
+      setTotalDeptsCount(deptCounts.size);
 
-    // ── 04. Workforce Planning (real: open Hiring requisitions) ──
-    const openRequisitions =
-      requisitionsRes?.status === 'fulfilled' ? requisitionsRes.value.items : [];
-    const vacanciesOf = (r: { openings: number; filledCount: number }) =>
-      Math.max(0, r.openings - r.filledCount);
-    const openRoles = openRequisitions.reduce((sum, r) => sum + vacanciesOf(r), 0);
-    const calculatedApproved = totalBase + openRoles;
-    const calculatedOpen = openRoles;
-    const calculatedGap = -openRoles;
-    const calculatedUtil =
-      calculatedApproved > 0 ? Math.round((totalBase / calculatedApproved) * 100) : 0;
-
-    setApprovedHeadcount(calculatedApproved);
-    setOpenPositionsCount(calculatedOpen);
-    setHeadcountGap(calculatedGap);
-    setCapacityUtilizationPct(calculatedUtil);
-
-    // Department capacity: current staff plus that department's open requisitions
-    const openByDept = new Map<string, number>();
-    for (const r of openRequisitions) {
-      if (!r.departmentName) continue;
-      openByDept.set(r.departmentName, (openByDept.get(r.departmentName) ?? 0) + vacanciesOf(r));
-    }
-    const deptCapItems: DeptCapacityItem[] = Array.from(deptCounts.entries()).map(
-      ([name, current]) => {
-        const open = openByDept.get(name) ?? 0;
-        const approved = current + open;
-        return {
+      const sortedDepts = Array.from(deptCounts.entries())
+        .map(([name, count]) => ({
           name,
-          current,
-          approved,
-          openPositions: open,
-          gap: -open,
-          utilizationPct: approved > 0 ? Math.round((current / approved) * 100) : 0,
-        };
-      },
-    );
-    deptCapItems.sort((a, b) => b.current - a.current || a.name.localeCompare(b.name));
-    setDeptCapacities(deptCapItems);
+          count,
+          percentage: Math.round((count / totalBase) * 100),
+          rank: 0,
+        }))
+        .sort((a, b) => b.count - a.count);
 
-    // ── 05. Employee Lifecycle (5 Stages) ──
-    // Stages are mutually exclusive: onboarding cases (not yet employees), then each
-    // employee counted once by current status.
-    const onboardingCount = newJoiners;
-    const newJoinerCount = pendingActivationEmployees;
-    const totalLifecycle =
-      newJoinerCount +
-      onboardingCount +
-      probationEmployees +
-      confirmedEmployees +
-      separatedEmployees;
-    setTotalLifecycleVolume(totalLifecycle);
-
-    const stageItems: LifecycleStageItem[] = [
-      {
-        id: 'new-joiners',
-        name: 'New Joiners',
-        count: newJoinerCount,
-        percentage: totalLifecycle > 0 ? Math.round((newJoinerCount / totalLifecycle) * 100) : 0,
-        color: '#93c5fd',
-        iconClass: 'blue',
-        iconName: 'onboarding',
-        path: '/hrms/workforce/onboarding',
-      },
-      {
-        id: 'onboarding',
-        name: 'Onboarding',
-        count: onboardingCount,
-        percentage: totalLifecycle > 0 ? Math.round((onboardingCount / totalLifecycle) * 100) : 0,
-        color: '#86efac',
-        iconClass: 'green',
-        iconName: 'milestones',
-        path: '/hrms/workforce/onboarding',
-      },
-      {
-        id: 'probation',
-        name: 'Probation',
-        count: probationEmployees,
-        percentage:
-          totalLifecycle > 0 ? Math.round((probationEmployees / totalLifecycle) * 100) : 0,
-        color: '#c4b5fd',
-        iconClass: 'purple',
-        iconName: 'documents',
-        path: '/hrms/workforce/employees',
-      },
-      {
-        id: 'confirmed',
-        name: 'Confirmed',
-        count: confirmedEmployees,
-        percentage:
-          totalLifecycle > 0 ? Math.round((confirmedEmployees / totalLifecycle) * 100) : 0,
-        color: '#f9a8d4',
-        iconClass: 'pink',
-        iconName: 'badge',
-        path: '/hrms/workforce/employees',
-      },
-      {
-        id: 'exited',
-        name: 'Exited',
-        count: separatedEmployees,
-        percentage:
-          totalLifecycle > 0 ? Math.round((separatedEmployees / totalLifecycle) * 100) : 0,
-        color: '#bae6fd',
-        iconClass: 'blue',
-        iconName: 'exit',
-        path: '/hrms/workforce/offboarding',
-      },
-    ];
-    setLifecycleStages(stageItems);
-
-    // ── 06. HR Action Center ──
-    let pendingApprovals = 0;
-    if (pendingActionsRes?.status === 'fulfilled' && pendingActionsRes.value.data) {
-      pendingApprovals =
-        pendingActionsRes.value.pagination?.totalItems ?? pendingActionsRes.value.data.length;
-    }
-    const pendingLeave =
-      leaveRes?.status === 'fulfilled'
-        ? (leaveRes.value.counts?.pending ?? leaveRes.value.total ?? 0)
-        : 0;
-    const pendingAttendance =
-      attendanceRes?.status === 'fulfilled' && Array.isArray(attendanceRes.value)
-        ? attendanceRes.value.length
-        : 0;
-    const pendingDocs =
-      docsRes?.status === 'fulfilled'
-        ? (docsRes.value.counts?.pending_review ??
-          docsRes.value.pagination?.totalItems ??
-          docsRes.value.data?.length ??
-          0)
-        : 0;
-    const contractEmployees =
-      fullList.filter((e) => (e.employmentType || '').toLowerCase().includes('contract')).length ||
-      0;
-
-    const allActionCandidates: HrActionItem[] = [
-      {
-        id: 'pending-approvals',
-        name: 'Employee Approvals',
-        description: 'Urgent · Profile sign-offs',
-        count: pendingApprovals,
-        priority: 'Urgent',
-        priorityClass: 'urgent',
-        path: '/hrms/workforce/approvals',
-        iconName: 'approvals',
-        iconClass: 'rose',
-      },
-      {
-        id: 'pending-leave',
-        name: 'Leave Requests',
-        description: 'High · Time-off reviews',
-        count: pendingLeave,
-        priority: 'High',
-        priorityClass: 'high',
-        path: '/hrms/leave/requests',
-        iconName: 'schedule',
-        iconClass: 'amber',
-      },
-      {
-        id: 'attendance-corrections',
-        name: 'Attendance Fixes',
-        description: 'Medium · Missed punches',
-        count: pendingAttendance,
-        priority: 'Medium',
-        priorityClass: 'medium',
-        path: '/hrms/attendance/regularization',
-        iconName: 'schedule',
-        iconClass: 'blue',
-      },
-      {
-        id: 'document-verification',
-        name: 'Doc Verification',
-        description: 'Medium · New-hire files',
-        count: pendingDocs,
-        priority: 'Medium',
-        priorityClass: 'medium',
-        path: '/hrms/documents',
-        iconName: 'documents',
-        iconClass: 'teal',
-      },
-      {
-        id: 'probation-reviews',
-        name: 'Probation Reviews',
-        description: 'High · Confirmation due',
-        count: probationEmployees,
-        priority: 'High',
-        priorityClass: 'high',
-        path: '/hrms/workforce/employees',
-        iconName: 'employees',
-        iconClass: 'purple',
-      },
-      {
-        id: 'expiring-contracts',
-        name: 'Expiring Contracts',
-        description: 'Attention · Renewals soon',
-        count: contractEmployees,
-        priority: 'Attention',
-        priorityClass: 'attention',
-        path: '/hrms/workforce/employees',
-        iconName: 'organization',
-        iconClass: 'slate',
-      },
-    ];
-
-    // Auto-hide zero items: Only actionable pending items appear
-    const actionableOnly = allActionCandidates.filter((item) => item.count > 0);
-    setHrActionItems(actionableOnly);
-
-    // ── 07. Recent Workforce Activity ──
-    const activityList: WorkforceActivityItem[] = [];
-
-    if (recentActionsRes?.status === 'fulfilled' && recentActionsRes.value.data) {
-      for (const action of recentActionsRes.value.data) {
-        let description = 'profile updated';
-        let iconName: WorkforceActivityItem['iconName'] = 'employees';
-        let iconClass: WorkforceActivityItem['iconClass'] = 'blue';
-
-        const deptChange = action.changes?.find((c) => c.field === 'departmentId');
-        const desigChange = action.changes?.find((c) => c.field === 'designationId');
-        const locChange = action.changes?.find((c) => c.field === 'locationId');
-
-        if (action.actionType === 'department_change' && deptChange) {
-          description = `moved to ${deptChange.toLabel || deptChange.to}`;
-          iconName = 'organization';
-          iconClass = 'purple';
-        } else if (action.actionType === 'designation_change' && desigChange) {
-          description = `role updated to ${desigChange.toLabel || desigChange.to}`;
-          iconName = 'schedule';
-          iconClass = 'amber';
-        } else if (action.actionType === 'location_transfer' && locChange) {
-          description = `relocated to ${locChange.toLabel || locChange.to}`;
-          iconName = 'organization';
-          iconClass = 'blue';
-        } else if (action.actionType === 'confirm_employee') {
-          description = 'confirmed permanent';
-          iconName = 'approvals';
-          iconClass = 'teal';
-        } else if (action.actionType === 'resignation' || action.actionType === 'termination') {
-          description = 'exited';
-          iconName = 'organization';
-          iconClass = 'rose';
+      if (sortedDepts.length > 0) {
+        const firstDept = sortedDepts[0];
+        const lastDept = sortedDepts[sortedDepts.length - 1];
+        if (firstDept) {
+          setLargestDeptInfo({
+            name: firstDept.name,
+            count: firstDept.count,
+          });
         }
+        if (lastDept) {
+          setSmallestDeptInfo({
+            name: lastDept.name,
+            count: lastDept.count,
+          });
+        }
+      }
 
-        const actionDate = action.appliedAt || action.createdAt || action.effectiveDate;
-        const actionEmployee = fullList.find((e) => e.id === action.employeeId);
-        activityList.push({
-          id: `act-action-${action.id}`,
-          employeeName: action.employeeName,
-          activityDescription: description,
-          department: deptChange?.toLabel || actionEmployee?.departmentName || 'Unassigned',
-          dateTime: actionDate,
-          formattedTime: formatTimelineDate(actionDate),
-          updatedBy: '',
-          iconName,
-          iconClass,
+      let deptResult: DistributionItem[] = [];
+      if (sortedDepts.length <= 4) {
+        deptResult = sortedDepts.map((d, i) => ({ ...d, rank: i + 1 }));
+      } else {
+        const top4 = sortedDepts.slice(0, 4).map((d, i) => ({ ...d, rank: i + 1 }));
+        const othersCount = sortedDepts.slice(4).reduce((sum, d) => sum + d.count, 0);
+        const othersPct = Math.round((othersCount / totalBase) * 100);
+        deptResult = [
+          ...top4,
+          { name: 'Others', count: othersCount, percentage: othersPct, rank: 5 },
+        ];
+      }
+      setDepartmentDisplay(deptResult);
+
+      // ── Location Distribution ──
+      // A missing locationName is a real, distinct state (no location
+      // assigned) — never relabeled as an invented location.
+      const locCounts = new Map<string, number>();
+      for (const emp of fullList) {
+        const lName = emp.locationName || 'Unassigned';
+        locCounts.set(lName, (locCounts.get(lName) || 0) + 1);
+      }
+      setTotalLocsCount(locCounts.size);
+
+      const sortedLocs = Array.from(locCounts.entries())
+        .map(([name, count]) => ({
+          name,
+          count,
+          percentage: Math.round((count / totalBase) * 100),
+          rank: 0,
+        }))
+        .sort((a, b) => b.count - a.count);
+
+      if (sortedLocs.length > 0) {
+        const firstLoc = sortedLocs[0];
+        const lastLoc = sortedLocs[sortedLocs.length - 1];
+        if (firstLoc) {
+          setLargestLocInfo({
+            name: firstLoc.name,
+            count: firstLoc.count,
+            pct: firstLoc.percentage,
+          });
+        }
+        if (lastLoc) {
+          setSmallestLocInfo({
+            name: lastLoc.name,
+            count: lastLoc.count,
+          });
+        }
+      }
+
+      let locResult: DistributionItem[] = [];
+      if (sortedLocs.length <= 4) {
+        locResult = sortedLocs.map((l, i) => ({ ...l, rank: i + 1 }));
+      } else {
+        const top4 = sortedLocs.slice(0, 4).map((l, i) => ({ ...l, rank: i + 1 }));
+        const othersCount = sortedLocs.slice(4).reduce((sum, l) => sum + l.count, 0);
+        const othersPct = Math.round((othersCount / totalBase) * 100);
+        locResult = [
+          ...top4,
+          { name: 'Others', count: othersCount, percentage: othersPct, rank: 5 },
+        ];
+      }
+      setLocationDisplay(locResult);
+
+      // ── 03. Workforce Composition ──
+      // 1. Employment Type
+      const empTypeCounts = new Map<string, number>([
+        ['Full-Time', 0],
+        ['Part-Time', 0],
+        ['Contract', 0],
+        ['Intern', 0],
+        ['Temporary', 0],
+      ]);
+      for (const emp of fullList) {
+        const type = emp.employmentType ? emp.employmentType.toLowerCase() : 'full_time';
+        if (type.includes('part')) {
+          empTypeCounts.set('Part-Time', (empTypeCounts.get('Part-Time') || 0) + 1);
+        } else if (type.includes('contract')) {
+          empTypeCounts.set('Contract', (empTypeCounts.get('Contract') || 0) + 1);
+        } else if (type.includes('intern')) {
+          empTypeCounts.set('Intern', (empTypeCounts.get('Intern') || 0) + 1);
+        } else if (type.includes('temp')) {
+          empTypeCounts.set('Temporary', (empTypeCounts.get('Temporary') || 0) + 1);
+        } else {
+          empTypeCounts.set('Full-Time', (empTypeCounts.get('Full-Time') || 0) + 1);
+        }
+      }
+      const empTypePalette = ['#93c5fd', '#86efac', '#c4b5fd', '#f9a8d4', '#bae6fd'];
+      let colorIdx = 0;
+      const empTypeArr: CompItem[] = [];
+      for (const [name, count] of empTypeCounts.entries()) {
+        empTypeArr.push({
+          name,
+          count,
+          percentage: Math.round((count / totalBase) * 100),
+          color: empTypePalette[colorIdx++ % empTypePalette.length] || '#93c5fd',
         });
       }
-    }
+      setEmpTypeItems(empTypeArr);
 
-    for (const emp of fullList) {
-      if (!emp.joiningDate) continue;
-      const dName = emp.departmentName || 'Unassigned';
+      // 2. Professional Experience Distribution
+      const expBuckets = [
+        { name: 'Fresher (0-1y)', count: 0, min: 0, max: 1, color: '#c4b5fd' },
+        { name: 'Junior (1-3y)', count: 0, min: 1, max: 3, color: '#93c5fd' },
+        { name: 'Mid-Level (3-5y)', count: 0, min: 3, max: 5, color: '#86efac' },
+        { name: 'Senior (5-10y)', count: 0, min: 5, max: 10, color: '#f9a8d4' },
+        { name: 'Expert (10+y)', count: 0, min: 10, max: 100, color: '#bae6fd' },
+      ];
+      let totalTenureMonths = 0;
+      const nowTime = new Date().getTime();
+      let employeesWithKnownTenure = 0;
+      for (const emp of fullList) {
+        // joiningDate is a required field, but guard against an unparseable
+        // value rather than guessing a tenure for the bucketing below.
+        const jDate = new Date(emp.joiningDate);
+        if (isNaN(jDate.getTime())) continue;
 
-      activityList.push({
-        id: `act-join-${emp.id}`,
-        employeeName: emp.fullName,
-        activityDescription: emp.designationName
-          ? `joined · ${emp.designationName}`
-          : 'joined the team',
-        department: dName,
-        dateTime: emp.joiningDate,
-        formattedTime: formatTimelineDate(emp.joiningDate),
-        updatedBy: '',
-        iconName: 'employees',
-        iconClass: 'blue',
-      });
-    }
+        const months = Math.max(0, (nowTime - jDate.getTime()) / (1000 * 60 * 60 * 24 * 30.4375));
+        const tenureYears = months / 12;
+        totalTenureMonths += months;
+        employeesWithKnownTenure += 1;
 
-    activityList.sort((a, b) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime());
-    setActivities(activityList.slice(0, 8));
+        const b0 = expBuckets[0];
+        const b1 = expBuckets[1];
+        const b2 = expBuckets[2];
+        const b3 = expBuckets[3];
+        const b4 = expBuckets[4];
+        if (tenureYears < 1 && b0) b0.count++;
+        else if (tenureYears < 3 && b1) b1.count++;
+        else if (tenureYears < 5 && b2) b2.count++;
+        else if (tenureYears < 10 && b3) b3.count++;
+        else if (b4) b4.count++;
+      }
+      const expArr: CompItem[] = expBuckets.map((b) => ({
+        name: b.name,
+        count: b.count,
+        percentage: Math.round((b.count / totalBase) * 100),
+        color: b.color,
+      }));
+      setExperienceItems(expArr);
+      const avgY = (totalTenureMonths / (employeesWithKnownTenure || 1) / 12).toFixed(1);
+      setAvgExperienceYears(avgY);
+      const highestBucket = [...expArr].sort((a, b) => b.count - a.count)[0];
+      setHighestExpGroup(highestBucket ? highestBucket.name : 'Fresher (0-1y)');
+      const entryPct = (expArr[0]?.percentage || 0) + (expArr[1]?.percentage || 0);
+      setEntryWorkforcePct(entryPct);
+      setExpWorkforcePct(Math.max(0, 100 - entryPct));
 
-    hasLoadedOnceRef.current = true;
-    setInternalLoading(false);
-  }, []);
+      // 3. Job Level Distribution
+      const jobLevelCounts = new Map<string, number>([
+        ['Executive / Director', 0],
+        ['Manager', 0],
+        ['Lead', 0],
+        ['Senior', 0],
+        ['Associate / Mid', 0],
+        ['Entry-Level / Intern', 0],
+      ]);
+      let mgmtCount = 0;
+      let icCount = 0;
+      let leadCount = 0;
+      for (const emp of fullList) {
+        const dName = (emp.designationName || '').toLowerCase();
+        if (
+          dName.includes('director') ||
+          dName.includes('vp') ||
+          dName.includes('head') ||
+          dName.includes('executive')
+        ) {
+          jobLevelCounts.set(
+            'Executive / Director',
+            (jobLevelCounts.get('Executive / Director') || 0) + 1,
+          );
+          mgmtCount++;
+        } else if (dName.includes('manager')) {
+          jobLevelCounts.set('Manager', (jobLevelCounts.get('Manager') || 0) + 1);
+          mgmtCount++;
+        } else if (dName.includes('lead')) {
+          jobLevelCounts.set('Lead', (jobLevelCounts.get('Lead') || 0) + 1);
+          leadCount++;
+        } else if (dName.includes('senior') || dName.includes('sr.')) {
+          jobLevelCounts.set('Senior', (jobLevelCounts.get('Senior') || 0) + 1);
+          icCount++;
+        } else if (
+          dName.includes('associate') ||
+          dName.includes('engineer') ||
+          dName.includes('developer') ||
+          dName.includes('designer') ||
+          dName.includes('analyst')
+        ) {
+          jobLevelCounts.set('Associate / Mid', (jobLevelCounts.get('Associate / Mid') || 0) + 1);
+          icCount++;
+        } else {
+          jobLevelCounts.set(
+            'Entry-Level / Intern',
+            (jobLevelCounts.get('Entry-Level / Intern') || 0) + 1,
+          );
+          icCount++;
+        }
+      }
+      const jobLevelColors = ['#93c5fd', '#86efac', '#c4b5fd', '#f9a8d4', '#bae6fd', '#e9d5ff'];
+      let jColorIdx = 0;
+      const jobArr: CompItem[] = [];
+      for (const [name, count] of jobLevelCounts.entries()) {
+        jobArr.push({
+          name,
+          count,
+          percentage: Math.round((count / totalBase) * 100),
+          color: jobLevelColors[jColorIdx++ % jobLevelColors.length] || '#c4b5fd',
+        });
+      }
+      setJobLevelItems(jobArr);
+      setMgmtWorkforceCount(mgmtCount);
+      setIcWorkforceCount(icCount);
+      setLeadWorkforceCount(leadCount);
+      setTotalJobLevelsCount(jobArr.filter((j) => j.count > 0).length);
+
+      // ── 04. Workforce Planning (real: open Hiring requisitions) ──
+      const openRequisitions =
+        requisitionsRes?.status === 'fulfilled' ? requisitionsRes.value.items : [];
+      const vacanciesOf = (r: { openings: number; filledCount: number }) =>
+        Math.max(0, r.openings - r.filledCount);
+      const openRoles = openRequisitions.reduce((sum, r) => sum + vacanciesOf(r), 0);
+      const calculatedApproved = totalBase + openRoles;
+      const calculatedOpen = openRoles;
+      const calculatedGap = -openRoles;
+      const calculatedUtil =
+        calculatedApproved > 0 ? Math.round((totalBase / calculatedApproved) * 100) : 0;
+
+      setApprovedHeadcount(calculatedApproved);
+      setOpenPositionsCount(calculatedOpen);
+      setHeadcountGap(calculatedGap);
+      setCapacityUtilizationPct(calculatedUtil);
+
+      // Department capacity: current staff plus that department's open requisitions
+      const openByDept = new Map<string, number>();
+      for (const r of openRequisitions) {
+        if (!r.departmentName) continue;
+        openByDept.set(r.departmentName, (openByDept.get(r.departmentName) ?? 0) + vacanciesOf(r));
+      }
+      const deptCapItems: DeptCapacityItem[] = Array.from(deptCounts.entries()).map(
+        ([name, current]) => {
+          const open = openByDept.get(name) ?? 0;
+          const approved = current + open;
+          return {
+            name,
+            current,
+            approved,
+            openPositions: open,
+            gap: -open,
+            utilizationPct: approved > 0 ? Math.round((current / approved) * 100) : 0,
+          };
+        },
+      );
+      deptCapItems.sort((a, b) => b.current - a.current || a.name.localeCompare(b.name));
+      setDeptCapacities(deptCapItems);
+
+      // ── 05. Employee Lifecycle (5 Stages) ──
+      // Stages are mutually exclusive: onboarding cases (not yet employees), then each
+      // employee counted once by current status.
+      const onboardingCount = newJoiners;
+      const newJoinerCount = pendingActivationEmployees;
+      const totalLifecycle =
+        newJoinerCount +
+        onboardingCount +
+        probationEmployees +
+        confirmedEmployees +
+        separatedEmployees;
+      setTotalLifecycleVolume(totalLifecycle);
+
+      const stageItems: LifecycleStageItem[] = [
+        {
+          id: 'new-joiners',
+          name: 'New Joiners',
+          count: newJoinerCount,
+          percentage: totalLifecycle > 0 ? Math.round((newJoinerCount / totalLifecycle) * 100) : 0,
+          color: '#93c5fd',
+          iconClass: 'blue',
+          iconName: 'onboarding',
+          path: '/hrms/workforce/onboarding',
+        },
+        {
+          id: 'onboarding',
+          name: 'Onboarding',
+          count: onboardingCount,
+          percentage: totalLifecycle > 0 ? Math.round((onboardingCount / totalLifecycle) * 100) : 0,
+          color: '#86efac',
+          iconClass: 'green',
+          iconName: 'milestones',
+          path: '/hrms/workforce/onboarding',
+        },
+        {
+          id: 'probation',
+          name: 'Probation',
+          count: probationEmployees,
+          percentage:
+            totalLifecycle > 0 ? Math.round((probationEmployees / totalLifecycle) * 100) : 0,
+          color: '#c4b5fd',
+          iconClass: 'purple',
+          iconName: 'documents',
+          path: '/hrms/workforce/employees',
+        },
+        {
+          id: 'confirmed',
+          name: 'Confirmed',
+          count: confirmedEmployees,
+          percentage:
+            totalLifecycle > 0 ? Math.round((confirmedEmployees / totalLifecycle) * 100) : 0,
+          color: '#f9a8d4',
+          iconClass: 'pink',
+          iconName: 'badge',
+          path: '/hrms/workforce/employees',
+        },
+        {
+          id: 'exited',
+          name: 'Exited',
+          count: separatedEmployees,
+          percentage:
+            totalLifecycle > 0 ? Math.round((separatedEmployees / totalLifecycle) * 100) : 0,
+          color: '#bae6fd',
+          iconClass: 'blue',
+          iconName: 'exit',
+          path: '/hrms/workforce/offboarding',
+        },
+      ];
+      setLifecycleStages(stageItems);
+
+      // ── 06. HR Action Center ──
+      let pendingApprovals = 0;
+      if (pendingActionsRes?.status === 'fulfilled' && pendingActionsRes.value.data) {
+        pendingApprovals =
+          pendingActionsRes.value.pagination?.totalItems ?? pendingActionsRes.value.data.length;
+      }
+      const pendingLeave =
+        leaveRes?.status === 'fulfilled'
+          ? (leaveRes.value.counts?.pending ?? leaveRes.value.total ?? 0)
+          : 0;
+      const pendingAttendance =
+        attendanceRes?.status === 'fulfilled' && Array.isArray(attendanceRes.value)
+          ? attendanceRes.value.length
+          : 0;
+      const pendingDocs =
+        docsRes?.status === 'fulfilled'
+          ? (docsRes.value.counts?.pending_review ??
+            docsRes.value.pagination?.totalItems ??
+            docsRes.value.data?.length ??
+            0)
+          : 0;
+      const contractEmployees =
+        fullList.filter((e) => (e.employmentType || '').toLowerCase().includes('contract'))
+          .length || 0;
+
+      const allActionCandidates: HrActionItem[] = [
+        {
+          id: 'pending-approvals',
+          name: 'Employee Approvals',
+          description: 'Urgent · Profile sign-offs',
+          count: pendingApprovals,
+          priority: 'Urgent',
+          priorityClass: 'urgent',
+          path: '/hrms/workforce/approvals',
+          iconName: 'approvals',
+          iconClass: 'rose',
+        },
+        {
+          id: 'pending-leave',
+          name: 'Leave Requests',
+          description: 'High · Time-off reviews',
+          count: pendingLeave,
+          priority: 'High',
+          priorityClass: 'high',
+          path: '/hrms/leave/requests',
+          iconName: 'schedule',
+          iconClass: 'amber',
+        },
+        {
+          id: 'attendance-corrections',
+          name: 'Attendance Fixes',
+          description: 'Medium · Missed punches',
+          count: pendingAttendance,
+          priority: 'Medium',
+          priorityClass: 'medium',
+          path: '/hrms/attendance/regularization',
+          iconName: 'schedule',
+          iconClass: 'blue',
+        },
+        {
+          id: 'document-verification',
+          name: 'Doc Verification',
+          description: 'Medium · New-hire files',
+          count: pendingDocs,
+          priority: 'Medium',
+          priorityClass: 'medium',
+          path: '/hrms/documents',
+          iconName: 'documents',
+          iconClass: 'teal',
+        },
+        {
+          id: 'probation-reviews',
+          name: 'Probation Reviews',
+          description: 'High · Confirmation due',
+          count: probationEmployees,
+          priority: 'High',
+          priorityClass: 'high',
+          path: '/hrms/workforce/employees',
+          iconName: 'employees',
+          iconClass: 'purple',
+        },
+        {
+          id: 'expiring-contracts',
+          name: 'Expiring Contracts',
+          description: 'Attention · Renewals soon',
+          count: contractEmployees,
+          priority: 'Attention',
+          priorityClass: 'attention',
+          path: '/hrms/workforce/employees',
+          iconName: 'organization',
+          iconClass: 'slate',
+        },
+      ];
+
+      // Auto-hide zero items: Only actionable pending items appear
+      const actionableOnly = allActionCandidates.filter((item) => item.count > 0);
+      setHrActionItems(actionableOnly);
+
+      // ── 07. Recent Workforce Activity ──
+      const activityList: WorkforceActivityItem[] = [];
+
+      if (recentActionsRes?.status === 'fulfilled' && recentActionsRes.value.data) {
+        for (const action of recentActionsRes.value.data) {
+          let description = 'profile updated';
+          let iconName: WorkforceActivityItem['iconName'] = 'employees';
+          let iconClass: WorkforceActivityItem['iconClass'] = 'blue';
+
+          const deptChange = action.changes?.find((c) => c.field === 'departmentId');
+          const desigChange = action.changes?.find((c) => c.field === 'designationId');
+          const locChange = action.changes?.find((c) => c.field === 'locationId');
+
+          if (action.actionType === 'department_change' && deptChange) {
+            description = `moved to ${deptChange.toLabel || deptChange.to}`;
+            iconName = 'organization';
+            iconClass = 'purple';
+          } else if (action.actionType === 'designation_change' && desigChange) {
+            description = `role updated to ${desigChange.toLabel || desigChange.to}`;
+            iconName = 'schedule';
+            iconClass = 'amber';
+          } else if (action.actionType === 'location_transfer' && locChange) {
+            description = `relocated to ${locChange.toLabel || locChange.to}`;
+            iconName = 'organization';
+            iconClass = 'blue';
+          } else if (action.actionType === 'confirm_employee') {
+            description = 'confirmed permanent';
+            iconName = 'approvals';
+            iconClass = 'teal';
+          } else if (action.actionType === 'resignation' || action.actionType === 'termination') {
+            description = 'exited';
+            iconName = 'organization';
+            iconClass = 'rose';
+          }
+
+          const actionDate = action.appliedAt || action.createdAt || action.effectiveDate;
+          const actionEmployee = fullList.find((e) => e.id === action.employeeId);
+          activityList.push({
+            id: `act-action-${action.id}`,
+            employeeName: action.employeeName,
+            activityDescription: description,
+            department: deptChange?.toLabel || actionEmployee?.departmentName || 'Unassigned',
+            dateTime: actionDate,
+            formattedTime: formatTimelineDate(actionDate),
+            updatedBy: '',
+            iconName,
+            iconClass,
+          });
+        }
+      }
+
+      for (const emp of fullList) {
+        if (!emp.joiningDate) continue;
+        const dName = emp.departmentName || 'Unassigned';
+
+        activityList.push({
+          id: `act-join-${emp.id}`,
+          employeeName: emp.fullName,
+          activityDescription: emp.designationName
+            ? `joined · ${emp.designationName}`
+            : 'joined the team',
+          department: dName,
+          dateTime: emp.joiningDate,
+          formattedTime: formatTimelineDate(emp.joiningDate),
+          updatedBy: '',
+          iconName: 'employees',
+          iconClass: 'blue',
+        });
+      }
+
+      activityList.sort((a, b) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime());
+      setActivities(activityList.slice(0, 8));
+
+      hasLoadedOnceRef.current = true;
+      setInternalLoading(false);
+    },
+    [],
+  );
 
   useIsomorphicLayoutEffect(() => {
     const cached = getCachedWorkforceOverviewBundle(cacheKey);
