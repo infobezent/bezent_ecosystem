@@ -1,6 +1,10 @@
-# Checks if MySQL Server 8.4 is already listening on port 3306; if not, starts it with bezent_dev_data.
+# Checks if MySQL Server 8.4 is already listening on port 3306; if not, starts it.
 $port = 3306
-$dataDir = "C:\ProgramData\MySQL\bezent_dev_data"
+$candidateDirs = @(
+    "C:\ProgramData\MySQL\MySQL Server 8.4\data",
+    "C:\ProgramData\MySQL\bezent_dev_data"
+)
+$dataDir = $candidateDirs | Where-Object { Test-Path $_ } | Select-Object -First 1
 $mysqld = "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqld.exe"
 
 $conn = Test-NetConnection -ComputerName 127.0.0.1 -Port $port -WarningAction SilentlyContinue
@@ -14,8 +18,8 @@ if (-not (Test-Path $mysqld)) {
     exit 1
 }
 
-if (-not (Test-Path $dataDir)) {
-    Write-Error "[db] MySQL data directory not found at '$dataDir'."
+if (-not $dataDir) {
+    Write-Error "[db] MySQL data directory not found in: $($candidateDirs -join ', ')"
     exit 1
 }
 

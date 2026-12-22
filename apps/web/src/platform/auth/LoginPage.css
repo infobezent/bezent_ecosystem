@@ -217,10 +217,10 @@
   justify-content: center;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(147, 28, 245, 0.16);
+  border: 1px solid rgba(15, 23, 42, 0.12);
   padding: 6px;
   box-shadow:
-    0 10px 26px -6px rgba(147, 28, 245, 0.3),
+    0 10px 26px -6px rgba(15, 23, 42, 0.22),
     0 1px 2px rgba(255, 255, 255, 0.9) inset;
   transition:
     transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
@@ -230,7 +230,7 @@
 .bezent-login__mark:hover {
   transform: translateY(-1px) scale(1.04);
   box-shadow:
-    0 14px 30px -6px rgba(147, 28, 245, 0.38),
+    0 14px 30px -6px rgba(15, 23, 42, 0.3),
     0 1px 2px rgba(255, 255, 255, 0.95) inset;
 }
 
@@ -291,9 +291,9 @@
 
 .bezent-login__glass-card .bezent-input-box:focus-within {
   background: #ffffff;
-  border-color: var(--accent-primary, #931cf5);
+  border-color: var(--border-focus, #3978f6);
   box-shadow:
-    0 0 0 3px rgba(147, 28, 245, 0.16),
+    0 0 0 3px rgba(57, 120, 246, 0.14),
     0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
@@ -307,7 +307,7 @@
 }
 
 .bezent-login__glass-card .bezent-input-box:focus-within .bezent-input-icon--left {
-  color: var(--accent-primary, #931cf5);
+  color: var(--border-focus, #3978f6);
 }
 
 /* ── High-Contrast Executive Primary Action Button ── */
@@ -425,15 +425,15 @@
 
 .bezent-login__otp-digit:focus {
   background: #ffffff;
-  border-color: var(--accent-primary, #931cf5);
+  border-color: var(--border-focus, #3978f6);
   box-shadow:
-    0 0 0 3px rgba(147, 28, 245, 0.16),
-    0 4px 12px rgba(147, 28, 245, 0.12);
+    0 0 0 3px rgba(57, 120, 246, 0.14),
+    0 4px 12px rgba(57, 120, 246, 0.1);
   transform: translateY(-1px);
 }
 
 .bezent-login__otp-digit--filled {
-  border-color: rgba(147, 28, 245, 0.45);
+  border-color: rgba(57, 120, 246, 0.45);
   background: #ffffff;
 }
 
@@ -585,12 +585,12 @@
 
 [data-theme='dark'] .bezent-login__mark {
   background: rgba(15, 23, 42, 0.85);
-  border-color: rgba(147, 28, 245, 0.35);
-  box-shadow: 0 10px 28px -6px rgba(147, 28, 245, 0.45);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.55);
 }
 
 [data-theme='dark'] .bezent-login__mark:hover {
-  box-shadow: 0 14px 32px -6px rgba(147, 28, 245, 0.55);
+  box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.65);
 }
 
 [data-theme='dark'] .bezent-login__glass-card {
@@ -598,7 +598,7 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
     0 32px 80px -16px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(147, 28, 245, 0.18) inset,
+    0 0 0 1px rgba(56, 189, 248, 0.14) inset,
     0 1px 0 rgba(255, 255, 255, 0.12) inset;
 }
 
@@ -630,8 +630,8 @@
 
 [data-theme='dark'] .bezent-login__glass-card .bezent-input-box:focus-within {
   background: rgba(15, 23, 42, 0.98);
-  border-color: var(--accent-primary, #931cf5);
-  box-shadow: 0 0 0 3px rgba(147, 28, 245, 0.24);
+  border-color: var(--border-focus, #1683ff);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
 }
 
 [data-theme='dark'] .bezent-login__glass-card .bezent-input-field {
@@ -663,14 +663,14 @@
 
 [data-theme='dark'] .bezent-login__otp-digit:focus {
   background: rgba(30, 41, 59, 0.95);
-  border-color: var(--accent-primary, #931cf5);
+  border-color: var(--border-focus, #1683ff);
   box-shadow:
-    0 0 0 3px rgba(147, 28, 245, 0.25),
-    0 4px 12px rgba(147, 28, 245, 0.15);
+    0 0 0 3px rgba(56, 189, 248, 0.22),
+    0 4px 12px rgba(22, 131, 255, 0.16);
 }
 
 [data-theme='dark'] .bezent-login__otp-digit--filled {
-  border-color: rgba(147, 28, 245, 0.55);
+  border-color: rgba(56, 189, 248, 0.45);
   background: rgba(30, 41, 59, 0.95);
 }
 
@@ -680,29 +680,29 @@
 
 [data-theme='dark'] .bezent-login__glass-card .bezent-btn--variant-primary,
 [data-theme='dark'] .bezent-login__glass-card .bezent-btn--primary {
-  background: linear-gradient(135deg, var(--accent-primary, #931cf5) 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #ffffff;
   box-shadow:
-    0 12px 26px -8px rgba(147, 28, 245, 0.55),
+    0 12px 26px -8px rgba(37, 99, 235, 0.5),
     0 1px 0 rgba(255, 255, 255, 0.22) inset;
 }
 
 [data-theme='dark'] .bezent-login__glass-card .bezent-btn--variant-primary:hover:not(:disabled),
 [data-theme='dark'] .bezent-login__glass-card .bezent-btn--primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   box-shadow:
-    0 16px 30px -8px rgba(147, 28, 245, 0.65),
+    0 16px 30px -8px rgba(37, 99, 235, 0.6),
     0 1px 0 rgba(255, 255, 255, 0.28) inset;
 }
 
 [data-theme='dark'] .bezent-login__glass-card .bezent-btn--variant-text {
-  color: #c4b5fd;
+  color: #93c5fd;
 }
 
 [data-theme='dark'] .bezent-login__glass-card .bezent-btn--variant-text:hover:not(:disabled) {
-  color: #ddd6fe;
-  background: rgba(147, 28, 245, 0.14);
+  color: #bfdbfe;
+  background: rgba(59, 130, 246, 0.14);
 }
 
 /* ── Floating Bottom-Right Day/Night Mode Toggle ── */

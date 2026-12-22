@@ -12,6 +12,7 @@
   },
   "scripts": {
     "dev": "npm run db:start && concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:full": "npm run dev",
     "dev:web": "npm run dev --workspace=apps/web",
     "dev:api": "npm run dev --workspace=apps/api",
     "status": "node scripts/dev-status.mjs",
