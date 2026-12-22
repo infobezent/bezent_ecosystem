@@ -92,6 +92,38 @@ export class LeaveReportsRepository {
     }));
   }
 
+  /** Encashment ledger entries created in the range. */
+  async listEncashments(
+    tenantId: string,
+    companyId: string,
+    employeeIds: string[] | null,
+    range: { from: Date; to: Date },
+  ): Promise<Array<{ employeeId: string; date: string; days: number }>> {
+    if (employeeIds?.length === 0) return [];
+    const rows = await getDb()
+      .select({
+        employeeId: leaveBalanceTransactions.employeeId,
+        createdAt: leaveBalanceTransactions.createdAt,
+        days: leaveBalanceTransactions.days,
+      })
+      .from(leaveBalanceTransactions)
+      .where(
+        and(
+          eq(leaveBalanceTransactions.tenantId, tenantId),
+          eq(leaveBalanceTransactions.companyId, companyId),
+          eq(leaveBalanceTransactions.txnType, 'encashment'),
+          gte(leaveBalanceTransactions.createdAt, range.from),
+          lte(leaveBalanceTransactions.createdAt, range.to),
+          employeeIds ? inArray(leaveBalanceTransactions.employeeId, employeeIds) : undefined,
+        ),
+      );
+    return rows.map((r) => ({
+      employeeId: r.employeeId,
+      date: r.createdAt.toISOString().slice(0, 10),
+      days: Number(r.days),
+    }));
+  }
+
   /**
    * Leave lifecycle and balance events in the range: submissions, decisions, cancellations and
    * manual balance adjustments, newest first.

@@ -12,6 +12,7 @@ import { backgroundWorkerRunner } from './platform/workers/backgroundWorker.runn
 import { attendanceAutoLockService } from './applications/hrms/attendance/service/attendanceAutoLock.service.js';
 import { attendanceCompOffExpiryService } from './applications/hrms/attendance/service/attendanceCompOffExpiry.service.js';
 import { attendanceMissingPunchDetectorService } from './applications/hrms/attendance/service/attendanceMissingPunchDetector.service.js';
+import { shiftScheduleSweepService } from './applications/hrms/shifts/service/shiftScheduleSweep.service.js';
 import { leavePolicyLifecycleService } from './applications/hrms/leave/service/leavePolicyLifecycle.service.js';
 import { leaveJobsService } from './applications/hrms/leave/service/leaveJobs.service.js';
 import { syncAllUnlinkedEmployees } from './applications/hrms/employees/service/employeeUserBridge.service.js';
@@ -43,6 +44,8 @@ async function startServer(): Promise<void> {
     console.log('[workers] Attendance comp-off expiry auto-lapse daemon started');
     attendanceMissingPunchDetectorService.start();
     console.log('[workers] Attendance missing punch detector sweeper started');
+    shiftScheduleSweepService.start();
+    console.log('[workers] Shift working hours sweep started');
     leavePolicyLifecycleService.start();
     console.log('[workers] Leave policy lifecycle sweep started');
     leaveJobsService.start();
@@ -105,6 +108,7 @@ async function startServer(): Promise<void> {
     attendanceAutoLockService.stop();
     attendanceCompOffExpiryService.stop();
     attendanceMissingPunchDetectorService.stop();
+    shiftScheduleSweepService.stop();
     leavePolicyLifecycleService.stop();
     leaveJobsService.stop();
     resumeParseWorkerService.stop();

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   essAttendanceApi,
   type EssTodayAttendance,
@@ -162,6 +162,7 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
 
   // Action status and feedback
   const [punchLoading, setPunchLoading] = useState(false);
+  const punchInFlightRef = useRef(false);
   const [punchError, setPunchError] = useState<string | null>(null);
   const [punchSuccess, setPunchSuccess] = useState<string | null>(null);
 
@@ -324,6 +325,8 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
   // Handlers
   const handleCheckIn = useCallback(
     async (location?: string, notes?: string): Promise<boolean> => {
+      if (punchInFlightRef.current) return false;
+      punchInFlightRef.current = true;
       setPunchLoading(true);
       setPunchError(null);
       setPunchSuccess(null);
@@ -347,6 +350,7 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
         setPunchError(formatPunchErrorMessage(err));
         return false;
       } finally {
+        punchInFlightRef.current = false;
         setPunchLoading(false);
       }
     },
@@ -354,10 +358,12 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
   );
 
   const handleCheckOut = useCallback(async (): Promise<boolean> => {
+    if (punchInFlightRef.current) return false;
     if (isOnBreak) {
       setPunchError('Please end your break before checking out.');
       return false;
     }
+    punchInFlightRef.current = true;
     setPunchLoading(true);
     setPunchError(null);
     setPunchSuccess(null);
@@ -379,6 +385,7 @@ export function useEssAttendance(options: UseEssAttendanceOptions = {}): UseEssA
       setPunchError(formatPunchErrorMessage(err));
       return false;
     } finally {
+      punchInFlightRef.current = false;
       setPunchLoading(false);
     }
   }, [isOnBreak, onRefresh]);

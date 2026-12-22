@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import type { AttendancePolicy } from '../../attendance/types/attendance.types';
 
 /**
@@ -138,7 +139,12 @@ describe('Settings that are not built yet', () => {
   });
 
   it('Shifts: allocation and swap rules are hidden but saved unchanged', async () => {
-    const host = await render(<ShiftsTab />);
+    // The tab links to the Shifts page, so it needs a router.
+    const host = await render(
+      <MemoryRouter>
+        <ShiftsTab />
+      </MemoryRouter>,
+    );
 
     expect(host.textContent).not.toContain('Enable Dynamic Auto-Shift Allocation');
     expect(host.textContent).not.toContain('Allow Employee Shift Swap Requests');
