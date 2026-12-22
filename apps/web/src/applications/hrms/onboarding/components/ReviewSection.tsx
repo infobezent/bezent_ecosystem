@@ -180,6 +180,7 @@ export interface ReviewSectionData {
     isExperiencedHire: boolean;
     passportPhoto?: {
       fileName: string;
+      fileSizeFormatted?: string;
       previewUrl?: string;
       status: 'Pending' | 'Verified' | 'Rejected' | 'Not Required';
     } | null;
@@ -430,6 +431,23 @@ export function ReviewSection({
           reason: 'Account numbers do not match',
         });
       }
+    }
+
+    const companyEmail = data.onlineAccess?.officialEmail?.trim() ?? '';
+    if (!companyEmail) {
+      pending.push({
+        sectionId: 'online_access',
+        sectionLabel: 'Online Access',
+        fieldName: 'Company Email',
+        reason: 'Required',
+      });
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail)) {
+      pending.push({
+        sectionId: 'online_access',
+        sectionLabel: 'Online Access',
+        fieldName: 'Company Email',
+        reason: 'Invalid email format',
+      });
     }
 
     if (data.documents.items.length > 0) {
@@ -1058,7 +1076,27 @@ export function ReviewSection({
                 <KvItem label="Documents" value={String(data.documents.items.length)} />
                 <KvItem
                   label="Passport Photo"
-                  value={data.documents.passportPhoto?.fileName || 'Not Uploaded'}
+                  value={
+                    data.documents.passportPhoto?.previewUrl ? (
+                      <Inline gap="sm" align="center">
+                        <div className="reg-review-photo-thumb">
+                          <img
+                            src={data.documents.passportPhoto.previewUrl}
+                            alt="Passport photograph"
+                            className="reg-photo-img"
+                          />
+                        </div>
+                        <span>
+                          {data.documents.passportPhoto.fileName || 'Uploaded'}
+                          {data.documents.passportPhoto.fileSizeFormatted
+                            ? ` (${data.documents.passportPhoto.fileSizeFormatted})`
+                            : ''}
+                        </span>
+                      </Inline>
+                    ) : (
+                      data.documents.passportPhoto?.fileName || 'Not Uploaded'
+                    )
+                  }
                   fullWidth
                 />
               </>

@@ -16,6 +16,7 @@ import type { RegistrationFieldConfig } from '../../settings/api/registrationSet
 import type { ResolvedFormField } from '../../settings/api/formsApi';
 import { getGroupsForSection } from '../../settings/administration/forms/types';
 import type { Chapter07OnlineAccessState } from '../types/registration.types';
+import { fetchEmployees } from '../../employees/api/employeesApi';
 
 /**
  * `online_access.systemRole` and `online_access.ssoEnabled` are fixed Form Engine
@@ -43,11 +44,18 @@ const SYSTEM_ROLE_OPTIONS = [
 ];
 
 export interface OnlineAccessSectionProps {
+  employeeId?: string;
   value?: Chapter07OnlineAccessState;
   onChange?: (updated: Chapter07OnlineAccessState) => void;
 }
 
-export function OnlineAccessSection({ value, onChange }: OnlineAccessSectionProps = {}) {
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function OnlineAccessSection({
+  employeeId,
+  value,
+  onChange,
+}: OnlineAccessSectionProps = {}) {
   const current: OnlineAccessValue = (value as OnlineAccessValue | undefined) ?? DEFAULT_VALUE;
 
   const update = (patch: Partial<OnlineAccessValue>) => {
@@ -56,6 +64,8 @@ export function OnlineAccessSection({ value, onChange }: OnlineAccessSectionProp
 
   // Custom field values for any company-added fields appended to this section.
   const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [duplicateEmailError, setDuplicateEmailError] = useState<string | null>(null);
 
   const config = useRegistrationConfig();
 
@@ -124,7 +134,39 @@ export function OnlineAccessSection({ value, onChange }: OnlineAccessSectionProp
       : undefined;
 
     switch (key) {
-      case 'online_access.companyEmail':
+      case 'online_access.companyEmail': {
+        const trimmedEmail = current.officialEmail.trim();
+        let emailError: string | undefined;
+        if (emailTouched && !trimmedEmail) {
+          emailError = 'Company email is required.';
+        } else if (trimmedEmail && !EMAIL_FORMAT_REGEX.test(trimmedEmail)) {
+          emailError = 'Please enter a valid company email address.';
+        } else if (duplicateEmailError) {
+          emailError = duplicateEmailError;
+        }
+
+        const handleEmailBlur = async () => {
+          setEmailTouched(true);
+          if (!trimmedEmail || !EMAIL_FORMAT_REGEX.test(trimmedEmail)) {
+            setDuplicateEmailError(null);
+            return;
+          }
+          try {
+            const res = await fetchEmployees({ search: trimmedEmail, pageSize: 20 });
+            const duplicate = res.data.find(
+              (emp) =>
+                emp.email?.toLowerCase() === trimmedEmail.toLowerCase() &&
+                (!employeeId || (emp.id !== employeeId && emp.employeeNumber !== employeeId)),
+            );
+            setDuplicateEmailError(
+              duplicate ? 'This company email is already assigned to another employee.' : null,
+            );
+          } catch {
+            // Non-blocking on network error; backend createEmployee also enforces uniqueness
+            setDuplicateEmailError(null);
+          }
+        };
+
         return (
           <RegistrationField
             key={key}
@@ -132,20 +174,29 @@ export function OnlineAccessSection({ value, onChange }: OnlineAccessSectionProp
             value={current.officialEmail}
             htmlFor="reg-company-email"
             span={span}
+            error={emailError}
             helperText={
-              field.description ?? 'System-assigned work email (derived from employee details)'
+              field.description ??
+              'Mandatory work email used for ESS login and system notifications'
             }
           >
             <Input
               id="reg-company-email"
               type="email"
+              required
               value={current.officialEmail}
-              readOnly
-              disabled
-              placeholder={configuredPlaceholder || 'Generating...'}
+              onChange={(e) => {
+                setDuplicateEmailError(null);
+                update({ officialEmail: e.target.value });
+              }}
+              onBlur={() => {
+                void handleEmailBlur();
+              }}
+              placeholder={configuredPlaceholder || 'e.g. name@company.com'}
             />
           </RegistrationField>
         );
+      }
 
       case 'online_access.username':
         return (

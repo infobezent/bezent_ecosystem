@@ -16,6 +16,7 @@ import {
 } from '../../../../design-system';
 import { BezentIcon } from '../../../../design-system/icons';
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
+import { PassportPhotoUpload } from './PassportPhotoUpload';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
 
 export interface DocumentItemState {
@@ -37,6 +38,8 @@ export interface PassportPhotoState {
   fileName: string;
   fileSizeFormatted?: string;
   previewUrl: string;
+  width?: number;
+  height?: number;
   status: 'Pending' | 'Verified' | 'Rejected' | 'Not Required';
 }
 
@@ -135,7 +138,6 @@ export function DocumentsSection({
     status: 'Pending',
   });
 
-  const photoFileInputRef = useRef<HTMLInputElement>(null);
   const docFileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const [uploadErrorMsg, setUploadErrorMsg] = useState<string | null>(null);
@@ -162,32 +164,6 @@ export function DocumentsSection({
   const updatePassportPhoto = (newPhoto: PassportPhotoState) => {
     setInternalPhoto(newPhoto);
     if (onPassportPhotoChange) onPassportPhotoChange(newPhoto);
-  };
-
-  const handlePhotoSelect = (file: File) => {
-    setUploadErrorMsg(null);
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      setUploadErrorMsg('File size exceeds the maximum allowed limit of 10 MB.');
-      return;
-    }
-    const previewUrl = URL.createObjectURL(file);
-    updatePassportPhoto({
-      file,
-      fileName: file.name,
-      fileSizeFormatted: formatFileSize(file.size),
-      previewUrl,
-      status: 'Pending',
-    });
-  };
-
-  const handleRemovePhoto = () => {
-    updatePassportPhoto({
-      file: null,
-      fileName: '',
-      fileSizeFormatted: '',
-      previewUrl: '',
-      status: 'Pending',
-    });
   };
 
   const handleFileUpload = (id: string, file: File) => {
@@ -295,53 +271,7 @@ export function DocumentsSection({
       {/* 1. PASSPORT-SIZE PHOTOGRAPH */}
       <Card padding="lg">
         <FormSection title="Passport-Size Photograph">
-          <Inline gap="lg" align="center">
-            {passportPhoto.previewUrl ? (
-              <img
-                src={passportPhoto.previewUrl}
-                alt="Passport Preview"
-                className="bezent-photo-preview"
-              />
-            ) : (
-              <div className="bezent-photo-placeholder">
-                <BezentIcon name="employees" size={32} />
-              </div>
-            )}
-
-            <Stack gap="sm">
-              <input
-                ref={photoFileInputRef}
-                type="file"
-                hidden
-                accept="image/jpeg,image/png,image/jpg"
-                onChange={(e) => {
-                  if (e.target.files?.[0]) {
-                    handlePhotoSelect(e.target.files[0]);
-                  }
-                }}
-              />
-              <Inline gap="sm" align="center">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => photoFileInputRef.current?.click()}
-                >
-                  {passportPhoto.previewUrl ? 'Replace Photo' : 'Upload Photo'}
-                </Button>
-                {passportPhoto.previewUrl && (
-                  <Button type="button" variant="ghost" onClick={handleRemovePhoto}>
-                    Remove Photo
-                  </Button>
-                )}
-                {passportPhoto.fileName && (
-                  <span className="bezent-card__desc">
-                    {passportPhoto.fileName}
-                    {passportPhoto.fileSizeFormatted ? ` (${passportPhoto.fileSizeFormatted})` : ''}
-                  </span>
-                )}
-              </Inline>
-            </Stack>
-          </Inline>
+          <PassportPhotoUpload value={passportPhoto} onChange={updatePassportPhoto} />
         </FormSection>
       </Card>
 

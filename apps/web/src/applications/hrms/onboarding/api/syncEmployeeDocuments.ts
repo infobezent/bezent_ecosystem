@@ -27,15 +27,26 @@ export async function syncRegistrationDocuments(
   formData: RegistrationFormData,
 ): Promise<number> {
   const uploaded = formData.documents.items.filter((item) => (item as { file?: File | null }).file);
-  const results = await Promise.allSettled(
-    uploaded.map((item) =>
+  const requests: Array<Promise<unknown>> = uploaded.map((item) =>
+    createDocument({
+      employeeId,
+      category: toRecordCategory(item.category, item.name),
+      documentName: item.name,
+      documentNumber: item.docNumber.trim() || null,
+    }),
+  );
+
+  if (formData.documents.passportPhoto?.fileName) {
+    requests.push(
       createDocument({
         employeeId,
-        category: toRecordCategory(item.category, item.name),
-        documentName: item.name,
-        documentNumber: item.docNumber.trim() || null,
+        category: 'personal_identity',
+        documentName: 'Passport-Size Photograph',
+        documentNumber: null,
       }),
-    ),
-  );
+    );
+  }
+
+  const results = await Promise.allSettled(requests);
   return results.filter((r) => r.status === 'rejected').length;
 }
