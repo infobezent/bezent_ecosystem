@@ -551,4 +551,77 @@ describe('AttendanceCalculationService', () => {
       expect(result.isPayrollReady).toBe(true);
     });
   });
+
+  describe('Monthly Late & Early Policy Deductions', () => {
+    it('enforces monthly grace cap (2x <=30m), hourly slabs (30-60m=1h, +30m=+1h), >4 lates half-day, and 1x 60m early permission', () => {
+      const policy = {
+        ...FALLBACK_ATTENDANCE_POLICY,
+        gracePeriodMinutes: 30,
+        penaltyRules: {
+          enabled: true,
+          lateMarksThreshold: 5, // > 4 times in a month
+          penaltyUnit: 'half_day',
+          monthlyGraceAllowanceCount: 2,
+          hourlySlabDeduction: {
+            enabled: true,
+            thresholdMinutes: 30,
+            firstSlabMinutes: 60,
+            firstSlabPenaltyHours: 1,
+            stepMinutes: 30,
+            stepPenaltyHours: 1,
+            standardDayHours: 8,
+          },
+          earlyDepartureAllowance: {
+            enabled: true,
+            maxOccurrencesPerMonth: 1,
+            maxMinutesPerOccurrence: 60,
+          },
+        },
+      };
+
+      // Daily calculation preserves raw lateMinutes for 1..30m when monthlyGraceAllowanceCount > 0
+      const withinGraceDay = service.calculate({
+        date: '2026-12-01',
+        checkInTime: '09:20', // 20 min late (within 30m grace)
+        checkOutTime: '18:00',
+        schedule: DEFAULT_WORK_SCHEDULE,
+        policy,
+      });
+      expect(withinGraceDay.isLate).toBe(false);
+      expect(withinGraceDay.lateMinutes).toBe(20);
+
+      // Monthly evaluation:
+      // - 2 grace days (15m, 25m) -> free
+      // - 3rd 20m arrival -> exceeds 2x grace -> counts as effective late #1 (0h slab)
+      // - 45m late -> effective late #2 + 1h slab (30-60m)
+      // - 75m late -> effective late #3 + 2h slab (60m + 1x30m)
+      // - 95m late -> effective late #4 + 3h slab (60m + 2x30m)
+      // - 40m late -> effective late #5 (>4 lates -> 0.5 day) + 1h slab
+      // - Early exits: 45m (covered by 1/month), 50m (unexcused #1)
+      const monthly = service.calculateMonthlyPolicyPenalties(
+        [
+          { lateMinutes: 15, earlyMinutes: 0 },
+          { lateMinutes: 25, earlyMinutes: 0 },
+          { lateMinutes: 20, earlyMinutes: 0 },
+          { lateMinutes: 45, earlyMinutes: 45 },
+          { lateMinutes: 75, earlyMinutes: 50 },
+          { lateMinutes: 95, earlyMinutes: 0 },
+          { lateMinutes: 40, earlyMinutes: 0 },
+        ],
+        {
+          gracePeriodMinutes: policy.gracePeriodMinutes,
+          penaltyRules: policy.penaltyRules,
+        },
+      );
+
+      expect(monthly.graceUsedCount).toBe(2);
+      expect(monthly.effectiveLateMarksCount).toBe(5);
+      expect(monthly.lateMarkPenaltyUnits).toBe(0.5);
+      expect(monthly.hourlySlabPenaltyHours).toBe(7); // 1 + 2 + 3 + 1
+      expect(monthly.hourlySlabPenaltyUnits).toBe(0.875); // 7 / 8
+      expect(monthly.totalPenaltyUnits).toBe(1.375); // 0.5 + 0.875
+      expect(monthly.earlyAllowanceUsedCount).toBe(1);
+      expect(monthly.unexcusedEarlyExits).toBe(1);
+    });
+  });
 });

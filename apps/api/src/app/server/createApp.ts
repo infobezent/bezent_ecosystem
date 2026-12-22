@@ -1,3 +1,4 @@
+import { leaveCalendarFeedRouter } from '../../applications/hrms/leave/routes/leaveCalendarFeed.routes.js';
 import crypto from 'node:crypto';
 import express, { type Express } from 'express';
 import cors from 'cors';
@@ -161,6 +162,7 @@ export function createApp(options?: AppOptions): Express {
     express.json({ limit: '8mb' }),
     publicCareersRouter,
   );
+  app.use('/api/v1/public/leave-calendar', leaveCalendarFeedRouter);
   app.use('/api/v1/platform', platformRouter);
   app.use('/api/v1/company-admin', companyAdminRouter);
   app.use('/api/v1/tenant-admin', tenantAdminRouter);

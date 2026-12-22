@@ -1,5 +1,13 @@
-import { ShiftRepository, shiftRepository } from '../repository/shift.repository.js';
-import { ShiftResolutionService, shiftResolutionService } from './shiftResolution.service.js';
+import {
+  ShiftRepository,
+  shiftRepository,
+  type ShiftDbExecutor,
+} from '../repository/shift.repository.js';
+import {
+  ShiftResolutionService,
+  shiftResolutionService,
+  selectEffectiveAssignment,
+} from './shiftResolution.service.js';
 import { AuditService } from '../../../../platform/audit/service/audit.service.js';
 import {
   ConflictError,
@@ -17,6 +25,7 @@ import type {
   AssignmentFilterQuery,
   ResolvedShiftDetail,
   EnrichedShiftAssignment,
+  ShiftAssignmentScope,
 } from '../types/shift.types.js';
 import type { HrmsShift, HrmsShiftAssignment } from '../../../../db/schema.js';
 import {
@@ -25,8 +34,26 @@ import {
   validateCreateAssignment,
   validateUpdateAssignment,
   validateEndAssignment,
+  validateReassignAssignment,
 } from '../validation/shift.schema.js';
+import { addDays, localDateInTimeZone } from '../utils/shiftDates.js';
 import { DEFAULT_COMPANY_SHIFTS } from '../../attendance/repository/attendanceSettings.repository.js';
+
+/** Shift fields that change how attendance is calculated for employees on the shift. */
+function shiftTimingsChanged(before: HrmsShift, after: HrmsShift): boolean {
+  return (
+    before.startTime !== after.startTime ||
+    before.endTime !== after.endTime ||
+    before.breakMinutes !== after.breakMinutes ||
+    before.lunchMinutes !== after.lunchMinutes ||
+    before.graceMinutes !== after.graceMinutes ||
+    JSON.stringify(before.workingDays) !== JSON.stringify(after.workingDays)
+  );
+}
+
+function assignmentTargetId(assignment: HrmsShiftAssignment): string {
+  return assignment.employeeId || assignment.departmentId || assignment.locationId || '';
+}
 
 export class ShiftService {
   constructor(
@@ -135,14 +162,28 @@ export class ShiftService {
       }
     }
 
-    const updated = await this.repo.updateShift(tenantId, companyId, id, {
-      ...validated,
-      updatedBy: userId,
-    });
+    const updated = await this.repo.transaction(async (tx) => {
+      const row = await this.repo.updateShift(
+        tenantId,
+        companyId,
+        id,
+        { ...validated, updatedBy: userId },
+        tx,
+      );
+      if (!row) {
+        throw new NotFoundError(`Shift with ID '${id}' was not found`);
+      }
 
-    if (!updated) {
-      throw new NotFoundError(`Shift with ID '${id}' was not found`);
-    }
+      // Employees on this shift get its new timings (and name) in their working hours.
+      const timingsChanged = shiftTimingsChanged(existing, row);
+      if (timingsChanged || existing.name !== row.name) {
+        await this.repo.syncWorkSchedulesForShift(tenantId, companyId, existing, row, tx);
+      }
+      if (timingsChanged) {
+        await this.repo.markMonthlySummariesStale(tenantId, companyId, tx);
+      }
+      return row;
+    });
 
     await this.auditService.logEvent({
       actorUserId: userId,
@@ -279,37 +320,54 @@ export class ShiftService {
       }
     }
 
-    // 3. Check for overlapping active assignments
-    const overlaps = await this.repo.findOverlappingAssignments(
-      tenantId,
-      companyId,
-      validated.assignmentScope,
-      targetId,
-      validated.effectiveStartDate,
-      validated.effectiveEndDate ?? null,
-    );
-
-    if (overlaps.length > 0) {
-      throw new ConflictError(
-        `Active shift assignment already exists for this ${validated.assignmentScope} within the specified effective period (${validated.effectiveStartDate} to ${validated.effectiveEndDate || 'Indefinite'})`,
+    const assignment = await this.repo.transaction(async (tx) => {
+      // 3. Check for overlapping active assignments
+      const overlaps = await this.repo.findOverlappingAssignments(
+        tenantId,
+        companyId,
+        validated.assignmentScope,
+        targetId,
+        validated.effectiveStartDate,
+        validated.effectiveEndDate ?? null,
+        undefined,
+        tx,
       );
-    }
 
-    // 4. Create assignment
-    const assignment = await this.repo.createAssignment({
-      tenantId,
-      companyId,
-      shiftId: validated.shiftId,
-      assignmentScope: validated.assignmentScope,
-      employeeId: validated.employeeId ?? null,
-      departmentId: validated.departmentId ?? null,
-      locationId: validated.locationId ?? null,
-      effectiveStartDate: validated.effectiveStartDate,
-      effectiveEndDate: validated.effectiveEndDate ?? null,
-      isActive: validated.isActive !== false,
-      notes: validated.notes,
-      createdBy: userId,
-      updatedBy: userId,
+      if (overlaps.length > 0) {
+        throw new ConflictError(
+          `Active shift assignment already exists for this ${validated.assignmentScope} within the specified effective period (${validated.effectiveStartDate} to ${validated.effectiveEndDate || 'Indefinite'})`,
+        );
+      }
+
+      // 4. Create assignment
+      const created = await this.repo.createAssignment(
+        {
+          tenantId,
+          companyId,
+          shiftId: validated.shiftId,
+          assignmentScope: validated.assignmentScope,
+          employeeId: validated.employeeId ?? null,
+          departmentId: validated.departmentId ?? null,
+          locationId: validated.locationId ?? null,
+          effectiveStartDate: validated.effectiveStartDate,
+          effectiveEndDate: validated.effectiveEndDate ?? null,
+          isActive: validated.isActive !== false,
+          notes: validated.notes,
+          createdBy: userId,
+          updatedBy: userId,
+        },
+        tx,
+      );
+
+      // 5. Working hours follow the shift that applies today
+      await this.syncWorkSchedulesForTarget(
+        tenantId,
+        companyId,
+        validated.assignmentScope,
+        targetId,
+        { executor: tx },
+      );
+      return created;
     });
 
     await this.auditService.logEvent({
@@ -360,36 +418,57 @@ export class ShiftService {
     const validated = validateUpdateAssignment(input);
     const existing = await this.getAssignmentById(tenantId, companyId, id);
 
-    const targetId = existing.employeeId || existing.departmentId || existing.locationId || '';
+    const targetId = assignmentTargetId(existing);
     const newStart = validated.effectiveStartDate ?? existing.effectiveStartDate;
     const newEnd =
       validated.effectiveEndDate !== undefined
         ? validated.effectiveEndDate
         : existing.effectiveEndDate;
 
-    if (newStart || newEnd !== undefined) {
-      const overlaps = await this.repo.findOverlappingAssignments(
+    if (validated.shiftId && validated.shiftId !== existing.shiftId) {
+      const shift = await this.getShiftById(tenantId, companyId, validated.shiftId);
+      if (!shift.isActive) {
+        throw new BadRequestError(`Cannot assign inactive shift '${shift.name}'`);
+      }
+    }
+
+    const updated = await this.repo.transaction(async (tx) => {
+      if (newStart || newEnd !== undefined) {
+        const overlaps = await this.repo.findOverlappingAssignments(
+          tenantId,
+          companyId,
+          existing.assignmentScope,
+          targetId,
+          newStart,
+          newEnd ?? null,
+          id,
+          tx,
+        );
+        if (overlaps.length > 0) {
+          throw new ConflictError('Updated assignment period overlaps with an existing assignment');
+        }
+      }
+
+      const row = await this.repo.updateAssignment(
+        tenantId,
+        companyId,
+        id,
+        { ...validated, updatedBy: userId },
+        tx,
+      );
+      if (!row) {
+        throw new NotFoundError(`Shift assignment '${id}' was not found`);
+      }
+
+      await this.syncWorkSchedulesForTarget(
         tenantId,
         companyId,
         existing.assignmentScope,
         targetId,
-        newStart,
-        newEnd ?? null,
-        id,
+        { executor: tx },
       );
-      if (overlaps.length > 0) {
-        throw new ConflictError('Updated assignment period overlaps with an existing assignment');
-      }
-    }
-
-    const updated = await this.repo.updateAssignment(tenantId, companyId, id, {
-      ...validated,
-      updatedBy: userId,
+      return row;
     });
-
-    if (!updated) {
-      throw new NotFoundError(`Shift assignment '${id}' was not found`);
-    }
 
     await this.auditService.logEvent({
       actorUserId: userId,
@@ -429,17 +508,28 @@ export class ShiftService {
       throw new ValidationError('End date cannot precede assignment effective start date');
     }
 
-    const updated = await this.repo.endAssignment(
-      tenantId,
-      companyId,
-      id,
-      validated.effectiveEndDate,
-      userId,
-    );
+    const updated = await this.repo.transaction(async (tx) => {
+      const row = await this.repo.endAssignment(
+        tenantId,
+        companyId,
+        id,
+        validated.effectiveEndDate,
+        userId,
+        tx,
+      );
+      if (!row) {
+        throw new NotFoundError(`Shift assignment '${id}' was not found`);
+      }
 
-    if (!updated) {
-      throw new NotFoundError(`Shift assignment '${id}' was not found`);
-    }
+      await this.syncWorkSchedulesForTarget(
+        tenantId,
+        companyId,
+        existing.assignmentScope,
+        assignmentTargetId(existing),
+        { executor: tx },
+      );
+      return row;
+    });
 
     await this.auditService.logEvent({
       actorUserId: userId,
@@ -457,6 +547,143 @@ export class ShiftService {
     return updated;
   }
 
+  /**
+   * Moves the assignment's employee, department or location to another shift from a date.
+   * The current assignment ends the day before; when the date is its first day, the new
+   * shift replaces it in place. Both happen in one transaction with the working hours.
+   */
+  async reassignAssignment(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    input: unknown,
+    userId?: string,
+  ): Promise<{ previous: HrmsShiftAssignment; assignment: HrmsShiftAssignment }> {
+    const validated = validateReassignAssignment(input);
+    const existing = await this.getAssignmentById(tenantId, companyId, id);
+
+    if (!existing.isActive) {
+      throw new BadRequestError('Only an active shift assignment can be reassigned');
+    }
+    const start = validated.effectiveStartDate;
+    if (start < existing.effectiveStartDate) {
+      throw new ValidationError(
+        `The new shift must start on or after ${existing.effectiveStartDate}, when this assignment starts`,
+      );
+    }
+    if (existing.effectiveEndDate && start > existing.effectiveEndDate) {
+      throw new ValidationError(
+        `This assignment ends on ${existing.effectiveEndDate}. Assign a new shift for dates after that instead`,
+      );
+    }
+    if (validated.shiftId === existing.shiftId) {
+      throw new ValidationError('This assignment is already on that shift');
+    }
+
+    const shift = await this.getShiftById(tenantId, companyId, validated.shiftId);
+    if (!shift.isActive) {
+      throw new BadRequestError(`Cannot assign inactive shift '${shift.name}'`);
+    }
+
+    const targetId = assignmentTargetId(existing);
+    const end = validated.effectiveEndDate;
+
+    const result = await this.repo.transaction(async (tx) => {
+      const overlaps = await this.repo.findOverlappingAssignments(
+        tenantId,
+        companyId,
+        existing.assignmentScope,
+        targetId,
+        start,
+        end,
+        existing.id,
+        tx,
+      );
+      if (overlaps.length > 0) {
+        throw new ConflictError(
+          `Another shift assignment already covers this ${existing.assignmentScope} between ${start} and ${end || 'Indefinite'}`,
+        );
+      }
+
+      let previous: HrmsShiftAssignment | null;
+      let assignment: HrmsShiftAssignment | null;
+      if (start === existing.effectiveStartDate) {
+        // The new shift applies from this assignment's first day: change it in place.
+        assignment = await this.repo.updateAssignment(
+          tenantId,
+          companyId,
+          id,
+          {
+            shiftId: validated.shiftId,
+            effectiveEndDate: end,
+            notes: validated.notes ?? existing.notes,
+            updatedBy: userId,
+          },
+          tx,
+        );
+        previous = existing;
+      } else {
+        previous = await this.repo.endAssignment(
+          tenantId,
+          companyId,
+          id,
+          addDays(start, -1),
+          userId,
+          tx,
+        );
+        assignment = await this.repo.createAssignment(
+          {
+            tenantId,
+            companyId,
+            shiftId: validated.shiftId,
+            assignmentScope: existing.assignmentScope,
+            employeeId: existing.employeeId,
+            departmentId: existing.departmentId,
+            locationId: existing.locationId,
+            effectiveStartDate: start,
+            effectiveEndDate: end,
+            isActive: true,
+            notes: validated.notes,
+            createdBy: userId,
+            updatedBy: userId,
+          },
+          tx,
+        );
+      }
+      if (!previous || !assignment) {
+        throw new NotFoundError(`Shift assignment '${id}' was not found`);
+      }
+
+      await this.syncWorkSchedulesForTarget(
+        tenantId,
+        companyId,
+        existing.assignmentScope,
+        targetId,
+        { executor: tx },
+      );
+      return { previous, assignment };
+    });
+
+    await this.auditService.logEvent({
+      actorUserId: userId,
+      tenantId,
+      companyId,
+      action: 'shift_assignment.reassigned',
+      targetType: 'shift_assignment',
+      targetId: result.assignment.id,
+      metadata: {
+        scope: existing.assignmentScope,
+        previousAssignmentId: existing.id,
+        previousShiftId: existing.shiftId,
+        shiftId: result.assignment.shiftId,
+        effectiveStartDate: result.assignment.effectiveStartDate,
+        effectiveEndDate: result.assignment.effectiveEndDate,
+      },
+    });
+
+    return result;
+  }
+
   async deleteAssignment(
     tenantId: string,
     companyId: string,
@@ -464,7 +691,16 @@ export class ShiftService {
     userId?: string,
   ): Promise<boolean> {
     const existing = await this.getAssignmentById(tenantId, companyId, id);
-    await this.repo.deleteAssignment(tenantId, companyId, id);
+    await this.repo.transaction(async (tx) => {
+      await this.repo.deleteAssignment(tenantId, companyId, id, tx);
+      await this.syncWorkSchedulesForTarget(
+        tenantId,
+        companyId,
+        existing.assignmentScope,
+        assignmentTargetId(existing),
+        { executor: tx },
+      );
+    });
 
     await this.auditService.logEvent({
       actorUserId: userId,
@@ -479,6 +715,83 @@ export class ShiftService {
       },
     });
 
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Working hours (employee_work_schedules)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Writes the shift that applies today (or on `options.date`) into the working hours of
+   * the employee, or of everyone in the department or work location. Employees with no
+   * assignment covering that date keep their working hours. Returns how many were updated.
+   */
+  async syncWorkSchedulesForTarget(
+    tenantId: string,
+    companyId: string,
+    scope: ShiftAssignmentScope,
+    targetId: string,
+    options: { executor?: ShiftDbExecutor; date?: string } = {},
+  ): Promise<number> {
+    if (!targetId) return 0;
+    const { executor } = options;
+    const today =
+      options.date ??
+      localDateInTimeZone(
+        new Date(),
+        await this.repo.getCompanyTimezone(tenantId, companyId, executor),
+      );
+    const employeeIds =
+      scope === 'employee'
+        ? [targetId]
+        : await this.repo.listEmployeeIdsForScope(tenantId, companyId, scope, targetId, executor);
+
+    let updated = 0;
+    for (const employeeId of employeeIds) {
+      if (await this.syncEmployeeWorkSchedule(tenantId, companyId, employeeId, today, executor)) {
+        updated += 1;
+      }
+    }
+    return updated;
+  }
+
+  /**
+   * Writes the shift that applies to the employee on `date` (own, department or location
+   * assignment, as attendance resolves it) into their working hours. Returns false when
+   * no assignment applies, leaving the working hours as they are.
+   */
+  async syncEmployeeWorkSchedule(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    date: string,
+    executor?: ShiftDbExecutor,
+  ): Promise<boolean> {
+    const org = await this.repo.getEmployeeWithOrg(tenantId, companyId, employeeId, executor);
+    if (!org) return false;
+
+    const departmentId = org.employee.departmentId ?? null;
+    const locationId = org.employee.locationId ?? null;
+    const active = await this.repo.getActiveAssignmentsForDate(
+      tenantId,
+      companyId,
+      date,
+      employeeId,
+      departmentId,
+      locationId,
+      executor,
+    );
+    const effective = selectEffectiveAssignment(active, departmentId, locationId);
+    if (!effective) return false;
+
+    await this.repo.upsertEmployeeWorkSchedule(
+      tenantId,
+      companyId,
+      employeeId,
+      effective.assignment.shift,
+      executor,
+    );
     return true;
   }
 
