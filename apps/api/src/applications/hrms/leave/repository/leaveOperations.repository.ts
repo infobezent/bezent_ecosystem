@@ -21,6 +21,7 @@ import { getDb } from '../../../../db/connection.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { BadRequestError } from '../../../../app/errors/AppError.js';
 import { insertLedgerEntry, insertNotifications } from './leave.repository.js';
+import { leaveAttachmentUrl } from './leaveApprovals.repository.js';
 import {
   departments,
   employeeLeaveBalances,
@@ -437,6 +438,8 @@ export class LeaveOperationsRepository {
       totalDays: Number(r.totalDays),
       session: r.session,
       reason: r.reason,
+      attachmentName: r.attachmentName,
+      attachmentUrl: leaveAttachmentUrl(r.attachmentStorageKey),
       status: r.status,
       currentLevel: r.currentLevel,
       rejectionReason: r.rejectionReason,

@@ -51,6 +51,7 @@ import type {
 } from '../types/leave.types.js';
 import type { ResolvedHolidayCalendar } from '../types/leaveHolidays.types.js';
 import { getStorageProvider } from '../../../../platform/data/files/fileStorage.js';
+import { leaveAttachmentUrl } from '../repository/leaveApprovals.repository.js';
 
 export const LEAVE_RULES_ENGINE_VERSION = 'leave-core-v2';
 const ELIGIBLE_EMPLOYMENT_STATUSES = new Set(['active', 'probation', 'notice']);
@@ -279,9 +280,7 @@ export class LeaveService {
       leaveTypeCode: r.leaveTypeCode,
       leaveTypeName: r.leaveTypeName,
       colorToken: r.colorToken,
-      attachmentUrl: r.request.attachmentStorageKey
-        ? `/api/v1/platform/media/${r.request.attachmentStorageKey}`
-        : null,
+      attachmentUrl: leaveAttachmentUrl(r.request.attachmentStorageKey),
     }));
 
     return {
