@@ -100,6 +100,27 @@ describe('Attendance settings helpers (pure)', () => {
     });
   });
 
+  it('validates 30-metre geofence distances accurately across 0m to 500m', () => {
+    const office = { latitude: 12.9716, longitude: 80.2437 };
+    const metersToLatDelta = (meters: number) => meters / 111_195;
+
+    for (const d of [0, 5, 10, 15, 20, 25, 29, 30]) {
+      const dist = distanceMeters(office, {
+        latitude: office.latitude + metersToLatDelta(d),
+        longitude: office.longitude,
+      });
+      expect(dist).toBeLessThanOrEqual(30.05);
+    }
+
+    for (const d of [31, 35, 50, 100, 500]) {
+      const dist = distanceMeters(office, {
+        latitude: office.latitude + metersToLatDelta(d),
+        longitude: office.longitude,
+      });
+      expect(dist).toBeGreaterThan(30);
+    }
+  });
+
   it('maps system roles to the manual-entry settings roles', () => {
     expect(
       actorSettingsRoles({
@@ -1333,6 +1354,198 @@ describe.skipIf(!isDatabaseConfigured)(
           const flags =
             (punch?.deviceMetadata as { securityFlags?: string[] } | null)?.securityFlags ?? [];
           expect(flags).toContain('low_gps_accuracy');
+        } finally {
+          await db.update(employees).set({ locationId: null }).where(eq(employees.id, employeeId));
+          await resetSecurity();
+        }
+      });
+
+      it('enforces 30m geofence boundary, GPS accuracy, timestamp freshness, workLocation bypass prevention, and Check-In/Out lifecycle', async () => {
+        await resetPunchesAndAttendance();
+        const db = getDb();
+        const office30Id = 'loc_enf_30m_office';
+        const officeLat = 12.9716;
+        const officeLng = 80.2437;
+        const latOffsetForMeters = (m: number) => m / 111_195;
+
+        try {
+          await db.insert(locations).ignore().values({
+            id: office30Id,
+            tenantId,
+            companyId,
+            name: 'HQ 30m Office',
+            type: 'office',
+          });
+          await db
+            .update(employees)
+            .set({ locationId: office30Id })
+            .where(eq(employees.id, employeeId));
+          await hrPut('security', {
+            enableGps: true,
+            allowPunchOutsideGeofence: false,
+            geofenceConfigs: [
+              {
+                locationId: office30Id,
+                name: 'HQ 30m Office',
+                latitude: officeLat,
+                longitude: officeLng,
+                radiusMeters: 30,
+                enforceStrict: true,
+              },
+            ],
+          });
+
+          const nowMs = Date.now();
+
+          // 1. Bypass attempt via client-supplied workLocation: 'wfh' / 'field' / 'on_duty' is rejected
+          const wfhBypass = await checkIn({
+            workLocation: 'wfh',
+            deviceMetadata: {
+              latitude: officeLat + latOffsetForMeters(50),
+              longitude: officeLng,
+              accuracy: 10,
+              capturedAt: nowMs,
+            },
+          });
+          expect(wfhBypass.status).toBe(403);
+          expect(wfhBypass.body.error.code).toBe('OUTSIDE_GEOFENCE');
+
+          // 2. Outside 30m (31m, 50m, 500m) rejected
+          for (const dist of [31, 50, 500]) {
+            const outRes = await checkIn({
+              workLocation: 'office',
+              deviceMetadata: {
+                latitude: officeLat + latOffsetForMeters(dist),
+                longitude: officeLng,
+                accuracy: 10,
+                capturedAt: nowMs,
+              },
+            });
+            expect(outRes.status).toBe(403);
+            expect(outRes.body.error.code).toBe('OUTSIDE_GEOFENCE');
+          }
+
+          // 3. Poor GPS accuracy (>30m: 50m, 100m) and negative/zero accuracy rejected on 30m strict fence
+          for (const badAcc of [50, 100]) {
+            const poorRes = await checkIn({
+              workLocation: 'office',
+              deviceMetadata: {
+                latitude: officeLat,
+                longitude: officeLng,
+                accuracy: badAcc,
+                capturedAt: nowMs,
+              },
+            });
+            expect(poorRes.status).toBe(400);
+            expect(poorRes.body.error.code).toBe('POOR_GPS_ACCURACY');
+          }
+          for (const invalidAcc of [-5, 0]) {
+            const invRes = await checkIn({
+              workLocation: 'office',
+              deviceMetadata: {
+                latitude: officeLat,
+                longitude: officeLng,
+                accuracy: invalidAcc,
+                capturedAt: nowMs,
+              },
+            });
+            expect(invRes.status).toBe(400);
+            expect(invRes.body.error.code).toBe('INVALID_GPS_ACCURACY');
+          }
+
+          // 4. Stale (>120s) and future (>30s) timestamps rejected
+          const staleRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: {
+              latitude: officeLat,
+              longitude: officeLng,
+              accuracy: 10,
+              capturedAt: nowMs - 180_000,
+            },
+          });
+          expect(staleRes.status).toBe(400);
+          expect(staleRes.body.error.code).toBe('GPS_TIMESTAMP_STALE');
+
+          const futureRes = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: {
+              latitude: officeLat,
+              longitude: officeLng,
+              accuracy: 10,
+              capturedAt: nowMs + 120_000,
+            },
+          });
+          expect(futureRes.status).toBe(400);
+          expect(futureRes.body.error.code).toBe('GPS_TIMESTAMP_INVALID');
+
+          // 5. Check-out without check-in rejected
+          const prematureOut = await checkOut({
+            deviceMetadata: {
+              latitude: officeLat,
+              longitude: officeLng,
+              accuracy: 10,
+              capturedAt: nowMs,
+            },
+          });
+          expect(prematureOut.status).toBe(400);
+
+          // 6. Valid Check-In within 30m (25m, accuracy 15m) succeeds
+          const validIn = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: {
+              latitude: officeLat + latOffsetForMeters(25),
+              longitude: officeLng,
+              accuracy: 15,
+              capturedAt: nowMs,
+            },
+          });
+          expect(validIn.status).toBe(200);
+
+          // 7. Double Check-In rejected (409)
+          const doubleIn = await checkIn({
+            workLocation: 'office',
+            deviceMetadata: {
+              latitude: officeLat,
+              longitude: officeLng,
+              accuracy: 10,
+              capturedAt: nowMs,
+            },
+          });
+          expect(doubleIn.status).toBe(409);
+
+          // 8. Check-Out outside 30m rejected (403 OUTSIDE_GEOFENCE)
+          const outsideOut = await checkOut({
+            deviceMetadata: {
+              latitude: officeLat + latOffsetForMeters(35),
+              longitude: officeLng,
+              accuracy: 10,
+              capturedAt: nowMs,
+            },
+          });
+          expect(outsideOut.status).toBe(403);
+          expect(outsideOut.body.error.code).toBe('OUTSIDE_GEOFENCE');
+
+          // 9. Valid Check-Out inside 30m succeeds
+          const validOut = await checkOut({
+            deviceMetadata: {
+              latitude: officeLat + latOffsetForMeters(29),
+              longitude: officeLng,
+              accuracy: 20,
+              capturedAt: nowMs,
+            },
+          });
+          expect(validOut.status).toBe(200);
+
+          // 10. Double Check-Out rejected (409)
+          const doubleOut = await checkOut({
+            deviceMetadata: {
+              latitude: officeLat,
+              longitude: officeLng,
+              accuracy: 10,
+              capturedAt: nowMs,
+            },
+          });
+          expect(doubleOut.status).toBe(409);
         } finally {
           await db.update(employees).set({ locationId: null }).where(eq(employees.id, employeeId));
           await resetSecurity();

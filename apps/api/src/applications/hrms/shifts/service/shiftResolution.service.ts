@@ -1,4 +1,8 @@
-import type { EmployeeWorkSchedule } from '../../../../db/schema.js';
+import type {
+  EmployeeWorkSchedule,
+  HrmsShift,
+  HrmsShiftAssignment,
+} from '../../../../db/schema.js';
 import { ShiftRepository, shiftRepository } from '../repository/shift.repository.js';
 import type { ResolvedShiftDetail, ShiftResolutionSource } from '../types/shift.types.js';
 import type { ShiftSchedule } from '../../attendance/types/attendance.types.js';
@@ -6,6 +10,42 @@ import {
   DEFAULT_WORK_SCHEDULE,
   timeToMinutes,
 } from '../../attendance/service/attendanceCalculation.service.js';
+
+/**
+ * Picks the assignment that applies to an employee from those active on a date: the
+ * employee's own, then their department's, then their work location's. An assignment
+ * whose shift is inactive is passed over for the next level.
+ */
+export function selectEffectiveAssignment<T extends HrmsShiftAssignment & { shift: HrmsShift }>(
+  activeAssignments: T[],
+  departmentId: string | null,
+  locationId: string | null,
+): { assignment: T; source: 'employee' | 'department' | 'location' } | null {
+  const empAsgn = activeAssignments.find((a) => a.assignmentScope === 'employee');
+  if (empAsgn && empAsgn.shift.isActive) {
+    return { assignment: empAsgn, source: 'employee' };
+  }
+
+  if (departmentId) {
+    const deptAsgn = activeAssignments.find(
+      (a) => a.assignmentScope === 'department' && a.departmentId === departmentId,
+    );
+    if (deptAsgn && deptAsgn.shift.isActive) {
+      return { assignment: deptAsgn, source: 'department' };
+    }
+  }
+
+  if (locationId) {
+    const locAsgn = activeAssignments.find(
+      (a) => a.assignmentScope === 'location' && a.locationId === locationId,
+    );
+    if (locAsgn && locAsgn.shift.isActive) {
+      return { assignment: locAsgn, source: 'location' };
+    }
+  }
+
+  return null;
+}
 
 export class ShiftResolutionService {
   constructor(private readonly repo: ShiftRepository = shiftRepository) {}
@@ -58,48 +98,16 @@ export class ShiftResolutionService {
       locationId,
     );
 
-    // 3a. Precedence 1: Employee-specific assignment
-    const empAsgn = activeAssignments.find((a) => a.assignmentScope === 'employee');
-    if (empAsgn && empAsgn.shift.isActive) {
+    // 3a-3c. Precedence 1-3: employee, then department, then work location assignment
+    const effective = selectEffectiveAssignment(activeAssignments, departmentId, locationId);
+    if (effective) {
       return {
-        shift: empAsgn.shift,
-        resolutionSource: 'employee',
-        assignment: empAsgn,
+        shift: effective.assignment.shift,
+        resolutionSource: effective.source,
+        assignment: effective.assignment,
         date,
-        schedule: this.buildShiftSchedule(empAsgn.shift),
+        schedule: this.buildShiftSchedule(effective.assignment.shift),
       };
-    }
-
-    // 3b. Precedence 2: Department-specific assignment
-    if (departmentId) {
-      const deptAsgn = activeAssignments.find(
-        (a) => a.assignmentScope === 'department' && a.departmentId === departmentId,
-      );
-      if (deptAsgn && deptAsgn.shift.isActive) {
-        return {
-          shift: deptAsgn.shift,
-          resolutionSource: 'department',
-          assignment: deptAsgn,
-          date,
-          schedule: this.buildShiftSchedule(deptAsgn.shift),
-        };
-      }
-    }
-
-    // 3c. Precedence 3: Location-specific assignment
-    if (locationId) {
-      const locAsgn = activeAssignments.find(
-        (a) => a.assignmentScope === 'location' && a.locationId === locationId,
-      );
-      if (locAsgn && locAsgn.shift.isActive) {
-        return {
-          shift: locAsgn.shift,
-          resolutionSource: 'location',
-          assignment: locAsgn,
-          date,
-          schedule: this.buildShiftSchedule(locAsgn.shift),
-        };
-      }
     }
 
     // 4. Precedence 4: Legacy employeeWorkSchedules registration record (for backward compatibility)
