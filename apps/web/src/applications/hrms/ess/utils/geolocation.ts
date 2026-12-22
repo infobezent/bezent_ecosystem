@@ -48,6 +48,9 @@ export function formatPunchErrorMessage(err: unknown): string {
       e.code === 'OUTSIDE_GEOFENCE' ||
       (e.message && e.message.toLowerCase().includes('outside the permitted'))
     ) {
+      if (e.message && /\d+m away from/i.test(e.message)) {
+        return e.message;
+      }
       return 'You are outside the permitted office location or geofence boundary.';
     }
     if (
