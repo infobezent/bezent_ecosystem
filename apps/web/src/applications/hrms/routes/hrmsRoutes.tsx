@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { Navigate, Outlet, type RouteObject } from 'react-router-dom';
 import { hrmsNavigation } from '../navigation';
+import { prefetchWorkforceOverview } from '../overview/api/workforceOverviewCache';
 import { ModulePlaceholder } from '../pages/ModulePlaceholder';
 import { EMPLOYEES_PATH } from '../employees/model/employeeModel';
 import { destinationPath } from '../../../shared/utils/navigation';
@@ -23,6 +25,14 @@ const APPLICATION = 'HRMS';
  */
 export function RequireHrmsWorkspace() {
   const { status, access, activeCompany } = useAuth();
+  const hasHrmsWorkspace = activeCompany?.workspaces.includes('hrms') ?? false;
+  const activeCompanyId = activeCompany?.companyId;
+
+  useEffect(() => {
+    if (status === 'authenticated' && hasHrmsWorkspace && activeCompanyId) {
+      prefetchWorkforceOverview(activeCompanyId);
+    }
+  }, [status, hasHrmsWorkspace, activeCompanyId]);
 
   if (status === 'loading') {
     return <LoadingState label="Verifying access…" fill />;
@@ -33,9 +43,6 @@ export function RequireHrmsWorkspace() {
   if (status !== 'authenticated' || !access) {
     return <Navigate to="/login" replace />;
   }
-
-  // Check the server-resolved HRMS workspace in the active company.
-  const hasHrmsWorkspace = activeCompany?.workspaces.includes('hrms') ?? false;
 
   if (!hasHrmsWorkspace) {
     // Redirect to the correct workspace for this user (e.g. /ess for an Employee).

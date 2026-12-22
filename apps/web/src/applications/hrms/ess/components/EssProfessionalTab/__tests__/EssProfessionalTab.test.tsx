@@ -221,6 +221,41 @@ describe('ESS My Profile — Professional Tab V1.0 Component', () => {
 
     expect(html).toContain('No work schedule assigned');
     expect(html).toContain('Your assigned working schedule will appear here when available.');
+    expect(html).toContain('Work Mode');
+    expect(html).toContain('Assigned Shift');
+    expect(html).toContain('Not assigned');
+  });
+
+  it('renders Employee Grade / Level, Work Mode, and resolved Assigned Shift details', () => {
+    const enhancedProfile: EssFullProfile = {
+      ...fullProfile,
+      employee: {
+        ...fullProfile.employee,
+        gradeName: 'L3 - Senior',
+        workMode: 'hybrid',
+      },
+      assignedShift: {
+        id: 'shift-1',
+        name: 'Morning Shift',
+        code: 'MS001',
+        startTime: '08:00',
+        endTime: '17:00',
+        workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+        breakMinutes: 15,
+        lunchMinutes: 45,
+        timeZone: 'Asia/Kolkata',
+        resolutionSource: 'employee',
+      },
+    };
+
+    const html = renderToStaticMarkup(<EssProfessionalTab profile={enhancedProfile} />);
+
+    expect(html).toContain('Employee Grade / Level');
+    expect(html).toContain('L3 - Senior');
+    expect(html).toContain('Work Mode');
+    expect(html).toContain('Hybrid');
+    expect(html).toContain('Assigned Shift');
+    expect(html).toContain('Morning Shift (08:00 – 17:00)');
   });
 
   it('renders authorized education supporting documents when available', () => {
