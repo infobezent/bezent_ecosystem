@@ -16,6 +16,7 @@ export interface GeoCoordinates {
   latitude: number;
   longitude: number;
   accuracy?: number;
+  capturedAt?: number;
 }
 
 /**
@@ -37,24 +38,13 @@ export async function getGeolocationPermissionState(): Promise<PermissionState |
   }
 }
 
-/**
- * Captures current GPS coordinates using navigator.geolocation.
- * Formats errors into user-friendly GeolocationError instances with standard codes.
- */
-export function readCurrentPosition(options?: PositionOptions): Promise<GeoCoordinates> {
+function requestPositionOnce(options: PositionOptions): Promise<GeoCoordinates> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       return reject(
         new GeolocationError('UNSUPPORTED', 'Geolocation is not supported by your browser.'),
       );
     }
-
-    const defaultOptions: PositionOptions = {
-      enableHighAccuracy: true,
-      timeout: 10000,
-      maximumAge: 30000,
-      ...options,
-    };
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -63,6 +53,8 @@ export function readCurrentPosition(options?: PositionOptions): Promise<GeoCoord
           longitude: Number(pos.coords.longitude),
           accuracy:
             typeof pos.coords.accuracy === 'number' ? Number(pos.coords.accuracy) : undefined,
+          capturedAt:
+            typeof pos.timestamp === 'number' && pos.timestamp > 0 ? pos.timestamp : Date.now(),
         });
       },
       (err) => {
@@ -101,7 +93,32 @@ export function readCurrentPosition(options?: PositionOptions): Promise<GeoCoord
             break;
         }
       },
-      defaultOptions,
+      options,
     );
   });
+}
+
+/**
+ * Captures fresh GPS coordinates using navigator.geolocation (maximumAge: 0).
+ * Retries once on transient TIMEOUT or POSITION_UNAVAILABLE errors.
+ */
+export async function readCurrentPosition(options?: PositionOptions): Promise<GeoCoordinates> {
+  const effectiveOptions: PositionOptions = {
+    enableHighAccuracy: true,
+    timeout: 10000,
+    maximumAge: 0,
+    ...options,
+  };
+
+  try {
+    return await requestPositionOnce(effectiveOptions);
+  } catch (err) {
+    if (
+      err instanceof GeolocationError &&
+      (err.code === 'TIMEOUT' || err.code === 'POSITION_UNAVAILABLE')
+    ) {
+      return await requestPositionOnce(effectiveOptions);
+    }
+    throw err;
+  }
 }
