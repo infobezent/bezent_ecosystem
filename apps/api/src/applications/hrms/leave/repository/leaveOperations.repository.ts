@@ -21,6 +21,7 @@ import { getDb } from '../../../../db/connection.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { BadRequestError } from '../../../../app/errors/AppError.js';
 import { insertLedgerEntry, insertNotifications } from './leave.repository.js';
+import { leaveAttachmentUrl } from './leaveApprovals.repository.js';
 import {
   departments,
   employeeLeaveBalances,
@@ -347,6 +348,37 @@ export class LeaveOperationsRepository {
     };
   }
 
+  /** The request a stored attachment belongs to. */
+  async findByAttachmentKey(tenantId: string, storageKey: string) {
+    const [row] = await getDb()
+      .select({
+        requestId: employeeLeaveRequests.id,
+        companyId: employeeLeaveRequests.companyId,
+        employeeId: employeeLeaveRequests.employeeId,
+      })
+      .from(employeeLeaveRequests)
+      .where(
+        and(
+          eq(employeeLeaveRequests.tenantId, tenantId),
+          eq(employeeLeaveRequests.attachmentStorageKey, storageKey),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Everyone who has been asked to decide a request, or has acted on it. */
+  async listApprovalActors(requestId: string) {
+    return getDb()
+      .select({
+        approverEmployeeId: leaveRequestApprovals.approverEmployeeId,
+        approverRoleId: leaveRequestApprovals.approverRoleId,
+        actedByUserId: leaveRequestApprovals.actedByUserId,
+      })
+      .from(leaveRequestApprovals)
+      .where(eq(leaveRequestApprovals.requestId, requestId));
+  }
+
   async getRequestDetail(
     tenantId: string,
     companyId: string,
@@ -437,6 +469,8 @@ export class LeaveOperationsRepository {
       totalDays: Number(r.totalDays),
       session: r.session,
       reason: r.reason,
+      attachmentName: r.attachmentName,
+      attachmentUrl: leaveAttachmentUrl(r.attachmentStorageKey),
       status: r.status,
       currentLevel: r.currentLevel,
       rejectionReason: r.rejectionReason,
