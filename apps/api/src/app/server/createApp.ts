@@ -28,6 +28,8 @@ import { recruitmentRouter } from '../../applications/hrms/recruitment/routes/re
 import { publicCareersRouter } from '../../applications/hrms/recruitment/routes/publicCareers.routes.js';
 import { shiftRouter } from '../../applications/hrms/shifts/routes/shift.routes.js';
 import { platformRouter } from '../../platform/routes.js';
+import { registerMediaAccessRule } from '../../platform/data/files/mediaAccessRules.js';
+import { leaveAttachmentAccessRule } from '../../applications/hrms/leave/service/leaveAttachmentAccess.js';
 import { companyAdminRouter } from '../../platform/company-admin/routes/companyAdmin.routes.js';
 import { tenantAdminRouter } from '../../administration/tenant-admin/routes/tenantAdmin.routes.js';
 import { essRouter } from '../../applications/hrms/ess/routes/ess.routes.js';
@@ -163,6 +165,7 @@ export function createApp(options?: AppOptions): Express {
     publicCareersRouter,
   );
   app.use('/api/v1/public/leave-calendar', leaveCalendarFeedRouter);
+  registerMediaAccessRule(leaveAttachmentAccessRule);
   app.use('/api/v1/platform', platformRouter);
   app.use('/api/v1/company-admin', companyAdminRouter);
   app.use('/api/v1/tenant-admin', tenantAdminRouter);
