@@ -1,3 +1,4 @@
+import { leaveEmailService } from '../service/leaveEmail.service.js';
 import { eq, and, asc, desc, sql, lte, gte, inArray } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
@@ -131,9 +132,10 @@ export async function insertNotifications(
   notifications: LeaveNotification[],
 ): Promise<void> {
   if (notifications.length === 0) return;
+  const ids = notifications.map(() => generateSurrogateId('ntf'));
   await tx.insert(employeeNotifications).values(
-    notifications.map((n) => ({
-      id: generateSurrogateId('ntf'),
+    notifications.map((n, i) => ({
+      id: ids[i]!,
       tenantId,
       companyId,
       employeeId: n.employeeId,
@@ -143,6 +145,7 @@ export async function insertNotifications(
       link: n.link ?? '/ess/leave',
     })),
   );
+  leaveEmailService.schedule(ids);
 }
 
 /**

@@ -5,6 +5,7 @@ import type {
   CreateShiftAssignmentDto,
   UpdateShiftAssignmentDto,
   EndShiftAssignmentDto,
+  ReassignShiftAssignmentDto,
   ShiftAssignmentScope,
 } from '../types/shift.types.js';
 import {
@@ -399,5 +400,46 @@ export function validateEndAssignment(input: unknown): EndShiftAssignmentDto {
   return {
     effectiveEndDate,
     notes: typeof raw.notes === 'string' ? raw.notes.trim() : null,
+  };
+}
+
+export function validateReassignAssignment(input: unknown): ReassignShiftAssignmentDto {
+  if (!input || typeof input !== 'object') {
+    throw new ValidationError('Reassign payload must be an object');
+  }
+
+  const raw = input as Record<string, unknown>;
+  const shiftId = typeof raw.shiftId === 'string' ? raw.shiftId.trim() : '';
+  if (!shiftId) {
+    throw new ValidationError('Shift ID is required');
+  }
+
+  const effectiveStartDate =
+    typeof raw.effectiveStartDate === 'string' ? raw.effectiveStartDate.trim() : '';
+  if (!DATE_REGEX.test(effectiveStartDate)) {
+    throw new ValidationError('Effective start date must be in YYYY-MM-DD format');
+  }
+
+  let effectiveEndDate: string | null = null;
+  if (
+    raw.effectiveEndDate !== undefined &&
+    raw.effectiveEndDate !== null &&
+    raw.effectiveEndDate !== ''
+  ) {
+    const end = typeof raw.effectiveEndDate === 'string' ? raw.effectiveEndDate.trim() : '';
+    if (!DATE_REGEX.test(end)) {
+      throw new ValidationError('Effective end date must be in YYYY-MM-DD format');
+    }
+    if (end < effectiveStartDate) {
+      throw new ValidationError('Effective end date cannot precede effective start date');
+    }
+    effectiveEndDate = end;
+  }
+
+  return {
+    shiftId,
+    effectiveStartDate,
+    effectiveEndDate,
+    notes: typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim() : null,
   };
 }

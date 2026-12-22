@@ -10,6 +10,7 @@ import {
 import { BezentAiDrawerPanel } from '../../platform/ai';
 import { applyPolicySettings } from './applyPolicySettings';
 import { ApprovalsDrawer } from '../../platform/approvals';
+import { useShellApprovals } from './useShellApprovals';
 import { CalendarDrawer } from '../../platform/calendar';
 import { NotesDrawer } from '../../platform/notes';
 import { NotificationsPanel } from '../../platform/notifications';
@@ -171,7 +172,9 @@ export function ShellLayout() {
     [application, activeId, can, dynamicSlotId],
   );
   const utility = useActiveUtility();
-  const data = useDevUtilityData();
+  const devData = useDevUtilityData();
+  const approvals = useShellApprovals();
+  const data = useMemo(() => ({ ...devData, approvals }), [devData, approvals]);
   const alerts = useShellNotifications();
 
   const taskBadgeCount = useMemo(() => getTaskBadgeCount(data.tasks), [data.tasks]);
@@ -213,6 +216,10 @@ export function ShellLayout() {
             onViewAll={() => {
               utility.close();
               navigate('/approvals');
+            }}
+            onReview={() => {
+              utility.close();
+              navigate('/ess/leave');
             }}
           />
         );

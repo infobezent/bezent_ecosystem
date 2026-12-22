@@ -117,6 +117,7 @@ describe('ESS Geolocation Integration', () => {
         latitude: 12.9716,
         longitude: 80.2437,
         accuracy: 5,
+        capturedAt: expect.any(Number),
       });
     });
 
@@ -214,6 +215,7 @@ describe('ESS Geolocation Integration', () => {
         latitude: 12.9716,
         longitude: 80.2437,
         accuracy: 8,
+        capturedAt: expect.any(Number),
       });
     });
 
@@ -254,7 +256,12 @@ describe('ESS Geolocation Integration', () => {
 
       expect(result).toEqual({
         punched: true,
-        deviceMetadata: { latitude: 12.9716, longitude: 80.2437, accuracy: 12 },
+        deviceMetadata: {
+          latitude: 12.9716,
+          longitude: 80.2437,
+          accuracy: 12,
+          capturedAt: expect.any(Number),
+        },
       });
       expect(attempts).toBe(2);
       expect(punchAction).toHaveBeenNthCalledWith(1);
@@ -262,6 +269,7 @@ describe('ESS Geolocation Integration', () => {
         latitude: 12.9716,
         longitude: 80.2437,
         accuracy: 12,
+        capturedAt: expect.any(Number),
       });
     });
 
@@ -334,15 +342,66 @@ describe('ESS Geolocation Integration', () => {
       );
       expect(checkInAction).toHaveBeenCalledWith({
         workLocation: 'office',
-        deviceMetadata: { latitude: 12.9716, longitude: 80.2437, accuracy: 5 },
+        deviceMetadata: {
+          latitude: 12.9716,
+          longitude: 80.2437,
+          accuracy: 5,
+          capturedAt: expect.any(Number),
+        },
       });
 
       // Check Out
       const checkOutAction = vi.fn().mockResolvedValue({ id: 'att-1', status: 'checked_out' });
       await executePunchWithLocation((meta) => checkOutAction({ deviceMetadata: meta }));
       expect(checkOutAction).toHaveBeenCalledWith({
-        deviceMetadata: { latitude: 12.9716, longitude: 80.2437, accuracy: 5 },
+        deviceMetadata: {
+          latitude: 12.9716,
+          longitude: 80.2437,
+          accuracy: 5,
+          capturedAt: expect.any(Number),
+        },
       });
+    });
+
+    it('uses maximumAge: 0 and enableHighAccuracy: true, and formats accuracy/stale/network errors', async () => {
+      const getCurrentPosition = vi.fn((success: PositionCallback) => {
+        success({
+          coords: {
+            latitude: 12.9716,
+            longitude: 80.2437,
+            accuracy: 10,
+            altitude: null,
+            altitudeAccuracy: null,
+            heading: null,
+            speed: null,
+          } as GeolocationCoordinates,
+          timestamp: Date.now(),
+        } as GeolocationPosition);
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          geolocation: { getCurrentPosition },
+          permissions: { query: vi.fn().mockResolvedValue({ state: 'granted' }) },
+        },
+        configurable: true,
+      });
+
+      await executePunchWithLocation(vi.fn().mockResolvedValue({ ok: true }));
+      expect(getCurrentPosition).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.any(Function),
+        expect.objectContaining({ enableHighAccuracy: true, maximumAge: 0 }),
+      );
+
+      expect(formatPunchErrorMessage({ code: 'POOR_GPS_ACCURACY', message: 'Low accuracy' })).toBe(
+        'Low accuracy',
+      );
+      expect(formatPunchErrorMessage({ code: 'GPS_TIMESTAMP_STALE', message: 'Expired' })).toBe(
+        'Expired',
+      );
+      expect(formatPunchErrorMessage(new Error('Failed to fetch'))).toBe(
+        'Network connection error. Please check your internet connection and try again.',
+      );
     });
   });
 });
