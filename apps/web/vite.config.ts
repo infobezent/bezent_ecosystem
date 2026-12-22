@@ -5,6 +5,7 @@ import path from 'path';
 export default defineConfig({
   plugins: [react()],
   server: {
+    host: true,
     port: 5173,
     watch: {
       // Wait for atomic/truncated writes (e.g. Prettier on Windows) to finish
