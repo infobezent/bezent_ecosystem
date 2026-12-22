@@ -547,7 +547,10 @@ export const MonthlyReviewDrawer: React.FC<MonthlyReviewDrawerProps> = ({
                 </div>
 
                 {/* Attendance & Payroll Signals Card */}
-                <section className="bezent-mr-signals-card" aria-label="Attendance and payroll signals">
+                <section
+                  className="bezent-mr-signals-card"
+                  aria-label="Attendance and payroll signals"
+                >
                   <div className="bezent-mr-signals-card__header">
                     <div className="bezent-mr-signals-card__title-wrap">
                       <span className="bezent-mr-signals-card__title-icon" aria-hidden="true">
