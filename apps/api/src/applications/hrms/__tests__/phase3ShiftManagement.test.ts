@@ -27,6 +27,8 @@ describe('BEZENT HRMS — Phase 3.4: Database-backed Shift Management & Attendan
   const otherCompanyId = 'comp_shift_02';
 
   let mockRepo: Partial<ShiftRepository>;
+  // Stands in for the database transaction the service runs assignment writes in.
+  const mockTx = { mockTransaction: true };
   let mockAuditRepo: Partial<AuditRepository>;
   let auditService: AuditService;
   let shiftService: ShiftService;
@@ -216,6 +218,16 @@ describe('BEZENT HRMS — Phase 3.4: Database-backed Shift Management & Attendan
       }),
       getActiveAssignmentsForDate: vi.fn().mockResolvedValue([]),
       getLegacySchedule: vi.fn().mockResolvedValue(null),
+
+      // Transactions and working hours (employee_work_schedules) kept in step
+      transaction: vi
+        .fn()
+        .mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(mockTx)) as never,
+      getCompanyTimezone: vi.fn().mockResolvedValue('UTC'),
+      listEmployeeIdsForScope: vi.fn().mockResolvedValue([]),
+      upsertEmployeeWorkSchedule: vi.fn().mockResolvedValue(undefined),
+      syncWorkSchedulesForShift: vi.fn().mockResolvedValue(undefined),
+      markMonthlySummariesStale: vi.fn().mockResolvedValue(undefined),
     };
 
     resolutionService = new ShiftResolutionService(mockRepo as ShiftRepository);
@@ -517,6 +529,7 @@ describe('BEZENT HRMS — Phase 3.4: Database-backed Shift Management & Attendan
         sampleAssignment.id,
         '2026-11-30',
         'usr_actor',
+        mockTx,
       );
       expect(ended.effectiveEndDate).toBe('2026-11-30');
     });

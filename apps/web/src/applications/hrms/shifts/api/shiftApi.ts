@@ -183,6 +183,7 @@ export async function deleteShift(id: string): Promise<{ success: boolean }> {
 export async function fetchShiftAssignments(params?: {
   scope?: string;
   shiftId?: string;
+  employeeId?: string;
   status?: string;
   effectiveDate?: string;
   limit?: number;
@@ -191,6 +192,7 @@ export async function fetchShiftAssignments(params?: {
   const query = new URLSearchParams();
   if (params?.scope && params.scope !== 'all') query.set('scope', params.scope);
   if (params?.shiftId) query.set('shiftId', params.shiftId);
+  if (params?.employeeId) query.set('employeeId', params.employeeId);
   if (params?.status && params.status !== 'all') query.set('status', params.status);
   if (params?.effectiveDate) query.set('effectiveDate', params.effectiveDate);
   if (params?.limit) query.set('limit', String(params.limit));
@@ -230,6 +232,33 @@ export async function endShiftAssignment(
     body: JSON.stringify({ effectiveEndDate, notes }),
   });
   return handleResponse<FrontendShiftAssignment>(res, 'Failed to end shift assignment');
+}
+
+export interface ReassignShiftInput {
+  shiftId: string;
+  effectiveStartDate: string;
+  /** Empty or null: the new shift has no end date. */
+  effectiveEndDate?: string | null;
+  notes?: string;
+}
+
+/**
+ * Moves an assignment to another shift from a date. The current assignment ends the day
+ * before (or is changed in place when the date is its first day).
+ */
+export async function reassignShiftAssignment(
+  id: string,
+  dto: ReassignShiftInput,
+): Promise<{ previous: FrontendShiftAssignment; assignment: FrontendShiftAssignment }> {
+  const res = await authorizedFetch(
+    `${API_BASE}/shift-assignments/${encodeURIComponent(id)}/reassign`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...dto, effectiveEndDate: dto.effectiveEndDate || null }),
+    },
+  );
+  return handleResponse(res, 'Failed to reassign shift');
 }
 
 export async function deleteShiftAssignment(id: string): Promise<{ success: boolean }> {

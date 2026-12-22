@@ -42,6 +42,9 @@ export interface PunchSecurityInput {
 }
 
 const SELFIE_MAX_AGE_MS = 15 * 60 * 1000;
+const GPS_MAX_AGE_MS = 120 * 1000;
+const GPS_MAX_FUTURE_SKEW_MS = 30 * 1000;
+const STRICT_30M_MAX_ACCURACY_METERS = 30;
 const PLATFORM_MEDIA_PREFIX = '/api/v1/platform/media/';
 
 function isValidImageMagicBytes(mime: string, buf: Buffer): boolean {
@@ -350,7 +353,7 @@ export class AttendanceSecurityService {
     );
 
     this.checkIpAllowlist(settings, input.clientIp, flags);
-    this.checkGeofence(settings, coords, flags, locationInfo, input.workLocation);
+    this.checkGeofence(settings, coords, flags, locationInfo, input.deviceMetadata, now);
     await this.checkLatestPunch(
       settings,
       tenantId,
@@ -368,7 +371,7 @@ export class AttendanceSecurityService {
 
     if (input.deviceMetadata && input.deviceMetadata.accuracy !== undefined) {
       const acc = Number(input.deviceMetadata.accuracy);
-      if (!Number.isFinite(acc) || acc < 0 || acc > 500) {
+      if (!Number.isFinite(acc) || acc <= 0 || acc > 500) {
         flags.push('low_gps_accuracy');
       }
     }
@@ -590,19 +593,16 @@ export class AttendanceSecurityService {
     coords: Coordinates | null,
     flags: string[],
     locationInfo?: { locationId: string | null; locationType: string | null } | null,
-    workLocation?: string,
+    deviceMetadata?: Record<string, unknown>,
+    now: Date = new Date(),
   ): void {
     if (!settings.enableGps) return;
     const fences = settings.geofenceConfigs ?? [];
     if (fences.length === 0) return;
 
-    // 1. If employee's location is remote or punch mode is WFH/On-Duty/Field, bypass physical office geofence checks
-    if (
-      locationInfo?.locationType === 'remote' ||
-      workLocation === 'wfh' ||
-      workLocation === 'on_duty' ||
-      workLocation === 'field'
-    ) {
+    // 1. Only bypass physical office geofence if employee's authoritative DB location is 'remote'.
+    // Never trust client-supplied workLocation strings (wfh/field/on_duty) to bypass geofencing.
+    if (locationInfo?.locationType === 'remote') {
       return;
     }
 
@@ -624,6 +624,50 @@ export class AttendanceSecurityService {
       }
       if (settings.enableGps) flags.push('location_missing');
       return;
+    }
+
+    if (hasStrictFence && !settings.allowPunchOutsideGeofence) {
+      // Validate GPS capture timestamp freshness when provided
+      if (
+        deviceMetadata?.capturedAt !== undefined &&
+        deviceMetadata?.capturedAt !== null &&
+        deviceMetadata?.capturedAt !== ''
+      ) {
+        const capturedAtMs = Number(deviceMetadata.capturedAt);
+        if (
+          !Number.isFinite(capturedAtMs) ||
+          capturedAtMs > now.getTime() + GPS_MAX_FUTURE_SKEW_MS
+        ) {
+          throw new BadRequestError('Invalid GPS capture timestamp.', 'GPS_TIMESTAMP_INVALID');
+        }
+        if (now.getTime() - capturedAtMs > GPS_MAX_AGE_MS) {
+          throw new BadRequestError(
+            'Your location reading has expired. Please capture a fresh GPS location and try again.',
+            'GPS_TIMESTAMP_STALE',
+          );
+        }
+      }
+
+      // Validate GPS accuracy (reject negative/invalid always; reject >30m for 30m strict geofences)
+      if (
+        deviceMetadata?.accuracy !== undefined &&
+        deviceMetadata?.accuracy !== null &&
+        deviceMetadata?.accuracy !== ''
+      ) {
+        const acc = Number(deviceMetadata.accuracy);
+        if (!Number.isFinite(acc) || acc <= 0) {
+          throw new BadRequestError('Invalid GPS accuracy value.', 'INVALID_GPS_ACCURACY');
+        }
+        const has30mStrictFence = targetFences.some(
+          (f) => f.enforceStrict && f.radiusMeters <= STRICT_30M_MAX_ACCURACY_METERS,
+        );
+        if (has30mStrictFence && acc > STRICT_30M_MAX_ACCURACY_METERS) {
+          throw new BadRequestError(
+            `Your GPS signal accuracy is too low (${Math.round(acc)}m). Accuracy must be within ${STRICT_30M_MAX_ACCURACY_METERS}m to verify office presence.`,
+            'POOR_GPS_ACCURACY',
+          );
+        }
+      }
     }
 
     const insidePermitted = targetFences.some(

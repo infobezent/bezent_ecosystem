@@ -226,6 +226,23 @@ export class ShiftController {
     }
   };
 
+  reassignAssignment = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { tenantId, companyId } = getCompanyContext(req);
+      const id = requireParam(req, 'id');
+      const data = await this.service.reassignAssignment(
+        tenantId,
+        companyId,
+        id,
+        req.body,
+        req.user?.id,
+      );
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   deleteAssignment = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { tenantId, companyId } = getCompanyContext(req);
