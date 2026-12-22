@@ -1,4 +1,19 @@
-import { eq, and, desc, asc, like, or, count, sql, type SQL } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  desc,
+  asc,
+  like,
+  or,
+  count,
+  sql,
+  inArray,
+  isNull,
+  notInArray,
+  gte,
+  lte,
+  type SQL,
+} from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   hrmsShifts,
@@ -7,6 +22,8 @@ import {
   departments,
   locations,
   employeeWorkSchedules,
+  attendanceGeneralSettings,
+  attendanceMonthlySummaries,
   type HrmsShift,
   type NewHrmsShift,
   type HrmsShiftAssignment,
@@ -30,6 +47,23 @@ import { DEFAULT_COMPANY_SHIFTS } from '../../attendance/repository/attendanceSe
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DbExecutor = Db | Tx;
+export type ShiftDbExecutor = DbExecutor;
+
+/** Employment statuses whose working hours no longer change (the employee has left). */
+const LEFT_EMPLOYMENT_STATUSES = ['terminated', 'resigned'] as const;
+
+/** An assignment that starts or ends near a date, as the daily schedule sweep needs it. */
+export type AssignmentBoundary = Pick<
+  HrmsShiftAssignment,
+  | 'tenantId'
+  | 'companyId'
+  | 'assignmentScope'
+  | 'employeeId'
+  | 'departmentId'
+  | 'locationId'
+  | 'effectiveStartDate'
+  | 'effectiveEndDate'
+>;
 
 export class ShiftRepository {
   // ---------------------------------------------------------------------------
@@ -677,6 +711,186 @@ export class ShiftRepository {
       )
       .limit(1);
     return row ?? null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Working hours (employee_work_schedules) kept in step with shift assignments
+  // ---------------------------------------------------------------------------
+
+  /** Runs `fn` in one database transaction. */
+  transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return getDb().transaction(fn);
+  }
+
+  /** The company's attendance time zone; UTC when none is configured. */
+  async getCompanyTimezone(
+    tenantId: string,
+    companyId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<string> {
+    const [row] = await executor
+      .select({ timezone: attendanceGeneralSettings.timezone })
+      .from(attendanceGeneralSettings)
+      .where(
+        and(
+          eq(attendanceGeneralSettings.tenantId, tenantId),
+          eq(attendanceGeneralSettings.companyId, companyId),
+        ),
+      )
+      .limit(1);
+    return row?.timezone || 'UTC';
+  }
+
+  /** Employees of a department or work location who have not left the company. */
+  async listEmployeeIdsForScope(
+    tenantId: string,
+    companyId: string,
+    scope: 'department' | 'location',
+    targetId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<string[]> {
+    const column = scope === 'department' ? employees.departmentId : employees.locationId;
+    const rows = await executor
+      .select({ id: employees.id })
+      .from(employees)
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          eq(column, targetId),
+          notInArray(employees.employmentStatus, [...LEFT_EMPLOYMENT_STATUSES]),
+        ),
+      );
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Writes a shift's timings into the employee's working hours (one row per employee).
+   * The working calendar and time zone are left as recorded.
+   */
+  async upsertEmployeeWorkSchedule(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    shift: HrmsShift,
+    executor: DbExecutor = getDb(),
+  ): Promise<void> {
+    const schedule = {
+      shiftId: shift.id,
+      workSchedule: shift.name,
+      workingDays: shift.workingDays,
+      startTime: shift.startTime,
+      endTime: shift.endTime,
+      breakMinutes: shift.breakMinutes,
+      lunchMinutes: shift.lunchMinutes,
+    };
+    await executor
+      .insert(employeeWorkSchedules)
+      .values({ employeeId, tenantId, companyId, ...schedule })
+      .onDuplicateKeyUpdate({ set: { ...schedule, updatedAt: new Date() } });
+  }
+
+  /**
+   * After a shift template changes, updates the working hours of every employee on it:
+   * rows linked by shift id, and older rows that name the shift (as the Attendance
+   * Settings shift catalog matched them). Matched rows are linked to the shift.
+   */
+  async syncWorkSchedulesForShift(
+    tenantId: string,
+    companyId: string,
+    previous: HrmsShift,
+    current: HrmsShift,
+    executor: DbExecutor = getDb(),
+  ): Promise<void> {
+    const legacyNames = [previous.name, previous.code, previous.id];
+    if (
+      previous.name.toLowerCase() === 'general shift' ||
+      previous.code.toLowerCase().startsWith('gen')
+    ) {
+      legacyNames.push('General', 'general', 'work_schedule');
+    }
+
+    await executor
+      .update(employeeWorkSchedules)
+      .set({
+        shiftId: current.id,
+        workSchedule: current.name,
+        workingDays: current.workingDays,
+        startTime: current.startTime,
+        endTime: current.endTime,
+        breakMinutes: current.breakMinutes,
+        lunchMinutes: current.lunchMinutes,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(employeeWorkSchedules.tenantId, tenantId),
+          eq(employeeWorkSchedules.companyId, companyId),
+          or(
+            eq(employeeWorkSchedules.shiftId, current.id),
+            and(
+              isNull(employeeWorkSchedules.shiftId),
+              inArray(employeeWorkSchedules.workSchedule, legacyNames),
+            ),
+          ),
+        ),
+      );
+  }
+
+  /** Marks the company's unlocked monthly summaries for recalculation. */
+  async markMonthlySummariesStale(
+    tenantId: string,
+    companyId: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<void> {
+    await executor
+      .update(attendanceMonthlySummaries)
+      .set({ calculationState: 'stale', updatedAt: new Date() })
+      .where(
+        and(
+          eq(attendanceMonthlySummaries.tenantId, tenantId),
+          eq(attendanceMonthlySummaries.companyId, companyId),
+          eq(attendanceMonthlySummaries.isLocked, false),
+        ),
+      );
+  }
+
+  /**
+   * Active assignments, in every company, that start or end between two dates
+   * (inclusive). Used by the daily sweep that applies future-dated changes.
+   */
+  async listAssignmentBoundaries(
+    fromDate: string,
+    toDate: string,
+    executor: DbExecutor = getDb(),
+  ): Promise<AssignmentBoundary[]> {
+    return executor
+      .select({
+        tenantId: hrmsShiftAssignments.tenantId,
+        companyId: hrmsShiftAssignments.companyId,
+        assignmentScope: hrmsShiftAssignments.assignmentScope,
+        employeeId: hrmsShiftAssignments.employeeId,
+        departmentId: hrmsShiftAssignments.departmentId,
+        locationId: hrmsShiftAssignments.locationId,
+        effectiveStartDate: hrmsShiftAssignments.effectiveStartDate,
+        effectiveEndDate: hrmsShiftAssignments.effectiveEndDate,
+      })
+      .from(hrmsShiftAssignments)
+      .where(
+        and(
+          eq(hrmsShiftAssignments.isActive, true),
+          or(
+            and(
+              gte(hrmsShiftAssignments.effectiveStartDate, fromDate),
+              lte(hrmsShiftAssignments.effectiveStartDate, toDate),
+            ),
+            and(
+              gte(hrmsShiftAssignments.effectiveEndDate, fromDate),
+              lte(hrmsShiftAssignments.effectiveEndDate, toDate),
+            ),
+          ),
+        ),
+      );
   }
 }
 

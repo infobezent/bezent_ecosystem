@@ -353,6 +353,23 @@ export class LeaveAccrualService {
     return { companies: targets.length, reconciled };
   }
 
+  /** Days accrued per leave type by `asOf`. Read-only: posts nothing to any balance. */
+  async accruedAsOf(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    cycle: LeaveCycle,
+    asOf: string,
+  ): Promise<Map<string, number>> {
+    const [candidates, staff] = await Promise.all([
+      this.policiesRepo.findPoliciesInForceOn(tenantId, companyId, asOf),
+      this.policiesRepo.findEmployeesForResolution(tenantId, companyId),
+    ]);
+    const member = staff.find((m) => m.id === employeeId);
+    if (!member) return new Map();
+    return this.targetsFor({ tenantId, companyId }, employeeId, candidates, member, cycle, asOf);
+  }
+
   /** Posts whatever has accrued so far to one employee's balances for a cycle. */
   async reconcileEmployee(
     tenantId: string,
