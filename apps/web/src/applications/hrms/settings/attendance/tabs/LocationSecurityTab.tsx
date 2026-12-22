@@ -98,7 +98,7 @@ export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabP
   const [geoName, setGeoName] = useState('');
   const [geoLat, setGeoLat] = useState('12.9716');
   const [geoLng, setGeoLng] = useState('77.5946');
-  const [geoRadius, setGeoRadius] = useState(100);
+  const [geoRadius, setGeoRadius] = useState(30);
   const [geoStrict] = useState(true);
   const [locating, setLocating] = useState(false);
   const [mapLinkInput, setMapLinkInput] = useState('');
@@ -153,7 +153,7 @@ export function LocationSecurityTab({ readOnly = false }: AttendanceSettingsTabP
       name: matched ? matched.name : geoName.trim() || 'Work Location',
       latitude: Number(geoLat),
       longitude: Number(geoLng),
-      radiusMeters: Number(geoRadius) || 100,
+      radiusMeters: Number(geoRadius) || 30,
       enforceStrict: geoStrict,
     };
     setGeofences((prev) => [...prev, newG]);

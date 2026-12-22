@@ -74,6 +74,7 @@ export interface ApprovalWorkflowItem {
 export type ApprovalWorkflowDto = Omit<ApprovalWorkflowItem, 'id' | 'leaveTypeCount'>;
 
 export interface ApprovalQueueItem {
+  teamOnLeave?: import('../../../leave/types/leaveOperations.types').TeamMemberOnLeave[];
   approvalId: string;
   requestId: string;
   level: number;
