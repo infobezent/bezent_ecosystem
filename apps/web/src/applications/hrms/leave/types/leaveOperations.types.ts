@@ -117,6 +117,8 @@ export interface LeaveRequestApprovalStep {
 }
 
 export interface LeaveRequestDetail {
+  attachmentName?: string | null;
+  attachmentUrl?: string | null;
   id: string;
   employee: {
     id: string;
