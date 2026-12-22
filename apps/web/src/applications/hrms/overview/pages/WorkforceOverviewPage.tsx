@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useOptionalAuth } from '../../../../platform/auth';
 import {
   Page,
   PageHeader,
@@ -26,23 +27,22 @@ import {
   WorkforceInfoPopover,
 } from '../components';
 import raccoonEmployeesImg from '../../../../assets/raccoon_employees.png';
-import { fetchEmployees, type EmployeeRecord } from '../../employees/api/employeesApi';
-import { fetchNewHiresPaginated } from '../../onboarding/api/onboardingApi';
-import { fetchEmployeeActions } from '../../employee-administration/api/employeeAdministrationApi';
-import { fetchWorkforceOverview } from '../api/workforceOverviewApi';
-import { leaveOperationsApi } from '../../leave/api/leaveOperationsApi';
-import { fetchRegularizationRequests } from '../../attendance/api/attendanceApi';
+import type { EmployeeRecord } from '../../employees/api/employeesApi';
+import {
+  fetchCachedOrganizationMasters,
+  fetchWorkforceOverviewBundle,
+  getCachedOrganizationMasters,
+  getCachedWorkforceOverviewBundle,
+  getDateRangeForPeriod,
+  getWorkforceOverviewCacheKey,
+  isWorkforceBundleFresh,
+  type TimePeriodKey,
+  type WorkforceOverviewBundle,
+} from '../api/workforceOverviewCache';
 import type { RegularizationItem } from '../../attendance/types/attendance.types';
-import { fetchDocuments, type EmployeeDocument } from '../../documents/api/documentsApi';
+import type { EmployeeDocument } from '../../documents/api/documentsApi';
 import type { EmployeeActionListItem } from '../../employee-administration/api/employeeAdministrationApi';
-import {
-  PROMOTION_ACTION_TYPES,
-  TRANSFER_ACTION_TYPES,
-} from '../../employee-administration/model/actionCatalog';
-import {
-  fetchOrganizationMasters,
-  type OrganizationMasters,
-} from '../../api/organizationMastersApi';
+import type { OrganizationMasters } from '../../api/organizationMastersApi';
 
 export interface WorkforceOverviewPageProps {
   title?: string;
@@ -162,15 +162,6 @@ function formatTimelineDate(dateStr: string | null | undefined): string {
   }
 }
 
-type TimePeriodKey =
-  | 'last_30_days'
-  | 'last_1_month'
-  | 'last_3_months'
-  | 'last_6_months'
-  | 'last_12_months'
-  | 'this_year'
-  | 'all_time';
-
 const TIME_PERIOD_OPTIONS: SelectOption[] = [
   { value: 'last_30_days', label: 'Last 30 Days' },
   { value: 'last_1_month', label: 'Last 1 Month' },
@@ -181,43 +172,7 @@ const TIME_PERIOD_OPTIONS: SelectOption[] = [
   { value: 'all_time', label: 'All Time' },
 ];
 
-function toIsoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-/**
- * Converts a time-period selection into an inclusive ISO date range for
- * event-dated ("flow") queries — e.g. action effectiveDate or onboarding
- * joiningDate. Returns null for 'all_time' (no range filter). Never applied
- * to stock metrics (current headcount, open onboarding cases, document
- * compliance snapshot) — those are point-in-time, not period-bound.
- */
-function getDateRangeForPeriod(period: TimePeriodKey): { from: string; to: string } | null {
-  if (period === 'all_time') return null;
-  const to = new Date();
-  const from = new Date(to);
-  switch (period) {
-    case 'last_30_days':
-      from.setDate(from.getDate() - 30);
-      break;
-    case 'last_1_month':
-      from.setMonth(from.getMonth() - 1);
-      break;
-    case 'last_3_months':
-      from.setMonth(from.getMonth() - 3);
-      break;
-    case 'last_6_months':
-      from.setMonth(from.getMonth() - 6);
-      break;
-    case 'last_12_months':
-      from.setFullYear(from.getFullYear() - 1);
-      break;
-    case 'this_year':
-      from.setMonth(0, 1);
-      break;
-  }
-  return { from: toIsoDate(from), to: toIsoDate(to) };
-}
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /**
  * Workforce → Overview Page (Premium Executive Command Center)
@@ -231,8 +186,24 @@ export function WorkforceOverviewPage({
 }: WorkforceOverviewPageProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const auth = useOptionalAuth();
+  const companyId = auth?.activeCompany?.companyId ?? 'default';
   const [showHelp, setShowHelp] = useState(false);
-  const [internalLoading, setInternalLoading] = useState(true);
+
+  // ── Global Filters (Time Period / Location / Department) ──
+  const [timePeriod, setTimePeriod] = useState<TimePeriodKey>('last_6_months');
+  const [locationId, setLocationId] = useState<string>('');
+  const [departmentId, setDepartmentId] = useState<string>('');
+  const [orgMasters, setOrgMasters] = useState<OrganizationMasters | null>(() =>
+    getCachedOrganizationMasters(companyId),
+  );
+
+  const cacheKey = getWorkforceOverviewCacheKey(companyId, timePeriod, locationId, departmentId);
+  const [internalLoading, setInternalLoading] = useState<boolean>(
+    () => !getCachedWorkforceOverviewBundle(cacheKey),
+  );
+  const hasLoadedOnceRef = useRef<boolean>(Boolean(getCachedWorkforceOverviewBundle(cacheKey)));
+
   const queryLoading = searchParams.get('loading') === 'true' ? true : undefined;
   const loading =
     controlledLoading !== undefined
@@ -241,15 +212,13 @@ export function WorkforceOverviewPage({
         ? queryLoading
         : internalLoading;
 
-  // ── Global Filters (Time Period / Location / Department) ──
-  const [timePeriod, setTimePeriod] = useState<TimePeriodKey>('last_6_months');
-  const [locationId, setLocationId] = useState<string>('');
-  const [departmentId, setDepartmentId] = useState<string>('');
-  const [orgMasters, setOrgMasters] = useState<OrganizationMasters | null>(null);
-
   useEffect(() => {
     let active = true;
-    fetchOrganizationMasters()
+    const cached = getCachedOrganizationMasters(companyId);
+    if (cached) {
+      setOrgMasters(cached);
+    }
+    fetchCachedOrganizationMasters(companyId)
       .then((masters) => {
         if (active) setOrgMasters(masters);
       })
@@ -260,7 +229,7 @@ export function WorkforceOverviewPage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [companyId]);
 
   const locationOptions: SelectOption[] = [
     { value: '', label: 'All Locations' },
@@ -491,42 +460,10 @@ export function WorkforceOverviewPage({
     });
   };
 
-  useEffect(() => {
-    let active = true;
-    setInternalLoading(true);
-
-    // Structural scope (Location/Department) applies to every fetch below —
-    // it narrows "which employees" regardless of metric shape. The selected
-    // Time Period only narrows event-dated ("flow") queries: actions
-    // (effectiveDate) and the activity feed. It is deliberately NOT applied to
-    // current headcount, open onboarding cases, "pending" queues, or document
-    // compliance — those are point-in-time snapshots, not period-bound.
-    const scope = {
-      departmentId: departmentId || undefined,
-      locationId: locationId || undefined,
-    };
-    const dateRange = getDateRangeForPeriod(timePeriod);
-    const eventScope = {
-      ...scope,
-      effectiveDateFrom: dateRange?.from,
-      effectiveDateTo: dateRange?.to,
-    };
-
-    // One request for every workforce section (access is resolved once on the
-    // server); leave and attendance queues keep their own role-scoped endpoints.
-    Promise.allSettled([
-      fetchWorkforceOverview({
-        departmentId: scope.departmentId,
-        locationId: scope.locationId,
-        effectiveDateFrom: eventScope.effectiveDateFrom,
-        effectiveDateTo: eventScope.effectiveDateTo,
-      }),
-      // Pending queues are always "currently pending" — not time-period scoped.
-      leaveOperationsApi.requests({ status: 'pending', pageSize: 10, ...scope }),
-      fetchRegularizationRequests({ status: 'pending' }),
-    ]).then(([overviewRes, leaveRes, attendanceRes]) => {
-      if (!active) return;
-
+  const applyOverviewBundle = useCallback(
+    (bundle: WorkforceOverviewBundle, period: TimePeriodKey) => {
+      const dateRange = getDateRangeForPeriod(period);
+      const { overviewRes, leaveRes, attendanceRes } = bundle;
       const failed = <T,>(): PromiseSettledResult<T> => ({
         status: 'rejected',
         reason: overviewRes.status === 'rejected' ? overviewRes.reason : null,
@@ -1369,13 +1306,51 @@ export function WorkforceOverviewPage({
       activityList.sort((a, b) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime());
       setActivities(activityList.slice(0, 8));
 
+      hasLoadedOnceRef.current = true;
       setInternalLoading(false);
-    });
+    },
+    [],
+  );
+
+  useIsomorphicLayoutEffect(() => {
+    const cached = getCachedWorkforceOverviewBundle(cacheKey);
+    if (cached) {
+      applyOverviewBundle(cached.bundle, timePeriod);
+    }
+  }, [cacheKey, timePeriod, applyOverviewBundle]);
+
+  useEffect(() => {
+    let active = true;
+    const cached = getCachedWorkforceOverviewBundle(cacheKey);
+
+    if (cached && isWorkforceBundleFresh(cached)) {
+      applyOverviewBundle(cached.bundle, timePeriod);
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!cached && !hasLoadedOnceRef.current) {
+      setInternalLoading(true);
+    }
+
+    fetchWorkforceOverviewBundle(
+      { companyId, timePeriod, locationId, departmentId },
+      { forceRefresh: Boolean(cached) },
+    )
+      .then((bundle) => {
+        if (!active) return;
+        applyOverviewBundle(bundle, timePeriod);
+      })
+      .catch(() => {
+        if (!active) return;
+        setInternalLoading(false);
+      });
 
     return () => {
       active = false;
     };
-  }, [timePeriod, locationId, departmentId]);
+  }, [cacheKey, companyId, timePeriod, locationId, departmentId, applyOverviewBundle]);
 
   return (
     <Page maxWidth="full" gap="md">
