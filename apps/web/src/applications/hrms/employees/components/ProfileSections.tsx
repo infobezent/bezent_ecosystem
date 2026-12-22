@@ -631,18 +631,38 @@ export function SkillsSection({
 // Work
 // ---------------------------------------------------------------------------
 
-export function WorkSection({ workSchedule }: { workSchedule: WorkSchedule | null }) {
+export function WorkSection({
+  workSchedule,
+  onChangeShift,
+}: {
+  workSchedule: WorkSchedule | null;
+  /** Opens the Change Shift dialog; leave out when the user cannot assign shifts. */
+  onChangeShift?: () => void;
+}) {
+  const changeShift = onChangeShift ? (
+    <Button variant="secondary" size="sm" onClick={onChangeShift}>
+      Change Shift
+    </Button>
+  ) : undefined;
+
   if (!workSchedule) {
-    return (
+    const nothing = (
       <NothingRecorded
         title="No working hours recorded"
         description="The employee's working days, hours and calendar will appear here once recorded."
       />
     );
+    return changeShift ? (
+      <Section title="Working Hours" actions={changeShift}>
+        {nothing}
+      </Section>
+    ) : (
+      nothing
+    );
   }
 
   return (
-    <Section title="Working Hours">
+    <Section title="Working Hours" actions={changeShift}>
       <Fields
         items={[
           { label: 'Work Schedule', value: workSchedule.workSchedule },

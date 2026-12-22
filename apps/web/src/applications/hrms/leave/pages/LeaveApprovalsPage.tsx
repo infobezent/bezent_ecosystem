@@ -38,6 +38,7 @@ import {
   sessionLabel,
   slaLabel,
 } from '../components/leaveDisplay';
+import { TeamClashNote } from '../components/TeamClashNote';
 import { LeaveRequestDrawer } from '../components/LeaveRequestDrawer';
 
 type Scope = 'mine' | 'all';
@@ -311,7 +312,10 @@ export function LeaveApprovalsPage({ initialQueue, initialStats }: LeaveApproval
                           </CardDescription>
                         </Stack>
                       </TableCell>
-                      <TableCell>{formatRange(item.startDate, item.endDate)}</TableCell>
+                      <TableCell>
+                        {formatRange(item.startDate, item.endDate)}
+                        <TeamClashNote members={item.teamOnLeave} />
+                      </TableCell>
                       <TableCell>
                         <Stack gap="none">
                           <span>
