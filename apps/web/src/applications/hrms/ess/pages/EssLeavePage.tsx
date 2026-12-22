@@ -1,5 +1,6 @@
 import { formatBalance } from '../../leave/components/leaveDisplay';
 import { TeamClashNote } from '../../leave/components/TeamClashNote';
+import { AttachmentLink } from '../../leave/components/AttachmentLink';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -80,21 +81,23 @@ export function EssLeavePage({
   const [applyOpen, setApplyOpen] = useState(false);
   // The assistant can link here with dates prefilled; it only opens the form.
   const [searchParams, setSearchParams] = useSearchParams();
-  const [draftDates] = useState(() => {
-    const ok = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-    return searchParams.get('apply') === '1'
-      ? {
-          from: ok(searchParams.get('from')),
-          to: ok(searchParams.get('to')),
-          type: (searchParams.get('type') ?? '').replace(/[^a-z ]/gi, '').slice(0, 30) || null,
-        }
-      : null;
-  });
+  const [draftDates, setDraftDates] = useState<{
+    from: string | null;
+    to: string | null;
+    type: string | null;
+  } | null>(null);
+  // Watches the URL, not just the first load: the assistant may link here while the page is open.
   useEffect(() => {
-    if (!draftDates) return;
+    if (searchParams.get('apply') !== '1') return;
+    const ok = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    setDraftDates({
+      from: ok(searchParams.get('from')),
+      to: ok(searchParams.get('to')),
+      type: (searchParams.get('type') ?? '').replace(/[^a-z ]/gi, '').slice(0, 30) || null,
+    });
     setApplyOpen(true);
     setSearchParams({}, { replace: true });
-  }, [draftDates, setSearchParams]);
+  }, [searchParams, setSearchParams]);
   const [selectedRequest, setSelectedRequest] = useState<EssLeaveRequest | null>(null);
   const [confirmCancelRequest, setConfirmCancelRequest] = useState<EssLeaveRequest | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -269,7 +272,7 @@ export function EssLeavePage({
         .filter((r) => r.status === 'approved' || r.status === 'cancellation_pending')
         .map((r) => ({
           uid: r.id,
-          title: `${r.leaveTypeName} (leave)`,
+          title: r.leaveTypeName,
           startDate: r.startDate,
           endDate: r.endDate,
         })),
@@ -392,7 +395,10 @@ export function EssLeavePage({
                       <TeamClashNote members={item.teamOnLeave} />
                     </TableCell>
                     <TableCell>{item.totalDays} day(s)</TableCell>
-                    <TableCell>{item.reason}</TableCell>
+                    <TableCell>
+                      {item.reason}
+                      <AttachmentLink url={item.attachmentUrl} name={item.attachmentName} />
+                    </TableCell>
                     <TableCell align="right">
                       <Inline gap="xs" justify="end">
                         <Button
@@ -448,7 +454,10 @@ export function EssLeavePage({
         initialDate={draftDates?.from}
         initialEndDate={draftDates?.to}
         initialTypeHint={draftDates?.type}
-        onClose={() => setApplyOpen(false)}
+        onClose={() => {
+          setApplyOpen(false);
+          setDraftDates(null);
+        }}
         cycle={workspace.cycle}
         balances={workspace.balances}
         existingRequests={workspace.requests}
