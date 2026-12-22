@@ -1,3 +1,4 @@
+import { leaveDraftPath, parseLeaveDraft } from '../rules/leaveDraft.js';
 import { findPermission, type WorkspaceId } from '../../access/catalog/accessCatalog.js';
 import {
   AI_ASSISTANT_FALLBACK_TOPIC_ID,
@@ -338,6 +339,7 @@ export class AiAssistantService {
 
     const local = this.answerLocally(scope, request.message, 'gemini');
     if (isConfidentLocalMatch(request.message)) return local;
+    // A leave draft is built locally from the person's own words; see withLeaveDraft.
 
     const cacheKey = AiAnswerCache.key({
       tenantId,
@@ -361,7 +363,46 @@ export class AiAssistantService {
   }
 
   /** Deterministic answer: no I/O, uses only the caller's permissions and workspaces. */
-  answerLocally(scope: AiCallerScope, message: string, mode: AiAssistantMode): AiChatResponse {
+  answerLocally(
+    scope: AiCallerScope,
+    message: string,
+    mode: AiAssistantMode,
+    today = new Date().toISOString().slice(0, 10),
+  ): AiChatResponse {
+    return this.withLeaveDraft(this.answerBase(scope, message, mode), scope, message, today);
+  }
+
+  /**
+   * When someone asks to take leave and names dates, offer an Apply Leave link with those dates
+   * filled in. The person still reviews and submits the form themselves.
+   */
+  private withLeaveDraft(
+    response: AiChatResponse,
+    scope: AiCallerScope,
+    message: string,
+    today: string,
+  ): AiChatResponse {
+    const route = routeQuestion(message);
+    if (route.kind !== 'topic' || route.match.topic.id !== 'leave') return response;
+    const apply = route.match.topic.actions.find((a) => a.id === 'ess_apply_leave');
+    if (!apply || !canOpenAction(scope, apply)) return response;
+    // Questions about leave ("how do I ...") get the explanation, not a prefilled form.
+    if (/^\s*(how|what|when|why|where|who|which|can|could|does|do|is|are)\b/i.test(message))
+      return response;
+    const draft = parseLeaveDraft(message, today);
+    if (!draft) return response;
+    const range = draft.from === draft.to ? draft.from : `${draft.from} to ${draft.to}`;
+    return {
+      ...response,
+      reply: `I've prepared a leave request for ${range}. Open it to pick the leave type, check the details and submit; nothing is sent until you do.`,
+      suggestedActions: [
+        { label: 'Review leave request', path: leaveDraftPath(draft) },
+        ...response.suggestedActions.filter((a) => a.path !== apply.path),
+      ].slice(0, MAX_SUGGESTED_ACTIONS),
+    };
+  }
+
+  private answerBase(scope: AiCallerScope, message: string, mode: AiAssistantMode): AiChatResponse {
     const route = routeQuestion(message);
     if (route.kind === 'pages') return this.answerWithPages(scope, route.matches);
 
