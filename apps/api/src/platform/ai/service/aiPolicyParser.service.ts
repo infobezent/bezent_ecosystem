@@ -391,13 +391,54 @@ function localFallbackParse(module: PolicyTargetModule, text: string): PolicySet
         reason: `Detected ${carry} days carry forward limit`,
       });
     }
-    const notice = matchNumber([/(?:advance|prior)\s*notice[^.\n]{0,35}?(\d{1,2})\s*days?/i]);
+    const notice = matchNumber([
+      /(?:advance|prior)\s*notice[^.\n]{0,35}?(\d{1,2})\s*days?/i,
+      /(\d{1,2})\s*(?:working\s+|calendar\s+)?days?['’]?\s*(?:in\s+advance|(?:of\s+)?(?:advance|prior)\s+notice)/i,
+    ]);
     if (notice !== null) {
       changes.push({
         key: 'minAdvanceNoticeDays',
         label: 'Minimum Advance Notice (Days)',
         value: Math.min(90, Math.max(0, notice)),
         reason: `Detected ${notice} days advance notice rule`,
+      });
+    }
+    // "after 3 days" or "for more than 3 consecutive days", on either side of "medical certificate".
+    const certificate = matchNumber([
+      /(?:medical|doctor['’]?s)\s+(?:certificate|note)[^.\n]{0,60}?(?:after|beyond|more\s+than|exceed(?:s|ing)?|over)\s+(\d{1,2})\s*(?:consecutive\s+)?days?/i,
+      /(?:after|beyond|more\s+than|exceed(?:s|ing)?|over)\s+(\d{1,2})\s*(?:consecutive\s+)?days?[^.\n]{0,60}?(?:medical|doctor['’]?s)\s+(?:certificate|note)/i,
+    ]);
+    if (certificate !== null) {
+      changes.push({
+        key: 'requireAttachmentAfterDays',
+        label: 'Medical Certificate Required After (Days)',
+        value: Math.min(60, Math.max(1, certificate)),
+        reason: `Detected a medical certificate rule after ${certificate} days`,
+      });
+    }
+    // Only a plain "is (not) allowed" statement is read; anything vaguer is left for the admin.
+    const allowance = (subject: string): boolean | null => {
+      const m = lower.match(
+        new RegExp(`${subject}[^.\\n]{0,30}?\\b(?:is|are)\\s+(not\\s+)?(?:allowed|permitted)`, 'i'),
+      );
+      return m ? !m[1] : null;
+    };
+    const halfDay = allowance('half[- ]?days?\\s+leaves?');
+    if (halfDay !== null) {
+      changes.push({
+        key: 'allowHalfDayLeave',
+        label: 'Allow Half-Day Leave',
+        value: halfDay,
+        reason: `Detected that half-day leave is ${halfDay ? 'allowed' : 'not allowed'}`,
+      });
+    }
+    const negative = allowance('negative\\s+(?:leave\\s+)?balances?');
+    if (negative !== null) {
+      changes.push({
+        key: 'allowNegativeBalance',
+        label: 'Allow Negative Leave Balance',
+        value: negative,
+        reason: `Detected that a negative balance is ${negative ? 'allowed' : 'not allowed'}`,
       });
     }
   } else if (module === 'attendance') {
