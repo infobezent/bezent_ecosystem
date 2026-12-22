@@ -670,20 +670,28 @@ export class AttendanceSecurityService {
       }
     }
 
-    const insidePermitted = targetFences.some(
-      (f) =>
-        distanceMeters(coords, { latitude: f.latitude, longitude: f.longitude }) <= f.radiusMeters,
-    );
-    if (insidePermitted) return;
+    let nearestFence = targetFences[0]!;
+    let nearestDistanceMeters = Number.POSITIVE_INFINITY;
+    for (const f of targetFences) {
+      const dist = distanceMeters(coords, { latitude: f.latitude, longitude: f.longitude });
+      if (dist < nearestDistanceMeters) {
+        nearestDistanceMeters = dist;
+        nearestFence = f;
+      }
+      if (dist <= f.radiusMeters) {
+        return;
+      }
+    }
+
     if (hasStrictFence) {
       if (settings.allowPunchOutsideGeofence) {
         flags.push('outside_geofence_allowed');
         return;
       }
+      const roundedDist = Math.round(nearestDistanceMeters);
+      const excessMeters = Math.max(1, roundedDist - nearestFence.radiusMeters);
       throw new ForbiddenError(
-        assignedFence
-          ? `You are outside your assigned work location (${assignedFence.name}) geofence boundary.`
-          : 'You are outside the permitted attendance location.',
+        `You are ${roundedDist}m away from ${nearestFence.name} (allowed: ${nearestFence.radiusMeters}m). Move ${excessMeters}m closer to punch attendance.`,
         'OUTSIDE_GEOFENCE',
       );
     }

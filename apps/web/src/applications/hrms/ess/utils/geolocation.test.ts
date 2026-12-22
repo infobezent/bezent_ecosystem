@@ -402,6 +402,15 @@ describe('ESS Geolocation Integration', () => {
       expect(formatPunchErrorMessage(new Error('Failed to fetch'))).toBe(
         'Network connection error. Please check your internet connection and try again.',
       );
+      expect(
+        formatPunchErrorMessage({
+          code: 'OUTSIDE_GEOFENCE',
+          message:
+            'You are 85m away from HQ Office (allowed: 30m). Move 55m closer to punch attendance.',
+        }),
+      ).toBe(
+        'You are 85m away from HQ Office (allowed: 30m). Move 55m closer to punch attendance.',
+      );
     });
   });
 });
