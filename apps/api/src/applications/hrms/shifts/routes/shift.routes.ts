@@ -74,6 +74,12 @@ shiftRouter.post(
   controller.endAssignment,
 );
 
+shiftRouter.post(
+  '/hrms/shift-assignments/:id/reassign',
+  requirePermission('hrms.shift_assignments.manage'),
+  controller.reassignAssignment,
+);
+
 shiftRouter.delete(
   '/hrms/shift-assignments/:id',
   requirePermission('hrms.shift_assignments.manage'),
