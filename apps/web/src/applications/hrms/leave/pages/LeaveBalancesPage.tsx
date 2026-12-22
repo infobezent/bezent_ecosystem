@@ -34,6 +34,7 @@ import { leaveOperationsApi } from '../api/leaveOperationsApi';
 import type { BalanceRegister } from '../types/leaveOperations.types';
 import { initialsOf } from '../components/leaveDisplay';
 import { BalanceLedgerDrawer } from '../components/BalanceLedgerDrawer';
+import { BalanceImportModal } from '../components/BalanceImportModal';
 import { AdjustBalanceModal } from '../components/AdjustBalanceModal';
 import { LeaveFilterButton, LeaveFilterCard } from '../components/LeaveFilterCard';
 
@@ -66,6 +67,7 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
   const [ledgerKey, setLedgerKey] = useState(0);
   const [adjustFor, setAdjustFor] = useState<string | undefined>(undefined);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [currentCycleStart, setCurrentCycleStart] = useState<string | null>(
     initialData?.cycle.start ?? null,
@@ -252,6 +254,17 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
                   title="Adjust Balance"
                 >
                   <BezentIcon name="edit" size={16} />
+                </Button>
+              )}
+              {canAdjust && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  shape="rounded"
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                >
+                  Upload CSV
                 </Button>
               )}
             </Inline>
@@ -445,6 +458,17 @@ export function LeaveBalancesPage({ initialData }: LeaveBalancesPageProps = {}) 
         cycleStart={data?.cycle.start}
         refreshKey={ledgerKey}
         onClose={() => setLedgerFor(null)}
+      />
+      <BalanceImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        effectiveDate={cycleStart}
+        leaveTypes={data?.leaveTypes ?? []}
+        onImported={(applied) => {
+          toast.success(`Applied ${applied} balance adjustment(s).`);
+          setLedgerKey((k) => k + 1);
+          void load();
+        }}
       />
       <AdjustBalanceModal
         isOpen={adjustOpen}

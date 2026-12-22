@@ -160,6 +160,7 @@ export interface PunchDeviceMetadata {
   latitude?: number;
   longitude?: number;
   accuracy?: number;
+  capturedAt?: number;
   source?: 'web' | 'mobile' | 'kiosk' | string;
   clientType?: string;
   platform?: string;
