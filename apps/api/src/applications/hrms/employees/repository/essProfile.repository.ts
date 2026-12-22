@@ -96,6 +96,13 @@ export class EssProfileRepository {
       noticePeriodDays: row.emp.noticePeriodDays ?? null,
       gender: row.gender ?? null,
       avatarPreference: null,
+      gradeName: null,
+      workMode:
+        row.loc?.type === 'remote'
+          ? 'remote'
+          : row.loc?.type && row.loc.type !== 'other'
+            ? 'on_site'
+            : null,
     };
   }
 
