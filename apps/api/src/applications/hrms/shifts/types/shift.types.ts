@@ -64,6 +64,17 @@ export interface UpdateShiftAssignmentDto {
   notes?: string | null;
 }
 
+/**
+ * Moves an assignment's target to another shift from a date. The current assignment ends
+ * the day before; when the date is its first day, it is changed in place instead.
+ */
+export interface ReassignShiftAssignmentDto {
+  shiftId: string;
+  effectiveStartDate: string; // 'YYYY-MM-DD'
+  effectiveEndDate: string | null; // 'YYYY-MM-DD', null if indefinite
+  notes: string | null;
+}
+
 export interface EndShiftAssignmentDto {
   effectiveEndDate: string; // 'YYYY-MM-DD'
   notes?: string | null;
