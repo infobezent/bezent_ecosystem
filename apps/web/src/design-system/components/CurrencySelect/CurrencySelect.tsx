@@ -6,6 +6,7 @@ import {
   type CurrencyInfo,
 } from '../../../shared/globalization';
 import { BezentIcon } from '../../icons';
+import { renderFloatingPortal, useFloatingPopup } from '../../utils/useFloatingPopup';
 import './CurrencySelect.css';
 
 export interface CurrencySelectProps {
@@ -40,8 +41,19 @@ export function CurrencySelect({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+
+  useFloatingPopup({
+    isOpen,
+    triggerRef,
+    popupRef: dropdownRef,
+    maxHeight: 320,
+    estimatedHeight: 280,
+    widthMode: 'match-trigger',
+  });
 
   const selectedCurrency = useMemo(() => getCurrency(value), [value]);
   const filteredCurrencies = useMemo(
@@ -51,7 +63,10 @@ export function CurrencySelect({
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inDropdown = dropdownRef.current?.contains(target) ?? false;
+      if (!inContainer && !inDropdown) {
         setIsOpen(false);
       }
     }
@@ -132,6 +147,7 @@ export function CurrencySelect({
       {name && <input type="hidden" name={name} value={selectedCurrency?.code || value || ''} />}
 
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         className={`bezent-currency-select-trigger ${isOpen ? 'is-open' : ''} ${error ? 'has-error' : ''}`}
@@ -160,60 +176,61 @@ export function CurrencySelect({
         </span>
       </button>
 
-      {isOpen && (
-        <div className="bezent-currency-select-dropdown" role="presentation">
-          <div className="bezent-currency-select-search">
-            <input
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search by code, symbol or name (e.g. INR, ₹, Dollar)..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setHighlightedIndex(0);
-              }}
-              onKeyDown={handleSearchKeyDown}
-              aria-label="Filter currencies"
-            />
-          </div>
+      {isOpen &&
+        renderFloatingPortal(
+          <div ref={dropdownRef} className="bezent-currency-select-dropdown" role="presentation">
+            <div className="bezent-currency-select-search">
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Search by code, symbol or name (e.g. INR, ₹, Dollar)..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                aria-label="Filter currencies"
+              />
+            </div>
 
-          <ul
-            ref={listRef}
-            className="bezent-currency-select-list"
-            role="listbox"
-            tabIndex={-1}
-            aria-label="Available currencies"
-          >
-            {filteredCurrencies.length > 0 ? (
-              filteredCurrencies.map((c, index) => {
-                const isSelected = selectedCurrency?.code === c.code;
-                const isHighlighted = index === highlightedIndex;
+            <ul
+              ref={listRef}
+              className="bezent-currency-select-list"
+              role="listbox"
+              tabIndex={-1}
+              aria-label="Available currencies"
+            >
+              {filteredCurrencies.length > 0 ? (
+                filteredCurrencies.map((c, index) => {
+                  const isSelected = selectedCurrency?.code === c.code;
+                  const isHighlighted = index === highlightedIndex;
 
-                return (
-                  <li
-                    key={c.code}
-                    className={`bezent-currency-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    onClick={() => handleSelect(c)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                  >
-                    <div className="bezent-currency-select-option__main">
-                      <span className="bezent-currency-select-option__code">{c.code}</span>
-                      <span>({c.symbol})</span>
-                    </div>
-                    <span className="bezent-currency-select-option__meta">{c.name}</span>
-                  </li>
-                );
-              })
-            ) : (
-              <li className="bezent-currency-select-empty" role="presentation">
-                No currencies found
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
+                  return (
+                    <li
+                      key={c.code}
+                      className={`bezent-currency-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => handleSelect(c)}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                    >
+                      <div className="bezent-currency-select-option__main">
+                        <span className="bezent-currency-select-option__code">{c.code}</span>
+                        <span>({c.symbol})</span>
+                      </div>
+                      <span className="bezent-currency-select-option__meta">{c.name}</span>
+                    </li>
+                  );
+                })
+              ) : (
+                <li className="bezent-currency-select-empty" role="presentation">
+                  No currencies found
+                </li>
+              )}
+            </ul>
+          </div>,
+        )}
 
       {error ? (
         <span className="bezent-currency-select-error" role="alert">

@@ -361,17 +361,20 @@ export async function saveEmployeeEdits(
     );
   }
 
-  // 8. Work Schedule
-  if (formData.workingHours) {
+  // 8. Work Schedule / Assigned Shift Pattern
+  const selectedShiftId = formData.general.shiftId || formData.workingHours?.shiftId || undefined;
+  if (formData.workingHours || selectedShiftId) {
     await updateEmployeeSection(employeeId, 'work-schedule', {
-      workingCalendar: formData.workingHours.workingCalendar || null,
-      workSchedule: formData.workingHours.workSchedule || null,
-      workingDays: formData.workingHours.workingDays || [],
-      startTime: formData.workingHours.startTime,
-      endTime: formData.workingHours.endTime,
-      breakMinutes: formData.workingHours.breakMinutes,
-      lunchMinutes: formData.workingHours.lunchMinutes,
-      timeZone: formData.workingHours.timeZone || null,
+      workingCalendar: formData.workingHours?.workingCalendar || null,
+      workSchedule:
+        formData.general.shiftPatternName || formData.workingHours?.workSchedule || null,
+      shiftId: selectedShiftId,
+      workingDays: formData.workingHours?.workingDays || [],
+      startTime: formData.workingHours?.startTime || '09:00',
+      endTime: formData.workingHours?.endTime || '18:00',
+      breakMinutes: formData.workingHours?.breakMinutes ?? 0,
+      lunchMinutes: formData.workingHours?.lunchMinutes ?? 0,
+      timeZone: formData.workingHours?.timeZone || null,
     });
   }
 }

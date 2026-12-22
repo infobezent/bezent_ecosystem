@@ -5,6 +5,9 @@
 .bezent-switch {
   display: inline-flex;
   align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
   min-height: 42px;
   gap: 10px;
   cursor: pointer;

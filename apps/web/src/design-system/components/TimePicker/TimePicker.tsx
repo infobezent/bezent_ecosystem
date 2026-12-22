@@ -8,6 +8,7 @@ import {
   type ChangeEvent,
   type FocusEvent,
 } from 'react';
+import { renderFloatingPortal, useFloatingPopup } from '../../utils/useFloatingPopup';
 import './TimePicker.css';
 
 export interface TimePickerProps {
@@ -65,6 +66,7 @@ export function TimePicker({
   use12Hour = false,
 }: TimePickerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const clockPopoverRef = useRef<HTMLDivElement>(null);
   const hoursInputRef = useRef<HTMLInputElement>(null);
   const minutesInputRef = useRef<HTMLInputElement>(null);
   const secondsInputRef = useRef<HTMLInputElement>(null);
@@ -93,10 +95,21 @@ export function TimePicker({
   const isPm = parsed.hours >= 12;
   const displayHours = use12Hour ? parsed.hours % 12 || 12 : parsed.hours;
 
+  useFloatingPopup({
+    isOpen: clockOpen,
+    triggerRef: containerRef,
+    popupRef: clockPopoverRef,
+    maxHeight: 380,
+    estimatedHeight: 340,
+  });
+
   useEffect(() => {
     if (!clockOpen) return;
     function handleOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inPopover = clockPopoverRef.current?.contains(target) ?? false;
+      if (!inContainer && !inPopover) {
         setClockOpen(false);
       }
     }
@@ -576,118 +589,124 @@ export function TimePicker({
         </div>
       )}
 
-      {clockOpen && (
-        <div className="bezent-time-clock-popover" role="dialog" aria-label="Select time">
-          <div className="bezent-time-clock-eyebrow">SELECT TIME</div>
+      {clockOpen &&
+        renderFloatingPortal(
+          <div
+            ref={clockPopoverRef}
+            className="bezent-time-clock-popover"
+            role="dialog"
+            aria-label="Select time"
+          >
+            <div className="bezent-time-clock-eyebrow">SELECT TIME</div>
 
-          <div className="bezent-time-clock-header">
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={2}
-              aria-label="Hour"
-              className={`bezent-time-clock-box ${clockMode === 'hours' ? 'is-active' : ''}`}
-              value={draftHourText}
-              onFocus={(e) => {
-                setClockMode('hours');
-                e.target.select();
-              }}
-              onChange={handleClockHourInput}
-              onBlur={() => setDraftHourText(padZero(draftDisplayHour))}
-            />
-            <span className="bezent-time-clock-colon">:</span>
-            <input
-              ref={clockMinuteInputRef}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={2}
-              aria-label="Minute"
-              className={`bezent-time-clock-box ${clockMode === 'minutes' ? 'is-active' : ''}`}
-              value={draftMinuteText}
-              onFocus={(e) => {
-                setClockMode('minutes');
-                e.target.select();
-              }}
-              onChange={handleClockMinuteInput}
-              onBlur={() => setDraftMinuteText(padZero(draftMinutes))}
-            />
+            <div className="bezent-time-clock-header">
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
+                aria-label="Hour"
+                className={`bezent-time-clock-box ${clockMode === 'hours' ? 'is-active' : ''}`}
+                value={draftHourText}
+                onFocus={(e) => {
+                  setClockMode('hours');
+                  e.target.select();
+                }}
+                onChange={handleClockHourInput}
+                onBlur={() => setDraftHourText(padZero(draftDisplayHour))}
+              />
+              <span className="bezent-time-clock-colon">:</span>
+              <input
+                ref={clockMinuteInputRef}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
+                aria-label="Minute"
+                className={`bezent-time-clock-box ${clockMode === 'minutes' ? 'is-active' : ''}`}
+                value={draftMinuteText}
+                onFocus={(e) => {
+                  setClockMode('minutes');
+                  e.target.select();
+                }}
+                onChange={handleClockMinuteInput}
+                onBlur={() => setDraftMinuteText(padZero(draftMinutes))}
+              />
 
-            <div className="bezent-time-clock-ampm" role="group" aria-label="AM or PM">
+              <div className="bezent-time-clock-ampm" role="group" aria-label="AM or PM">
+                <button
+                  type="button"
+                  className={`bezent-time-clock-ampm-btn ${!draftIsPm ? 'is-active' : ''}`}
+                  onClick={() => setDraftMeridiem('AM')}
+                >
+                  AM
+                </button>
+                <button
+                  type="button"
+                  className={`bezent-time-clock-ampm-btn ${draftIsPm ? 'is-active' : ''}`}
+                  onClick={() => setDraftMeridiem('PM')}
+                >
+                  PM
+                </button>
+              </div>
+            </div>
+
+            <div className="bezent-time-clock-dial">
+              <svg className="bezent-time-clock-svg" viewBox="0 0 176 176" aria-hidden="true">
+                <circle cx="88" cy="88" r="3.5" className="bezent-time-clock-center-dot" />
+                <line
+                  x1="88"
+                  y1="88"
+                  x2={handPos.x}
+                  y2={handPos.y}
+                  className="bezent-time-clock-hand"
+                />
+                <circle cx={handPos.x} cy={handPos.y} r="14" className="bezent-time-clock-knob" />
+              </svg>
+
+              {clockMode === 'hours'
+                ? CLOCK_HOURS.map((hr, idx) => {
+                    const isSelected = draftDisplayHour === hr;
+                    return (
+                      <button
+                        key={hr}
+                        type="button"
+                        className={`bezent-time-clock-num bezent-time-clock-pos-${idx} ${isSelected ? 'is-selected' : ''}`}
+                        onClick={() => handleClockHourPick(hr)}
+                      >
+                        {hr}
+                      </button>
+                    );
+                  })
+                : CLOCK_MINUTES.map((min, idx) => {
+                    const isSelected = Math.round(draftMinutes / 5) % 12 === idx;
+                    return (
+                      <button
+                        key={min}
+                        type="button"
+                        className={`bezent-time-clock-num bezent-time-clock-pos-${idx} ${isSelected ? 'is-selected' : ''}`}
+                        onClick={() => handleClockMinutePick(min)}
+                      >
+                        {padZero(min)}
+                      </button>
+                    );
+                  })}
+            </div>
+
+            <div className="bezent-time-clock-footer">
               <button
                 type="button"
-                className={`bezent-time-clock-ampm-btn ${!draftIsPm ? 'is-active' : ''}`}
-                onClick={() => setDraftMeridiem('AM')}
+                className="bezent-time-clock-footer-btn"
+                onClick={() => setClockOpen(false)}
               >
-                AM
+                CANCEL
               </button>
-              <button
-                type="button"
-                className={`bezent-time-clock-ampm-btn ${draftIsPm ? 'is-active' : ''}`}
-                onClick={() => setDraftMeridiem('PM')}
-              >
-                PM
+              <button type="button" className="bezent-time-clock-footer-btn" onClick={confirmClock}>
+                OK
               </button>
             </div>
-          </div>
-
-          <div className="bezent-time-clock-dial">
-            <svg className="bezent-time-clock-svg" viewBox="0 0 176 176" aria-hidden="true">
-              <circle cx="88" cy="88" r="3.5" className="bezent-time-clock-center-dot" />
-              <line
-                x1="88"
-                y1="88"
-                x2={handPos.x}
-                y2={handPos.y}
-                className="bezent-time-clock-hand"
-              />
-              <circle cx={handPos.x} cy={handPos.y} r="14" className="bezent-time-clock-knob" />
-            </svg>
-
-            {clockMode === 'hours'
-              ? CLOCK_HOURS.map((hr, idx) => {
-                  const isSelected = draftDisplayHour === hr;
-                  return (
-                    <button
-                      key={hr}
-                      type="button"
-                      className={`bezent-time-clock-num bezent-time-clock-pos-${idx} ${isSelected ? 'is-selected' : ''}`}
-                      onClick={() => handleClockHourPick(hr)}
-                    >
-                      {hr}
-                    </button>
-                  );
-                })
-              : CLOCK_MINUTES.map((min, idx) => {
-                  const isSelected = Math.round(draftMinutes / 5) % 12 === idx;
-                  return (
-                    <button
-                      key={min}
-                      type="button"
-                      className={`bezent-time-clock-num bezent-time-clock-pos-${idx} ${isSelected ? 'is-selected' : ''}`}
-                      onClick={() => handleClockMinutePick(min)}
-                    >
-                      {padZero(min)}
-                    </button>
-                  );
-                })}
-          </div>
-
-          <div className="bezent-time-clock-footer">
-            <button
-              type="button"
-              className="bezent-time-clock-footer-btn"
-              onClick={() => setClockOpen(false)}
-            >
-              CANCEL
-            </button>
-            <button type="button" className="bezent-time-clock-footer-btn" onClick={confirmClock}>
-              OK
-            </button>
-          </div>
-        </div>
-      )}
+          </div>,
+        )}
 
       {error ? (
         <span className="bezent-input-feedback is-error" role="alert">

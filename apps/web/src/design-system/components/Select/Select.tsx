@@ -225,9 +225,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     updatePosition();
     window.addEventListener('scroll', updatePosition, true);
     window.addEventListener('resize', updatePosition);
+    window.addEventListener('orientationchange', updatePosition);
     return () => {
       window.removeEventListener('scroll', updatePosition, true);
       window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('orientationchange', updatePosition);
     };
   }, [isOpen, placement, width, align, autoAlignRight]);
 
