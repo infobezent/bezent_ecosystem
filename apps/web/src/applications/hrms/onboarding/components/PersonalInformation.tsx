@@ -310,29 +310,6 @@ export function PersonalInformation({
     return [];
   });
 
-  const addParentGuardian = () => {
-    setParentGuardians((prev) => [
-      ...prev,
-      { id: `pg_${Date.now()}`, relationship: 'Mother', name: '' },
-    ]);
-  };
-
-  const removeParentGuardian = (id: string) => {
-    setParentGuardians((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const updateParentGuardian = (id: string, field: 'relationship' | 'name', value: string) => {
-    setParentGuardians((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? field === 'relationship'
-            ? { ...item, relationship: value as ParentGuardianRelationship }
-            : { ...item, name: value }
-          : item,
-      ),
-    );
-  };
-
   const handleDobChange = (val: string) => {
     setDob(val);
     if (val) {
@@ -1263,72 +1240,53 @@ export function PersonalInformation({
           <RegistrationField
             key={key}
             fieldKey={key}
-            value={parentGuardians}
+            value={parentGuardians[0]?.name ?? ''}
             span="full"
-            hideLabel
-            orientation="vertical"
           >
-            <Stack gap="md">
-              <Toolbar
-                left={<CardTitle>{label}</CardTitle>}
-                right={
-                  <Button variant="secondary" size="sm" type="button" onClick={addParentGuardian}>
-                    + Add Parent / Guardian
-                  </Button>
-                }
+            <Inline gap="sm" align="center">
+              <Select
+                id="pers-pg-rel"
+                aria-label="Parent or Guardian Relationship"
+                value={parentGuardians[0]?.relationship ?? 'Father'}
+                onChange={(e) => {
+                  const nextRel = e.target.value as ParentGuardianRelationship;
+                  setParentGuardians((prev) => {
+                    if (prev.length === 0) {
+                      return [{ id: 'pg_1', relationship: nextRel, name: '' }];
+                    }
+                    return prev.map((item, idx) =>
+                      idx === 0 ? { ...item, relationship: nextRel } : item,
+                    );
+                  });
+                }}
+                options={[
+                  { value: 'Father', label: 'Father' },
+                  { value: 'Mother', label: 'Mother' },
+                  { value: 'Legal Guardian', label: 'Legal Guardian' },
+                  { value: 'Other', label: 'Other' },
+                ]}
               />
-              {parentGuardians.map((pg, idx) => (
-                <Card key={pg.id} padding="md">
-                  <Stack gap="md">
-                    <Toolbar
-                      left={<CardTitle>Parent / Guardian #{idx + 1}</CardTitle>}
-                      right={
-                        parentGuardians.length > 1 ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            type="button"
-                            onClick={() => removeParentGuardian(pg.id)}
-                          >
-                            Remove
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                    <FormGrid columns={2} layout="horizontal" labelWidth="md">
-                      <FormField label="Relationship" htmlFor={`pg-rel-${pg.id}`}>
-                        <Select
-                          id={`pg-rel-${pg.id}`}
-                          value={pg.relationship}
-                          onChange={(e) =>
-                            updateParentGuardian(
-                              pg.id,
-                              'relationship',
-                              e.target.value as ParentGuardianRelationship,
-                            )
-                          }
-                          options={[
-                            { value: 'Father', label: 'Father' },
-                            { value: 'Mother', label: 'Mother' },
-                            { value: 'Legal Guardian', label: 'Legal Guardian' },
-                            { value: 'Other', label: 'Other' },
-                          ]}
-                        />
-                      </FormField>
-                      <FormField label="Name" htmlFor={`pg-name-${pg.id}`}>
-                        <Input
-                          id={`pg-name-${pg.id}`}
-                          type="text"
-                          placeholder="Full Name"
-                          value={pg.name}
-                          onChange={(e) => updateParentGuardian(pg.id, 'name', e.target.value)}
-                        />
-                      </FormField>
-                    </FormGrid>
-                  </Stack>
-                </Card>
-              ))}
-            </Stack>
+              <Input
+                id="pers-pg-name"
+                type="text"
+                placeholder="Enter parent or guardian full name"
+                value={parentGuardians[0]?.name ?? ''}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setParentGuardians((prev) => {
+                    if (!nextName.trim() && prev.length <= 1) {
+                      return [];
+                    }
+                    if (prev.length === 0) {
+                      return [{ id: 'pg_1', relationship: 'Father', name: nextName }];
+                    }
+                    return prev.map((item, idx) =>
+                      idx === 0 ? { ...item, name: nextName } : item,
+                    );
+                  });
+                }}
+              />
+            </Inline>
           </RegistrationField>
         );
 
