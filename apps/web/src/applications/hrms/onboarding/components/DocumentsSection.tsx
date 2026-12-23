@@ -1,7 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FormSection,
-  FormGrid,
   FormField,
   Input,
   Button,
@@ -9,21 +8,44 @@ import {
   Badge,
   Card,
   CardTitle,
+  EmptyState,
   Modal,
   Alert,
+  Skeleton,
   Stack,
   Inline,
 } from '../../../../design-system';
 import { BezentIcon } from '../../../../design-system/icons';
-import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
 import { PassportPhotoUpload } from './PassportPhotoUpload';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
+import {
+  fetchDocumentCategories,
+  fetchDocumentRequirements,
+} from '../../settings/api/documentRequirementApi';
+import type {
+  DocumentCategory,
+  DocumentRequirement,
+} from '../../settings/types/documentRequirement.types';
+
+export const REQDOCS_LOCAL_STORAGE_CATS = 'bezent_reqdocs_categories_v1';
+export const REQDOCS_LOCAL_STORAGE_DOCS = 'bezent_reqdocs_requirements_v1';
+
+export interface DocumentApplicabilityContext {
+  employmentType?: string | null;
+  departmentId?: string | null;
+  locationId?: string | null;
+}
 
 export interface DocumentItemState {
   id: string;
   category: string;
+  categoryCode?: string;
+  documentType?: string;
+  description?: string;
   name: string;
   isRequired: boolean;
+  allowedFormats?: string[];
+  maxFileSizeMb?: number;
   docNumber: string;
   file: File | null;
   filePreviewUrl?: string;
@@ -51,11 +73,166 @@ export function formatFileSize(bytes: number): string {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB limit
+const DEFAULT_MAX_FILE_SIZE_MB = 10;
+const DEFAULT_ALLOWED_FORMATS = ['pdf', 'jpg', 'jpeg', 'png'];
+
+const FORMAT_MIME_MAP: Record<string, string[]> = {
+  pdf: ['.pdf', 'application/pdf'],
+  jpg: ['.jpg', '.jpeg', 'image/jpeg'],
+  jpeg: ['.jpeg', '.jpg', 'image/jpeg'],
+  png: ['.png', 'image/png'],
+  doc: ['.doc', 'application/msword'],
+  docx: ['.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+};
+
+function buildAcceptAttribute(formats?: string[]): string {
+  const list = formats && formats.length > 0 ? formats : DEFAULT_ALLOWED_FORMATS;
+  const tokens = new Set<string>();
+  for (const fmt of list) {
+    const key = fmt.toLowerCase().replace(/^\./, '');
+    const mapped = FORMAT_MIME_MAP[key];
+    if (mapped) {
+      mapped.forEach((m) => tokens.add(m));
+    } else if (key) {
+      tokens.add(`.${key}`);
+    }
+  }
+  return Array.from(tokens).join(',');
+}
+
+function isEmploymentHistoryCategory(categoryName: string, categoryCode?: string): boolean {
+  if (categoryCode === 'employment_documents') return true;
+  return /professional history|employment documents/i.test(categoryName);
+}
+
+function isAadhaarDocument(doc: DocumentItemState): boolean {
+  return (
+    doc.id === 'documents.aadhaarFile' ||
+    doc.documentType === 'id_national' ||
+    /\baadhaar\b/i.test(doc.name)
+  );
+}
+
+function isPanDocument(doc: DocumentItemState): boolean {
+  return (
+    doc.id === 'documents.panFile' || doc.documentType === 'id_pan' || /\bpan\b/i.test(doc.name)
+  );
+}
+
+export function readStoredRequiredDocumentsFallback(): {
+  categories: DocumentCategory[];
+  requirements: DocumentRequirement[];
+} | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const rawCats = window.localStorage.getItem(REQDOCS_LOCAL_STORAGE_CATS);
+    const rawDocs = window.localStorage.getItem(REQDOCS_LOCAL_STORAGE_DOCS);
+    if (!rawDocs) return null;
+    const parsedDocs = JSON.parse(rawDocs) as DocumentRequirement[];
+    const parsedCats = rawCats ? (JSON.parse(rawCats) as DocumentCategory[]) : [];
+    if (!Array.isArray(parsedDocs)) return null;
+    return {
+      categories: Array.isArray(parsedCats) ? parsedCats : [],
+      requirements: parsedDocs,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Each checklist item is a Form Engine field (`documents.<key>`); category
- * grouping is a wizard-only concept the catalog doesn't model.
+ * Builds the checklist strictly from Settings → Workforce → Required Documents.
+ * Only active requirements whose category is active and applicability matches
+ * the registration profile are included.
+ */
+export function buildDocumentItemsFromRequirements(
+  categories: readonly DocumentCategory[],
+  requirements: readonly DocumentRequirement[],
+  context?: DocumentApplicabilityContext,
+  existingItems?: readonly DocumentItemState[],
+): DocumentItemState[] {
+  const activeCategories = [...categories]
+    .filter((c) => c.isActive !== false)
+    .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999));
+
+  const catById = new Map(activeCategories.map((c) => [c.id, c]));
+
+  const existingById = new Map<string, DocumentItemState>();
+  const existingByType = new Map<string, DocumentItemState>();
+  const existingByName = new Map<string, DocumentItemState>();
+  for (const item of existingItems ?? []) {
+    existingById.set(item.id, item);
+    if (item.documentType) {
+      existingByType.set(item.documentType, item);
+    }
+    existingByName.set(item.name.trim().toLowerCase(), item);
+  }
+
+  return requirements
+    .filter((req) => {
+      if (!req.isActive) return false;
+      const cat = catById.get(req.categoryId);
+      if (!cat) return false;
+
+      const app = req.applicability;
+      if (app && !app.allEmployees) {
+        if (app.employmentTypes && app.employmentTypes.length > 0) {
+          if (!context?.employmentType || !app.employmentTypes.includes(context.employmentType)) {
+            return false;
+          }
+        }
+        if (app.departmentIds && app.departmentIds.length > 0) {
+          if (!context?.departmentId || !app.departmentIds.includes(context.departmentId)) {
+            return false;
+          }
+        }
+        if (app.locationIds && app.locationIds.length > 0) {
+          if (!context?.locationId || !app.locationIds.includes(context.locationId)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const catA = catById.get(a.categoryId)?.displayOrder ?? 999;
+      const catB = catById.get(b.categoryId)?.displayOrder ?? 999;
+      if (catA !== catB) return catA - catB;
+      return (a.displayOrder ?? 999) - (b.displayOrder ?? 999);
+    })
+    .map((req) => {
+      const cat = catById.get(req.categoryId)!;
+      const matched =
+        existingById.get(req.id) ??
+        (req.documentType ? existingByType.get(req.documentType) : undefined) ??
+        existingByName.get(req.name.trim().toLowerCase());
+
+      return {
+        id: req.id,
+        category: cat.name,
+        categoryCode: cat.code,
+        documentType: req.documentType,
+        description: req.description ?? undefined,
+        name: req.name,
+        isRequired: Boolean(req.isRequired),
+        allowedFormats:
+          req.uploadConfig?.allowedFormats && req.uploadConfig.allowedFormats.length > 0
+            ? req.uploadConfig.allowedFormats
+            : DEFAULT_ALLOWED_FORMATS,
+        maxFileSizeMb: req.uploadConfig?.maxFileSizeMb ?? DEFAULT_MAX_FILE_SIZE_MB,
+        docNumber: matched?.docNumber ?? '',
+        file: matched?.file ?? null,
+        filePreviewUrl: matched?.filePreviewUrl,
+        fileName: matched?.fileName ?? '',
+        fileSizeFormatted: matched?.fileSizeFormatted ?? '',
+        status: matched?.status ?? ('Pending' as const),
+        remarks: matched?.remarks ?? '',
+      };
+    });
+}
+
+/**
+ * Legacy Form Engine fallback builder retained only for explicit config helpers.
  */
 const DOCUMENT_CATEGORY_BY_KEY: Record<string, string> = {
   'documents.aadhaarFile': 'Identity & Government Documents',
@@ -104,6 +281,9 @@ export function buildDocumentItemsFromConfig(
 
 export interface DocumentsSectionProps {
   documents?: DocumentItemState[];
+  loading?: boolean;
+  error?: string | null;
+  onRetryLoad?: () => void;
   isExperiencedHire?: boolean;
   passportPhoto?: PassportPhotoState;
   onDocumentsChange?: (docs: DocumentItemState[]) => void;
@@ -113,21 +293,18 @@ export interface DocumentsSectionProps {
 
 export function DocumentsSection({
   documents: externalDocs,
+  loading: externalLoading = false,
+  error: externalError = null,
+  onRetryLoad,
   isExperiencedHire: externalExperienced,
   passportPhoto: externalPhoto,
   onDocumentsChange,
   onClassificationChange,
   onPassportPhotoChange,
 }: DocumentsSectionProps) {
-  const config = useRegistrationConfig();
-  const defaultDocuments = useMemo(
-    () => buildDocumentItemsFromConfig(config.fields),
-    [config.fields],
-  );
-  const aadhaarNumberField = config.field('documents.aadhaarNumber');
-  const panNumberField = config.field('documents.panNumber');
-
-  const [internalDocs, setInternalDocs] = useState<DocumentItemState[]>(defaultDocuments);
+  const [internalDocs, setInternalDocs] = useState<DocumentItemState[]>([]);
+  const [internalLoading, setInternalLoading] = useState(externalDocs === undefined);
+  const [internalError, setInternalError] = useState<string | null>(null);
   const [internalExperienced, setInternalExperienced] = useState(true);
   const [showAadhaarNumber, setShowAadhaarNumber] = useState(false);
   const [internalPhoto, setInternalPhoto] = useState<PassportPhotoState>({
@@ -137,6 +314,47 @@ export function DocumentsSection({
     previewUrl: '',
     status: 'Pending',
   });
+
+  useEffect(() => {
+    if (externalDocs !== undefined) return;
+    let active = true;
+    setInternalLoading(true);
+    setInternalError(null);
+
+    Promise.all([fetchDocumentCategories(), fetchDocumentRequirements()])
+      .then(([cats, reqs]) => {
+        if (!active) return;
+        setInternalDocs((prev) => buildDocumentItemsFromRequirements(cats, reqs, undefined, prev));
+      })
+      .catch((err) => {
+        if (!active) return;
+        const fallback = readStoredRequiredDocumentsFallback();
+        if (fallback) {
+          setInternalDocs((prev) =>
+            buildDocumentItemsFromRequirements(
+              fallback.categories,
+              fallback.requirements,
+              undefined,
+              prev,
+            ),
+          );
+        } else {
+          setInternalError(
+            err instanceof Error ? err.message : 'Failed to load required document settings',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setInternalLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [externalDocs]);
+
+  const loading = externalDocs !== undefined ? externalLoading : internalLoading;
+  const loadError = externalDocs !== undefined ? externalError : internalError;
 
   const docFileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -168,8 +386,12 @@ export function DocumentsSection({
 
   const handleFileUpload = (id: string, file: File) => {
     setUploadErrorMsg(null);
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      setUploadErrorMsg(`File "${file.name}" size exceeds the maximum allowed limit of 10 MB.`);
+    const targetDoc = documents.find((d) => d.id === id);
+    const maxMb = targetDoc?.maxFileSizeMb ?? DEFAULT_MAX_FILE_SIZE_MB;
+    if (file.size > maxMb * 1024 * 1024) {
+      setUploadErrorMsg(
+        `File "${file.name}" size exceeds the maximum allowed limit of ${maxMb} MB.`,
+      );
       return;
     }
 
@@ -223,7 +445,53 @@ export function DocumentsSection({
     updateDocuments(nextDocs);
   };
 
-  const categories = Array.from(new Set(documents.map((d) => d.category)));
+  const visibleDocuments = useMemo(
+    () =>
+      isExperiencedHire
+        ? documents
+        : documents.filter((d) => !isEmploymentHistoryCategory(d.category, d.categoryCode)),
+    [documents, isExperiencedHire],
+  );
+
+  const summaryStats = useMemo(() => {
+    const total = visibleDocuments.length;
+    const uploaded = visibleDocuments.filter((d) => Boolean(d.fileName)).length;
+    const verified = visibleDocuments.filter((d) => d.status === 'Verified').length;
+    const requiredRemaining = visibleDocuments.filter((d) => d.isRequired && !d.fileName).length;
+    return { total, uploaded, verified, requiredRemaining };
+  }, [visibleDocuments]);
+
+  const categories = useMemo(
+    () => Array.from(new Set(visibleDocuments.map((d) => d.category))),
+    [visibleDocuments],
+  );
+
+  const renderedCategoryGroups = useMemo(() => {
+    const groups = categories
+      .map((cat) => ({
+        cat,
+        catDocs: visibleDocuments.filter((d) => d.category === cat),
+      }))
+      .filter((g) => g.catDocs.length > 0);
+
+    let colCursor = 0;
+    return groups.map((group, idx) => {
+      const nextGroup = groups[idx + 1];
+      let isWideCategory = false;
+
+      if (group.catDocs.length > 1) {
+        isWideCategory = true;
+        colCursor = 0;
+      } else if (colCursor === 0 && (!nextGroup || nextGroup.catDocs.length > 1)) {
+        isWideCategory = true;
+        colCursor = 0;
+      } else {
+        colCursor = colCursor === 0 ? 1 : 0;
+      }
+
+      return { ...group, isWideCategory };
+    });
+  }, [categories, visibleDocuments]);
 
   const getDocStatusBadge = (status: DocumentItemState['status']) => {
     switch (status) {
@@ -255,7 +523,7 @@ export function DocumentsSection({
   };
 
   return (
-    <Stack gap="xl">
+    <Stack gap="lg" className="reg-docs-workspace">
       {/* Upload Error Banner */}
       {uploadErrorMsg && (
         <Alert variant="danger">
@@ -268,238 +536,353 @@ export function DocumentsSection({
         </Alert>
       )}
 
-      {/* 1. PASSPORT-SIZE PHOTOGRAPH */}
-      <Card padding="lg">
-        <FormSection title="Passport-Size Photograph">
-          <PassportPhotoUpload value={passportPhoto} onChange={updatePassportPhoto} />
-        </FormSection>
-      </Card>
+      {/* 1, 2 & 3. TOP SUMMARY ROW: PASSPORT PHOTOGRAPH + HIRING CLASSIFICATION + SUMMARY */}
+      <div className="reg-docs-top-grid">
+        <Card padding="md" className="reg-docs-top-card">
+          <FormSection title="Passport-Size Photograph">
+            <PassportPhotoUpload value={passportPhoto} onChange={updatePassportPhoto} />
+          </FormSection>
+        </Card>
 
-      {/* 2. CLASSIFICATION AUTOMATION */}
-      <Card padding="lg">
-        <FormSection title="Hiring Classification">
-          <Inline gap="md" align="center">
-            <Button
-              type="button"
-              variant={isExperiencedHire ? 'primary' : 'secondary'}
-              onClick={() => updateClassification(true)}
-            >
-              Experienced Hire
-            </Button>
-            <Button
-              type="button"
-              variant={!isExperiencedHire ? 'primary' : 'secondary'}
-              onClick={() => updateClassification(false)}
-            >
-              Fresher
-            </Button>
-            <span className="bezent-card__desc">
-              {isExperiencedHire
-                ? 'Showing full professional history & previous employer checklist.'
-                : 'Hiding previous employment history documents.'}
-            </span>
-          </Inline>
-        </FormSection>
-      </Card>
+        <Card padding="md" className="reg-docs-top-card">
+          <FormSection title="Hiring Classification">
+            <div className="reg-docs-classification">
+              <div
+                className="reg-docs-classification__pills"
+                role="group"
+                aria-label="Hiring classification"
+              >
+                <Button
+                  type="button"
+                  variant={isExperiencedHire ? 'primary' : 'ghost'}
+                  size="sm"
+                  className={isExperiencedHire ? 'is-selected' : ''}
+                  onClick={() => updateClassification(true)}
+                >
+                  Experienced Hire
+                </Button>
+                <Button
+                  type="button"
+                  variant={!isExperiencedHire ? 'primary' : 'ghost'}
+                  size="sm"
+                  className={!isExperiencedHire ? 'is-selected' : ''}
+                  onClick={() => updateClassification(false)}
+                >
+                  Fresher
+                </Button>
+              </div>
+              <p className="reg-docs-classification__hint">
+                {isExperiencedHire
+                  ? 'Showing full professional history & previous employer checklist.'
+                  : 'Hiding previous employment history documents.'}
+              </p>
+            </div>
+          </FormSection>
+        </Card>
+
+        <Card padding="md" className="reg-docs-top-card reg-docs-top-card--summary">
+          <FormSection title="Checklist Summary">
+            <div className="reg-docs-summary-stats">
+              <div className="reg-docs-stat-tile">
+                <span className="reg-docs-stat-value">
+                  {summaryStats.uploaded}
+                  <span className="reg-docs-stat-total">/{summaryStats.total}</span>
+                </span>
+                <span className="reg-docs-stat-label">Uploaded</span>
+              </div>
+              <div className="reg-docs-stat-tile">
+                <span className="reg-docs-stat-value reg-docs-stat-value--success">
+                  {summaryStats.verified}
+                </span>
+                <span className="reg-docs-stat-label">Verified</span>
+              </div>
+              <div className="reg-docs-stat-tile">
+                <span className="reg-docs-stat-value">{summaryStats.requiredRemaining}</span>
+                <span className="reg-docs-stat-label">Required Left</span>
+              </div>
+            </div>
+          </FormSection>
+        </Card>
+      </div>
 
       {/* 3. DOCUMENT CHECKLIST BY CATEGORY */}
-      {categories.map((cat) => {
-        if (!isExperiencedHire && cat.includes('Professional History')) {
-          return null;
-        }
+      {loadError && documents.length === 0 ? (
+        <Alert variant="danger">
+          <Inline justify="between" align="center">
+            <span>{loadError}</span>
+            {onRetryLoad && (
+              <Button type="button" variant="secondary" size="sm" onClick={onRetryLoad}>
+                Retry
+              </Button>
+            )}
+          </Inline>
+        </Alert>
+      ) : loading && documents.length === 0 ? (
+        <Card padding="md" className="reg-docs-category-card">
+          <div className="reg-docs-category-header">
+            <Skeleton width="180px" height="16px" />
+            <Skeleton width="90px" height="22px" />
+          </div>
+          <div className="reg-docs-checklist">
+            <Skeleton height="190px" />
+            <Skeleton height="190px" />
+          </div>
+        </Card>
+      ) : categories.length === 0 ? (
+        <Card padding="lg">
+          <EmptyState
+            title="No required documents configured"
+            description="Only active documents configured in Settings → Workforce → Required Documents appear here."
+          />
+        </Card>
+      ) : (
+        <div className="reg-docs-categories-grid">
+          {renderedCategoryGroups.map(({ cat, catDocs, isWideCategory }) => {
+            const uploadedCount = catDocs.filter((d) => Boolean(d.fileName)).length;
 
-        const catDocs = documents.filter((d) => d.category === cat);
+            return (
+              <Card
+                key={cat}
+                padding="md"
+                className={`reg-docs-category-card${isWideCategory ? ' reg-docs-category-card--wide' : ''}`}
+              >
+                <div className="reg-docs-category-header">
+                  <span className="reg-docs-category-title">{cat}</span>
+                  <span className="reg-docs-category-count">
+                    {uploadedCount} / {catDocs.length} uploaded
+                  </span>
+                </div>
+                <div
+                  className={`reg-docs-checklist${catDocs.length === 1 ? ' reg-docs-checklist--single' : ''}`}
+                >
+                  {catDocs.map((doc, docIdx) => {
+                    const formats =
+                      doc.allowedFormats && doc.allowedFormats.length > 0
+                        ? doc.allowedFormats
+                        : DEFAULT_ALLOWED_FORMATS;
+                    const maxSizeMb = doc.maxFileSizeMb ?? DEFAULT_MAX_FILE_SIZE_MB;
+                    const isWideItem =
+                      isWideCategory &&
+                      (catDocs.length === 1 ||
+                        (catDocs.length % 2 === 1 && docIdx === catDocs.length - 1));
 
-        return (
-          <Card key={cat} padding="lg">
-            <FormSection title={cat}>
-              <Stack gap="md">
-                {catDocs.map((doc) => (
-                  <Card key={doc.id} variant="flat">
-                    <Stack gap="md">
-                      <Inline justify="between" align="center">
-                        <Inline gap="sm" align="center">
-                          <CardTitle>{doc.name}</CardTitle>
-                          {doc.isRequired ? (
-                            <Badge variant="warning" size="sm">
-                              Required
-                            </Badge>
-                          ) : (
-                            <Badge variant="neutral" size="sm">
-                              Optional
-                            </Badge>
-                          )}
-                        </Inline>
-
-                        <Inline gap="sm" align="center">
-                          {getDocStatusBadge(doc.status)}
-                          {doc.status !== 'Verified' && (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => handleVerifyDocument(doc.id)}
-                            >
-                              Approve
-                            </Button>
-                          )}
-                          {doc.status !== 'Rejected' && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleRejectDocument(doc.id)}
-                            >
-                              Reject
-                            </Button>
-                          )}
-                        </Inline>
-                      </Inline>
-
-                      <FormGrid columns={2} layout="horizontal" labelWidth="md">
-                        {/* Document Number — Aadhaar/PAN have their own catalog-governed number field */}
-                        {doc.id === 'documents.aadhaarFile' && aadhaarNumberField?.enabled ? (
-                          <RegistrationField
-                            fieldKey="documents.aadhaarNumber"
-                            value={doc.docNumber}
-                            helperText="12-digit UIDAI number (Confidential & Masked)"
-                            error={
-                              doc.docNumber && doc.docNumber.length !== 12
-                                ? 'Aadhaar must be exactly 12 numeric digits'
-                                : undefined
-                            }
-                          >
-                            <Inline gap="xs" align="center">
-                              <Input
-                                type={showAadhaarNumber ? 'text' : 'password'}
-                                placeholder="Enter 12-digit Aadhaar"
-                                maxLength={12}
-                                value={doc.docNumber}
-                                onChange={(e) => {
-                                  const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 12);
-                                  handleUpdateDocField(doc.id, 'docNumber', digitsOnly);
-                                }}
-                              />
-                              <IconButton
-                                type="button"
-                                label={
-                                  showAadhaarNumber ? 'Hide Aadhaar number' : 'Show Aadhaar number'
-                                }
-                                onClick={() => setShowAadhaarNumber((prev) => !prev)}
-                              >
-                                <BezentIcon name={showAadhaarNumber ? 'eye' : 'lock'} size={16} />
-                              </IconButton>
-                            </Inline>
-                          </RegistrationField>
-                        ) : doc.id === 'documents.panFile' && panNumberField?.enabled ? (
-                          <RegistrationField
-                            fieldKey="documents.panNumber"
-                            value={doc.docNumber}
-                            helperText="Standard 10-character format: 5 letters, 4 digits, 1 letter"
-                            error={
-                              doc.docNumber &&
-                              !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(doc.docNumber.trim().toUpperCase())
-                                ? 'Valid 10-character PAN format required (e.g. ABCDE1234F)'
-                                : undefined
-                            }
-                          >
-                            <Input
-                              type="text"
-                              placeholder="e.g. ABCDE1234F"
-                              maxLength={10}
-                              value={doc.docNumber}
-                              onChange={(e) =>
-                                handleUpdateDocField(
-                                  doc.id,
-                                  'docNumber',
-                                  e.target.value.toUpperCase().slice(0, 10),
-                                )
-                              }
-                            />
-                          </RegistrationField>
-                        ) : (
-                          <FormField label="Document Number">
-                            <Input
-                              type="text"
-                              value={doc.docNumber}
-                              onChange={(e) =>
-                                handleUpdateDocField(doc.id, 'docNumber', e.target.value)
-                              }
-                            />
-                          </FormField>
-                        )}
-
-                        {/* File Upload Control */}
-                        <FormField
-                          label="Document File"
-                          helperText={
-                            doc.fileSizeFormatted ? `Size: ${doc.fileSizeFormatted}` : undefined
-                          }
-                        >
-                          <Inline gap="xs" align="center">
-                            <input
-                              ref={(el) => {
-                                docFileInputRefs.current[doc.id] = el;
-                              }}
-                              type="file"
-                              hidden
-                              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                              onChange={(e) => {
-                                if (e.target.files?.[0]) {
-                                  handleFileUpload(doc.id, e.target.files[0]);
-                                }
-                              }}
-                            />
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => docFileInputRefs.current[doc.id]?.click()}
-                            >
-                              Choose File
-                            </Button>
-                            <span className="bezent-card__desc">
-                              {doc.fileName || 'No file selected'}
+                    return (
+                      <div
+                        key={doc.id}
+                        className={`reg-doc-item-card${doc.fileName ? ' is-uploaded' : ''}${isWideItem ? ' reg-doc-item-card--wide' : ''}`}
+                      >
+                        <div className="reg-doc-item-card__header">
+                          <div className="reg-doc-item-card__title-group">
+                            <span className="reg-doc-item-card__icon" aria-hidden="true">
+                              <BezentIcon name="documents" size={16} />
                             </span>
-                            {doc.fileName && (
+                            <CardTitle>{doc.name}</CardTitle>
+                            {doc.isRequired ? (
+                              <Badge variant="warning" size="sm">
+                                Required
+                              </Badge>
+                            ) : (
+                              <Badge variant="neutral" size="sm">
+                                Optional
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="reg-doc-item-card__actions">
+                            {getDocStatusBadge(doc.status)}
+                            {doc.status !== 'Verified' && (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => handleVerifyDocument(doc.id)}
+                              >
+                                Approve
+                              </Button>
+                            )}
+                            {doc.status !== 'Rejected' && (
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                onClick={() =>
-                                  setPreviewingDoc({
-                                    name: doc.name,
-                                    url: doc.filePreviewUrl,
-                                    fileName: doc.fileName,
-                                  })
-                                }
+                                onClick={() => handleRejectDocument(doc.id)}
                               >
-                                View
+                                Reject
                               </Button>
                             )}
-                          </Inline>
-                        </FormField>
+                          </div>
+                        </div>
 
-                        {/* Remarks */}
-                        <FormField label="Remarks" span="full">
-                          <Input
-                            type="text"
-                            placeholder="Optional notes or verification remarks..."
-                            value={doc.remarks}
-                            onChange={(e) =>
-                              handleUpdateDocField(doc.id, 'remarks', e.target.value)
-                            }
-                          />
-                        </FormField>
-                      </FormGrid>
-                    </Stack>
-                  </Card>
-                ))}
-              </Stack>
-            </FormSection>
-          </Card>
-        );
-      })}
+                        {doc.description && (
+                          <p className="reg-doc-item-card__desc">{doc.description}</p>
+                        )}
+
+                        <div className="reg-doc-fields-grid">
+                          {/* Document Number */}
+                          <div className="reg-doc-field-slot">
+                            {isAadhaarDocument(doc) ? (
+                              <FormField
+                                label="Aadhaar Card Number"
+                                helperText="12-digit UIDAI number (Confidential & Masked)"
+                                error={
+                                  doc.docNumber && doc.docNumber.length !== 12
+                                    ? 'Aadhaar must be exactly 12 numeric digits'
+                                    : undefined
+                                }
+                              >
+                                <Input
+                                  type={showAadhaarNumber ? 'text' : 'password'}
+                                  placeholder="Enter 12-digit Aadhaar"
+                                  maxLength={12}
+                                  value={doc.docNumber}
+                                  onChange={(e) => {
+                                    const digitsOnly = e.target.value
+                                      .replace(/\D/g, '')
+                                      .slice(0, 12);
+                                    handleUpdateDocField(doc.id, 'docNumber', digitsOnly);
+                                  }}
+                                  rightIcon={
+                                    <IconButton
+                                      type="button"
+                                      label={
+                                        showAadhaarNumber
+                                          ? 'Hide Aadhaar number'
+                                          : 'Show Aadhaar number'
+                                      }
+                                      onClick={() => setShowAadhaarNumber((prev) => !prev)}
+                                    >
+                                      <BezentIcon
+                                        name={showAadhaarNumber ? 'eyeOff' : 'eye'}
+                                        size={16}
+                                      />
+                                    </IconButton>
+                                  }
+                                />
+                              </FormField>
+                            ) : isPanDocument(doc) ? (
+                              <FormField
+                                label="PAN Card Number"
+                                helperText="Standard 10-character format: 5 letters, 4 digits, 1 letter"
+                                error={
+                                  doc.docNumber &&
+                                  !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(
+                                    doc.docNumber.trim().toUpperCase(),
+                                  )
+                                    ? 'Valid 10-character PAN format required (e.g. ABCDE1234F)'
+                                    : undefined
+                                }
+                              >
+                                <Input
+                                  type="text"
+                                  placeholder="e.g. ABCDE1234F"
+                                  maxLength={10}
+                                  value={doc.docNumber}
+                                  onChange={(e) =>
+                                    handleUpdateDocField(
+                                      doc.id,
+                                      'docNumber',
+                                      e.target.value.toUpperCase().slice(0, 10),
+                                    )
+                                  }
+                                />
+                              </FormField>
+                            ) : (
+                              <FormField label="Document Number">
+                                <Input
+                                  type="text"
+                                  placeholder="Enter document or reference number"
+                                  value={doc.docNumber}
+                                  onChange={(e) =>
+                                    handleUpdateDocField(doc.id, 'docNumber', e.target.value)
+                                  }
+                                />
+                              </FormField>
+                            )}
+                          </div>
+
+                          {/* File Upload Control */}
+                          <div className="reg-doc-field-slot">
+                            <FormField
+                              label="Document File"
+                              helperText={
+                                doc.fileSizeFormatted
+                                  ? `Size: ${doc.fileSizeFormatted}`
+                                  : `Accepted: ${formats.map((f) => f.toUpperCase()).join(', ')} (max ${maxSizeMb} MB)`
+                              }
+                            >
+                              <div
+                                className={`reg-doc-file-control${doc.fileName ? ' has-file' : ''}`}
+                              >
+                                <input
+                                  ref={(el) => {
+                                    docFileInputRefs.current[doc.id] = el;
+                                  }}
+                                  type="file"
+                                  hidden
+                                  accept={buildAcceptAttribute(formats)}
+                                  onChange={(e) => {
+                                    if (e.target.files?.[0]) {
+                                      handleFileUpload(doc.id, e.target.files[0]);
+                                    }
+                                  }}
+                                />
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => docFileInputRefs.current[doc.id]?.click()}
+                                >
+                                  Choose File
+                                </Button>
+                                <span
+                                  className={`reg-doc-file-control__name${doc.fileName ? ' has-file' : ''}`}
+                                  title={doc.fileName || undefined}
+                                >
+                                  {doc.fileName || 'No file selected'}
+                                </span>
+                                {doc.fileName && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() =>
+                                      setPreviewingDoc({
+                                        name: doc.name,
+                                        url: doc.filePreviewUrl,
+                                        fileName: doc.fileName,
+                                      })
+                                    }
+                                  >
+                                    View
+                                  </Button>
+                                )}
+                              </div>
+                            </FormField>
+                          </div>
+
+                          {/* Remarks */}
+                          <div className="reg-doc-field-slot reg-doc-field-slot--full">
+                            <FormField label="Remarks">
+                              <Input
+                                type="text"
+                                placeholder="Optional notes or verification remarks..."
+                                value={doc.remarks}
+                                onChange={(e) =>
+                                  handleUpdateDocField(doc.id, 'remarks', e.target.value)
+                                }
+                              />
+                            </FormField>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       {/* DOCUMENT PREVIEW MODAL */}
       {previewingDoc && (

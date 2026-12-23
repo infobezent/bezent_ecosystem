@@ -98,7 +98,8 @@ describe('ReviewSection compact card layout', () => {
     expect(html).toContain('Complete');
     expect(html).toContain('Action Required');
     expect(html).toContain('Not Configured');
-    expect(html).toContain('View All');
+    expect(html).not.toContain('View All');
+    expect((html.match(/>Review</g) ?? []).length).toBe(7);
     expect(html).toContain('Pending Work Summary (3)');
   });
 });

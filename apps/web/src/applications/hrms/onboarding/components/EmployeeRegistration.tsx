@@ -28,10 +28,19 @@ import { OnboardingSection } from './OnboardingSection';
 import { AccountsSection } from './AccountsSection';
 import {
   DocumentsSection,
-  buildDocumentItemsFromConfig,
+  buildDocumentItemsFromRequirements,
+  readStoredRequiredDocumentsFallback,
   DocumentItemState,
   PassportPhotoState,
 } from './DocumentsSection';
+import {
+  fetchDocumentCategories,
+  fetchDocumentRequirements,
+} from '../../settings/api/documentRequirementApi';
+import type {
+  DocumentCategory,
+  DocumentRequirement,
+} from '../../settings/types/documentRequirement.types';
 import { ReviewSection, ReviewSectionData } from './ReviewSection';
 import { DraftsModal, EmployeeRegistrationDraft } from './DraftsModal';
 import {
@@ -405,12 +414,85 @@ export function EmployeeRegistration({
     fetchNextEmployeeNumber,
   ]);
 
-  // Document Section State
+  // Document Section State — backed by Settings → Workforce → Required Documents
+  const [docSettings, setDocSettings] = useState<{
+    categories: DocumentCategory[];
+    requirements: DocumentRequirement[];
+  } | null>(null);
+  const [docSettingsLoading, setDocSettingsLoading] = useState(true);
+  const [docSettingsError, setDocSettingsError] = useState<string | null>(null);
   const [documentsList, setDocumentsList] = useState<DocumentItemState[]>(
     initialDraft?.reviewData?.documents?.items
       ? (initialDraft.reviewData.documents.items as unknown as DocumentItemState[])
-      : buildDocumentItemsFromConfig(registrationConfig.fields),
+      : [],
   );
+
+  const loadDocumentSettings = useCallback(async (silent = false) => {
+    if (!silent) {
+      setDocSettingsLoading(true);
+    }
+    setDocSettingsError(null);
+    try {
+      const [categories, requirements] = await Promise.all([
+        fetchDocumentCategories(),
+        fetchDocumentRequirements(),
+      ]);
+      setDocSettings({ categories, requirements });
+    } catch (err) {
+      const fallback = readStoredRequiredDocumentsFallback();
+      if (fallback) {
+        setDocSettings(fallback);
+      } else if (!silent) {
+        setDocSettingsError(
+          err instanceof Error ? err.message : 'Failed to load required document settings',
+        );
+      }
+    } finally {
+      if (!silent) {
+        setDocSettingsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDocumentSettings();
+    const handleFocus = () => {
+      void loadDocumentSettings(true);
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [loadDocumentSettings]);
+
+  const docApplicabilityContext = useMemo(() => {
+    const departmentId = formData.general.department
+      ? (masters?.departments.find((d) => d.name === formData.general.department)?.id ?? null)
+      : null;
+    const locationId = formData.general.officeLocation
+      ? (masters?.locations.find((l) => l.name === formData.general.officeLocation)?.id ?? null)
+      : null;
+    return {
+      employmentType: formData.general.employmentType || null,
+      departmentId,
+      locationId,
+    };
+  }, [
+    formData.general.employmentType,
+    formData.general.department,
+    formData.general.officeLocation,
+    masters,
+  ]);
+
+  useEffect(() => {
+    if (!docSettings) return;
+    setDocumentsList((prev) =>
+      buildDocumentItemsFromRequirements(
+        docSettings.categories,
+        docSettings.requirements,
+        docApplicabilityContext,
+        prev,
+      ),
+    );
+  }, [docSettings, docApplicabilityContext]);
   const [isExperiencedHire, setIsExperiencedHire] = useState(
     initialDraft?.reviewData?.documents?.isExperiencedHire !== undefined
       ? initialDraft.reviewData.documents.isExperiencedHire
@@ -1168,6 +1250,9 @@ export function EmployeeRegistration({
             ) : activeSection === 'documents' ? (
               <DocumentsSection
                 documents={documentsList}
+                loading={docSettingsLoading}
+                error={docSettingsError}
+                onRetryLoad={loadDocumentSettings}
                 isExperiencedHire={isExperiencedHire}
                 passportPhoto={passportPhoto}
                 onDocumentsChange={setDocumentsList}
