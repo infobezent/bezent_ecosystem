@@ -14,7 +14,7 @@ import type {
   DistributionTrendsResult,
 } from '../types/employee.types.js';
 import { NotFoundError, ConflictError, BadRequestError } from '../../../../app/errors/AppError.js';
-import { provisionUserForEmployee } from './employeeUserBridge.service.js';
+import { provisionUserForEmployee, syncLinkedUserEmail } from './employeeUserBridge.service.js';
 import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
 import { auditService, AuditService } from '../../../../platform/audit/service/audit.service.js';
 
@@ -614,6 +614,10 @@ export class EmployeeService {
       const updated = await this.repo.update(tenantId, companyId, id, validatedDto, tx as any);
       if (!updated) {
         throw new NotFoundError(`Employee with ID '${id}' not found`);
+      }
+
+      if (validatedDto.email && validatedDto.email !== existing.email && existing.userId) {
+        await syncLinkedUserEmail(existing.userId, validatedDto.email, tx as any);
       }
 
       if (changedFields.length > 0) {

@@ -215,6 +215,7 @@ export function PersonalDetailsInlineForm({ profile, onCancel, onSaved }: Inline
 export function ContactDetailsInlineForm({ profile, onCancel, onSaved }: InlineFormProps) {
   const { employee, personal } = profile;
 
+  const [workEmail, setWorkEmail] = useState(employee.email || '');
   const [workPhone, setWorkPhone] = useState(employee.phone || personal?.workPhone || '');
   const [personalEmail, setPersonalEmail] = useState(personal?.personalEmail || '');
   const [homePhone, setHomePhone] = useState(personal?.homePhone || '');
@@ -244,13 +245,26 @@ export function ContactDetailsInlineForm({ profile, onCancel, onSaved }: InlineF
 
   const handleSave = async () => {
     if (!employee.id) return;
+    const trimmedWorkEmail = workEmail.trim();
+    if (!trimmedWorkEmail) {
+      setSaveError('Work Email is required.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedWorkEmail)) {
+      setSaveError('Please enter a valid Work Email address.');
+      return;
+    }
+
     setIsSaving(true);
     setSaveError(null);
 
     try {
-      if (workPhone.trim() !== (employee.phone || '')) {
+      const emailChanged = trimmedWorkEmail !== (employee.email || '');
+      const phoneChanged = workPhone.trim() !== (employee.phone || '');
+      if (emailChanged || phoneChanged) {
         await updateEmployee(employee.id, {
-          phone: workPhone.trim() || null,
+          ...(emailChanged ? { email: trimmedWorkEmail } : {}),
+          ...(phoneChanged ? { phone: workPhone.trim() || null } : {}),
         });
       }
 
@@ -304,6 +318,14 @@ export function ContactDetailsInlineForm({ profile, onCancel, onSaved }: InlineF
       {saveError && <Alert variant="error">{saveError}</Alert>}
 
       <FormGrid columns={3} gap="md">
+        <Input
+          label="Work Email"
+          type="email"
+          required
+          value={workEmail}
+          onChange={(e) => setWorkEmail(e.target.value)}
+          placeholder="name@company.com"
+        />
         <Input
           label="Work Phone / Mobile"
           value={workPhone}

@@ -25,6 +25,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
     <label
       htmlFor={switchId}
       className={`bezent-switch bezent-switch--${size} ${disabled ? 'is-disabled' : ''} ${className || ''}`.trim()}
+      onClick={(e) => e.stopPropagation()}
     >
       <input
         ref={ref}

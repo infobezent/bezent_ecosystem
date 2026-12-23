@@ -1,3 +1,4 @@
+import { Agent } from 'node:http';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { and, eq, gte, inArray } from 'drizzle-orm';
@@ -34,6 +35,11 @@ function lopDate(): string {
 
 describe.skipIf(!isDatabaseConfigured)('Leave Operations API (P4 — reports)', () => {
   const app = createApp();
+  // Keep-alive stops the server closing a connection while the client is still reading it. On
+  // some Windows machines that close loses the tail of bodies over 64 KB (the utilisation and
+  // liability reports): the request stalls about 19s, then fails with `read ECONNRESET`.
+  const keepAlive = new Agent({ keepAlive: true });
+  const get = (path: string) => request(app).get(path).set(headers).agent(keepAlive);
   const tenantId = 'tenant_demo_01';
   const companyId = 'comp_demo_01';
   const employeeId = 'emp_demo_002';
@@ -52,6 +58,7 @@ describe.skipIf(!isDatabaseConfigured)('Leave Operations API (P4 — reports)', 
   });
 
   afterAll(async () => {
+    keepAlive.destroy();
     const db = getDb();
     if (created.length) {
       await db
@@ -71,7 +78,7 @@ describe.skipIf(!isDatabaseConfigured)('Leave Operations API (P4 — reports)', 
 
   it('serves every report with columns, rows, summary and the default range', async () => {
     for (const id of REPORTS) {
-      const res = await request(app).get(`/api/v1/hrms/leave/reports/${id}`).set(headers);
+      const res = await get(`/api/v1/hrms/leave/reports/${id}`);
       expect(res.status, id).toBe(200);
       expect(res.body.data.reportId).toBe(id);
       expect(res.body.data.columns.length).toBeGreaterThan(0);
@@ -82,16 +89,10 @@ describe.skipIf(!isDatabaseConfigured)('Leave Operations API (P4 — reports)', 
   });
 
   it('rejects unknown reports and invalid or oversized ranges', async () => {
-    expect((await request(app).get('/api/v1/hrms/leave/reports/nope').set(headers)).status).toBe(
-      404,
-    );
-    const reversed = await request(app)
-      .get('/api/v1/hrms/leave/reports/lop?from=2026-06-01&to=2026-01-01')
-      .set(headers);
+    expect((await get('/api/v1/hrms/leave/reports/nope')).status).toBe(404);
+    const reversed = await get('/api/v1/hrms/leave/reports/lop?from=2026-06-01&to=2026-01-01');
     expect(reversed.status).toBe(400);
-    const tooLong = await request(app)
-      .get('/api/v1/hrms/leave/reports/lop?from=2024-01-01&to=2026-01-01')
-      .set(headers);
+    const tooLong = await get('/api/v1/hrms/leave/reports/lop?from=2024-01-01&to=2026-01-01');
     expect(tooLong.status).toBe(400);
   });
 
@@ -106,9 +107,7 @@ describe.skipIf(!isDatabaseConfigured)('Leave Operations API (P4 — reports)', 
     });
     expect(apply.status).toBe(201);
     created.push(apply.body.data.id);
-    const detail = await request(app)
-      .get(`/api/v1/hrms/leave/requests/${apply.body.data.id}`)
-      .set(headers);
+    const detail = await get(`/api/v1/hrms/leave/requests/${apply.body.data.id}`);
     if (detail.body.data.myPendingApprovalId) {
       const approve = await request(app)
         .post('/api/v1/hrms/leave/approvals/bulk-approve')
@@ -118,22 +117,18 @@ describe.skipIf(!isDatabaseConfigured)('Leave Operations API (P4 — reports)', 
     }
 
     const range = `from=${date.slice(0, 8)}01&to=${date}`;
-    const lop = await request(app).get(`/api/v1/hrms/leave/reports/lop?${range}`).set(headers);
+    const lop = await get(`/api/v1/hrms/leave/reports/lop?${range}`);
     const row = lop.body.data.rows.find(
       (r: { employeeNumber: string }) => r.employeeNumber === 'EMP-0002',
     );
     expect(row).toEqual(expect.objectContaining({ month: date.slice(0, 7), lopDays: 1 }));
 
-    const trend = await request(app)
-      .get(`/api/v1/hrms/leave/reports/absenteeism?${range}`)
-      .set(headers);
+    const trend = await get(`/api/v1/hrms/leave/reports/absenteeism?${range}`);
     const month = trend.body.data.rows.find((r: { month: string }) => r.month === date.slice(0, 7));
     expect(month.lopDays).toBeGreaterThanOrEqual(1);
 
     const today = new Date().toISOString().slice(0, 10);
-    const audit = await request(app)
-      .get(`/api/v1/hrms/leave/reports/audit?from=${today}&to=${today}`)
-      .set(headers);
+    const audit = await get(`/api/v1/hrms/leave/reports/audit?from=${today}&to=${today}`);
     expect(
       audit.body.data.rows.some(
         (r: { employeeNumber: string; event: string }) =>
@@ -141,16 +136,12 @@ describe.skipIf(!isDatabaseConfigured)('Leave Operations API (P4 — reports)', 
       ),
     ).toBe(true);
 
-    const sla = await request(app)
-      .get(`/api/v1/hrms/leave/reports/approval_sla?from=${today}&to=${today}`)
-      .set(headers);
+    const sla = await get(`/api/v1/hrms/leave/reports/approval_sla?from=${today}&to=${today}`);
     expect(sla.body.data.summary[0].value).toBeGreaterThanOrEqual(1);
   });
 
   it('exports a report as CSV with the column labels as the header', async () => {
-    const res = await request(app)
-      .get('/api/v1/hrms/leave/reports/utilisation?format=csv')
-      .set(headers);
+    const res = await get('/api/v1/hrms/leave/reports/utilisation?format=csv');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/text\/csv/);
     expect(res.headers['content-disposition']).toMatch(/leave-utilisation-.*\.csv/);

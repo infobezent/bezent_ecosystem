@@ -50,13 +50,13 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       expect(REGISTRATION_CHAPTERS[4]?.id).toBe('emergency');
       expect(REGISTRATION_CHAPTERS[5]?.id).toBe('accounts');
       expect(REGISTRATION_CHAPTERS[6]?.id).toBe('online_access');
-      expect(REGISTRATION_CHAPTERS[7]?.id).toBe('working_hours');
-      expect(REGISTRATION_CHAPTERS[8]?.id).toBe('documents');
-      expect(REGISTRATION_CHAPTERS[9]?.id).toBe('review');
-      expect(REGISTRATION_CHAPTERS[9]?.stepNumber).toBe('10');
+      expect(REGISTRATION_CHAPTERS[7]?.id).toBe('documents');
+      expect(REGISTRATION_CHAPTERS[7]?.stepNumber).toBe('08');
+      expect(REGISTRATION_CHAPTERS[8]?.id).toBe('review');
+      expect(REGISTRATION_CHAPTERS[8]?.stepNumber).toBe('09');
     });
 
-    it('orders REGISTRATION_SECTIONS canonically matching the 10-step journey', () => {
+    it('orders REGISTRATION_SECTIONS canonically matching the 9-step journey', () => {
       const sectionIds = REGISTRATION_SECTIONS.map((s) => s.id);
       expect(sectionIds).toEqual([
         'general',
@@ -66,7 +66,6 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
         'emergency',
         'accounts',
         'online_access',
-        'working_hours',
         'documents',
         'review',
       ]);
@@ -118,7 +117,6 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       { id: 'emergency', label: 'Emergency Contact' },
       { id: 'accounts', label: 'Accounts' },
       { id: 'online_access', label: 'Online Access' },
-      { id: 'working_hours', label: 'Working Hours' },
       { id: 'documents', label: 'Documents' },
       { id: 'review', label: 'Review' },
     ];
@@ -181,7 +179,7 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       expect(html).toContain('Emergency Contact');
       expect(html).toContain('Accounts');
       expect(html).toContain('Online Access');
-      expect(html).toContain('Working Hours');
+      expect(html).not.toContain('Working Hours');
       expect(html).toContain('Documents');
       expect(html).toContain('Review');
     });
@@ -192,7 +190,7 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       const draftData = JSON.parse(JSON.stringify(INITIAL_REGISTRATION_DATA));
       draftData.personal.firstName = 'Arun';
       draftData.personal.lastName = 'Kumar';
-      draftData.personal.bloodGroup = 'O+';
+      draftData.personal.personalEmail = 'arun.kumar@example.com';
       draftData.general.employeeId = 'EMP-2026-99';
       draftData.general.department = 'Engineering';
       draftData.general.designation = 'Staff Engineer';
@@ -202,7 +200,7 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
         employeeId: 'EMP-2026-99',
         employeeName: 'Arun Kumar',
         activeSection: 'review',
-        completedSectionsCount: 9,
+        completedSectionsCount: 8,
         pendingSectionLabels: [],
         lastUpdated: 'Just now',
         reviewData: toReviewSectionData(draftData),
@@ -214,10 +212,10 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
         initialDraft: draft,
       });
 
-      // Review displays full personal and general details
+      // Review displays full personal and general summary details
       expect(reviewHtml).toContain('Arun Kumar');
       expect(reviewHtml).toContain('EMP-2026-99');
-      expect(reviewHtml).toContain('O+');
+      expect(reviewHtml).toContain('arun.kumar@example.com');
       expect(reviewHtml).toContain('Engineering');
       expect(reviewHtml).toContain('Staff Engineer');
     });

@@ -6,6 +6,7 @@ import {
   type TimezoneInfo,
 } from '../../../shared/globalization';
 import { BezentIcon } from '../../icons';
+import { renderFloatingPortal, useFloatingPopup } from '../../utils/useFloatingPopup';
 import './TimezoneSelect.css';
 
 export interface TimezoneSelectProps {
@@ -40,8 +41,19 @@ export function TimezoneSelect({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+
+  useFloatingPopup({
+    isOpen,
+    triggerRef,
+    popupRef: dropdownRef,
+    maxHeight: 320,
+    estimatedHeight: 280,
+    widthMode: 'match-trigger',
+  });
 
   const selectedTimezone = useMemo(() => getTimezone(value), [value]);
   const filteredTimezones = useMemo(
@@ -52,7 +64,10 @@ export function TimezoneSelect({
   // Close on click outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inContainer = containerRef.current?.contains(target) ?? false;
+      const inDropdown = dropdownRef.current?.contains(target) ?? false;
+      if (!inContainer && !inDropdown) {
         setIsOpen(false);
       }
     }
@@ -134,6 +149,7 @@ export function TimezoneSelect({
       {name && <input type="hidden" name={name} value={selectedTimezone?.id || value || ''} />}
 
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         className={`bezent-timezone-select-trigger ${isOpen ? 'is-open' : ''} ${error ? 'has-error' : ''}`}
@@ -179,59 +195,60 @@ export function TimezoneSelect({
         ))}
       </select>
 
-      {isOpen && (
-        <div className="bezent-timezone-select-dropdown" role="presentation">
-          <div className="bezent-timezone-select-search">
-            <input
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search by city, country or offset (e.g. Kolkata, +05:30)..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setHighlightedIndex(0);
-              }}
-              onKeyDown={handleSearchKeyDown}
-              aria-label="Filter timezones"
-            />
-          </div>
+      {isOpen &&
+        renderFloatingPortal(
+          <div ref={dropdownRef} className="bezent-timezone-select-dropdown" role="presentation">
+            <div className="bezent-timezone-select-search">
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Search by city, country or offset (e.g. Kolkata, +05:30)..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                aria-label="Filter timezones"
+              />
+            </div>
 
-          <ul
-            ref={listRef}
-            className="bezent-timezone-select-list"
-            role="listbox"
-            tabIndex={-1}
-            aria-label="Available timezones"
-          >
-            {filteredTimezones.length > 0 ? (
-              filteredTimezones.map((tz, index) => {
-                const isSelected = selectedTimezone?.id === tz.id;
-                const isHighlighted = index === highlightedIndex;
+            <ul
+              ref={listRef}
+              className="bezent-timezone-select-list"
+              role="listbox"
+              tabIndex={-1}
+              aria-label="Available timezones"
+            >
+              {filteredTimezones.length > 0 ? (
+                filteredTimezones.map((tz, index) => {
+                  const isSelected = selectedTimezone?.id === tz.id;
+                  const isHighlighted = index === highlightedIndex;
 
-                return (
-                  <li
-                    key={tz.id}
-                    className={`bezent-timezone-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    onClick={() => handleSelect(tz)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                  >
-                    <span>{tz.id}</span>
-                    <span className="bezent-timezone-select-option__meta">
-                      {tz.offset} ({tz.abbreviation})
-                    </span>
-                  </li>
-                );
-              })
-            ) : (
-              <li className="bezent-timezone-select-empty" role="presentation">
-                No timezones found
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
+                  return (
+                    <li
+                      key={tz.id}
+                      className={`bezent-timezone-select-option ${isSelected ? 'is-selected' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => handleSelect(tz)}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                    >
+                      <span>{tz.id}</span>
+                      <span className="bezent-timezone-select-option__meta">
+                        {tz.offset} ({tz.abbreviation})
+                      </span>
+                    </li>
+                  );
+                })
+              ) : (
+                <li className="bezent-timezone-select-empty" role="presentation">
+                  No timezones found
+                </li>
+              )}
+            </ul>
+          </div>,
+        )}
 
       {error ? (
         <span className="bezent-timezone-select-error" role="alert">

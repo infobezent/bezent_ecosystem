@@ -1413,7 +1413,7 @@ describe('Standalone Edit Employee Workspace & Adapter', () => {
     expect(html).toContain('Emergency Contact');
     expect(html).toContain('Accounts');
     expect(html).toContain('Online Access');
-    expect(html).toContain('Working Hours');
+    expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');
   });
