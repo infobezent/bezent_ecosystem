@@ -61,4 +61,22 @@ export class EmployeeDocumentController {
       next(err);
     }
   };
+
+  updateDocument = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId, companyId } = requireContext(req);
+      const rawId = req.params.documentId;
+      const documentId = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!documentId) {
+        throw new AppError('Document ID is required', 400, 'VALIDATION_ERROR');
+      }
+
+      const updated = await this.service.updateDocument(tenantId, companyId, documentId, req.body);
+      res.json({
+        data: updated,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
 }

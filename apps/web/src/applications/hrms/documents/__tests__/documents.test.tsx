@@ -9,6 +9,7 @@ import {
   DocumentsApiError,
   fetchDocument,
   fetchDocuments,
+  updateDocument,
   type EmployeeDocument,
 } from '../api/documentsApi';
 import { CATEGORY_LABELS, DOCUMENT_TABS, STATUS_LABELS } from '../model/documentModel';
@@ -148,8 +149,8 @@ describe('DocumentsTable', () => {
     expect(html).toContain('Verified');
   });
 
-  it('never offers preview or download without a stored file', () => {
-    const html = renderToStaticMarkup(
+  it('never offers preview or download without a stored file, and renders Download when present', () => {
+    const htmlWithoutFile = renderToStaticMarkup(
       <DocumentsTable
         status="ready"
         documents={[passport]}
@@ -158,8 +159,28 @@ describe('DocumentsTable', () => {
         onOpenEmployee={noop}
       />,
     );
-    expect(html).not.toContain('Preview');
-    expect(html).not.toContain('Download');
+    expect(htmlWithoutFile).not.toContain('Preview');
+    expect(htmlWithoutFile).not.toContain('Download');
+
+    const htmlWithFile = renderToStaticMarkup(
+      <DocumentsTable
+        status="ready"
+        documents={[
+          {
+            ...passport,
+            fileAvailable: true,
+            attachmentName: 'passport.pdf',
+            attachmentMimeType: 'application/pdf',
+            attachmentSizeBytes: 2048,
+            attachmentUrl: '/api/v1/platform/media/tenants/t/hrms/documents/passport.pdf',
+          },
+        ]}
+        onRetry={noop}
+        onView={noop}
+        onOpenEmployee={noop}
+      />,
+    );
+    expect(htmlWithFile).toContain('Download');
   });
 
   it('View opens the document and the employee name opens the profile', () => {
@@ -210,6 +231,26 @@ describe('DocumentDetail', () => {
     expect(html).toContain('Matches original');
     expect(html).not.toContain('Preview');
     expect(html).not.toContain('Download');
+  });
+
+  it('shows file attachment preview and download actions when a file is stored', () => {
+    const html = renderToStaticMarkup(
+      <DocumentDetail
+        document={{
+          ...degree,
+          fileAvailable: true,
+          attachmentName: 'degree.pdf',
+          attachmentMimeType: 'application/pdf',
+          attachmentSizeBytes: 4096,
+          attachmentUrl: '/api/v1/platform/media/tenants/t/hrms/documents/degree.pdf',
+        }}
+      />,
+    );
+    expect(html).not.toContain('No file stored');
+    expect(html).toContain('degree.pdf');
+    expect(html).toContain('4.0 KB');
+    expect(html).toContain('Preview');
+    expect(html).toContain('Download');
   });
 });
 
@@ -266,5 +307,25 @@ describe('Documents API client', () => {
     const error = await fetchDocuments().catch((err: unknown) => err);
     expect(error).toBeInstanceOf(DocumentsApiError);
     expect((error as DocumentsApiError).message).toBe('Database down');
+  });
+
+  it('sends PATCH requests to update document metadata or attachments', async () => {
+    const requests: { url: string; init?: RequestInit }[] = [];
+    globalThis.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      requests.push({ url, init });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: { ...passport, documentName: 'Updated Passport' } }),
+      });
+    });
+
+    const updated = await updateDocument('edoc_1', {
+      documentName: 'Updated Passport',
+      status: 'verified',
+    });
+    expect(updated.documentName).toBe('Updated Passport');
+    expect(requests[0]?.url).toMatch(/\/hrms\/employee-documents\/edoc_1$/);
+    expect(requests[0]?.init?.method).toBe('PATCH');
   });
 });
