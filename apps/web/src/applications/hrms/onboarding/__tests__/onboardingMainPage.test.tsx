@@ -99,16 +99,17 @@ describe('Onboarding Main Page Architecture & Components', () => {
     expect(html).toContain('Add New Hire');
   });
 
-  it('omits summary cards to match the streamlined employee directory layout', () => {
+  it('renders the four onboarding KPI summary cards matching Job Openings design', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OnboardingPage />
       </MemoryRouter>,
     );
 
-    expect(html).not.toContain('Total New Hires');
-    expect(html).not.toContain('Joining Soon');
-    expect(html).not.toContain('Attention Required');
+    expect(html).toContain('Total New Hires');
+    expect(html).toContain('Onboarding in Progress');
+    expect(html).toContain('Completed Onboarding');
+    expect(html).toContain('Withdrawn');
   });
 
   it('renders New Hires workspace section with tabs, search, and loading state', () => {

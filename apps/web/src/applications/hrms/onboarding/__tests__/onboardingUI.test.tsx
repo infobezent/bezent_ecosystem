@@ -86,8 +86,11 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(html).toContain('Manage new hires from pre-joining through employee creation.');
     expect(html).toContain('Add New Hire');
 
-    // Streamlined layout (summary KPI cards removed to match employee directory)
-    expect(html).not.toContain('Total New Hires');
+    // Onboarding KPI summary cards (matching Job Openings design)
+    expect(html).toContain('Total New Hires');
+    expect(html).toContain('Onboarding in Progress');
+    expect(html).toContain('Completed Onboarding');
+    expect(html).toContain('Withdrawn');
 
     // Stage Filter Tabs
     expect(html).toContain('All');

@@ -10,9 +10,68 @@ import type {
   WithdrawCaseDto,
   OnboardingCaseListItem,
   OnboardingCaseHistoryItem,
+  OnboardingTableColumnConfig,
+  OnboardingColumnDataType,
   PaginatedNewHiresResult,
   ListNewHiresParams,
 } from '../types/onboarding.types.js';
+
+export const DEFAULT_ONBOARDING_COLUMNS: readonly OnboardingTableColumnConfig[] = [
+  {
+    key: 'newHire',
+    label: 'New Hire',
+    kind: 'default',
+    fixed: true,
+    visible: true,
+    order: 0,
+    width: 260,
+  },
+  { key: 'department', label: 'Department', kind: 'default', visible: true, order: 1, width: 170 },
+  {
+    key: 'location',
+    label: 'Work Location',
+    kind: 'default',
+    visible: false,
+    order: 2,
+    width: 160,
+  },
+  {
+    key: 'employment',
+    label: 'Employment Type',
+    kind: 'default',
+    visible: false,
+    order: 3,
+    width: 150,
+  },
+  {
+    key: 'joiningDate',
+    label: 'Date of Joining',
+    kind: 'default',
+    visible: true,
+    order: 4,
+    width: 140,
+  },
+  { key: 'stage', label: 'Onboarding Stage', kind: 'default', visible: true, order: 5, width: 180 },
+  { key: 'progress', label: 'Progress', kind: 'default', visible: true, order: 6, width: 130 },
+  { key: 'assignedHr', label: 'Assigned HR', kind: 'default', visible: true, order: 7, width: 160 },
+  {
+    key: 'actions',
+    label: 'Actions',
+    kind: 'default',
+    fixed: true,
+    visible: true,
+    order: 999,
+    width: 130,
+  },
+];
+
+const VALID_COL_TYPES: OnboardingColumnDataType[] = [
+  'text',
+  'number',
+  'date',
+  'dropdown',
+  'checkbox',
+];
 import {
   NotFoundError,
   ConflictError,
@@ -467,5 +526,115 @@ export class OnboardingService {
   ): Promise<OnboardingCaseHistoryItem[]> {
     await this.getCaseById(tenantId, companyId, id);
     return this.repo.getHistoryByCaseId(tenantId, companyId, id);
+  }
+
+  async getTableColumns(
+    tenantId: string,
+    companyId: string,
+  ): Promise<OnboardingTableColumnConfig[]> {
+    const stored = await this.repo.getTableColumnsConfig(tenantId, companyId).catch(() => null);
+    if (!stored || stored.length === 0) {
+      return DEFAULT_ONBOARDING_COLUMNS.map((c) => ({ ...c }));
+    }
+
+    const byKey = new Map(stored.map((c) => [c.key, c]));
+    const merged: OnboardingTableColumnConfig[] = DEFAULT_ONBOARDING_COLUMNS.map((def) => {
+      const saved = byKey.get(def.key);
+      if (!saved) return { ...def };
+      return {
+        ...def,
+        visible: def.fixed ? true : Boolean(saved.visible),
+        order: typeof saved.order === 'number' ? saved.order : def.order,
+        width:
+          typeof saved.width === 'number' && saved.width >= 90 && saved.width <= 500
+            ? saved.width
+            : def.width,
+      };
+    });
+
+    const defaultKeys = new Set(DEFAULT_ONBOARDING_COLUMNS.map((d) => d.key));
+    for (const col of stored) {
+      if (col.kind === 'custom' && !defaultKeys.has(col.key)) {
+        merged.push({
+          ...col,
+          kind: 'custom',
+          fixed: false,
+          visible: Boolean(col.visible),
+        });
+      }
+    }
+
+    return merged.sort((a, b) => a.order - b.order);
+  }
+
+  async saveTableColumns(
+    tenantId: string,
+    companyId: string,
+    inputColumns: unknown,
+  ): Promise<OnboardingTableColumnConfig[]> {
+    if (!Array.isArray(inputColumns)) {
+      throw new BadRequestError('columns must be an array.');
+    }
+
+    const defaultKeys = new Set(DEFAULT_ONBOARDING_COLUMNS.map((d) => d.key));
+    const seenKeys = new Set<string>();
+    const sanitized: OnboardingTableColumnConfig[] = [];
+
+    for (let i = 0; i < inputColumns.length; i++) {
+      const raw = inputColumns[i] as Record<string, unknown>;
+      if (!raw || typeof raw !== 'object') continue;
+      const key = typeof raw.key === 'string' ? raw.key.trim() : '';
+      const label = typeof raw.label === 'string' ? raw.label.trim() : '';
+      if (!key || !label) {
+        throw new BadRequestError('Each column must have a non-empty key and label.');
+      }
+      if (seenKeys.has(key)) {
+        throw new BadRequestError(`Duplicate column key '${key}'.`);
+      }
+      seenKeys.add(key);
+
+      const isDefault = defaultKeys.has(key);
+      const def = DEFAULT_ONBOARDING_COLUMNS.find((d) => d.key === key);
+      const dataType = VALID_COL_TYPES.includes(raw.dataType as OnboardingColumnDataType)
+        ? (raw.dataType as OnboardingColumnDataType)
+        : 'text';
+
+      sanitized.push({
+        key,
+        label: isDefault && def ? def.label : label.slice(0, 60),
+        kind: isDefault ? 'default' : 'custom',
+        fixed: def?.fixed ?? false,
+        visible: def?.fixed ? true : Boolean(raw.visible),
+        order: typeof raw.order === 'number' ? raw.order : i,
+        width:
+          typeof raw.width === 'number' && raw.width >= 90 && raw.width <= 500
+            ? Math.round(raw.width)
+            : (def?.width ?? 160),
+        ...(isDefault
+          ? {}
+          : {
+              dataType,
+              options: Array.isArray(raw.options)
+                ? raw.options.map((o) => String(o).trim()).filter(Boolean)
+                : undefined,
+              defaultValue:
+                raw.defaultValue !== undefined
+                  ? (raw.defaultValue as string | number | boolean | null)
+                  : null,
+              required: Boolean(raw.required),
+            }),
+      });
+    }
+
+    // Ensure all default columns exist
+    for (const def of DEFAULT_ONBOARDING_COLUMNS) {
+      if (!seenKeys.has(def.key)) {
+        sanitized.push({ ...def });
+      }
+    }
+
+    sanitized.sort((a, b) => a.order - b.order);
+    await this.repo.saveTableColumnsConfig(tenantId, companyId, sanitized);
+    return this.getTableColumns(tenantId, companyId);
   }
 }

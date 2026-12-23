@@ -155,6 +155,14 @@ export class OnboardingController {
       // Row 3: Blank spacer
       sheet.getRow(3).height = 8;
 
+      const allCols =
+        typeof this.service.getTableColumns === 'function'
+          ? await this.service
+              .getTableColumns(companyContext.tenantId, companyContext.companyId)
+              .catch(() => [])
+          : [];
+      const customCols = allCols.filter((c) => c.kind === 'custom' && c.visible);
+
       const headers = [
         'Candidate ID',
         'Candidate Name',
@@ -168,6 +176,7 @@ export class OnboardingController {
         'Progress',
         'Assigned HR',
         'Status',
+        ...customCols.map((c) => c.label),
       ];
 
       const headerRow = sheet.getRow(4);
@@ -193,6 +202,16 @@ export class OnboardingController {
 
       records.forEach((item, rowIdx) => {
         const emailVal = item.email && !/^stage\.test\./i.test(item.email) ? item.email : '—';
+        const customMap = ((item.draftPayload ?? {}) as Record<string, unknown>).customColumns as
+          Record<string, unknown> | undefined;
+        const customValues = customCols.map((col) => {
+          const rawVal = customMap?.[col.key] ?? col.defaultValue;
+          if (col.dataType === 'checkbox') return rawVal ? 'Yes' : 'No';
+          if (col.dataType === 'date' && typeof rawVal === 'string')
+            return formatExportDate(rawVal);
+          if (rawVal === undefined || rawVal === null || rawVal === '') return '—';
+          return String(rawVal);
+        });
         const rowValues = [
           String(item.candidateCode || item.id),
           item.fullName || 'Name Not Available',
@@ -206,6 +225,7 @@ export class OnboardingController {
           `${item.progress?.percentage ?? 0}%`,
           item.assignedHrName || 'Unassigned',
           statusLabel(item.status),
+          ...customValues,
         ];
 
         const excelRow = sheet.getRow(5 + rowIdx);
@@ -530,6 +550,39 @@ export class OnboardingController {
       res.json({
         data: history,
       });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getTableColumns = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyContext = req.companyContext;
+      if (!companyContext) {
+        throw new AppError('Context not resolved', 400, 'CONTEXT_MISSING');
+      }
+      const columns = await this.service.getTableColumns(
+        companyContext.tenantId,
+        companyContext.companyId,
+      );
+      res.json({ data: columns });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  saveTableColumns = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyContext = req.companyContext;
+      if (!companyContext) {
+        throw new AppError('Context not resolved', 400, 'CONTEXT_MISSING');
+      }
+      const columns = await this.service.saveTableColumns(
+        companyContext.tenantId,
+        companyContext.companyId,
+        (req.body as { columns?: unknown })?.columns,
+      );
+      res.json({ data: columns });
     } catch (err) {
       next(err);
     }

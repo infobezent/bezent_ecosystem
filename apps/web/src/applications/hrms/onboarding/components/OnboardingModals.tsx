@@ -4,6 +4,7 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   FormGrid,
   Inline,
   Input,
@@ -19,6 +20,7 @@ import {
   type EmploymentType,
   type OnboardingCaseHistoryItem,
   type OnboardingCaseItem,
+  type OnboardingTableColumnConfig,
   type OrganizationMasters,
 } from '../api/onboardingApi';
 import { employmentTypeLabel } from '../../employees/model/employeeModel';
@@ -26,11 +28,18 @@ import { employmentTypeLabel } from '../../employees/model/employeeModel';
 export interface OnboardingEditModalProps {
   item: OnboardingCaseItem | null;
   masters: OrganizationMasters | null;
+  columns?: OnboardingTableColumnConfig[];
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function OnboardingEditModal({ item, masters, onClose, onSaved }: OnboardingEditModalProps) {
+export function OnboardingEditModal({
+  item,
+  masters,
+  columns = [],
+  onClose,
+  onSaved,
+}: OnboardingEditModalProps) {
   const [departmentId, setDepartmentId] = useState(item?.departmentId || '');
   const [designationId, setDesignationId] = useState(item?.designationId || '');
   const [locationId, setLocationId] = useState(item?.locationId || '');
@@ -39,8 +48,11 @@ export function OnboardingEditModal({ item, masters, onClose, onSaved }: Onboard
     item?.employmentType || 'full_time',
   );
   const [assignedHrName, setAssignedHrName] = useState(item?.assignedHrName || '');
+  const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const customColumns = columns.filter((col) => col.kind !== 'default');
 
   useEffect(() => {
     if (!item) return;
@@ -50,15 +62,65 @@ export function OnboardingEditModal({ item, masters, onClose, onSaved }: Onboard
     setJoiningDate(item.joiningDate || '');
     setEmploymentType(item.employmentType || 'full_time');
     setAssignedHrName(item.assignedHrName || '');
+    const existingCustom =
+      item.draftPayload &&
+      typeof item.draftPayload.customColumns === 'object' &&
+      item.draftPayload.customColumns !== null
+        ? (item.draftPayload.customColumns as Record<string, unknown>)
+        : {};
+    const initialCustom: Record<string, unknown> = { ...existingCustom };
+    for (const col of columns) {
+      if (col.kind === 'default') continue;
+      if (initialCustom[col.key] === undefined) {
+        if (col.dataType === 'checkbox') {
+          initialCustom[col.key] = col.defaultValue === true || col.defaultValue === 'true';
+        } else {
+          initialCustom[col.key] = col.defaultValue ?? '';
+        }
+      }
+    }
+    setCustomValues(initialCustom);
     setError(null);
-  }, [item]);
+  }, [item, columns]);
 
   if (!item) return null;
 
   const handleSave = async () => {
+    for (const col of customColumns) {
+      const val = customValues[col.key];
+      if (col.required) {
+        if (col.dataType === 'checkbox') {
+          if (val !== true) {
+            setError(`${col.label} is required.`);
+            return;
+          }
+        } else if (val === undefined || val === null || String(val).trim() === '') {
+          setError(`${col.label} is required.`);
+          return;
+        }
+      }
+      if (
+        col.dataType === 'number' &&
+        val !== undefined &&
+        val !== null &&
+        String(val).trim() !== ''
+      ) {
+        if (Number.isNaN(Number(val))) {
+          setError(`${col.label} must be a valid number.`);
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     setError(null);
     try {
+      const existingCustom =
+        item.draftPayload &&
+        typeof item.draftPayload.customColumns === 'object' &&
+        item.draftPayload.customColumns !== null
+          ? (item.draftPayload.customColumns as Record<string, unknown>)
+          : {};
       await updateOnboardingCase(item.id, {
         departmentId: departmentId || undefined,
         designationId: designationId || undefined,
@@ -68,6 +130,10 @@ export function OnboardingEditModal({ item, masters, onClose, onSaved }: Onboard
         draftPayload: {
           ...(item.draftPayload ?? {}),
           assignedHrName: assignedHrName.trim() || null,
+          customColumns: {
+            ...existingCustom,
+            ...customValues,
+          },
         },
         version: item.version ?? 1,
       });
@@ -156,6 +222,64 @@ export function OnboardingEditModal({ item, masters, onClose, onSaved }: Onboard
             onChange={(e) => setAssignedHrName(e.target.value)}
             placeholder="e.g. Meera Nair"
           />
+          {customColumns.map((col) => {
+            const labelText = col.required ? `${col.label} *` : col.label;
+            const currentVal = customValues[col.key];
+            if (col.dataType === 'checkbox') {
+              return (
+                <Checkbox
+                  key={col.key}
+                  label={labelText}
+                  checked={Boolean(currentVal)}
+                  onChange={(e) =>
+                    setCustomValues((prev) => ({ ...prev, [col.key]: e.target.checked }))
+                  }
+                />
+              );
+            }
+            if (col.dataType === 'date') {
+              return (
+                <LocaleDatePicker
+                  key={col.key}
+                  label={labelText}
+                  value={typeof currentVal === 'string' ? currentVal : ''}
+                  onChange={(val) => setCustomValues((prev) => ({ ...prev, [col.key]: val }))}
+                />
+              );
+            }
+            if (col.dataType === 'dropdown') {
+              return (
+                <Select
+                  key={col.key}
+                  label={labelText}
+                  value={typeof currentVal === 'string' ? currentVal : String(currentVal ?? '')}
+                  onChange={(e) =>
+                    setCustomValues((prev) => ({ ...prev, [col.key]: e.target.value }))
+                  }
+                  options={[
+                    { value: '', label: 'Select option' },
+                    ...(col.options ?? []).map((opt) => ({ value: opt, label: opt })),
+                  ]}
+                />
+              );
+            }
+            return (
+              <Input
+                key={col.key}
+                type={col.dataType === 'number' ? 'number' : 'text'}
+                label={labelText}
+                value={currentVal === undefined || currentVal === null ? '' : String(currentVal)}
+                onChange={(e) =>
+                  setCustomValues((prev) => ({ ...prev, [col.key]: e.target.value }))
+                }
+                placeholder={
+                  col.defaultValue !== undefined && col.defaultValue !== null
+                    ? String(col.defaultValue)
+                    : `Enter ${col.label.toLowerCase()}`
+                }
+              />
+            );
+          })}
         </FormGrid>
       </Stack>
     </Modal>

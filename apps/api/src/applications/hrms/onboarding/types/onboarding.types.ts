@@ -160,3 +160,19 @@ export interface ListNewHiresParams {
   joiningDateTo?: string;
   assignedHr?: string;
 }
+
+export type OnboardingColumnDataType = 'text' | 'number' | 'date' | 'dropdown' | 'checkbox';
+
+export interface OnboardingTableColumnConfig {
+  key: string;
+  label: string;
+  kind: 'default' | 'custom';
+  fixed?: boolean;
+  visible: boolean;
+  order: number;
+  width?: number;
+  dataType?: OnboardingColumnDataType;
+  options?: string[];
+  defaultValue?: string | number | boolean | null;
+  required?: boolean;
+}
