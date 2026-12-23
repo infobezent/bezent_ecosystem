@@ -12,6 +12,7 @@ export interface OnboardingFilterState {
   status: string;
   joiningDateFrom: string;
   joiningDateTo: string;
+  assignedHr: string;
 }
 
 export const EMPTY_ONBOARDING_FILTER_STATE: OnboardingFilterState = {
@@ -23,6 +24,7 @@ export const EMPTY_ONBOARDING_FILTER_STATE: OnboardingFilterState = {
   status: '',
   joiningDateFrom: '',
   joiningDateTo: '',
+  assignedHr: '',
 };
 
 export function countActiveOnboardingFilters(filters: OnboardingFilterState): number {
@@ -32,6 +34,7 @@ export function countActiveOnboardingFilters(filters: OnboardingFilterState): nu
   if (filters.employmentType) count += 1;
   if (filters.status) count += 1;
   if (filters.joiningDateFrom || filters.joiningDateTo) count += 1;
+  if (filters.assignedHr) count += 1;
   return count;
 }
 
@@ -245,7 +248,7 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
           </div>
         </div>
 
-        {/* Row 3: Joining Date Range */}
+        {/* Row 3: Joining Date Range & Assigned HR */}
         <div className="bezent-filter-form-group--full">
           <label className="bezent-filter-label">Joining Date</label>
           <div className="bezent-filter-dates-grid">
@@ -262,6 +265,20 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
               onChange={(val) => setDraft((prev) => ({ ...prev, joiningDateTo: val }))}
             />
           </div>
+        </div>
+
+        <div className="bezent-filter-form-group--full">
+          <label className="bezent-filter-label" htmlFor="filter-assigned-hr">
+            Assigned HR
+          </label>
+          <input
+            id="filter-assigned-hr"
+            type="text"
+            className="bezent-filter-select-control"
+            placeholder="Filter by HR representative name..."
+            value={draft.assignedHr}
+            onChange={(e) => setDraft((prev) => ({ ...prev, assignedHr: e.target.value }))}
+          />
         </div>
       </div>
 

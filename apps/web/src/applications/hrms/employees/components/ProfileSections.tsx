@@ -30,6 +30,7 @@ import {
   ContactDetailsInlineForm,
   EmergencyContactsInlineForm,
   BankAccountInlineForm,
+  PositionPlacementInlineForm,
 } from './ProfileSectionInlineForms';
 import type {
   BankAccount,
@@ -970,54 +971,93 @@ export function EmploymentSection({
 /** 3. Organization Section */
 export function OrganizationSection({
   employee,
+  canEdit = false,
   canManageActions = false,
   onOpenEmployee,
   onNavigateWorkflow,
+  onReload,
 }: {
   employee: EmployeeRecord;
+  canEdit?: boolean;
   canManageActions?: boolean;
   onOpenEmployee: (id: string) => void;
   onNavigateWorkflow: (path: string) => void;
+  onReload?: () => void;
 }) {
+  const [isEditing, setIsEditing] = useState(false);
+
   return (
     <Stack gap="lg">
-      <Section
-        title="Position & Placement"
-        actions={
-          canManageActions ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onNavigateWorkflow('/hrms/workforce/transfers')}
-            >
-              Initiate Transfer
+      {isEditing ? (
+        <Section
+          title="Position & Placement"
+          actions={
+            <Button variant="text" size="sm" onClick={() => setIsEditing(false)}>
+              Cancel
             </Button>
-          ) : undefined
-        }
-      >
-        <Fields
-          items={[
-            { label: 'Department', value: employee.departmentName ?? 'Not assigned' },
-            { label: 'Designation', value: employee.designationName ?? 'Not assigned' },
-            { label: 'Work Location', value: employee.locationName ?? 'Headquarters' },
-            {
-              label: 'Reporting Manager',
-              value:
-                employee.reportingManagerId && employee.reportingManagerName ? (
-                  <Button
-                    variant="text"
-                    size="sm"
-                    onClick={() => onOpenEmployee(employee.reportingManagerId!)}
-                  >
-                    {employee.reportingManagerName}
-                  </Button>
-                ) : (
-                  'Not assigned'
-                ),
-            },
-          ]}
-        />
-      </Section>
+          }
+        >
+          <PositionPlacementInlineForm
+            employee={employee}
+            onCancel={() => setIsEditing(false)}
+            onSaved={() => {
+              setIsEditing(false);
+              onReload?.();
+            }}
+          />
+        </Section>
+      ) : (
+        <Section
+          title="Position & Placement"
+          actions={
+            <Inline gap="sm" align="center">
+              {canEdit && (
+                <IconButton
+                  label="Edit Position & Placement"
+                  variant="ghost"
+                  tooltipDirection="left"
+                  onClick={() => setIsEditing(true)}
+                  aria-label="Edit position and placement"
+                >
+                  <BezentIcon name="edit" size={16} />
+                </IconButton>
+              )}
+              {canManageActions && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onNavigateWorkflow('/hrms/workforce/transfers')}
+                >
+                  Initiate Transfer
+                </Button>
+              )}
+            </Inline>
+          }
+        >
+          <Fields
+            items={[
+              { label: 'Department', value: employee.departmentName ?? 'Not assigned' },
+              { label: 'Designation', value: employee.designationName ?? 'Not assigned' },
+              { label: 'Work Location', value: employee.locationName ?? 'Headquarters' },
+              {
+                label: 'Reporting Manager',
+                value:
+                  employee.reportingManagerId && employee.reportingManagerName ? (
+                    <Button
+                      variant="text"
+                      size="sm"
+                      onClick={() => onOpenEmployee(employee.reportingManagerId!)}
+                    >
+                      {employee.reportingManagerName}
+                    </Button>
+                  ) : (
+                    'Not assigned'
+                  ),
+              },
+            ]}
+          />
+        </Section>
+      )}
     </Stack>
   );
 }

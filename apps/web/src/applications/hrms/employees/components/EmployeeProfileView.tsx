@@ -475,9 +475,11 @@ export function EmployeeProfileView({
         {effectiveTab === 'organization' && (
           <OrganizationSection
             employee={employee}
+            canEdit={canEdit}
             canManageActions={canManageActions}
             onOpenEmployee={onOpenEmployee}
             onNavigateWorkflow={onNavigateWorkflow}
+            onReload={onReload}
           />
         )}
 
