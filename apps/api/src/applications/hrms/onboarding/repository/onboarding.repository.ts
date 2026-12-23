@@ -3,6 +3,7 @@ import { getDb } from '../../../../db/connection.js';
 import {
   onboardingCases,
   onboardingCaseStageHistory,
+  formCustomizations,
   departments,
   designations,
   locations,
@@ -28,6 +29,7 @@ import type {
   OnboardingCaseListItem,
   OnboardingCaseHistoryItem,
   OnboardingProgressSummary,
+  OnboardingTableColumnConfig,
   PaginatedNewHiresResult,
   StageCounts,
   ListNewHiresParams,
@@ -315,13 +317,20 @@ export class OnboardingRepository {
     const db = getDb();
 
     // 1. Stage counts across entire company dataset (tenant and company isolated)
+    // Exclude withdrawn records from stage counts so each record belongs to a single lifecycle bucket
     const stageCountRows = await db
       .select({
         stage: onboardingCases.stage,
         count: count(onboardingCases.id),
       })
       .from(onboardingCases)
-      .where(and(eq(onboardingCases.tenantId, tenantId), eq(onboardingCases.companyId, companyId)))
+      .where(
+        and(
+          eq(onboardingCases.tenantId, tenantId),
+          eq(onboardingCases.companyId, companyId),
+          ne(onboardingCases.status, 'withdrawn'),
+        ),
+      )
       .groupBy(onboardingCases.stage);
 
     const [withdrawnCountRow] = await db
@@ -335,15 +344,16 @@ export class OnboardingRepository {
         ),
       );
 
+    const withdrawnCount = Number(withdrawnCountRow?.count ?? 0);
     const counts: StageCounts = {
-      all: 0,
+      all: withdrawnCount,
       preboarding: 0,
       documents: 0,
       completed: 0,
-      withdrawn: Number(withdrawnCountRow?.count ?? 0),
+      withdrawn: withdrawnCount,
     };
 
-    let totalCases = 0;
+    let totalCases = withdrawnCount;
     for (const row of stageCountRows) {
       const c = Number(row.count ?? 0);
       totalCases += c;
@@ -361,6 +371,9 @@ export class OnboardingRepository {
 
     if (stage && stage !== 'all') {
       conditions.push(eq(onboardingCases.stage, stage as OnboardingCaseListItem['stage']));
+      if (!status) {
+        conditions.push(ne(onboardingCases.status, 'withdrawn'));
+      }
     }
 
     if (departmentIds && departmentIds.length > 0) {
@@ -737,5 +750,66 @@ export class OnboardingRepository {
       .orderBy(asc(onboardingCaseStageHistory.createdAt), asc(onboardingCaseStageHistory.id));
 
     return rows;
+  }
+
+  async getTableColumnsConfig(
+    tenantId: string,
+    companyId: string,
+  ): Promise<OnboardingTableColumnConfig[] | null> {
+    const db = getDb();
+    const [row] = await db
+      .select({ metadata: formCustomizations.metadata })
+      .from(formCustomizations)
+      .where(
+        and(
+          eq(formCustomizations.tenantId, tenantId),
+          eq(formCustomizations.companyId, companyId),
+          eq(formCustomizations.formKey, 'hrms_onboarding_table_columns'),
+        ),
+      )
+      .limit(1);
+
+    const cols = (row?.metadata as { columns?: OnboardingTableColumnConfig[] } | null)?.columns;
+    return Array.isArray(cols) ? cols : null;
+  }
+
+  async saveTableColumnsConfig(
+    tenantId: string,
+    companyId: string,
+    columns: OnboardingTableColumnConfig[],
+  ): Promise<OnboardingTableColumnConfig[]> {
+    const db = getDb();
+    const [existing] = await db
+      .select({ id: formCustomizations.id, version: formCustomizations.version })
+      .from(formCustomizations)
+      .where(
+        and(
+          eq(formCustomizations.tenantId, tenantId),
+          eq(formCustomizations.companyId, companyId),
+          eq(formCustomizations.formKey, 'hrms_onboarding_table_columns'),
+        ),
+      )
+      .limit(1);
+
+    if (existing) {
+      await db
+        .update(formCustomizations)
+        .set({
+          metadata: { columns },
+          version: existing.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(formCustomizations.id, existing.id));
+    } else {
+      await db.insert(formCustomizations).values({
+        id: `fc_${randomUUID()}`,
+        tenantId,
+        companyId,
+        formKey: 'hrms_onboarding_table_columns',
+        version: 1,
+        metadata: { columns },
+      });
+    }
+    return columns;
   }
 }

@@ -10158,3 +10158,222 @@
   background: var(--accent-subtle);
   border-color: var(--blue-interactive);
 }
+
+/* ── Employee Document Upload & Attachment Viewer ── */
+.bezent-rec-upload__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.bezent-rec-upload__dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-card, 12px);
+  border: 1.5px dashed var(--border-default, #cbd5e1);
+  background: var(--bg-subtle, #f8fafc);
+  color: var(--text-secondary, #64748b);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.bezent-rec-upload__dropzone:hover:not(:disabled),
+.bezent-rec-upload__dropzone.is-dragging {
+  border-color: var(--blue-interactive, #1a73e8);
+  background: rgba(57, 120, 246, 0.05);
+  box-shadow: 0 0 0 3px rgba(57, 120, 246, 0.08);
+}
+
+.bezent-rec-upload__icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--action-blue, #2563eb);
+  flex-shrink: 0;
+}
+
+.bezent-rec-upload__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bezent-rec-upload__title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #0f172a);
+  line-height: 1.3;
+}
+
+.bezent-rec-upload__accent {
+  font-weight: 600;
+  color: var(--action-blue, #2563eb);
+}
+
+.bezent-rec-upload__hint {
+  font-size: 11.5px;
+  color: var(--text-secondary, #64748b);
+  line-height: 1.3;
+}
+
+.bezent-rec-upload__file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card, 12px);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+}
+
+.bezent-rec-upload__file-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--text-primary, #0f172a);
+}
+
+.bezent-rec-upload__file-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bezent-rec-upload__file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bezent-rec-upload__file-size {
+  font-size: 11.5px;
+  color: var(--text-secondary, #64748b);
+}
+
+.bezent-rec-upload__error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--status-danger-text, #dc2626);
+}
+
+.bezent-rec-attachment {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-card, 12px);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-subtle, #f8fafc);
+}
+
+.bezent-rec-attachment__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bezent-rec-attachment__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.bezent-rec-attachment__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--action-blue, #2563eb);
+  text-decoration: none;
+}
+
+.bezent-rec-attachment__link:hover {
+  text-decoration: underline;
+}
+
+.bezent-rec-attachment__preview {
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+}
+
+.bezent-rec-attachment__preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+/* ── Individual Employee Record Card (inside open folder) ── */
+.bezent-rec-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: var(--radius-card, 12px);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.bezent-rec-profile-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.bezent-rec-profile-card__title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bezent-rec-profile-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+}
+
+.bezent-rec-profile-card__subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary, #64748b);
+}

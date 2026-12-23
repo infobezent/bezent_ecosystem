@@ -1054,8 +1054,8 @@ export type NewEmployeeActionHistory = typeof employeeActionHistory.$inferInsert
  * HRMS Domain: Documents — Employee Documents
  * The ONE canonical store for employee documents across the employee
  * lifecycle (Administration → Documents). Onboarding-collected documents are
- * expected to feed into this table. Metadata only: binary file storage does
- * not exist yet, so no file columns are modelled.
+ * expected to feed into this table. Supports optional binary file storage via
+ * the platform storage provider (`attachment_*` columns).
  */
 export const employeeDocuments = mysqlTable(
   'employee_documents',
@@ -1078,6 +1078,10 @@ export const employeeDocuments = mysqlTable(
     ]).notNull(),
     documentName: varchar('document_name', { length: 150 }).notNull(),
     documentNumber: varchar('document_number', { length: 100 }),
+    attachmentName: varchar('attachment_name', { length: 255 }),
+    attachmentMimeType: varchar('attachment_mime_type', { length: 100 }),
+    attachmentSizeBytes: int('attachment_size_bytes'),
+    attachmentStorageKey: varchar('attachment_storage_key', { length: 500 }),
     status: mysqlEnum('status', [
       'pending',
       'under_review',
@@ -1098,6 +1102,7 @@ export const employeeDocuments = mysqlTable(
     index('idx_employee_documents_employee').on(table.employeeId),
     index('idx_employee_documents_status').on(table.status),
     index('idx_employee_documents_expiry').on(table.expiryDate),
+    index('idx_employee_documents_attachment_key').on(table.attachmentStorageKey),
   ],
 );
 

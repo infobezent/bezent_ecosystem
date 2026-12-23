@@ -17,39 +17,55 @@ import {
   type DocumentCategory,
 } from '../../documents/api/documentsApi';
 import { CATEGORY_LABELS } from '../../documents/model/documentModel';
+import {
+  DocumentAttachmentField,
+  stemFromFileName,
+  type SelectedDocumentAttachment,
+} from '../../documents/components/DocumentAttachmentField';
 
 export interface NewRecordModalProps {
   isOpen: boolean;
+  defaultEmployeeId?: string | null;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export function NewRecordModal({ isOpen, onClose, onSuccess }: NewRecordModalProps) {
+export function NewRecordModal({
+  isOpen,
+  defaultEmployeeId = null,
+  onClose,
+  onSuccess,
+}: NewRecordModalProps) {
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [employeesLoading, setEmployeesLoading] = useState(false);
-  const [employeeId, setEmployeeId] = useState('');
+  const [employeeId, setEmployeeId] = useState(defaultEmployeeId ?? '');
   const [category, setCategory] = useState<DocumentCategory>('personal_identity');
   const [documentName, setDocumentName] = useState('');
   const [documentNumber, setDocumentNumber] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+  const [attachment, setAttachment] = useState<SelectedDocumentAttachment | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    setEmployeeId(defaultEmployeeId ?? '');
     setEmployeesLoading(true);
     fetchEmployees({ pageSize: 100 })
       .then((res) => setEmployees(res.data))
       .catch(() => setEmployees([]))
       .finally(() => setEmployeesLoading(false));
-  }, [isOpen]);
+  }, [isOpen, defaultEmployeeId]);
 
   const resetForm = () => {
-    setEmployeeId('');
+    setEmployeeId(defaultEmployeeId ?? '');
     setCategory('personal_identity');
     setDocumentName('');
     setDocumentNumber('');
     setExpiryDate('');
+    setAttachment(null);
+    setAttachmentError(null);
     setError(null);
     setSubmitting(false);
   };
@@ -69,6 +85,10 @@ export function NewRecordModal({ isOpen, onClose, onSuccess }: NewRecordModalPro
       setError('Please enter a document / record name.');
       return;
     }
+    if (!attachment) {
+      setError('Please upload a document file. Every record must include an uploaded document.');
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -80,6 +100,11 @@ export function NewRecordModal({ isOpen, onClose, onSuccess }: NewRecordModalPro
         documentName: documentName.trim(),
         documentNumber: documentNumber.trim() || null,
         expiryDate: expiryDate.trim() || null,
+        attachment: {
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+          dataBase64: attachment.dataBase64,
+        },
       };
 
       await createDocument(payload);
@@ -116,9 +141,8 @@ export function NewRecordModal({ isOpen, onClose, onSuccess }: NewRecordModalPro
       <form onSubmit={handleSubmit}>
         <Stack gap="md">
           <Alert variant="info" title="Employee Record Registration">
-            Record metadata is linked directly to the employee&apos;s workforce profile and
-            compliance record. Binary file attachment storage will be activated in the upcoming
-            storage phase.
+            Upload the document file (PDF, PNG, JPG, or WEBP up to 5 MB) linked directly to the
+            employee&apos;s compliance record. Every record must include an uploaded document.
           </Alert>
 
           {error && (
@@ -212,6 +236,20 @@ export function NewRecordModal({ isOpen, onClose, onSuccess }: NewRecordModalPro
               />
             </Stack>
           </Grid>
+
+          <DocumentAttachmentField
+            id="record-file"
+            required
+            selectedAttachment={attachment}
+            error={attachmentError}
+            onSelect={(next) => {
+              setAttachment(next);
+              if (next) {
+                setDocumentName((prev) => prev || stemFromFileName(next.fileName));
+              }
+            }}
+            onError={setAttachmentError}
+          />
         </Stack>
       </form>
     </Modal>

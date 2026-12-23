@@ -99,6 +99,11 @@ export interface EssDocumentDto {
     'pending' | 'under_review' | 'verified' | 'rejected' | 'resubmission_required' | 'expired';
   expiryDate: string | null;
   verificationRemarks?: string | null;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSizeBytes?: number | null;
+  attachmentUrl?: string | null;
+  fileAvailable: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -184,4 +189,9 @@ export interface SubmitDocumentInput {
   documentName: string;
   documentNumber?: string;
   expiryDate?: string;
+  attachment?: {
+    fileName: string;
+    mimeType: string;
+    dataBase64: string;
+  };
 }

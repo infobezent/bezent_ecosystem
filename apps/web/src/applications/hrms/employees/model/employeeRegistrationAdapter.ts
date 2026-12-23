@@ -4,6 +4,7 @@ import {
   type RegistrationFormData,
 } from '../../onboarding/types/registration.types';
 import { saveEmployeeProfileWorkspace } from '../api/employeesApi';
+import { syncRegistrationDocuments } from '../../onboarding/api/syncEmployeeDocuments';
 
 /**
  * Transforms a loaded canonical EmployeeProfile into full RegistrationFormData
@@ -396,4 +397,7 @@ export async function saveEmployeeEdits(
     core: corePayload,
     details: detailsPayload,
   });
+
+  // 9. Uploaded Documents (Chapter 09) — persist any newly attached document files
+  await syncRegistrationDocuments(employeeId, formData);
 }

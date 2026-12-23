@@ -22,6 +22,74 @@ export type DocumentView = 'all' | 'pending_review' | 'expiring' | 'expired';
 
 export type ExpiryState = 'expired' | 'expiring' | 'valid' | null;
 
+export interface EmployeeDocumentAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+}
+
+export const MAX_DOCUMENT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_DOCUMENT_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
+
+export interface SelectedDocumentAttachment extends EmployeeDocumentAttachmentInput {
+  sizeBytes: number;
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+};
+
+export function inferDocumentMimeType(file: File): string {
+  const normalized = file.type.trim().toLowerCase();
+  if (ALLOWED_DOCUMENT_MIME_TYPES.has(normalized)) return normalized;
+  const dotIdx = file.name.lastIndexOf('.');
+  if (dotIdx >= 0) {
+    const ext = file.name.slice(dotIdx).toLowerCase();
+    return MIME_BY_EXT[ext] ?? normalized;
+  }
+  return normalized;
+}
+
+export function readFileAsDocumentAttachment(file: File): Promise<SelectedDocumentAttachment> {
+  const mimeType = inferDocumentMimeType(file);
+  if (!ALLOWED_DOCUMENT_MIME_TYPES.has(mimeType)) {
+    return Promise.reject(
+      new Error('Unsupported file format. Please upload a PDF, PNG, JPG, or WEBP file.'),
+    );
+  }
+  if (file.size === 0 || file.size > MAX_DOCUMENT_FILE_SIZE_BYTES) {
+    return Promise.reject(new Error('File size must be greater than 0 bytes and at most 5 MB.'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? result.split(',')[1] || '' : result;
+      if (!base64) {
+        reject(new Error('Could not read the selected file.'));
+        return;
+      }
+      resolve({
+        fileName: file.name,
+        mimeType,
+        dataBase64: base64,
+        sizeBytes: file.size,
+      });
+    };
+    reader.onerror = () => reject(new Error('Could not read the selected file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export interface EmployeeDocument {
   id: string;
   employeeId: string;
@@ -36,10 +104,21 @@ export interface EmployeeDocument {
   expiryDate: string | null;
   expiryState: ExpiryState;
   verificationRemarks: string | null;
-  /** Binary file storage does not exist yet — always false. */
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSizeBytes?: number | null;
+  attachmentUrl?: string | null;
   fileAvailable: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export function resolveDocumentAttachmentHref(attachmentUrl?: string | null): string | null {
+  if (!attachmentUrl) return null;
+  if (attachmentUrl.startsWith('/api/v1/')) {
+    return `${appConfig.apiBaseUrl.replace(/\/+$/, '')}${attachmentUrl.slice('/api/v1'.length)}`;
+  }
+  return attachmentUrl;
 }
 
 export interface DocumentsPagination {
@@ -121,6 +200,7 @@ export interface CreateEmployeeDocumentInput {
   documentName: string;
   documentNumber?: string | null;
   expiryDate?: string | null;
+  attachment?: EmployeeDocumentAttachmentInput;
 }
 
 export async function createDocument(
@@ -131,5 +211,31 @@ export async function createDocument(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
+  return body.data;
+}
+
+export interface UpdateEmployeeDocumentInput {
+  category?: DocumentCategory;
+  documentName?: string;
+  documentNumber?: string | null;
+  expiryDate?: string | null;
+  status?: DocumentStatus;
+  verificationRemarks?: string | null;
+  attachment?: EmployeeDocumentAttachmentInput;
+  removeAttachment?: boolean;
+}
+
+export async function updateDocument(
+  id: string,
+  input: UpdateEmployeeDocumentInput,
+): Promise<EmployeeDocument> {
+  const body = await request<{ data: EmployeeDocument }>(
+    `/hrms/employee-documents/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
   return body.data;
 }

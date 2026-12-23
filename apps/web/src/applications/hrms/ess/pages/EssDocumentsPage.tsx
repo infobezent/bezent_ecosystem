@@ -31,6 +31,12 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import { essProfileApi, type EssDocument } from '../api/essProfileApi';
+import { resolveDocumentAttachmentHref } from '../../documents/api/documentsApi';
+import {
+  DocumentAttachmentField,
+  stemFromFileName,
+  type SelectedDocumentAttachment,
+} from '../../documents/components/DocumentAttachmentField';
 
 const CATEGORY_OPTIONS: Array<{ value: EssDocument['category']; label: string }> = [
   { value: 'personal_identity', label: 'Personal Identity (Passport, PAN, Aadhaar)' },
@@ -81,6 +87,8 @@ export function EssDocumentsPage() {
   const [documentName, setDocumentName] = useState('');
   const [documentNumber, setDocumentNumber] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
+  const [attachment, setAttachment] = useState<SelectedDocumentAttachment | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,17 +114,27 @@ export function EssDocumentsPage() {
       if (!documentName.trim()) {
         throw new Error('Document name is required');
       }
+      if (!attachment) {
+        throw new Error('Please upload a document file.');
+      }
       await essProfileApi.uploadDocument({
         category,
         documentName: documentName.trim(),
         documentNumber: documentNumber.trim() || undefined,
         expiryDate: expiryDate || undefined,
+        attachment: {
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+          dataBase64: attachment.dataBase64,
+        },
       });
       toast.success(`"${documentName}" uploaded and queued for HR verification.`);
       setUploadOpen(false);
       setDocumentName('');
       setDocumentNumber('');
       setExpiryDate('');
+      setAttachment(null);
+      setAttachmentError(null);
       await load();
     } catch (err: unknown) {
       setUploadError(err instanceof Error ? err.message : 'Failed to upload document');
@@ -284,9 +302,21 @@ export function EssDocumentsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Button variant="ghost" size="sm" onClick={() => setSelectedDoc(doc)}>
-                          View Details
-                        </Button>
+                        <Inline gap="xs" align="center">
+                          <Button variant="ghost" size="sm" onClick={() => setSelectedDoc(doc)}>
+                            View Details
+                          </Button>
+                          {doc.fileAvailable &&
+                            resolveDocumentAttachmentHref(doc.attachmentUrl) && (
+                              <a
+                                href={resolveDocumentAttachmentHref(doc.attachmentUrl)!}
+                                download={doc.attachmentName ?? doc.documentName}
+                                className="bezent-rec-attachment__link"
+                              >
+                                Download
+                              </a>
+                            )}
+                        </Inline>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -312,7 +342,7 @@ export function EssDocumentsPage() {
               variant="primary"
               onClick={handleUpload}
               loading={uploadLoading}
-              disabled={!documentName.trim()}
+              disabled={!documentName.trim() || !attachment}
             >
               Upload Document
             </Button>
@@ -355,6 +385,20 @@ export function EssDocumentsPage() {
                   onChange={(val) => setExpiryDate(val)}
                 />
               </Grid>
+
+              <DocumentAttachmentField
+                id="ess-doc-file"
+                required
+                selectedAttachment={attachment}
+                error={attachmentError}
+                onSelect={(next) => {
+                  setAttachment(next);
+                  if (next) {
+                    setDocumentName((prev) => prev || stemFromFileName(next.fileName));
+                  }
+                }}
+                onError={setAttachmentError}
+              />
             </FormGrid>
           </FormSection>
         </Stack>
@@ -396,6 +440,20 @@ export function EssDocumentsPage() {
                 <span>Uploaded On</span>
                 <span>{new Date(selectedDoc.createdAt).toLocaleDateString()}</span>
               </Stack>
+              {selectedDoc.fileAvailable &&
+                resolveDocumentAttachmentHref(selectedDoc.attachmentUrl) && (
+                  <Stack gap="xs">
+                    <span>Attached File</span>
+                    <a
+                      href={resolveDocumentAttachmentHref(selectedDoc.attachmentUrl)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bezent-rec-attachment__link"
+                    >
+                      {selectedDoc.attachmentName ?? 'Open document'}
+                    </a>
+                  </Stack>
+                )}
             </Grid>
             <Divider />
             <Alert variant="info" title="Verified Document Vault">

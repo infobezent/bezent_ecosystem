@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { EssProfileRepository } from '../repository/essProfile.repository.js';
 import { EssAttendanceRepository } from '../../attendance/repository/essAttendance.repository.js';
 import { attendanceRegularizationService } from '../../attendance/service/attendanceRegularization.service.js';
@@ -11,7 +12,18 @@ import {
   type EssNotificationWriter,
 } from '../../ess/shared/essNotification.repository.js';
 import type { EmployeeContext } from '../../../../platform/auth/middleware/auth.middleware.js';
-import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
+import {
+  BadRequestError,
+  NotFoundError,
+  ValidationError,
+} from '../../../../app/errors/AppError.js';
+import { getStorageProvider } from '../../../../platform/data/files/fileStorage.js';
+import { parseAttachmentInput } from '../../documents/validation/employeeDocument.schema.js';
+import {
+  DOCUMENT_ATTACHMENT_EXT_BY_MIME,
+  MAX_DOCUMENT_ATTACHMENT_BYTES,
+} from '../../documents/types/employeeDocument.types.js';
+import { documentAttachmentUrl } from '../../documents/service/employeeDocument.service.js';
 import type {
   EssAssignedShift,
   EssFullProfile,
@@ -507,6 +519,7 @@ export class EssProfileService {
         doc.status === 'resubmission_required' || doc.status === 'rejected'
           ? doc.verificationRemarks
           : null;
+      const storageKey = doc.attachmentStorageKey ?? null;
 
       return {
         id: doc.id,
@@ -516,6 +529,11 @@ export class EssProfileService {
         status: doc.status,
         expiryDate: doc.expiryDate ?? null,
         verificationRemarks: safeRemarks,
+        attachmentName: doc.attachmentName ?? null,
+        attachmentMimeType: doc.attachmentMimeType ?? null,
+        attachmentSizeBytes: doc.attachmentSizeBytes ?? null,
+        attachmentUrl: documentAttachmentUrl(storageKey),
+        fileAvailable: Boolean(storageKey),
         createdAt: doc.createdAt.toISOString(),
         updatedAt: doc.updatedAt.toISOString(),
       };
@@ -528,15 +546,63 @@ export class EssProfileService {
       throw new BadRequestError('Document category and name are required');
     }
 
-    const doc = await this.repo.createDocument({
-      tenantId: ctx.tenantId,
-      companyId: ctx.companyId,
-      employeeId: ctx.id,
-      category: input.category,
-      documentName: input.documentName.trim(),
-      documentNumber: input.documentNumber?.trim(),
-      expiryDate: input.expiryDate?.trim(),
-    });
+    let uploadedMeta: {
+      attachmentName: string;
+      attachmentMimeType: string;
+      attachmentSizeBytes: number;
+      attachmentStorageKey: string;
+    } | null = null;
+
+    if (input.attachment !== undefined && input.attachment !== null) {
+      const errors: Record<string, string> = {};
+      const parsed = parseAttachmentInput(input.attachment, errors);
+      if (!parsed || Object.keys(errors).length > 0) {
+        throw new ValidationError('Validation failed for document upload', errors);
+      }
+      const ext = DOCUMENT_ATTACHMENT_EXT_BY_MIME[parsed.mimeType];
+      const buffer = Buffer.from(parsed.dataBase64, 'base64');
+      if (buffer.byteLength === 0 || buffer.byteLength > MAX_DOCUMENT_ATTACHMENT_BYTES) {
+        throw new ValidationError('Validation failed for document upload', {
+          attachment: 'Attachment size must be between 1 byte and 5 MB',
+        });
+      }
+      const storageKey = `tenants/${ctx.tenantId}/hrms/documents/${randomUUID()}${ext}`;
+      const stored = await getStorageProvider().put({
+        path: storageKey,
+        data: buffer,
+        contentType: parsed.mimeType,
+      });
+      uploadedMeta = {
+        attachmentName: parsed.fileName,
+        attachmentMimeType: parsed.mimeType,
+        attachmentSizeBytes: buffer.byteLength,
+        attachmentStorageKey: stored.key,
+      };
+    }
+
+    let doc;
+    try {
+      doc = await this.repo.createDocument({
+        tenantId: ctx.tenantId,
+        companyId: ctx.companyId,
+        employeeId: ctx.id,
+        category: input.category,
+        documentName: input.documentName.trim(),
+        documentNumber: input.documentNumber?.trim(),
+        expiryDate: input.expiryDate?.trim(),
+        attachmentName: uploadedMeta?.attachmentName ?? null,
+        attachmentMimeType: uploadedMeta?.attachmentMimeType ?? null,
+        attachmentSizeBytes: uploadedMeta?.attachmentSizeBytes ?? null,
+        attachmentStorageKey: uploadedMeta?.attachmentStorageKey ?? null,
+      });
+    } catch (err) {
+      if (uploadedMeta?.attachmentStorageKey) {
+        await getStorageProvider()
+          .delete(uploadedMeta.attachmentStorageKey)
+          .catch(() => {});
+      }
+      throw err;
+    }
 
     await this.notifications.createNotification({
       tenantId: ctx.tenantId,
@@ -548,6 +614,7 @@ export class EssProfileService {
       link: '/ess/documents',
     });
 
+    const storageKey = doc.attachmentStorageKey ?? null;
     return {
       id: doc.id,
       category: doc.category,
@@ -556,6 +623,11 @@ export class EssProfileService {
       status: doc.status,
       expiryDate: doc.expiryDate ?? null,
       verificationRemarks: null,
+      attachmentName: doc.attachmentName ?? null,
+      attachmentMimeType: doc.attachmentMimeType ?? null,
+      attachmentSizeBytes: doc.attachmentSizeBytes ?? null,
+      attachmentUrl: documentAttachmentUrl(storageKey),
+      fileAvailable: Boolean(storageKey),
       createdAt: doc.createdAt.toISOString(),
       updatedAt: doc.updatedAt.toISOString(),
     };
