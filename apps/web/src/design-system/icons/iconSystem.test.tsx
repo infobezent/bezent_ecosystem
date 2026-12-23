@@ -154,4 +154,12 @@ describe('BEZENT Icon System — Google Material Symbols Outlined (ADR-015)', ()
       expect(html).toContain(`>${expectedGlyph}</span>`);
     }
   });
+
+  it('Visibility toggle icons resolve to visibility and visibility_off', () => {
+    expect(getMaterialSymbolGlyph('eye')).toBe('visibility');
+    expect(getMaterialSymbolGlyph('eyeOff')).toBe('visibility_off');
+    expect(getMaterialSymbolGlyph('eye-off')).toBe('visibility_off');
+    expect(getMaterialSymbolGlyph('visibility_off')).toBe('visibility_off');
+    expect(renderToStaticMarkup(<BezentIcon name="eyeOff" />)).toContain('>visibility_off</span>');
+  });
 });

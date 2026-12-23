@@ -2,8 +2,30 @@ import type { PaginationMetadata } from '../../employees/types/employee.types.js
 
 /**
  * Documents domain — the canonical employee-document lifecycle
- * (Administration → Documents). Metadata only until file storage exists.
+ * (Administration → Documents). Supports metadata and optional binary
+ * file attachments stored via platform storage.
  */
+
+export const MAX_DOCUMENT_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export const DOCUMENT_ATTACHMENT_EXT_BY_MIME: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+};
+
+export interface EmployeeDocumentAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+}
+
+export interface PersistedEmployeeDocumentAttachment {
+  attachmentName: string;
+  attachmentMimeType: string;
+  attachmentSizeBytes: number;
+  attachmentStorageKey: string;
+}
 
 export const DOCUMENT_CATEGORIES = [
   'personal_identity',
@@ -44,6 +66,18 @@ export interface CreateEmployeeDocumentDto {
   documentName: string;
   documentNumber: string | null;
   expiryDate: string | null;
+  attachment?: EmployeeDocumentAttachmentInput;
+}
+
+export interface UpdateEmployeeDocumentDto {
+  category?: DocumentCategory;
+  documentName?: string;
+  documentNumber?: string | null;
+  expiryDate?: string | null;
+  status?: DocumentStatus;
+  verificationRemarks?: string | null;
+  attachment?: EmployeeDocumentAttachmentInput;
+  removeAttachment?: boolean;
 }
 
 export interface ListEmployeeDocumentsParams {
@@ -71,8 +105,11 @@ export interface EmployeeDocumentListItem {
   expiryDate: string | null;
   expiryState: ExpiryState;
   verificationRemarks: string | null;
-  /** Binary file storage is not available yet; no document has a retrievable file. */
-  fileAvailable: false;
+  attachmentName: string | null;
+  attachmentMimeType: string | null;
+  attachmentSizeBytes: number | null;
+  attachmentUrl: string | null;
+  fileAvailable: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
