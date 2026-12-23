@@ -11,15 +11,30 @@ import type { RegistrationFormData } from '../types/registration.types';
 export function toRecordCategory(group: string, name: string): DocumentCategory {
   switch (group) {
     case 'Identity & Government Documents':
+    case 'Identity Proof':
       return 'personal_identity';
     case 'Address Proof Documents':
+    case 'Address Proof':
       return 'address_proof';
     case 'Educational Records':
+    case 'Educational Certificates':
       return 'education';
     case 'Professional History':
+    case 'Employment Documents':
       return 'previous_employment';
-    default:
+    case 'Bank Documents':
+    case 'Financial & Tax Documents':
       return /tax|pan|form\s*16|tds/i.test(name) ? 'tax_other' : 'bank_payroll';
+    default: {
+      if (/identity|gov|kyc|aadhaar|passport|voter/i.test(group)) return 'personal_identity';
+      if (/address|residence/i.test(group)) return 'address_proof';
+      if (/edu|academic|degree|certificate/i.test(group)) return 'education';
+      if (/employ|experience|professional/i.test(group)) return 'previous_employment';
+      if (/bank|payroll|salary/i.test(group)) return 'bank_payroll';
+      return /tax|pan|form\s*16|tds|nda|medical|other/i.test(`${group} ${name}`)
+        ? 'tax_other'
+        : 'bank_payroll';
+    }
   }
 }
 
