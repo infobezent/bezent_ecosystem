@@ -23,6 +23,7 @@ import {
 } from '../../../../design-system/components';
 
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
+import { fetchEmployees } from '../../employees/api/employeesApi';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
 import type { ResolvedFormField } from '../../settings/api/formsApi';
 import { getGroupsForSection } from '../../settings/administration/forms/types';
@@ -251,16 +252,20 @@ export interface PersonalInformationProps {
   data?: Partial<Chapter02PersonalState>;
   timeZone?: string;
   onTimeZoneChange?: (tz: string) => void;
+  officialEmail?: string;
+  onOfficialEmailChange?: (email: string) => void;
   emergency?: Chapter05EmergencyState;
   onEmergencyChange?: (updated: Chapter05EmergencyState) => void;
   onChange?: (updated: Partial<Chapter02PersonalState>) => void;
 }
 
 export function PersonalInformation({
-  employeeId: _employeeId,
+  employeeId,
   data,
   timeZone: timeZoneProp,
   onTimeZoneChange,
+  officialEmail: officialEmailProp,
+  onOfficialEmailChange,
   emergency,
   onEmergencyChange,
   onChange,
@@ -491,6 +496,12 @@ export function PersonalInformation({
   // 17. Time Zone (persisted via workSchedule.timeZone)
   const [localTimeZone, setLocalTimeZone] = useState(timeZoneProp ?? '');
   const timeZone = timeZoneProp !== undefined ? timeZoneProp : localTimeZone;
+
+  // 17b. Work / Official Email (persisted via employees.email & ESS invite)
+  const [localOfficialEmail, setLocalOfficialEmail] = useState(officialEmailProp ?? '');
+  const officialEmail = officialEmailProp !== undefined ? officialEmailProp : localOfficialEmail;
+  const [workEmailTouched, setWorkEmailTouched] = useState(false);
+  const [duplicateWorkEmailError, setDuplicateWorkEmailError] = useState<string | null>(null);
 
   // 18. Mobile Phone
   const [mobileCountryCode, setMobileCountryCode] = useState('+91');
@@ -1344,25 +1355,80 @@ export function PersonalInformation({
           </RegistrationField>
         );
 
-      case 'personal.timeZone':
+      case 'personal.timeZone': {
+        const trimmedWorkEmail = officialEmail.trim();
+        const workEmailError =
+          workEmailTouched && !trimmedWorkEmail
+            ? 'Work email is required.'
+            : trimmedWorkEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedWorkEmail)
+              ? 'Please enter a valid work email address.'
+              : (duplicateWorkEmailError ?? undefined);
+
+        const handleWorkEmailBlur = async () => {
+          setWorkEmailTouched(true);
+          if (!trimmedWorkEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedWorkEmail)) {
+            setDuplicateWorkEmailError(null);
+            return;
+          }
+          try {
+            const res = await fetchEmployees({ search: trimmedWorkEmail, pageSize: 20 });
+            const dup = res.data.find(
+              (emp) =>
+                emp.email?.toLowerCase() === trimmedWorkEmail.toLowerCase() &&
+                (!employeeId || (emp.id !== employeeId && emp.employeeNumber !== employeeId)),
+            );
+            setDuplicateWorkEmailError(
+              dup ? 'This work email is already assigned to another employee.' : null,
+            );
+          } catch {
+            setDuplicateWorkEmailError(null);
+          }
+        };
+
         return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={timeZone}
-            htmlFor="pers-timezone"
-            span={span}
-          >
-            <TimezoneSelect
-              id="pers-timezone"
-              value={timeZone.includes('Asia/Kolkata') ? 'Asia/Kolkata' : timeZone}
-              onChange={(tz) => {
-                setLocalTimeZone(tz);
-                onTimeZoneChange?.(tz);
-              }}
-            />
-          </RegistrationField>
+          <>
+            <RegistrationField
+              key={key}
+              fieldKey={key}
+              value={timeZone}
+              htmlFor="pers-timezone"
+              span={span}
+            >
+              <TimezoneSelect
+                id="pers-timezone"
+                value={timeZone.includes('Asia/Kolkata') ? 'Asia/Kolkata' : timeZone}
+                onChange={(tz) => {
+                  setLocalTimeZone(tz);
+                  onTimeZoneChange?.(tz);
+                }}
+              />
+            </RegistrationField>
+            <FormField
+              key="pers-work-email-field"
+              label="Work Email"
+              htmlFor="pers-work-email"
+              required
+              error={workEmailError}
+              helperText="Used for ESS portal login & system notifications"
+            >
+              <Input
+                id="pers-work-email"
+                type="email"
+                placeholder="e.g. name@company.com"
+                value={officialEmail}
+                onChange={(e) => {
+                  setDuplicateWorkEmailError(null);
+                  setLocalOfficialEmail(e.target.value);
+                  onOfficialEmailChange?.(e.target.value);
+                }}
+                onBlur={() => {
+                  void handleWorkEmailBlur();
+                }}
+              />
+            </FormField>
+          </>
         );
+      }
 
       case 'personal.street':
         return (

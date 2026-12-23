@@ -26,7 +26,6 @@ import { PersonalInformation } from './PersonalInformation';
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
 import { OnboardingSection } from './OnboardingSection';
 import { AccountsSection } from './AccountsSection';
-import { OnlineAccessSection } from './OnlineAccessSection';
 import {
   DocumentsSection,
   buildDocumentItemsFromConfig,
@@ -100,31 +99,22 @@ export const REGISTRATION_CHAPTERS: readonly RegistrationChapterMeta[] = [
     kicker: 'CHAPTER // 04',
   },
   {
-    id: 'online_access',
-    stepNumber: '05',
-    label: 'Online Access',
-    title: 'ONLINE ACCESS & CREDENTIALS',
-    description:
-      'Single sign-on authorization, enterprise email allocation, and portal permissions',
-    kicker: 'CHAPTER // 05',
-  },
-  {
     id: 'documents',
-    stepNumber: '06',
+    stepNumber: '05',
     label: 'Documents',
     title: 'DOCUMENT REPOSITORY & VERIFICATION',
     description:
       'Mandatory identification proof, experience letters, certificates, and photo upload',
-    kicker: 'CHAPTER // 06',
+    kicker: 'CHAPTER // 05',
   },
   {
     id: 'review',
-    stepNumber: '07',
+    stepNumber: '06',
     label: 'Review',
     title: 'REGISTRATION REVIEW & SUBMISSION',
     description:
       'Comprehensive overview of all registration chapters prior to employee profile activation',
-    kicker: 'CHAPTER // 07',
+    kicker: 'CHAPTER // 06',
   },
 ];
 
@@ -133,7 +123,6 @@ export const REGISTRATION_SECTIONS: readonly RegistrationSection[] = [
   { id: 'personal', label: 'Personal Information' },
   { id: 'onboarding', label: 'Onboarding' },
   { id: 'accounts', label: 'Accounts' },
-  { id: 'online_access', label: 'Online Access' },
   { id: 'documents', label: 'Documents' },
   { id: 'review', label: 'Review' },
 ];
@@ -213,7 +202,8 @@ export function EmployeeRegistration({
               s.visible !== false &&
               s.id !== 'working_hours' &&
               s.id !== 'skills' &&
-              s.id !== 'emergency',
+              s.id !== 'emergency' &&
+              s.id !== 'online_access',
           )
           .map((s) => ({
             id: s.id,
@@ -1156,6 +1146,13 @@ export function EmployeeRegistration({
                     workingHours: { ...prev.workingHours, timeZone: tz },
                   }))
                 }
+                officialEmail={formData.onlineAccess.officialEmail}
+                onOfficialEmailChange={(email) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    onlineAccess: { ...prev.onlineAccess, officialEmail: email },
+                  }))
+                }
                 emergency={formData.emergency}
                 onEmergencyChange={updateEmergency}
                 onChange={updatePersonal}
@@ -1167,12 +1164,6 @@ export function EmployeeRegistration({
                 value={formData.accounts}
                 onChange={updateAccounts}
                 grades={masters?.grades}
-              />
-            ) : activeSection === 'online_access' ? (
-              <OnlineAccessSection
-                employeeId={employeeIdProp || employeeId}
-                value={formData.onlineAccess}
-                onChange={updateOnlineAccess}
               />
             ) : activeSection === 'documents' ? (
               <DocumentsSection
@@ -1187,6 +1178,13 @@ export function EmployeeRegistration({
               <ReviewSection
                 data={reviewData}
                 mode={mode}
+                portalAccessEnabled={formData.onlineAccess.accountActive}
+                onPortalAccessChange={(checked) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    onlineAccess: { ...prev.onlineAccess, accountActive: checked },
+                  }))
+                }
                 onEditSection={(sectionId) => requestNavigation(sectionId)}
                 onDeleteFamilyMember={handleDeleteFamilyMember}
                 onDeleteNominee={handleDeleteNominee}

@@ -1425,7 +1425,7 @@ describe('Standalone Edit Employee Workspace & Adapter', () => {
     expect(html).not.toContain('focus-chapter-skills');
     expect(html).not.toContain('focus-chapter-emergency');
     expect(html).toContain('Accounts');
-    expect(html).toContain('Online Access');
+    expect(html).not.toContain('focus-chapter-online_access');
     expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');

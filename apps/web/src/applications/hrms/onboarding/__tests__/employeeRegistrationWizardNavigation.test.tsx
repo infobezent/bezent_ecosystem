@@ -47,21 +47,19 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       expect(REGISTRATION_CHAPTERS[2]?.label).toBe('Onboarding');
 
       expect(REGISTRATION_CHAPTERS[3]?.id).toBe('accounts');
-      expect(REGISTRATION_CHAPTERS[4]?.id).toBe('online_access');
-      expect(REGISTRATION_CHAPTERS[5]?.id).toBe('documents');
+      expect(REGISTRATION_CHAPTERS[4]?.id).toBe('documents');
+      expect(REGISTRATION_CHAPTERS[4]?.stepNumber).toBe('05');
+      expect(REGISTRATION_CHAPTERS[5]?.id).toBe('review');
       expect(REGISTRATION_CHAPTERS[5]?.stepNumber).toBe('06');
-      expect(REGISTRATION_CHAPTERS[6]?.id).toBe('review');
-      expect(REGISTRATION_CHAPTERS[6]?.stepNumber).toBe('07');
     });
 
-    it('orders REGISTRATION_SECTIONS canonically matching the 7-step journey', () => {
+    it('orders REGISTRATION_SECTIONS canonically matching the 6-step journey', () => {
       const sectionIds = REGISTRATION_SECTIONS.map((s) => s.id);
       expect(sectionIds).toEqual([
         'general',
         'personal',
         'onboarding',
         'accounts',
-        'online_access',
         'documents',
         'review',
       ]);
@@ -110,7 +108,6 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       { id: 'general', label: 'General' },
       { id: 'onboarding', label: 'Onboarding' },
       { id: 'accounts', label: 'Accounts' },
-      { id: 'online_access', label: 'Online Access' },
       { id: 'documents', label: 'Documents' },
       { id: 'review', label: 'Review' },
     ];
@@ -171,8 +168,7 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       expect(html).toContain('Onboarding');
       expect(html).toContain('Accounts');
       expect(html).toContain('Accounts');
-      expect(html).toContain('Accounts');
-      expect(html).toContain('Online Access');
+      expect(html).not.toContain('Online Access');
       expect(html).not.toContain('Working Hours');
       expect(html).toContain('Documents');
       expect(html).toContain('Review');

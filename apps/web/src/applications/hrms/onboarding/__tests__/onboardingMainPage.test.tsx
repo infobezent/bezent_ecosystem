@@ -185,7 +185,7 @@ describe('Onboarding Main Page Architecture & Components', () => {
     expect(html).not.toContain('Skills');
     expect(html).not.toContain('Emergency Contact');
     expect(html).toContain('Accounts');
-    expect(html).toContain('Online Access');
+    expect(html).not.toContain('Online Access');
     expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');

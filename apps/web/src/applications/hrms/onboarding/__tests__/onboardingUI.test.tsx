@@ -166,14 +166,14 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(html).toContain('bezent-page-header');
     expect(html).toContain('Employee Registration');
 
-    // 7 JourneyNav Steps (Working Hours, Skills, and standalone Emergency Contact removed)
+    // 6 JourneyNav Steps (Working Hours, Skills, Emergency Contact, and Online Access removed)
     expect(html).toContain('General');
     expect(html).toContain('Personal Information');
     expect(html).toContain('Onboarding');
     expect(html).not.toContain('Skills');
     expect(html).not.toContain('Emergency Contact');
     expect(html).toContain('Accounts');
-    expect(html).toContain('Online Access');
+    expect(html).not.toContain('Online Access');
     expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');
