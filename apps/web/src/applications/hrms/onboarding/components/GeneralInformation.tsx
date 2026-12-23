@@ -25,6 +25,7 @@ import { appConfig } from '../../../../app/config/env';
 import {
   listEmploymentTypes,
   fetchProbationPolicy,
+  fetchOffboardingPolicy,
 } from '../../settings/workforce/api/workforceSettingsApi';
 
 function addDaysToIsoDate(isoDate: string, days: number): string {
@@ -142,8 +143,8 @@ export function GeneralInformation({
   const [referredByEmployeeId, setReferredByEmployeeId] = useState<string | null>(
     data?.referredByEmployeeId ?? null,
   );
-  const [probationPeriod, setProbationPeriod] = useState(data?.probationPeriod ?? '6_months');
-  const [noticePeriod, setNoticePeriod] = useState(data?.noticePeriod ?? '30_days');
+  const [probationPeriod, setProbationPeriod] = useState(data?.probationPeriod ?? '');
+  const [noticePeriod, setNoticePeriod] = useState(data?.noticePeriod ?? '');
   const [shiftId, setShiftId] = useState(data?.shiftId ?? '');
   const [shiftPatternName, setShiftPatternName] = useState(data?.shiftPatternName ?? '');
   const [shiftTemplates, setShiftTemplates] = useState<FrontendShift[]>([]);
@@ -206,11 +207,12 @@ export function GeneralInformation({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [managerOpen, selectedManagerLabel]);
 
-  // Dynamic workforce settings data (Employment Types & Probation Policy)
+  // Dynamic workforce settings data (Employment Types, Probation & Offboarding Policies)
   const [employmentTypesList, setEmploymentTypesList] = useState<
     { value: string; label: string }[]
   >([]);
   const [defaultProbationDays, setDefaultProbationDays] = useState<number>(90);
+  const [policyNoticeDays, setPolicyNoticeDays] = useState<number[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -231,9 +233,41 @@ export function GeneralInformation({
       .then((pol) => {
         if (isMounted && pol && typeof pol.defaultProbationDays === 'number') {
           setDefaultProbationDays(pol.defaultProbationDays);
+          if (mode !== 'edit' && !data?.probationPeriod) {
+            const mappedPeriod =
+              pol.defaultProbationDays === 0
+                ? 'no_probation'
+                : pol.defaultProbationDays === 90
+                  ? '3_months'
+                  : pol.defaultProbationDays === 180
+                    ? '6_months'
+                    : pol.defaultProbationDays === 365
+                      ? '12_months'
+                      : 'custom';
+            setProbationPeriod(mappedPeriod);
+          }
           if (!data?.confirmedJoiningDate && joiningDate) {
             setConfirmedJoiningDate(addDaysToIsoDate(joiningDate, pol.defaultProbationDays));
           }
+        }
+      })
+      .catch(() => {});
+
+    fetchOffboardingPolicy()
+      .then((pol) => {
+        if (!isMounted || !pol) return;
+        const daysList = [
+          pol.probationNoticeDays,
+          pol.confirmedNoticeDays,
+          pol.leadershipNoticeDays,
+        ].filter((d): d is number => typeof d === 'number' && d >= 0);
+        if (daysList.length > 0) {
+          setPolicyNoticeDays(Array.from(new Set(daysList)).sort((a, b) => a - b));
+        }
+        if (mode !== 'edit' && !data?.noticePeriod && typeof pol.confirmedNoticeDays === 'number') {
+          setNoticePeriod(
+            pol.confirmedNoticeDays === 0 ? 'no_notice' : `${pol.confirmedNoticeDays}_days`,
+          );
         }
       })
       .catch(() => {});
@@ -1096,12 +1130,18 @@ export function GeneralInformation({
               onChange={(e) => handleProbationPeriodChange(e.target.value)}
               options={
                 configuredOptions || [
-                  { value: '3_months', label: '3 Months' },
-                  { value: '6_months', label: '6 Months' },
-                  { value: '12_months', label: '12 Months' },
+                  { value: '', label: 'Select Probation Period' },
+                  { value: '3_months', label: '3 Months (90 Days)' },
+                  { value: '6_months', label: '6 Months (180 Days)' },
+                  { value: '12_months', label: '12 Months (365 Days)' },
                   { value: 'no_probation', label: 'No Probation' },
-                  { value: 'custom', label: 'Custom' },
-                  { value: 'other', label: 'Other' },
+                  {
+                    value: 'custom',
+                    label:
+                      defaultProbationDays && ![0, 90, 180, 365].includes(defaultProbationDays)
+                        ? `Company Policy (${defaultProbationDays} Days)`
+                        : 'Custom',
+                  },
                 ]
               }
             />
@@ -1121,17 +1161,23 @@ export function GeneralInformation({
               id="reg-notice-period"
               value={noticePeriod}
               onChange={(e) => setNoticePeriod(e.target.value)}
-              options={
-                configuredOptions || [
-                  { value: '15_days', label: '15 Days' },
-                  { value: '30_days', label: '30 Days' },
-                  { value: '60_days', label: '60 Days' },
-                  { value: '90_days', label: '90 Days' },
-                  { value: 'no_notice', label: 'No Notice Period' },
-                  { value: 'custom', label: 'Custom' },
-                  { value: 'other', label: 'Other' },
-                ]
-              }
+              options={(() => {
+                if (configuredOptions) return configuredOptions;
+                const mergedDays = Array.from(new Set([15, 30, 60, 90, ...policyNoticeDays])).sort(
+                  (a, b) => a - b,
+                );
+                const opts = [
+                  { value: '', label: 'Select Notice Period' },
+                  ...mergedDays.map((d) => ({
+                    value: d === 0 ? 'no_notice' : `${d}_days`,
+                    label: d === 0 ? 'No Notice Period' : `${d} Days`,
+                  })),
+                ];
+                if (!mergedDays.includes(0)) {
+                  opts.push({ value: 'no_notice', label: 'No Notice Period' });
+                }
+                return opts;
+              })()}
             />
           </RegistrationField>
         );

@@ -74,6 +74,15 @@ export interface NomineeInput {
   sharePercentage: number;
 }
 
+export interface EducationInput {
+  qualificationLevel: string;
+  degreeCourse: string | null;
+  specialisation: string | null;
+  institution: string;
+  yearOfPassing: string | null;
+  score: string | null;
+}
+
 export interface EmergencyContactInput {
   priority: 'primary' | 'secondary';
   name: string;
@@ -123,6 +132,7 @@ export interface EmployeeRecordDetailsInput {
   familyMembers?: FamilyMemberInput[];
   parentGuardians?: ParentGuardianInput[];
   nominees?: NomineeInput[];
+  educations?: EducationInput[];
   emergencyContacts?: EmergencyContactInput[];
   bankAccount?: BankAccountInput;
   skills?: SkillInput[];
@@ -136,6 +146,7 @@ export const EMPLOYEE_RECORD_SECTIONS: EmployeeRecordSection[] = [
   'familyMembers',
   'parentGuardians',
   'nominees',
+  'educations',
   'emergencyContacts',
   'bankAccount',
   'skills',
@@ -153,6 +164,10 @@ export interface FamilyMember extends FamilyMemberInput {
 }
 
 export interface Nominee extends NomineeInput {
+  id: string;
+}
+
+export interface Education extends EducationInput {
   id: string;
 }
 
@@ -185,6 +200,7 @@ export interface EmployeeProfile {
   familyMembers: FamilyMember[];
   parentGuardians?: ParentGuardianInput[];
   nominees: Nominee[];
+  educations: Education[];
   emergencyContacts: EmergencyContact[];
   bankAccount: BankAccountView | null;
   skills: Skill[];

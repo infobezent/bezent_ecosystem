@@ -52,7 +52,8 @@ export function LanguageSelect({
 
   const selectedLanguage = useMemo(() => {
     if (!value) return undefined;
-    return getAllLanguages().find((l) => l.code.toLowerCase() === value.toLowerCase());
+    const v = value.trim().toLowerCase();
+    return getAllLanguages().find((l) => l.code.toLowerCase() === v || l.name.toLowerCase() === v);
   }, [value]);
 
   const filteredLanguages = useMemo(

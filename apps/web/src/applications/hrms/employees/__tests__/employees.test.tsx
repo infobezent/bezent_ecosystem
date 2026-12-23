@@ -1422,10 +1422,10 @@ describe('Standalone Edit Employee Workspace & Adapter', () => {
     expect(html).toContain('Personal Information');
     expect(html).toContain('General');
     expect(html).toContain('Administration');
-    expect(html).toContain('Skills');
-    expect(html).toContain('Emergency Contact');
+    expect(html).not.toContain('focus-chapter-skills');
+    expect(html).not.toContain('focus-chapter-emergency');
     expect(html).toContain('Accounts');
-    expect(html).toContain('Online Access');
+    expect(html).not.toContain('focus-chapter-online_access');
     expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');
@@ -1508,10 +1508,10 @@ describe('Standalone Edit Employee Workspace & Adapter', () => {
       </MemoryRouter>,
     );
 
-    // The heading and action button are rendered cleanly
+    // Rendered cleanly as a single field without nested cards or duplicate labels
     expect(html).toContain('Parent / Guardian Details');
-    expect(html).toContain('+ Add Parent / Guardian');
-    expect(html).toContain('Parent / Guardian #1');
+    expect(html).not.toContain('+ Add Parent / Guardian');
+    expect(html).not.toContain('Parent / Guardian #1');
     expect(html).toContain('John Turing');
 
     // FormField does not generate a duplicate left-column label before the toolbar

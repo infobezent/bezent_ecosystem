@@ -46,26 +46,20 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       expect(REGISTRATION_CHAPTERS[2]?.stepNumber).toBe('03');
       expect(REGISTRATION_CHAPTERS[2]?.label).toBe('Onboarding');
 
-      expect(REGISTRATION_CHAPTERS[3]?.id).toBe('skills');
-      expect(REGISTRATION_CHAPTERS[4]?.id).toBe('emergency');
-      expect(REGISTRATION_CHAPTERS[5]?.id).toBe('accounts');
-      expect(REGISTRATION_CHAPTERS[6]?.id).toBe('online_access');
-      expect(REGISTRATION_CHAPTERS[7]?.id).toBe('documents');
-      expect(REGISTRATION_CHAPTERS[7]?.stepNumber).toBe('08');
-      expect(REGISTRATION_CHAPTERS[8]?.id).toBe('review');
-      expect(REGISTRATION_CHAPTERS[8]?.stepNumber).toBe('09');
+      expect(REGISTRATION_CHAPTERS[3]?.id).toBe('accounts');
+      expect(REGISTRATION_CHAPTERS[4]?.id).toBe('documents');
+      expect(REGISTRATION_CHAPTERS[4]?.stepNumber).toBe('05');
+      expect(REGISTRATION_CHAPTERS[5]?.id).toBe('review');
+      expect(REGISTRATION_CHAPTERS[5]?.stepNumber).toBe('06');
     });
 
-    it('orders REGISTRATION_SECTIONS canonically matching the 9-step journey', () => {
+    it('orders REGISTRATION_SECTIONS canonically matching the 6-step journey', () => {
       const sectionIds = REGISTRATION_SECTIONS.map((s) => s.id);
       expect(sectionIds).toEqual([
         'general',
         'personal',
         'onboarding',
-        'skills',
-        'emergency',
         'accounts',
-        'online_access',
         'documents',
         'review',
       ]);
@@ -113,10 +107,7 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       { id: 'personal', label: 'Personal Information' },
       { id: 'general', label: 'General' },
       { id: 'onboarding', label: 'Onboarding' },
-      { id: 'skills', label: 'Skills' },
-      { id: 'emergency', label: 'Emergency Contact' },
       { id: 'accounts', label: 'Accounts' },
-      { id: 'online_access', label: 'Online Access' },
       { id: 'documents', label: 'Documents' },
       { id: 'review', label: 'Review' },
     ];
@@ -152,7 +143,7 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
         employeeName: 'Kavya Iyer',
         activeSection: 'general',
         completedSectionsCount: 2,
-        pendingSectionLabels: ['Skills'],
+        pendingSectionLabels: ['Accounts'],
         lastUpdated: 'Today',
         reviewData: toReviewSectionData(draftData),
         formData: draftData,
@@ -175,10 +166,9 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
       expect(html).toContain('Personal Information');
       expect(html).toContain('General');
       expect(html).toContain('Onboarding');
-      expect(html).toContain('Skills');
-      expect(html).toContain('Emergency Contact');
       expect(html).toContain('Accounts');
-      expect(html).toContain('Online Access');
+      expect(html).toContain('Accounts');
+      expect(html).not.toContain('Online Access');
       expect(html).not.toContain('Working Hours');
       expect(html).toContain('Documents');
       expect(html).toContain('Review');
@@ -268,7 +258,7 @@ describe('Employee Registration Wizard — Navigation & Identity Context', () =>
         employeeName: 'Arun Kumar',
         activeSection: 'general',
         completedSectionsCount: 2,
-        pendingSectionLabels: ['Skills'],
+        pendingSectionLabels: ['Accounts'],
         lastUpdated: 'Today',
         reviewData: toReviewSectionData(draftData),
         formData: draftData,

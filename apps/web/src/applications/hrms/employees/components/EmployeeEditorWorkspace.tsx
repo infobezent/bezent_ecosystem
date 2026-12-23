@@ -138,6 +138,15 @@ interface PersonalDraft {
     phone: string;
   }>;
   nominees: Array<{ id: string; name: string; relationship: string; sharePercentage: string }>;
+  educations: Array<{
+    id: string;
+    qualificationLevel: string;
+    degreeCourse: string;
+    specialisation: string;
+    institution: string;
+    yearOfPassing: string;
+    score: string;
+  }>;
 }
 
 interface ContactDraft {
@@ -233,6 +242,15 @@ function buildPersonalDraft(p: EmployeeProfile): PersonalDraft {
       name: n.name,
       relationship: n.relationship,
       sharePercentage: String(n.sharePercentage ?? 0),
+    })),
+    educations: (p.educations || []).map((e) => ({
+      id: e.id,
+      qualificationLevel: e.qualificationLevel,
+      degreeCourse: e.degreeCourse || '',
+      specialisation: e.specialisation || '',
+      institution: e.institution,
+      yearOfPassing: e.yearOfPassing || '',
+      score: e.score || '',
     })),
   };
 }
@@ -534,6 +552,20 @@ export function EmployeeEditorWorkspace({
               name: n.name.trim(),
               relationship: n.relationship || 'Other',
               sharePercentage: Number(n.sharePercentage) || 0,
+            })),
+        );
+        await updateEmployeeSection(
+          employee.id,
+          'educations',
+          personalDraft.educations
+            .filter((edu) => edu.qualificationLevel.trim() && edu.institution.trim())
+            .map((edu) => ({
+              qualificationLevel: edu.qualificationLevel.trim(),
+              degreeCourse: edu.degreeCourse.trim() || null,
+              specialisation: edu.specialisation.trim() || null,
+              institution: edu.institution.trim(),
+              yearOfPassing: edu.yearOfPassing.trim() || null,
+              score: edu.score.trim() || null,
             })),
         );
       } else if (activeSection === 'contact') {
@@ -1156,6 +1188,129 @@ export function EmployeeEditorWorkspace({
                           setPersonalDraft((d) => ({
                             ...d,
                             nominees: d.nominees.filter((_, i) => i !== idx),
+                          }))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </FormField>
+                  </FormGrid>
+                ))}
+
+                <Inline justify="between" align="center">
+                  <strong>Education ({personalDraft.educations.length})</strong>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setPersonalDraft((d) => ({
+                        ...d,
+                        educations: [
+                          ...d.educations,
+                          {
+                            id: `edu-${Date.now()}`,
+                            qualificationLevel: "UG (Bachelor's Degree)",
+                            degreeCourse: '',
+                            specialisation: '',
+                            institution: '',
+                            yearOfPassing: '',
+                            score: '',
+                          },
+                        ],
+                      }))
+                    }
+                  >
+                    + Add Education
+                  </Button>
+                </Inline>
+                {personalDraft.educations.map((edu, idx) => (
+                  <FormGrid key={edu.id} columns={2}>
+                    <FormField label="Qualification Level">
+                      <Input
+                        value={edu.qualificationLevel}
+                        onChange={(e) =>
+                          setPersonalDraft((d) => ({
+                            ...d,
+                            educations: d.educations.map((item, i) =>
+                              i === idx ? { ...item, qualificationLevel: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Institution / University">
+                      <Input
+                        value={edu.institution}
+                        onChange={(e) =>
+                          setPersonalDraft((d) => ({
+                            ...d,
+                            educations: d.educations.map((item, i) =>
+                              i === idx ? { ...item, institution: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Degree / Course">
+                      <Input
+                        value={edu.degreeCourse}
+                        onChange={(e) =>
+                          setPersonalDraft((d) => ({
+                            ...d,
+                            educations: d.educations.map((item, i) =>
+                              i === idx ? { ...item, degreeCourse: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Specialisation">
+                      <Input
+                        value={edu.specialisation}
+                        onChange={(e) =>
+                          setPersonalDraft((d) => ({
+                            ...d,
+                            educations: d.educations.map((item, i) =>
+                              i === idx ? { ...item, specialisation: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Year of Passing">
+                      <Input
+                        value={edu.yearOfPassing}
+                        onChange={(e) =>
+                          setPersonalDraft((d) => ({
+                            ...d,
+                            educations: d.educations.map((item, i) =>
+                              i === idx ? { ...item, yearOfPassing: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Percentage / CGPA">
+                      <Input
+                        value={edu.score}
+                        onChange={(e) =>
+                          setPersonalDraft((d) => ({
+                            ...d,
+                            educations: d.educations.map((item, i) =>
+                              i === idx ? { ...item, score: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                      />
+                    </FormField>
+                    <FormField label="Action">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setPersonalDraft((d) => ({
+                            ...d,
+                            educations: d.educations.filter((_, i) => i !== idx),
                           }))
                         }
                       >

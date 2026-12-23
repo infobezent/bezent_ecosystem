@@ -75,6 +75,7 @@ const SECTION_ROUTES: Record<string, EmployeeRecordSection> = {
   personal: 'personal',
   'family-members': 'familyMembers',
   nominees: 'nominees',
+  educations: 'educations',
   'emergency-contacts': 'emergencyContacts',
   'bank-account': 'bankAccount',
   skills: 'skills',

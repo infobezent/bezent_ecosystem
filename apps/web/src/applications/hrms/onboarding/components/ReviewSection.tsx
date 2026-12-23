@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Badge, Modal, Alert, Stack, Inline } from '../../../../design-system';
+import { Button, Badge, Modal, Alert, Stack, Inline, Switch } from '../../../../design-system';
 import { BezentIcon, type BezentIconName } from '../../../../design-system/icons';
 import { RegistrationSectionId } from './EmployeeRegistration';
 import { DocumentItemState } from './DocumentsSection';
@@ -208,6 +208,8 @@ export interface ReviewSectionProps {
   onDeleteTask?: (id: string) => void;
   onDeleteAsset?: (id: string) => void;
   onDeleteSkill?: (id: string) => void;
+  portalAccessEnabled?: boolean;
+  onPortalAccessChange?: (enabled: boolean) => void;
   onDeleteSecondaryContact?: () => void;
   onDeleteDocument?: (id: string) => void;
   onCreateEmployee?: () => void;
@@ -334,6 +336,8 @@ export function ReviewSection({
   onDeleteSecondaryContact,
   onDeleteDocument,
   onCreateEmployee,
+  portalAccessEnabled,
+  onPortalAccessChange,
   isSubmitting = false,
   submitError = null,
   documentSyncWarning = null,
@@ -809,15 +813,15 @@ export function ReviewSection({
           }
         />
 
-        {/* 4. Skills & Qualifications */}
-        <ReviewSummaryCard
-          title="4. Skills & Qualifications"
-          icon="learning"
-          status={sectionStatus('skills', data.skills.length > 0)}
-          sectionId="skills"
-          onEdit={onEditSection}
-          summaryFields={
-            data.skills.length > 0 ? (
+        {/* Skills & Qualifications (shown only when pre-populated, e.g. from recruitment) */}
+        {data.skills.length > 0 && (
+          <ReviewSummaryCard
+            title="Skills & Qualifications"
+            icon="learning"
+            status="complete"
+            sectionId="skills"
+            onEdit={onEditSection}
+            summaryFields={
               <>
                 <KvItem label="Total Skills" value={String(data.skills.length)} />
                 <KvItem label="Primary Skill" value={data.skills[0]?.skill || '—'} />
@@ -831,16 +835,8 @@ export function ReviewSection({
                   fullWidth
                 />
               </>
-            ) : (
-              <KvItem
-                label="Skills"
-                value="No skills or qualifications recorded for this registration."
-                fullWidth
-              />
-            )
-          }
-          expandedContent={
-            data.skills.length > 0 ? (
+            }
+            expandedContent={
               <>
                 {data.skills.map((skill) => (
                   <div key={skill.id} className="reg-review-subitem">
@@ -860,16 +856,16 @@ export function ReviewSection({
                   </div>
                 ))}
               </>
-            ) : undefined
-          }
-        />
+            }
+          />
+        )}
 
-        {/* 5. Emergency Contact */}
+        {/* 4. Emergency Contact */}
         <ReviewSummaryCard
-          title="5. Emergency Contact"
+          title="4. Emergency Contact"
           icon="employees"
           status={sectionStatus('emergency', Boolean(data.emergency.primaryContact?.name))}
-          sectionId="emergency"
+          sectionId="personal"
           onEdit={onEditSection}
           summaryFields={
             data.emergency.primaryContact ? (
@@ -939,9 +935,9 @@ export function ReviewSection({
           }
         />
 
-        {/* 6. Accounts */}
+        {/* 5. Accounts */}
         <ReviewSummaryCard
-          title="6. Accounts"
+          title="5. Accounts"
           icon="payroll"
           status={sectionStatus(
             'accounts',
@@ -1010,15 +1006,15 @@ export function ReviewSection({
           }
         />
 
-        {/* 7. Online Access */}
+        {/* 6. Online Access */}
         <ReviewSummaryCard
-          title="7. Online Access"
+          title="6. Online Access"
           icon="settings"
           status={sectionStatus(
-            'online_access',
+            'personal',
             Boolean(data.onlineAccess.officialEmail || data.onlineAccess.username),
           )}
-          sectionId="online_access"
+          sectionId="personal"
           onEdit={onEditSection}
           summaryFields={
             data.onlineAccess.officialEmail || data.onlineAccess.username ? (
@@ -1060,9 +1056,9 @@ export function ReviewSection({
           }
         />
 
-        {/* 8. Documents */}
+        {/* 7. Documents */}
         <ReviewSummaryCard
-          title="8. Documents"
+          title="7. Documents"
           icon="documents"
           status={sectionStatus(
             'documents',
@@ -1139,6 +1135,23 @@ export function ReviewSection({
       </div>
 
       {/* FINAL CREATE / SAVE ACTION BAR */}
+      {mode !== 'edit' && onPortalAccessChange && (
+        <div className="reg-review-complete-bar">
+          <Stack gap="xs">
+            <strong>ESS Portal Access</strong>
+            <span className="reg-review-kv-label">
+              Provision an Employee Self-Service login account using the employee&apos;s Work Email
+              upon creation.
+            </span>
+          </Stack>
+          <Switch
+            checked={Boolean(portalAccessEnabled)}
+            onChange={(e) => onPortalAccessChange(e.target.checked)}
+            label="Grant ESS Portal Access"
+          />
+        </div>
+      )}
+
       <div className="reg-review-complete-bar">
         <Stack gap="xs">
           <strong>

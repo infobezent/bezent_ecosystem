@@ -184,7 +184,7 @@ export function CountrySelect({
               <input
                 ref={searchInputRef}
                 type="text"
-                placeholder="Search by country or calling code..."
+                placeholder="Search country or code..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);

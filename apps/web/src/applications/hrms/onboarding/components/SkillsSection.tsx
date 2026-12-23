@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   FormSection,
   FormGrid,
   Input,
@@ -17,6 +18,7 @@ import {
   Grid,
   EmptyState,
 } from '../../../../design-system';
+import { fetchEmployees, type EmployeeRecord } from '../../employees/api/employeesApi';
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
 import type { Chapter04SkillsState } from '../types/registration.types';
@@ -47,43 +49,21 @@ export interface EmployeeDirectoryItem {
   department: string;
 }
 
-export const SAMPLE_EMPLOYEES: EmployeeDirectoryItem[] = [
-  {
-    id: 'EMP101',
-    name: 'Rakesh Kumar',
-    initials: 'RK',
-    designation: 'Senior Engineering Manager',
-    department: 'Engineering',
-  },
-  {
-    id: 'EMP102',
-    name: 'Priya S',
-    initials: 'PS',
-    designation: 'Senior HR Specialist',
-    department: 'Human Resources',
-  },
-  {
-    id: 'EMP103',
-    name: 'Arun Kumar',
-    initials: 'AK',
-    designation: 'Principal Architect',
-    department: 'Engineering',
-  },
-  {
-    id: 'EMP104',
-    name: 'Meera Nair',
-    initials: 'MN',
-    designation: 'Director of Learning & Development',
-    department: 'Human Resources',
-  },
-  {
-    id: 'EMP105',
-    name: 'Suresh Raina',
-    initials: 'SR',
-    designation: 'VP of Operations',
-    department: 'Operations',
-  },
-];
+function toDirectoryItem(emp: EmployeeRecord): EmployeeDirectoryItem {
+  const fullName = `${emp.firstName} ${emp.lastName || ''}`.trim() || emp.employeeNumber;
+  const parts = fullName.split(/\s+/).filter(Boolean);
+  const initials =
+    parts.length >= 2
+      ? `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase()
+      : fullName.slice(0, 2).toUpperCase();
+  return {
+    id: emp.id,
+    name: fullName,
+    initials,
+    designation: emp.designationName || 'Employee',
+    department: emp.departmentName || emp.employeeNumber,
+  };
+}
 
 interface SkillMasterOption {
   name: string;
@@ -147,12 +127,15 @@ const KNOWN_SKILL_TYPES = new Set([
 
 type ParentSkill = Chapter04SkillsState['skills'][number];
 
-function fromParentSkill(p: ParentSkill): SkillEntry {
+function fromParentSkill(
+  p: ParentSkill,
+  employeeMap: Record<string, EmployeeDirectoryItem>,
+): SkillEntry {
   const isKnownSkillName = SKILL_MASTER.some((s) => s.name === p.skillName);
   const isKnownSkillType = KNOWN_SKILL_TYPES.has(p.skillType);
-  const examiner = SAMPLE_EMPLOYEES.find((e) => e.id === p.examinerEmployeeId);
-  const verifiedBy = SAMPLE_EMPLOYEES.find((e) => e.id === p.verifiedByEmployeeId);
-  const mentor = SAMPLE_EMPLOYEES.find((e) => e.id === p.mentorEmployeeId);
+  const examiner = p.examinerEmployeeId ? employeeMap[p.examinerEmployeeId] : undefined;
+  const verifiedBy = p.verifiedByEmployeeId ? employeeMap[p.verifiedByEmployeeId] : undefined;
+  const mentor = p.mentorEmployeeId ? employeeMap[p.mentorEmployeeId] : undefined;
   return {
     id: p.id,
     skillName: isKnownSkillName ? p.skillName : 'Other',
@@ -164,15 +147,21 @@ function fromParentSkill(p: ParentSkill): SkillEntry {
     levelDate: p.assessedOn || '',
     yearsOfExperience: p.yearsOfExperience !== undefined ? String(p.yearsOfExperience) : '',
     examinerId: p.examinerEmployeeId || '',
-    examinerName: examiner ? examiner.name : 'Unassigned',
+    examinerName: examiner ? examiner.name : p.examinerEmployeeId ? p.examinerEmployeeId : '',
     verifiedById: p.verifiedByEmployeeId || '',
-    verifiedByName: verifiedBy ? verifiedBy.name : 'Unassigned',
+    verifiedByName: verifiedBy
+      ? verifiedBy.name
+      : p.verifiedByEmployeeId
+        ? p.verifiedByEmployeeId
+        : '',
     mentorId: p.mentorEmployeeId || '',
-    mentorName: mentor ? mentor.name : 'Unassigned',
+    mentorName: mentor ? mentor.name : p.mentorEmployeeId ? p.mentorEmployeeId : '',
   };
 }
 
 function toParentSkill(entry: SkillEntry): ParentSkill {
+  const parsedYears =
+    entry.yearsOfExperience.trim() !== '' ? Number(entry.yearsOfExperience) : undefined;
   return {
     id: entry.id,
     skillName: entry.skillName === 'Other' ? entry.customSkillName || 'Other' : entry.skillName,
@@ -180,7 +169,10 @@ function toParentSkill(entry: SkillEntry): ParentSkill {
     proficiency: entry.levelType,
     level: entry.level || undefined,
     assessedOn: entry.levelDate || undefined,
-    yearsOfExperience: entry.yearsOfExperience ? Number(entry.yearsOfExperience) : undefined,
+    yearsOfExperience:
+      parsedYears !== undefined && Number.isFinite(parsedYears)
+        ? Math.max(0, Math.min(60, Math.round(parsedYears)))
+        : undefined,
     examinerEmployeeId: entry.examinerId || undefined,
     verifiedByEmployeeId: entry.verifiedById || undefined,
     mentorEmployeeId: entry.mentorId || undefined,
@@ -193,14 +185,21 @@ export interface SkillsSectionProps {
 }
 
 export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
-  const skillsList = useMemo(() => (value?.skills ?? []).map(fromParentSkill), [value?.skills]);
+  const [employeeMap, setEmployeeMap] = useState<Record<string, EmployeeDirectoryItem>>({});
+  const [directoryEmployees, setDirectoryEmployees] = useState<EmployeeDirectoryItem[]>([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+
+  const skillsList = useMemo(
+    () => (value?.skills ?? []).map((s) => fromParentSkill(s, employeeMap)),
+    [value?.skills, employeeMap],
+  );
 
   const commitSkills = (next: SkillEntry[]) => {
     onChange?.({ skills: next.map(toParentSkill) });
   };
 
-  // Form state for adding/editing a skill (a single staging entry, not yet committed)
-  const [selectedSkill, setSelectedSkill] = useState('TypeScript');
+  // Form state for adding/editing a skill (starts clean with no hardcoded fake data)
+  const [selectedSkill, setSelectedSkill] = useState('');
   const [customSkillName, setCustomSkillName] = useState('');
 
   const [skillType, setSkillType] = useState<
@@ -209,16 +208,18 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
   const [customSkillType, setCustomSkillType] = useState('');
 
   const [levelType, setLevelType] = useState<'Beginner' | 'Intermediate' | 'Advanced' | 'Expert'>(
-    'Advanced',
+    'Intermediate',
   );
-  const [level, setLevel] = useState(LEVEL_OPTIONS_BY_TYPE.Advanced[0]!);
+  const [level, setLevel] = useState('');
 
-  const [levelDate, setLevelDate] = useState('2026-03-01');
-  const [yearsOfExperience, setYearsOfExperience] = useState('3.5');
+  const [levelDate, setLevelDate] = useState('');
+  const [yearsOfExperience, setYearsOfExperience] = useState('');
 
-  const [examinerId, setExaminerId] = useState('EMP103');
-  const [verifiedById, setVerifiedById] = useState('EMP102');
-  const [mentorId, setMentorId] = useState('EMP101');
+  const [examinerId, setExaminerId] = useState('');
+  const [verifiedById, setVerifiedById] = useState('');
+  const [mentorId, setMentorId] = useState('');
+
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [activePickerField, setActivePickerField] = useState<
     'examiner' | 'verifiedBy' | 'mentor' | null
@@ -229,10 +230,70 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
 
   const config = useRegistrationConfig();
 
+  // Fetch live company employees when the picker modal is open
+  useEffect(() => {
+    if (!activePickerField) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      setDirectoryLoading(true);
+      fetchEmployees({
+        search: searchFilter.trim() || undefined,
+        pageSize: 20,
+        employmentStatuses: ['active', 'probation'],
+      })
+        .then((res) => {
+          if (!active) return;
+          const items = (res.data || []).map(toDirectoryItem);
+          setDirectoryEmployees(items);
+          setEmployeeMap((prev) => {
+            const next = { ...prev };
+            for (const item of items) {
+              next[item.id] = item;
+            }
+            return next;
+          });
+        })
+        .catch(() => {
+          if (active) setDirectoryEmployees([]);
+        })
+        .finally(() => {
+          if (active) setDirectoryLoading(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [activePickerField, searchFilter]);
+
   const skillFields = useMemo(() => {
     const fields = config.fields.filter((f) => f.section === 'skills' && f.enabled);
     return [...fields].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }, [config.fields]);
+
+  const resetSkillForm = () => {
+    setSelectedSkill('');
+    setCustomSkillName('');
+    setSkillType('Technical');
+    setCustomSkillType('');
+    setLevelType('Intermediate');
+    setLevel('');
+    setLevelDate('');
+    setYearsOfExperience('');
+    setExaminerId('');
+    setVerifiedById('');
+    setMentorId('');
+    setFormError(null);
+  };
+
+  const handleSkillNameChange = (nextSkill: string) => {
+    setSelectedSkill(nextSkill);
+    setFormError(null);
+    const master = SKILL_MASTER.find((s) => s.name === nextSkill);
+    if (master) {
+      setSkillType(master.defaultType);
+    }
+  };
 
   const handleLevelTypeChange = (
     newLevelType: 'Beginner' | 'Intermediate' | 'Advanced' | 'Expert',
@@ -246,28 +307,39 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
 
   const handleAddOrUpdateSkill = () => {
     const finalSkillName = selectedSkill === 'Other' ? customSkillName.trim() : selectedSkill;
-    if (!finalSkillName) return;
+    if (!finalSkillName) {
+      setFormError('Please select a skill or enter a custom skill name.');
+      return;
+    }
 
-    const examiner = SAMPLE_EMPLOYEES.find((e) => e.id === examinerId);
-    const verifiedBy = SAMPLE_EMPLOYEES.find((e) => e.id === verifiedById);
-    const mentor = SAMPLE_EMPLOYEES.find((e) => e.id === mentorId);
+    if (yearsOfExperience.trim() !== '') {
+      const yrs = Number(yearsOfExperience);
+      if (!Number.isInteger(yrs) || yrs < 0 || yrs > 60) {
+        setFormError('Years of Experience must be a whole number between 0 and 60.');
+        return;
+      }
+    }
+
+    const examiner = examinerId ? employeeMap[examinerId] : undefined;
+    const verifiedBy = verifiedById ? employeeMap[verifiedById] : undefined;
+    const mentor = mentorId ? employeeMap[mentorId] : undefined;
 
     const entry: SkillEntry = {
       id: editingId || `skill-${Date.now()}`,
       skillName: selectedSkill,
-      customSkillName: selectedSkill === 'Other' ? customSkillName : undefined,
+      customSkillName: selectedSkill === 'Other' ? customSkillName.trim() : undefined,
       skillType,
-      customSkillType: skillType === 'Other' ? customSkillType : undefined,
+      customSkillType: skillType === 'Other' ? customSkillType.trim() : undefined,
       levelType,
       level,
       levelDate,
-      yearsOfExperience,
+      yearsOfExperience: yearsOfExperience.trim(),
       examinerId,
-      examinerName: examiner ? examiner.name : 'Unassigned',
+      examinerName: examiner ? examiner.name : examinerId || '',
       verifiedById,
-      verifiedByName: verifiedBy ? verifiedBy.name : 'Unassigned',
+      verifiedByName: verifiedBy ? verifiedBy.name : verifiedById || '',
       mentorId,
-      mentorName: mentor ? mentor.name : 'Unassigned',
+      mentorName: mentor ? mentor.name : mentorId || '',
     };
 
     if (editingId) {
@@ -277,14 +349,7 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
       commitSkills([...skillsList, entry]);
     }
 
-    setSelectedSkill('React.js');
-    setSkillType('Technical');
-    setLevelType('Intermediate');
-    setLevel(LEVEL_OPTIONS_BY_TYPE.Intermediate[0]!);
-    setLevelDate('2026-04-01');
-    setYearsOfExperience('2.0');
-    setCustomSkillName('');
-    setCustomSkillType('');
+    resetSkillForm();
   };
 
   const handleEditSkill = (entry: SkillEntry) => {
@@ -300,24 +365,32 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
     setExaminerId(entry.examinerId);
     setVerifiedById(entry.verifiedById);
     setMentorId(entry.mentorId);
+    setFormError(null);
   };
 
   const handleRemoveSkill = (id: string) => {
     commitSkills(skillsList.filter((item) => item.id !== id));
+    if (editingId === id) {
+      setEditingId(null);
+      resetSkillForm();
+    }
   };
 
-  const getSelectedEmployee = (id: string) => {
-    return SAMPLE_EMPLOYEES.find((e) => e.id === id) || SAMPLE_EMPLOYEES[0]!;
+  const getSelectedEmployee = (id: string): EmployeeDirectoryItem | null => {
+    if (!id) return null;
+    return (
+      employeeMap[id] ?? {
+        id,
+        name: id,
+        initials: id.slice(0, 2).toUpperCase(),
+        designation: '',
+        department: '',
+      }
+    );
   };
-
-  const filteredEmployees = SAMPLE_EMPLOYEES.filter(
-    (e) =>
-      e.name.toLowerCase().includes(searchFilter.toLowerCase()) ||
-      e.designation.toLowerCase().includes(searchFilter.toLowerCase()) ||
-      e.department.toLowerCase().includes(searchFilter.toLowerCase()),
-  );
 
   const handleSelectEmployeeModal = (emp: EmployeeDirectoryItem) => {
+    setEmployeeMap((prev) => ({ ...prev, [emp.id]: emp }));
     if (activePickerField === 'examiner') setExaminerId(emp.id);
     if (activePickerField === 'verifiedBy') setVerifiedById(emp.id);
     if (activePickerField === 'mentor') setMentorId(emp.id);
@@ -347,9 +420,10 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
           <RegistrationField key={key} fieldKey={key} value={selectedSkill}>
             <Stack gap="xs">
               <Select
+                placeholder="Select skill..."
                 options={options}
                 value={selectedSkill}
-                onChange={(e) => setSelectedSkill(e.target.value)}
+                onChange={(e) => handleSkillNameChange(e.target.value)}
               />
               {selectedSkill === 'Other' && (
                 <Input
@@ -419,6 +493,7 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
         return (
           <RegistrationField key={key} fieldKey={key} value={level}>
             <Select
+              placeholder="Select level..."
               options={catalogOptions ?? currentLevelOptions}
               value={level}
               onChange={(e) => setLevel(e.target.value)}
@@ -436,64 +511,107 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
           <RegistrationField key={key} fieldKey={key} value={yearsOfExperience}>
             <Input
               type="number"
-              step="0.5"
+              step="1"
               min="0"
+              max="60"
+              placeholder="e.g. 3"
               value={yearsOfExperience}
-              onChange={(e) => setYearsOfExperience(e.target.value)}
+              onChange={(e) => {
+                setYearsOfExperience(e.target.value);
+                setFormError(null);
+              }}
             />
           </RegistrationField>
         );
-      case 'skills.examiner':
+      case 'skills.examiner': {
+        const selected = getSelectedEmployee(examinerId);
         return (
           <RegistrationField key={key} fieldKey={key} value={examinerId}>
             <Inline gap="xs" align="center">
-              <Avatar initials={getSelectedEmployee(examinerId).initials} size="sm" />
-              <span>{getSelectedEmployee(examinerId).name}</span>
+              {selected ? (
+                <>
+                  <Avatar initials={selected.initials} size="sm" />
+                  <span>{selected.name}</span>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setExaminerId('')}>
+                    Clear
+                  </Button>
+                </>
+              ) : (
+                <span className="bezent-card__desc">Unassigned</span>
+              )}
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setActivePickerField('examiner')}
               >
-                Select
+                {selected ? 'Change' : 'Select'}
               </Button>
             </Inline>
           </RegistrationField>
         );
-      case 'skills.verifiedBy':
+      }
+      case 'skills.verifiedBy': {
+        const selected = getSelectedEmployee(verifiedById);
         return (
           <RegistrationField key={key} fieldKey={key} value={verifiedById}>
             <Inline gap="xs" align="center">
-              <Avatar initials={getSelectedEmployee(verifiedById).initials} size="sm" />
-              <span>{getSelectedEmployee(verifiedById).name}</span>
+              {selected ? (
+                <>
+                  <Avatar initials={selected.initials} size="sm" />
+                  <span>{selected.name}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setVerifiedById('')}
+                  >
+                    Clear
+                  </Button>
+                </>
+              ) : (
+                <span className="bezent-card__desc">Unassigned</span>
+              )}
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setActivePickerField('verifiedBy')}
               >
-                Select
+                {selected ? 'Change' : 'Select'}
               </Button>
             </Inline>
           </RegistrationField>
         );
-      case 'skills.mentor':
+      }
+      case 'skills.mentor': {
+        const selected = getSelectedEmployee(mentorId);
         return (
           <RegistrationField key={key} fieldKey={key} value={mentorId}>
             <Inline gap="xs" align="center">
-              <Avatar initials={getSelectedEmployee(mentorId).initials} size="sm" />
-              <span>{getSelectedEmployee(mentorId).name}</span>
+              {selected ? (
+                <>
+                  <Avatar initials={selected.initials} size="sm" />
+                  <span>{selected.name}</span>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setMentorId('')}>
+                    Clear
+                  </Button>
+                </>
+              ) : (
+                <span className="bezent-card__desc">Unassigned</span>
+              )}
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setActivePickerField('mentor')}
               >
-                Select
+                {selected ? 'Change' : 'Select'}
               </Button>
             </Inline>
           </RegistrationField>
         );
+      }
       default:
         return null;
     }
@@ -512,15 +630,24 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
                 {skillFields.map((field) => renderField(field))}
               </FormGrid>
 
-              <Inline gap="sm">
-                <Button type="button" variant="primary" onClick={handleAddOrUpdateSkill}>
-                  {editingId ? 'Update Skill' : '+ Add Skill'}
-                </Button>
+              {formError && <Alert variant="error">{formError}</Alert>}
+
+              <Inline justify="end" gap="sm">
                 {editingId && (
-                  <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setEditingId(null);
+                      resetSkillForm();
+                    }}
+                  >
                     Cancel Edit
                   </Button>
                 )}
+                <Button type="button" variant="primary" onClick={handleAddOrUpdateSkill}>
+                  {editingId ? 'Update Skill' : '+ Add Skill'}
+                </Button>
               </Inline>
             </Stack>
           </Card>
@@ -534,62 +661,72 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
             <EmptyState title="No skills added" description="Fill the form above to add a skill." />
           ) : (
             <Grid columns={2} gap="md">
-              {skillsList.map((item) => (
-                <Card key={item.id} variant="flat">
-                  <Stack gap="sm">
-                    <Inline justify="between" align="start">
-                      <Stack gap="xs">
-                        <CardTitle>
-                          {item.skillName === 'Other' ? item.customSkillName : item.skillName}
-                        </CardTitle>
-                        <Badge variant="neutral" size="sm">
-                          {item.skillType === 'Other' ? item.customSkillType : item.skillType}
-                        </Badge>
-                      </Stack>
-                      <Inline gap="xs">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleEditSkill(item)}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRemoveSkill(item.id)}
-                        >
-                          Remove
-                        </Button>
+              {skillsList.map((item) => {
+                const expParts = [
+                  item.yearsOfExperience ? `${item.yearsOfExperience} Yrs` : '',
+                  item.levelDate ? `Assessed ${item.levelDate}` : '',
+                ].filter(Boolean);
+                const reviewerParts = [
+                  item.examinerName ? `${item.examinerName} (Assessed)` : '',
+                  item.verifiedByName ? `${item.verifiedByName} (Verified)` : '',
+                  item.mentorName ? `${item.mentorName} (Mentor)` : '',
+                ].filter(Boolean);
+                return (
+                  <Card key={item.id} variant="flat">
+                    <Stack gap="sm">
+                      <Inline justify="between" align="start">
+                        <Stack gap="xs">
+                          <CardTitle>
+                            {item.skillName === 'Other' ? item.customSkillName : item.skillName}
+                          </CardTitle>
+                          <Badge variant="neutral" size="sm">
+                            {item.skillType === 'Other' ? item.customSkillType : item.skillType}
+                          </Badge>
+                        </Stack>
+                        <Inline gap="xs">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleEditSkill(item)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRemoveSkill(item.id)}
+                          >
+                            Remove
+                          </Button>
+                        </Inline>
                       </Inline>
-                    </Inline>
 
-                    <Stack gap="xs">
-                      <Inline gap="xs" align="center">
-                        <Label size="sm">Proficiency:</Label>
-                        <span className="bezent-card__desc">
-                          {item.levelType} ({item.level})
-                        </span>
-                      </Inline>
-                      <Inline gap="xs" align="center">
-                        <Label size="sm">Experience:</Label>
-                        <span className="bezent-card__desc">
-                          {item.yearsOfExperience} Yrs • Assessed {item.levelDate}
-                        </span>
-                      </Inline>
-                      <Inline gap="xs" align="center">
-                        <Label size="sm">Reviewers:</Label>
-                        <span className="bezent-card__desc">
-                          {item.examinerName} (Assessed) • {item.verifiedByName} (Verified) •{' '}
-                          {item.mentorName} (Mentor)
-                        </span>
-                      </Inline>
+                      <Stack gap="xs">
+                        <Inline gap="xs" align="center">
+                          <Label size="sm">Proficiency:</Label>
+                          <span className="bezent-card__desc">
+                            {item.level ? `${item.levelType} (${item.level})` : item.levelType}
+                          </span>
+                        </Inline>
+                        {expParts.length > 0 && (
+                          <Inline gap="xs" align="center">
+                            <Label size="sm">Experience:</Label>
+                            <span className="bezent-card__desc">{expParts.join(' • ')}</span>
+                          </Inline>
+                        )}
+                        {reviewerParts.length > 0 && (
+                          <Inline gap="xs" align="center">
+                            <Label size="sm">Reviewers:</Label>
+                            <span className="bezent-card__desc">{reviewerParts.join(' • ')}</span>
+                          </Inline>
+                        )}
+                      </Stack>
                     </Stack>
-                  </Stack>
-                </Card>
-              ))}
+                  </Card>
+                );
+              })}
             </Grid>
           )}
         </FormSection>
@@ -615,27 +752,36 @@ export function SkillsSection({ value, onChange }: SkillsSectionProps = {}) {
           <Stack gap="md">
             <Input
               type="text"
-              placeholder="Search employee by name, designation, department..."
+              placeholder="Search employee by name or ID..."
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               autoFocus
             />
 
-            <Stack gap="xs">
-              {filteredEmployees.map((emp) => (
-                <Card key={emp.id} variant="flat" onClick={() => handleSelectEmployeeModal(emp)}>
-                  <Inline gap="sm" align="center">
-                    <Avatar initials={emp.initials} size="md" />
-                    <Stack gap="xs">
-                      <strong>{emp.name}</strong>
-                      <span>
-                        {emp.designation} • {emp.department} ({emp.id})
-                      </span>
-                    </Stack>
-                  </Inline>
-                </Card>
-              ))}
-            </Stack>
+            {directoryLoading ? (
+              <span className="bezent-card__desc">Loading employees...</span>
+            ) : directoryEmployees.length === 0 ? (
+              <EmptyState
+                title="No employees found"
+                description="Try searching by another name or employee number."
+              />
+            ) : (
+              <Stack gap="xs">
+                {directoryEmployees.map((emp) => (
+                  <Card key={emp.id} variant="flat" onClick={() => handleSelectEmployeeModal(emp)}>
+                    <Inline gap="sm" align="center">
+                      <Avatar initials={emp.initials} size="md" />
+                      <Stack gap="xs">
+                        <strong>{emp.name}</strong>
+                        <span>
+                          {emp.designation} • {emp.department}
+                        </span>
+                      </Stack>
+                    </Inline>
+                  </Card>
+                ))}
+              </Stack>
+            )}
           </Stack>
         </Modal>
       )}

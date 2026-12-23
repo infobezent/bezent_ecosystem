@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useMemo, type ChangeEvent } from 'react';
 import {
+  Alert,
+  Badge,
   FormSection,
   FormGrid,
   FormField,
@@ -7,21 +9,29 @@ import {
   LocaleDatePicker,
   Select,
   Button,
+  Inline,
   Stack,
   Card,
   CardTitle,
   Toolbar,
   Checkbox,
   CountrySelect,
+  LanguageSelect,
   TimezoneSelect,
   InternationalPhoneInput,
+  Switch,
 } from '../../../../design-system/components';
 
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
+import { fetchEmployees } from '../../employees/api/employeesApi';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
 import type { ResolvedFormField } from '../../settings/api/formsApi';
 import { getGroupsForSection } from '../../settings/administration/forms/types';
-import type { Chapter02PersonalState, EducationEntry } from '../types/registration.types';
+import type {
+  Chapter02PersonalState,
+  Chapter05EmergencyState,
+  EducationEntry,
+} from '../types/registration.types';
 
 // Comprehensive Head/GPO PIN Code & State map for major Indian cities
 // Comprehensive Head/GPO PIN Code & State map for major Indian cities
@@ -240,12 +250,24 @@ export type ParentGuardianRelationship = 'Father' | 'Mother' | 'Legal Guardian' 
 export interface PersonalInformationProps {
   employeeId?: string;
   data?: Partial<Chapter02PersonalState>;
+  timeZone?: string;
+  onTimeZoneChange?: (tz: string) => void;
+  officialEmail?: string;
+  onOfficialEmailChange?: (email: string) => void;
+  emergency?: Chapter05EmergencyState;
+  onEmergencyChange?: (updated: Chapter05EmergencyState) => void;
   onChange?: (updated: Partial<Chapter02PersonalState>) => void;
 }
 
 export function PersonalInformation({
-  employeeId: _employeeId,
+  employeeId,
   data,
+  timeZone: timeZoneProp,
+  onTimeZoneChange,
+  officialEmail: officialEmailProp,
+  onOfficialEmailChange,
+  emergency,
+  onEmergencyChange,
   onChange,
 }: PersonalInformationProps) {
   // 3-6. Name fields
@@ -255,25 +277,25 @@ export function PersonalInformation({
   const [preferredName, setPreferredName] = useState(data?.preferredName ?? '');
 
   // 7. Gender
-  const [gender, setGender] = useState(data?.gender ?? 'Male');
+  const [gender, setGender] = useState(data?.gender ?? '');
   const [otherGender, setOtherGender] = useState('');
 
   // 8. Date of Birth
   const [dob, setDob] = useState(data?.dob ?? '');
 
   // 9. Marital Status
-  const [maritalStatus, setMaritalStatus] = useState(data?.maritalStatus ?? 'Single');
+  const [maritalStatus, setMaritalStatus] = useState(data?.maritalStatus ?? '');
   const [otherMaritalStatus, setOtherMaritalStatus] = useState('');
 
   // 10. Blood Group
-  const [bloodGroup, setBloodGroup] = useState(data?.bloodGroup ?? 'O+');
+  const [bloodGroup, setBloodGroup] = useState(data?.bloodGroup ?? '');
 
   // 11. Nationality
-  const [nationality, setNationality] = useState(data?.nationality ?? 'Indian');
+  const [nationality, setNationality] = useState(data?.nationality ?? '');
   const [otherNationality, setOtherNationality] = useState('');
 
   // 12. Native Language
-  const [nativeLanguage, setNativeLanguage] = useState(data?.nativeLanguage ?? 'English');
+  const [nativeLanguage, setNativeLanguage] = useState(data?.nativeLanguage ?? '');
   const [otherNativeLanguage, setOtherNativeLanguage] = useState('');
 
   // Date of birth error validation
@@ -292,29 +314,6 @@ export function PersonalInformation({
     }
     return [];
   });
-
-  const addParentGuardian = () => {
-    setParentGuardians((prev) => [
-      ...prev,
-      { id: `pg_${Date.now()}`, relationship: 'Mother', name: '' },
-    ]);
-  };
-
-  const removeParentGuardian = (id: string) => {
-    setParentGuardians((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const updateParentGuardian = (id: string, field: 'relationship' | 'name', value: string) => {
-    setParentGuardians((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? field === 'relationship'
-            ? { ...item, relationship: value as ParentGuardianRelationship }
-            : { ...item, name: value }
-          : item,
-      ),
-    );
-  };
 
   const handleDobChange = (val: string) => {
     setDob(val);
@@ -487,10 +486,6 @@ export function PersonalInformation({
   };
 
   const handleRemoveEducation = (entryId: string) => {
-    if (educationDetails.length <= 1) {
-      setEduError('At least one education record is required.');
-      return;
-    }
     setEducationDetails((prev) => prev.filter((item) => item.id !== entryId));
     if (editingEducationId === entryId) {
       setEditingEducationId(null);
@@ -498,8 +493,15 @@ export function PersonalInformation({
     }
   };
 
-  // 17. Time Zone
-  const [timeZone, setTimeZone] = useState('(GMT+05:30) Asia/Kolkata (IST)');
+  // 17. Time Zone (persisted via workSchedule.timeZone)
+  const [localTimeZone, setLocalTimeZone] = useState(timeZoneProp ?? '');
+  const timeZone = timeZoneProp !== undefined ? timeZoneProp : localTimeZone;
+
+  // 17b. Work / Official Email (persisted via employees.email & ESS invite)
+  const [localOfficialEmail, setLocalOfficialEmail] = useState(officialEmailProp ?? '');
+  const officialEmail = officialEmailProp !== undefined ? officialEmailProp : localOfficialEmail;
+  const [workEmailTouched, setWorkEmailTouched] = useState(false);
+  const [duplicateWorkEmailError, setDuplicateWorkEmailError] = useState<string | null>(null);
 
   // 18. Mobile Phone
   const [mobileCountryCode, setMobileCountryCode] = useState('+91');
@@ -516,7 +518,7 @@ export function PersonalInformation({
   const [district, setDistrict] = useState(data?.currentDistrict ?? '');
   const [state, setState] = useState(data?.currentState ?? '');
   const [pinCode, setPinCode] = useState(data?.currentPin ?? '');
-  const [country, setCountry] = useState(data?.currentCountry ?? 'India');
+  const [country, setCountry] = useState(data?.currentCountry ?? '');
   const [postalStatus, setPostalStatus] = useState<string | null>(null);
   const [postalLoading, setPostalLoading] = useState(false);
 
@@ -532,7 +534,7 @@ export function PersonalInformation({
   const [permanentDistrict, setPermanentDistrict] = useState(data?.permanentDistrict ?? '');
   const [permanentState, setPermanentState] = useState(data?.permanentState ?? '');
   const [permanentPinCode, setPermanentPinCode] = useState(data?.permanentPin ?? '');
-  const [permanentCountry, setPermanentCountry] = useState(data?.permanentCountry ?? 'India');
+  const [permanentCountry, setPermanentCountry] = useState(data?.permanentCountry ?? '');
   const [permanentPostalStatus, setPermanentPostalStatus] = useState<string | null>(null);
   const [permanentPostalLoading, setPermanentPostalLoading] = useState(false);
 
@@ -548,12 +550,15 @@ export function PersonalInformation({
       middleName,
       lastName,
       preferredName,
-      gender: gender === 'other' ? otherGender : gender,
+      gender: gender === 'Other' || gender === 'other' ? otherGender || 'Other' : gender,
       dob,
-      maritalStatus: maritalStatus === 'other' ? otherMaritalStatus : maritalStatus,
+      maritalStatus:
+        maritalStatus === 'Other' || maritalStatus === 'other'
+          ? otherMaritalStatus || 'Other'
+          : maritalStatus,
       bloodGroup,
-      nationality: nationality === 'other' ? otherNationality : nationality,
-      nativeLanguage: nativeLanguage === 'other' ? otherNativeLanguage : nativeLanguage,
+      nationality,
+      nativeLanguage,
       personalEmail: email,
       mobilePhone,
       currentStreet: street,
@@ -574,7 +579,10 @@ export function PersonalInformation({
       familyMembers: familyMembers.map((f) => ({
         id: f.id,
         name: f.name,
-        relationship: f.relationship === 'other' ? f.otherRelationship || 'Other' : f.relationship,
+        relationship:
+          f.relationship === 'Other' || f.relationship === 'other'
+            ? f.otherRelationship || 'Other'
+            : f.relationship,
         dob: f.dob,
         phone: f.phone,
       })),
@@ -586,7 +594,10 @@ export function PersonalInformation({
       nominationDetails: nominees.map((n) => ({
         id: n.id,
         nomineeName: n.name,
-        relationship: n.relationship === 'other' ? n.otherRelationship || 'Other' : n.relationship,
+        relationship:
+          n.relationship === 'Other' || n.relationship === 'other'
+            ? n.otherRelationship || 'Other'
+            : n.relationship,
         percentage: Number(n.sharePercentage) || 0,
       })),
       educationDetails,
@@ -1208,30 +1219,12 @@ export function PersonalInformation({
             htmlFor="pers-nationality"
             span={span}
           >
-            <Stack gap="xs">
-              <Select
-                id="pers-nationality"
-                value={nationality}
-                onChange={(e) => setNationality(e.target.value)}
-                options={[
-                  { value: 'Indian', label: 'Indian' },
-                  { value: 'American', label: 'American' },
-                  { value: 'British', label: 'British' },
-                  { value: 'Canadian', label: 'Canadian' },
-                  { value: 'Australian', label: 'Australian' },
-                  { value: 'Emirati', label: 'Emirati' },
-                  { value: 'Singaporean', label: 'Singaporean' },
-                  { value: 'Other', label: 'Other' },
-                ]}
-              />
-              {nationality === 'Other' && (
-                <Input
-                  placeholder="Enter Nationality..."
-                  value={otherNationality}
-                  onChange={(e) => setOtherNationality(e.target.value)}
-                />
-              )}
-            </Stack>
+            <CountrySelect
+              id="pers-nationality"
+              value={nationality}
+              placeholder={configuredPlaceholder || 'Select country / nationality...'}
+              onChange={(code, info) => setNationality(info?.name || code)}
+            />
           </RegistrationField>
         );
 
@@ -1244,108 +1237,70 @@ export function PersonalInformation({
             htmlFor="pers-native-language"
             span={span}
           >
-            <Stack gap="xs">
-              <Select
-                id="pers-native-language"
-                value={nativeLanguage}
-                onChange={(e) => setNativeLanguage(e.target.value)}
-                options={[
-                  { value: 'English', label: 'English' },
-                  { value: 'Hindi', label: 'Hindi' },
-                  { value: 'Tamil', label: 'Tamil' },
-                  { value: 'Telugu', label: 'Telugu' },
-                  { value: 'Bengali', label: 'Bengali' },
-                  { value: 'Marathi', label: 'Marathi' },
-                  { value: 'Kannada', label: 'Kannada' },
-                  { value: 'Malayalam', label: 'Malayalam' },
-                  { value: 'Gujarati', label: 'Gujarati' },
-                  { value: 'Punjabi', label: 'Punjabi' },
-                  { value: 'Other', label: 'Other' },
-                ]}
-              />
-              {nativeLanguage === 'Other' && (
-                <Input
-                  placeholder="Enter Native Language..."
-                  value={otherNativeLanguage}
-                  onChange={(e) => setOtherNativeLanguage(e.target.value)}
-                />
-              )}
-            </Stack>
+            <LanguageSelect
+              id="pers-native-language"
+              value={nativeLanguage}
+              placeholder={configuredPlaceholder || 'Select native language...'}
+              onChange={(code, info) => setNativeLanguage(info?.name || code)}
+            />
           </RegistrationField>
         );
 
       case 'personal.parentGuardians':
         return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={parentGuardians}
-            span="full"
-            hideLabel
-            orientation="vertical"
-          >
-            <Stack gap="md">
-              <Toolbar
-                left={<CardTitle>{label}</CardTitle>}
-                right={
-                  <Button variant="secondary" size="sm" type="button" onClick={addParentGuardian}>
-                    + Add Parent / Guardian
-                  </Button>
-                }
+          <>
+            <RegistrationField
+              key={key}
+              fieldKey={key}
+              value={parentGuardians[0]?.name ?? ''}
+              htmlFor="pers-pg-rel"
+            >
+              <Select
+                id="pers-pg-rel"
+                aria-label="Parent or Guardian Relationship"
+                value={parentGuardians[0]?.relationship ?? 'Father'}
+                onChange={(e) => {
+                  const nextRel = e.target.value as ParentGuardianRelationship;
+                  setParentGuardians((prev) => {
+                    if (prev.length === 0) {
+                      return [{ id: 'pg_1', relationship: nextRel, name: '' }];
+                    }
+                    return prev.map((item, idx) =>
+                      idx === 0 ? { ...item, relationship: nextRel } : item,
+                    );
+                  });
+                }}
+                options={[
+                  { value: 'Father', label: 'Father' },
+                  { value: 'Mother', label: 'Mother' },
+                  { value: 'Legal Guardian', label: 'Legal Guardian' },
+                  { value: 'Other', label: 'Other' },
+                ]}
               />
-              {parentGuardians.map((pg, idx) => (
-                <Card key={pg.id} padding="md">
-                  <Stack gap="md">
-                    <Toolbar
-                      left={<CardTitle>Parent / Guardian #{idx + 1}</CardTitle>}
-                      right={
-                        parentGuardians.length > 1 ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            type="button"
-                            onClick={() => removeParentGuardian(pg.id)}
-                          >
-                            Remove
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                    <FormGrid columns={2} layout="horizontal" labelWidth="md">
-                      <FormField label="Relationship" htmlFor={`pg-rel-${pg.id}`}>
-                        <Select
-                          id={`pg-rel-${pg.id}`}
-                          value={pg.relationship}
-                          onChange={(e) =>
-                            updateParentGuardian(
-                              pg.id,
-                              'relationship',
-                              e.target.value as ParentGuardianRelationship,
-                            )
-                          }
-                          options={[
-                            { value: 'Father', label: 'Father' },
-                            { value: 'Mother', label: 'Mother' },
-                            { value: 'Legal Guardian', label: 'Legal Guardian' },
-                            { value: 'Other', label: 'Other' },
-                          ]}
-                        />
-                      </FormField>
-                      <FormField label="Name" htmlFor={`pg-name-${pg.id}`}>
-                        <Input
-                          id={`pg-name-${pg.id}`}
-                          type="text"
-                          placeholder="Full Name"
-                          value={pg.name}
-                          onChange={(e) => updateParentGuardian(pg.id, 'name', e.target.value)}
-                        />
-                      </FormField>
-                    </FormGrid>
-                  </Stack>
-                </Card>
-              ))}
-            </Stack>
-          </RegistrationField>
+            </RegistrationField>
+            <FormField key={`${key}-name`} label="Parent / Guardian Name" htmlFor="pers-pg-name">
+              <Input
+                id="pers-pg-name"
+                type="text"
+                placeholder="Enter parent or guardian full name"
+                value={parentGuardians[0]?.name ?? ''}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setParentGuardians((prev) => {
+                    if (!nextName.trim() && prev.length <= 1) {
+                      return [];
+                    }
+                    if (prev.length === 0) {
+                      return [{ id: 'pg_1', relationship: 'Father', name: nextName }];
+                    }
+                    return prev.map((item, idx) =>
+                      idx === 0 ? { ...item, name: nextName } : item,
+                    );
+                  });
+                }}
+              />
+            </FormField>
+          </>
         );
 
       case 'personal.mobilePhone':
@@ -1365,7 +1320,12 @@ export function PersonalInformation({
               placeholder={configuredPlaceholder || undefined}
               value={mobilePhone}
               onChange={(val, parsed) => {
-                setMobilePhone(parsed.nationalNumber || val);
+                const fullPhone =
+                  parsed.e164 ||
+                  (parsed.callingCode && parsed.nationalNumber
+                    ? `${parsed.callingCode}${parsed.nationalNumber}`
+                    : parsed.nationalNumber || val);
+                setMobilePhone(fullPhone);
                 if (parsed.callingCode) {
                   setMobileCountryCode(parsed.callingCode);
                 }
@@ -1395,22 +1355,80 @@ export function PersonalInformation({
           </RegistrationField>
         );
 
-      case 'personal.timeZone':
+      case 'personal.timeZone': {
+        const trimmedWorkEmail = officialEmail.trim();
+        const workEmailError =
+          workEmailTouched && !trimmedWorkEmail
+            ? 'Work email is required.'
+            : trimmedWorkEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedWorkEmail)
+              ? 'Please enter a valid work email address.'
+              : (duplicateWorkEmailError ?? undefined);
+
+        const handleWorkEmailBlur = async () => {
+          setWorkEmailTouched(true);
+          if (!trimmedWorkEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedWorkEmail)) {
+            setDuplicateWorkEmailError(null);
+            return;
+          }
+          try {
+            const res = await fetchEmployees({ search: trimmedWorkEmail, pageSize: 20 });
+            const dup = res.data.find(
+              (emp) =>
+                emp.email?.toLowerCase() === trimmedWorkEmail.toLowerCase() &&
+                (!employeeId || (emp.id !== employeeId && emp.employeeNumber !== employeeId)),
+            );
+            setDuplicateWorkEmailError(
+              dup ? 'This work email is already assigned to another employee.' : null,
+            );
+          } catch {
+            setDuplicateWorkEmailError(null);
+          }
+        };
+
         return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={timeZone}
-            htmlFor="pers-timezone"
-            span={span}
-          >
-            <TimezoneSelect
-              id="pers-timezone"
-              value={timeZone.includes('Asia/Kolkata') ? 'Asia/Kolkata' : timeZone}
-              onChange={(tz) => setTimeZone(tz)}
-            />
-          </RegistrationField>
+          <>
+            <RegistrationField
+              key={key}
+              fieldKey={key}
+              value={timeZone}
+              htmlFor="pers-timezone"
+              span={span}
+            >
+              <TimezoneSelect
+                id="pers-timezone"
+                value={timeZone.includes('Asia/Kolkata') ? 'Asia/Kolkata' : timeZone}
+                onChange={(tz) => {
+                  setLocalTimeZone(tz);
+                  onTimeZoneChange?.(tz);
+                }}
+              />
+            </RegistrationField>
+            <FormField
+              key="pers-work-email-field"
+              label="Work Email"
+              htmlFor="pers-work-email"
+              required
+              error={workEmailError}
+              helperText="Used for ESS portal login & system notifications"
+            >
+              <Input
+                id="pers-work-email"
+                type="email"
+                placeholder="e.g. name@company.com"
+                value={officialEmail}
+                onChange={(e) => {
+                  setDuplicateWorkEmailError(null);
+                  setLocalOfficialEmail(e.target.value);
+                  onOfficialEmailChange?.(e.target.value);
+                }}
+                onBlur={() => {
+                  void handleWorkEmailBlur();
+                }}
+              />
+            </FormField>
+          </>
         );
+      }
 
       case 'personal.street':
         return (
@@ -1787,8 +1805,7 @@ export function PersonalInformation({
         <FormSection title="Education Details">
           <Stack gap="md">
             <span className="bezent-card__desc">
-              Add academic qualifications for review. Structured education entries are preview-only
-              during registration — upload degree certificates under Documents to persist them.
+              Add academic qualifications. Saved records are stored on the employee&apos;s profile.
             </span>
 
             {showEduForm && (
@@ -1874,34 +1891,25 @@ export function PersonalInformation({
                     </span>
                   )}
 
-                  <Toolbar
-                    right={
-                      <Stack gap="xs">
-                        {educationDetails.length > 0 && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                              setEditingEducationId(null);
-                              setEduError(null);
-                              setShowEduForm(false);
-                            }}
-                          >
-                            Cancel
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          onClick={handleSaveEducation}
-                        >
-                          {editingEducationId ? 'Update Education' : 'Save Education'}
-                        </Button>
-                      </Stack>
-                    }
-                  />
+                  <Inline justify="end" gap="sm">
+                    {educationDetails.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setEditingEducationId(null);
+                          setEduError(null);
+                          setShowEduForm(false);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                    <Button type="button" variant="primary" size="sm" onClick={handleSaveEducation}>
+                      {editingEducationId ? 'Update Education' : 'Save Education'}
+                    </Button>
+                  </Inline>
                 </Stack>
               </Card>
             )}
@@ -1930,7 +1938,7 @@ export function PersonalInformation({
                         </Stack>
                       }
                       right={
-                        <Stack gap="xs">
+                        <Inline gap="xs">
                           <Button
                             type="button"
                             variant="ghost"
@@ -1939,17 +1947,15 @@ export function PersonalInformation({
                           >
                             Edit
                           </Button>
-                          {educationDetails.length > 1 && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleRemoveEducation(edu.id)}
-                            >
-                              Remove
-                            </Button>
-                          )}
-                        </Stack>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRemoveEducation(edu.id)}
+                          >
+                            Remove
+                          </Button>
+                        </Inline>
                       }
                     />
                   </Card>
@@ -1957,18 +1963,20 @@ export function PersonalInformation({
               </Stack>
             )}
 
-            <Toolbar
-              left={
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleAddEducationClick}
-                >
-                  + Add Education
-                </Button>
-              }
-            />
+            {!showEduForm && (
+              <Toolbar
+                left={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleAddEducationClick}
+                  >
+                    + Add Education
+                  </Button>
+                }
+              />
+            )}
           </Stack>
         </FormSection>
       </Card>
@@ -1976,24 +1984,36 @@ export function PersonalInformation({
       {/* SECTION: FAMILY & NOMINATION (Dedicated repeatable collections) */}
       <Card padding="lg">
         <FormSection title="Family & Nomination Details">
-          <Stack gap="xl">
+          <Stack gap="lg">
             {/* Family Members (Repeatable) */}
-            <Stack gap="md">
-              <Toolbar
-                left={<CardTitle>Family Members</CardTitle>}
-                right={
-                  <Button variant="secondary" size="sm" type="button" onClick={addFamilyMember}>
-                    + Add Family Member
-                  </Button>
-                }
-              />
-              {familyMembers.map((fam, idx) => (
-                <Card key={fam.id} padding="md">
-                  <Stack gap="md">
-                    <Toolbar
-                      left={<CardTitle>Member #{idx + 1}</CardTitle>}
-                      right={
-                        familyMembers.length > 1 ? (
+            <Card variant="flat" padding="md">
+              <Stack gap="md">
+                <Toolbar
+                  left={
+                    <Stack gap="xs">
+                      <CardTitle>Family Members</CardTitle>
+                      <span className="bezent-card__desc">
+                        Add spouse, parents, or dependents for HR and insurance records.
+                      </span>
+                    </Stack>
+                  }
+                  right={
+                    <Button variant="secondary" size="sm" type="button" onClick={addFamilyMember}>
+                      + Add Family Member
+                    </Button>
+                  }
+                />
+                {familyMembers.length === 0 && (
+                  <span className="bezent-card__desc">
+                    No family members added yet. Click &ldquo;+ Add Family Member&rdquo; to add one.
+                  </span>
+                )}
+                {familyMembers.map((fam, idx) => (
+                  <Card key={fam.id} padding="md">
+                    <Stack gap="md">
+                      <Toolbar
+                        left={<CardTitle>Member #{idx + 1}</CardTitle>}
+                        right={
                           <Button
                             variant="secondary"
                             size="sm"
@@ -2002,166 +2022,479 @@ export function PersonalInformation({
                           >
                             Remove
                           </Button>
-                        ) : undefined
-                      }
-                    />
-                    <FormGrid columns={2} layout="horizontal" labelWidth="md">
-                      <FormField label="Name" htmlFor={`fam-name-${fam.id}`}>
-                        <Input
-                          id={`fam-name-${fam.id}`}
-                          type="text"
-                          placeholder="Full Name"
-                          value={fam.name}
-                          onChange={(e) => updateFamilyMember(fam.id, 'name', e.target.value)}
-                        />
-                      </FormField>
-                      <FormField label="Relationship" htmlFor={`fam-rel-${fam.id}`}>
-                        <Stack gap="xs">
-                          <Select
-                            id={`fam-rel-${fam.id}`}
-                            value={fam.relationship}
-                            onChange={(e) =>
-                              updateFamilyMember(fam.id, 'relationship', e.target.value)
-                            }
-                            options={[
-                              { value: 'Spouse', label: 'Spouse' },
-                              { value: 'Father', label: 'Father' },
-                              { value: 'Mother', label: 'Mother' },
-                              { value: 'Son', label: 'Son' },
-                              { value: 'Daughter', label: 'Daughter' },
-                              { value: 'Brother', label: 'Brother' },
-                              { value: 'Sister', label: 'Sister' },
-                              { value: 'Other', label: 'Other' },
-                            ]}
+                        }
+                      />
+                      <FormGrid columns={2} layout="horizontal" labelWidth="md">
+                        <FormField label="Name" htmlFor={`fam-name-${fam.id}`}>
+                          <Input
+                            id={`fam-name-${fam.id}`}
+                            type="text"
+                            placeholder="Full Name"
+                            value={fam.name}
+                            onChange={(e) => updateFamilyMember(fam.id, 'name', e.target.value)}
                           />
-                          {fam.relationship === 'Other' && (
-                            <Input
-                              placeholder="Enter Relationship..."
-                              value={fam.otherRelationship || ''}
+                        </FormField>
+                        <FormField label="Relationship" htmlFor={`fam-rel-${fam.id}`}>
+                          <Stack gap="xs">
+                            <Select
+                              id={`fam-rel-${fam.id}`}
+                              value={fam.relationship}
                               onChange={(e) =>
-                                updateFamilyMember(fam.id, 'otherRelationship', e.target.value)
+                                updateFamilyMember(fam.id, 'relationship', e.target.value)
                               }
+                              options={[
+                                { value: 'Spouse', label: 'Spouse' },
+                                { value: 'Father', label: 'Father' },
+                                { value: 'Mother', label: 'Mother' },
+                                { value: 'Son', label: 'Son' },
+                                { value: 'Daughter', label: 'Daughter' },
+                                { value: 'Brother', label: 'Brother' },
+                                { value: 'Sister', label: 'Sister' },
+                                { value: 'Other', label: 'Other' },
+                              ]}
                             />
-                          )}
-                        </Stack>
-                      </FormField>
-                      <FormField label="Date of Birth" htmlFor={`fam-dob-${fam.id}`}>
-                        <LocaleDatePicker
-                          id={`fam-dob-${fam.id}`}
-                          value={fam.dob}
-                          onChange={(val) => updateFamilyMember(fam.id, 'dob', val)}
-                        />
-                      </FormField>
-                      <FormField label="Phone" htmlFor={`fam-phone-${fam.id}`}>
-                        <InternationalPhoneInput
-                          id={`fam-phone-${fam.id}`}
-                          countryCode={(fam.countryCode || '+91').replace('+', '')}
-                          defaultCountry="IN"
-                          onCountryCodeChange={(code) =>
-                            updateFamilyMember(fam.id, 'countryCode', `+${code}`)
-                          }
-                          placeholder="Phone Number"
-                          value={fam.phone}
-                          onChange={(val, parsed) => {
-                            updateFamilyMember(fam.id, 'phone', parsed.nationalNumber || val);
-                            if (parsed.callingCode) {
-                              updateFamilyMember(fam.id, 'countryCode', parsed.callingCode);
+                            {fam.relationship === 'Other' && (
+                              <Input
+                                placeholder="Enter Relationship..."
+                                value={fam.otherRelationship || ''}
+                                onChange={(e) =>
+                                  updateFamilyMember(fam.id, 'otherRelationship', e.target.value)
+                                }
+                              />
+                            )}
+                          </Stack>
+                        </FormField>
+                        <FormField label="Date of Birth" htmlFor={`fam-dob-${fam.id}`}>
+                          <LocaleDatePicker
+                            id={`fam-dob-${fam.id}`}
+                            value={fam.dob}
+                            onChange={(val) => updateFamilyMember(fam.id, 'dob', val)}
+                          />
+                        </FormField>
+                        <FormField label="Phone" htmlFor={`fam-phone-${fam.id}`}>
+                          <InternationalPhoneInput
+                            id={`fam-phone-${fam.id}`}
+                            countryCode={(fam.countryCode || '+91').replace('+', '')}
+                            defaultCountry="IN"
+                            onCountryCodeChange={(code) =>
+                              updateFamilyMember(fam.id, 'countryCode', `+${code}`)
                             }
-                          }}
-                        />
-                      </FormField>
-                    </FormGrid>
-                  </Stack>
-                </Card>
-              ))}
-            </Stack>
+                            placeholder="Phone Number"
+                            value={fam.phone}
+                            onChange={(val, parsed) => {
+                              updateFamilyMember(fam.id, 'phone', parsed.nationalNumber || val);
+                              if (parsed.callingCode) {
+                                updateFamilyMember(fam.id, 'countryCode', parsed.callingCode);
+                              }
+                            }}
+                          />
+                        </FormField>
+                      </FormGrid>
+                    </Stack>
+                  </Card>
+                ))}
+              </Stack>
+            </Card>
 
             {/* Nomination Details (Repeatable) */}
-            <Stack gap="md">
-              <Toolbar
-                left={<CardTitle>Nomination Details</CardTitle>}
-                right={
-                  <Button variant="secondary" size="sm" type="button" onClick={addNominee}>
-                    + Add Nominee
-                  </Button>
-                }
-              />
-              {nominees.map((nom, idx) => (
-                <Card key={nom.id} padding="md">
+            {(() => {
+              const totalNomineeShare = nominees.reduce(
+                (sum, n) => sum + (Number(n.sharePercentage) || 0),
+                0,
+              );
+              const namedFamily = familyMembers.filter((f) => f.name.trim().length > 0);
+              return (
+                <Card variant="flat" padding="md">
                   <Stack gap="md">
                     <Toolbar
-                      left={<CardTitle>Nominee #{idx + 1}</CardTitle>}
+                      left={
+                        <Stack gap="xs">
+                          <Inline gap="sm" align="center">
+                            <CardTitle>Nomination Details</CardTitle>
+                            <Badge
+                              variant={
+                                totalNomineeShare > 100
+                                  ? 'danger'
+                                  : totalNomineeShare === 100
+                                    ? 'success'
+                                    : 'neutral'
+                              }
+                            >
+                              {`Allocated: ${totalNomineeShare}% / 100%`}
+                            </Badge>
+                          </Inline>
+                          <span className="bezent-card__desc">
+                            Assign PF, gratuity, or insurance nominees (total share up to 100%).
+                          </span>
+                        </Stack>
+                      }
                       right={
-                        nominees.length > 1 ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            type="button"
-                            onClick={() => removeNominee(nom.id)}
-                          >
-                            Remove
-                          </Button>
-                        ) : undefined
+                        <Button variant="secondary" size="sm" type="button" onClick={addNominee}>
+                          + Add Nominee
+                        </Button>
                       }
                     />
-                    <FormGrid columns={2} layout="horizontal" labelWidth="md">
-                      <FormField label="Nominee Name" htmlFor={`nom-name-${nom.id}`}>
-                        <Input
-                          id={`nom-name-${nom.id}`}
-                          type="text"
-                          placeholder="Full Name"
-                          value={nom.name}
-                          onChange={(e) => updateNominee(nom.id, 'name', e.target.value)}
-                        />
-                      </FormField>
-                      <FormField label="Relationship" htmlFor={`nom-rel-${nom.id}`}>
-                        <Stack gap="xs">
-                          <Select
-                            id={`nom-rel-${nom.id}`}
-                            value={nom.relationship}
-                            onChange={(e) => updateNominee(nom.id, 'relationship', e.target.value)}
-                            options={[
-                              { value: 'Spouse', label: 'Spouse' },
-                              { value: 'Father', label: 'Father' },
-                              { value: 'Mother', label: 'Mother' },
-                              { value: 'Son', label: 'Son' },
-                              { value: 'Daughter', label: 'Daughter' },
-                              { value: 'Sibling', label: 'Sibling' },
-                              { value: 'Other', label: 'Other' },
-                            ]}
-                          />
-                          {nom.relationship === 'Other' && (
-                            <Input
-                              placeholder="Enter Relationship..."
-                              value={nom.otherRelationship || ''}
-                              onChange={(e) =>
-                                updateNominee(nom.id, 'otherRelationship', e.target.value)
+                    {namedFamily.length > 0 && (
+                      <Inline gap="xs" align="center" wrap>
+                        <span className="bezent-card__desc">Quick add from family:</span>
+                        {namedFamily.map((fam) => {
+                          const mappedRel =
+                            fam.relationship === 'Brother' || fam.relationship === 'Sister'
+                              ? 'Sibling'
+                              : fam.relationship;
+                          return (
+                            <Button
+                              key={fam.id}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                setNominees((prev) => [
+                                  ...prev,
+                                  {
+                                    id: `nom_${Date.now()}_${fam.id}`,
+                                    name: fam.name.trim(),
+                                    relationship: mappedRel,
+                                    otherRelationship: fam.otherRelationship || '',
+                                    sharePercentage: Math.max(1, 100 - totalNomineeShare),
+                                  },
+                                ])
                               }
-                            />
-                          )}
+                            >
+                              {`+ ${fam.name.trim()} (${fam.relationship})`}
+                            </Button>
+                          );
+                        })}
+                      </Inline>
+                    )}
+                    {totalNomineeShare > 100 && (
+                      <Alert variant="error">
+                        Total nominee share percentage cannot exceed 100%. Please adjust share
+                        values.
+                      </Alert>
+                    )}
+                    {nominees.length === 0 && (
+                      <span className="bezent-card__desc">
+                        No nominees added yet. Click &ldquo;+ Add Nominee&rdquo; to assign benefit
+                        shares.
+                      </span>
+                    )}
+                    {nominees.map((nom, idx) => (
+                      <Card key={nom.id} padding="md">
+                        <Stack gap="md">
+                          <Toolbar
+                            left={<CardTitle>Nominee #{idx + 1}</CardTitle>}
+                            right={
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                type="button"
+                                onClick={() => removeNominee(nom.id)}
+                              >
+                                Remove
+                              </Button>
+                            }
+                          />
+                          <FormGrid columns={2} layout="horizontal" labelWidth="md">
+                            <FormField label="Nominee Name" htmlFor={`nom-name-${nom.id}`}>
+                              <Input
+                                id={`nom-name-${nom.id}`}
+                                type="text"
+                                placeholder="Full Name"
+                                value={nom.name}
+                                onChange={(e) => updateNominee(nom.id, 'name', e.target.value)}
+                              />
+                            </FormField>
+                            <FormField label="Relationship" htmlFor={`nom-rel-${nom.id}`}>
+                              <Stack gap="xs">
+                                <Select
+                                  id={`nom-rel-${nom.id}`}
+                                  value={nom.relationship}
+                                  onChange={(e) =>
+                                    updateNominee(nom.id, 'relationship', e.target.value)
+                                  }
+                                  options={[
+                                    { value: 'Spouse', label: 'Spouse' },
+                                    { value: 'Father', label: 'Father' },
+                                    { value: 'Mother', label: 'Mother' },
+                                    { value: 'Son', label: 'Son' },
+                                    { value: 'Daughter', label: 'Daughter' },
+                                    { value: 'Sibling', label: 'Sibling' },
+                                    { value: 'Other', label: 'Other' },
+                                  ]}
+                                />
+                                {nom.relationship === 'Other' && (
+                                  <Input
+                                    placeholder="Enter Relationship..."
+                                    value={nom.otherRelationship || ''}
+                                    onChange={(e) =>
+                                      updateNominee(nom.id, 'otherRelationship', e.target.value)
+                                    }
+                                  />
+                                )}
+                              </Stack>
+                            </FormField>
+                            <FormField label="Share % (1-100)" htmlFor={`nom-share-${nom.id}`}>
+                              <Input
+                                id={`nom-share-${nom.id}`}
+                                type="number"
+                                min="1"
+                                max="100"
+                                placeholder="100"
+                                value={nom.sharePercentage}
+                                onChange={(e) =>
+                                  updateNominee(
+                                    nom.id,
+                                    'sharePercentage',
+                                    Number(e.target.value) || '',
+                                  )
+                                }
+                              />
+                            </FormField>
+                          </FormGrid>
                         </Stack>
-                      </FormField>
-                      <FormField label="Share % (1-100)" htmlFor={`nom-share-${nom.id}`}>
-                        <Input
-                          id={`nom-share-${nom.id}`}
-                          type="number"
-                          min="1"
-                          max="100"
-                          placeholder="100"
-                          value={nom.sharePercentage}
-                          onChange={(e) =>
-                            updateNominee(nom.id, 'sharePercentage', Number(e.target.value) || '')
-                          }
-                        />
-                      </FormField>
-                    </FormGrid>
+                      </Card>
+                    ))}
                   </Stack>
                 </Card>
-              ))}
-            </Stack>
+              );
+            })()}
           </Stack>
         </FormSection>
       </Card>
+
+      {/* SECTION: EMERGENCY CONTACT (Compact & Smart) */}
+      {(() => {
+        const primary = emergency?.primaryContact ?? {
+          name: '',
+          relationship: '',
+          phone: '',
+          email: '',
+          address: '',
+          isPrivate: true,
+        };
+        const secondary = emergency?.secondaryContact ?? null;
+        const namedFamily = familyMembers.filter((f) => f.name.trim().length > 0);
+        const relationshipOptions = [
+          { value: 'Spouse', label: 'Spouse' },
+          { value: 'Father', label: 'Father' },
+          { value: 'Mother', label: 'Mother' },
+          { value: 'Brother', label: 'Brother' },
+          { value: 'Sister', label: 'Sister' },
+          { value: 'Son', label: 'Son' },
+          { value: 'Daughter', label: 'Daughter' },
+          { value: 'Relative', label: 'Relative' },
+          { value: 'Friend', label: 'Friend' },
+          { value: 'Other', label: 'Other' },
+        ];
+        const updatePrimary = (
+          patch: Partial<NonNullable<Chapter05EmergencyState['primaryContact']>>,
+        ) => {
+          onEmergencyChange?.({
+            primaryContact: { ...primary, ...patch },
+            secondaryContact: secondary,
+          });
+        };
+        const updateSecondary = (
+          patch: Partial<NonNullable<Chapter05EmergencyState['secondaryContact']>>,
+        ) => {
+          onEmergencyChange?.({
+            primaryContact: emergency?.primaryContact ?? primary,
+            secondaryContact: {
+              name: secondary?.name ?? '',
+              relationship: secondary?.relationship ?? '',
+              phone: secondary?.phone ?? '',
+              email: secondary?.email ?? '',
+              ...patch,
+            },
+          });
+        };
+
+        return (
+          <Card padding="lg">
+            <FormSection title="Emergency Contact">
+              <Stack gap="md">
+                <Toolbar
+                  left={
+                    <span className="bezent-card__desc">
+                      Add a primary contact for workplace emergencies.
+                    </span>
+                  }
+                  right={
+                    !secondary ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          onEmergencyChange?.({
+                            primaryContact: emergency?.primaryContact ?? primary,
+                            secondaryContact: {
+                              name: '',
+                              relationship: '',
+                              phone: '',
+                              email: '',
+                            },
+                          })
+                        }
+                      >
+                        + Add Secondary Contact
+                      </Button>
+                    ) : undefined
+                  }
+                />
+
+                {namedFamily.length > 0 && (
+                  <Inline gap="xs" align="center" wrap>
+                    <span className="bezent-card__desc">Quick fill from family:</span>
+                    {namedFamily.map((fam) => (
+                      <Button
+                        key={fam.id}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          updatePrimary({
+                            name: fam.name.trim(),
+                            relationship:
+                              fam.relationship === 'Other'
+                                ? fam.otherRelationship || 'Other'
+                                : fam.relationship,
+                            phone: fam.phone
+                              ? `${fam.countryCode || '+91'} ${fam.phone}`.trim()
+                              : primary.phone,
+                          })
+                        }
+                      >
+                        {`Use ${fam.name.trim()} (${fam.relationship})`}
+                      </Button>
+                    ))}
+                  </Inline>
+                )}
+
+                <Card variant="flat" padding="md">
+                  <Stack gap="md">
+                    <Toolbar
+                      left={<CardTitle>Primary Contact</CardTitle>}
+                      right={
+                        <Inline gap="xs" align="center">
+                          <span className="bezent-card__desc">Private (HR only)</span>
+                          <Switch
+                            checked={primary.isPrivate ?? true}
+                            onChange={(e) => updatePrimary({ isPrivate: e.target.checked })}
+                            aria-label="Keep emergency contact private"
+                          />
+                        </Inline>
+                      }
+                    />
+                    <FormGrid columns={2} layout="horizontal" labelWidth="md">
+                      <FormField label="Contact Name" htmlFor="pers-emg-name">
+                        <Input
+                          id="pers-emg-name"
+                          type="text"
+                          placeholder="Full Name"
+                          value={primary.name}
+                          onChange={(e) => updatePrimary({ name: e.target.value })}
+                        />
+                      </FormField>
+                      <FormField label="Relationship" htmlFor="pers-emg-rel">
+                        <Select
+                          id="pers-emg-rel"
+                          placeholder="Select relationship..."
+                          value={primary.relationship}
+                          onChange={(e) => updatePrimary({ relationship: e.target.value })}
+                          options={relationshipOptions}
+                        />
+                      </FormField>
+                      <FormField label="Phone Number" htmlFor="pers-emg-phone">
+                        <InternationalPhoneInput
+                          id="pers-emg-phone"
+                          defaultCountry="IN"
+                          placeholder="Phone Number"
+                          value={primary.phone}
+                          onChange={(val) => updatePrimary({ phone: val })}
+                        />
+                      </FormField>
+                      <FormField label="Email (Optional)" htmlFor="pers-emg-email">
+                        <Input
+                          id="pers-emg-email"
+                          type="email"
+                          placeholder="name@example.com"
+                          value={primary.email || ''}
+                          onChange={(e) => updatePrimary({ email: e.target.value })}
+                        />
+                      </FormField>
+                    </FormGrid>
+                  </Stack>
+                </Card>
+
+                {secondary && (
+                  <Card variant="flat" padding="md">
+                    <Stack gap="md">
+                      <Toolbar
+                        left={<CardTitle>Secondary Contact (Optional)</CardTitle>}
+                        right={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              onEmergencyChange?.({
+                                primaryContact: emergency?.primaryContact ?? primary,
+                                secondaryContact: null,
+                              })
+                            }
+                          >
+                            Remove
+                          </Button>
+                        }
+                      />
+                      <FormGrid columns={2} layout="horizontal" labelWidth="md">
+                        <FormField label="Contact Name" htmlFor="pers-emg2-name">
+                          <Input
+                            id="pers-emg2-name"
+                            type="text"
+                            placeholder="Full Name"
+                            value={secondary.name}
+                            onChange={(e) => updateSecondary({ name: e.target.value })}
+                          />
+                        </FormField>
+                        <FormField label="Relationship" htmlFor="pers-emg2-rel">
+                          <Select
+                            id="pers-emg2-rel"
+                            placeholder="Select relationship..."
+                            value={secondary.relationship}
+                            onChange={(e) => updateSecondary({ relationship: e.target.value })}
+                            options={relationshipOptions}
+                          />
+                        </FormField>
+                        <FormField label="Phone Number" htmlFor="pers-emg2-phone">
+                          <InternationalPhoneInput
+                            id="pers-emg2-phone"
+                            defaultCountry="IN"
+                            placeholder="Phone Number"
+                            value={secondary.phone}
+                            onChange={(val) => updateSecondary({ phone: val })}
+                          />
+                        </FormField>
+                        <FormField label="Email (Optional)" htmlFor="pers-emg2-email">
+                          <Input
+                            id="pers-emg2-email"
+                            type="email"
+                            placeholder="name@example.com"
+                            value={secondary.email || ''}
+                            onChange={(e) => updateSecondary({ email: e.target.value })}
+                          />
+                        </FormField>
+                      </FormGrid>
+                    </Stack>
+                  </Card>
+                )}
+              </Stack>
+            </FormSection>
+          </Card>
+        );
+      })()}
     </Stack>
   );
 }
