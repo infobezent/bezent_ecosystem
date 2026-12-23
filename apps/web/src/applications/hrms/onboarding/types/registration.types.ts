@@ -230,6 +230,19 @@ export interface RegistrationFormData {
   onlineAccess: Chapter07OnlineAccessState;
   workingHours: Chapter08WorkingHoursState;
   documents: Chapter09DocumentsState;
+  customFields?: Record<string, unknown>;
+}
+
+function getTodayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getBrowserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
+  } catch {
+    return 'Asia/Kolkata';
+  }
 }
 
 export const INITIAL_REGISTRATION_DATA: RegistrationFormData = {
@@ -237,15 +250,15 @@ export const INITIAL_REGISTRATION_DATA: RegistrationFormData = {
     employeeId: '',
     employmentType: 'full_time',
     employmentStatus: 'pending_activation',
-    department: 'Engineering',
-    team: 'Product Development',
-    designation: 'Software Engineer',
-    gradeLevel: 'L2 - Mid Level',
+    department: '',
+    team: '',
+    designation: '',
+    gradeLevel: '',
     reportingManager: null,
-    organisationUnit: 'Technology',
-    officeLocation: 'Chennai - Main Office',
-    joiningDate: '2026-04-01',
-    confirmedJoiningDate: '2026-07-01',
+    organisationUnit: '',
+    officeLocation: '',
+    joiningDate: '',
+    confirmedJoiningDate: '',
     endDate: '',
     sourceOfHire: 'direct_applicant',
     referralId: '',
@@ -316,7 +329,7 @@ export const INITIAL_REGISTRATION_DATA: RegistrationFormData = {
     endTime: '18:00',
     breakMinutes: 15,
     lunchMinutes: 45,
-    timeZone: 'Asia/Kolkata (IST, UTC+5:30)',
+    timeZone: getBrowserTimeZone(),
   },
   documents: {
     isExperiencedHire: true,
@@ -506,11 +519,29 @@ export function buildCreateEmployeePayload(
   const noticeMatch = g.noticePeriod.match(/(\d+)/);
   const noticePeriodDays = noticeMatch ? parseInt(noticeMatch[1] ?? '30', 10) : undefined;
 
-  const email = (
-    formData.onlineAccess.officialEmail ||
-    p.personalEmail ||
-    `${(p.firstName || 'emp').toLowerCase()}@company.local`
-  ).trim();
+  // Derive probationEndDate from joiningDate + probationPeriod when configured
+  const computeProbationEndDate = (): string | null => {
+    const base = g.joiningDate.trim();
+    if (!base || g.probationPeriod === 'no_probation') return null;
+    const daysMap: Record<string, number> = {
+      '3_months': 90,
+      '6_months': 180,
+      '12_months': 365,
+    };
+    const days = daysMap[g.probationPeriod];
+    if (days !== undefined) {
+      const parts = base.split('-').map(Number);
+      if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+        const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+        dt.setUTCDate(dt.getUTCDate() + days);
+        return dt.toISOString().slice(0, 10);
+      }
+    }
+    return g.confirmedJoiningDate?.trim() || null;
+  };
+  const probationEndDate = computeProbationEndDate();
+
+  const email = (formData.onlineAccess.officialEmail || p.personalEmail || '').trim();
 
   const details: NonNullable<CreateEmployeeRequest['details']> = {};
 
@@ -662,12 +693,13 @@ export function buildCreateEmployeePayload(
 
   return {
     employeeNumber: g.employeeId.trim() || null,
-    firstName: p.firstName.trim() || 'Pending',
+    firstName: p.firstName.trim(),
     lastName: p.lastName.trim() || null,
     email,
     phone: p.mobilePhone.trim() || null,
-    joiningDate: g.joiningDate || new Date().toISOString().slice(0, 10),
+    joiningDate: g.joiningDate.trim(),
     confirmedJoiningDate: g.confirmedJoiningDate || null,
+    probationEndDate,
     departmentId: deptMatch?.id || null,
     designationId: desigMatch?.id || null,
     locationId: locMatch?.id || null,
@@ -685,6 +717,7 @@ export function buildCreateEmployeePayload(
     referredByEmployeeId: g.referredByEmployeeId || null,
     noticePeriodDays: noticePeriodDays ?? null,
     contractEndDate: g.endDate || null,
+    autoProvisionUser: formData.onlineAccess.accountActive,
     ...(Object.keys(details).length > 0 ? { details } : {}),
   };
 }

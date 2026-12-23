@@ -10,31 +10,35 @@ import {
 } from '../../../../design-system/components';
 import { useOptionalAuth } from '../../../../platform/auth';
 import { EmployeesApiError, fetchEmployeeProfile, type EmployeeProfile } from '../api/employeesApi';
-import { EmployeeRegistration } from '../../onboarding/components/EmployeeRegistration';
-import { RegistrationConfigLoader } from '../../onboarding/registration/registrationConfig';
-import type { RegistrationFormData } from '../../onboarding/types/registration.types';
-import { profileToRegistrationData, saveEmployeeEdits } from '../model/employeeRegistrationAdapter';
+import { fetchDocuments, type EmployeeDocument } from '../../documents/api/documentsApi';
+import { EmployeeEditorWorkspace } from '../components/EmployeeEditorWorkspace';
 
 type EditorState =
   | { status: 'loading' }
-  | { status: 'ready'; profile: EmployeeProfile; initialFormData: RegistrationFormData }
+  | { status: 'ready'; profile: EmployeeProfile }
   | { status: 'not-found' }
   | { status: 'error'; error: string };
 
 /**
  * Route: /hrms/workforce/employees/:employeeId/edit
- * Rendered through StandaloneUtilityLayout (full-screen workspace outside main ShellLayout).
- * Reuses the ten-tab Employee Registration form architecture with existing employee data prefilled.
+ * Full-page Employee Editor V2 workspace with section-level save & RBAC guards.
  */
 export function EmployeeEditPage() {
   const { employeeId } = useParams<{ employeeId: string }>();
   const navigate = useNavigate();
   const auth = useOptionalAuth();
-  const canEdit = auth ? auth.can('hrms.employees.update') : true;
+  const canEdit = auth ? auth.can('hrms.employees.edit') : true;
+  const canViewPayroll = auth ? auth.can('hrms.payroll.view') : true;
+  const canViewDocuments = auth ? auth.can('hrms.documents.view') : true;
+  const canManageDocuments = auth ? auth.can('hrms.documents.manage') : true;
+  const canManageActions = auth
+    ? auth.can('hrms.administration.view') || auth.can('hrms.employees.edit')
+    : true;
 
   const [state, setState] = useState<EditorState>({ status: 'loading' });
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
 
   const profilePath = useMemo(() => {
     return employeeId
@@ -47,12 +51,10 @@ export function EmployeeEditPage() {
       setState({ status: 'not-found' });
       return;
     }
-    setState({ status: 'loading' });
-    setSaveError(null);
+    setState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }));
     try {
       const profile = await fetchEmployeeProfile(employeeId);
-      const initialFormData = profileToRegistrationData(profile);
-      setState({ status: 'ready', profile, initialFormData });
+      setState({ status: 'ready', profile });
     } catch (err) {
       if (err instanceof EmployeesApiError && err.status === 404) {
         setState({ status: 'not-found' });
@@ -66,35 +68,32 @@ export function EmployeeEditPage() {
     }
   }, [employeeId]);
 
+  const loadDocuments = useCallback(() => {
+    if (!employeeId || !canViewDocuments) {
+      setDocuments([]);
+      return;
+    }
+    setDocumentsLoading(true);
+    setDocumentsError(null);
+    fetchDocuments({ employeeId, pageSize: 50 })
+      .then((res) => setDocuments(res.data))
+      .catch((err: unknown) =>
+        setDocumentsError(err instanceof Error ? err.message : 'Failed to load documents.'),
+      )
+      .finally(() => setDocumentsLoading(false));
+  }, [employeeId, canViewDocuments]);
+
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
 
+  useEffect(() => {
+    loadDocuments();
+  }, [loadDocuments]);
+
   const handleCancel = useCallback(() => {
     navigate(profilePath);
   }, [navigate, profilePath]);
-
-  const handleSaveEdit = useCallback(
-    async (formData: RegistrationFormData) => {
-      if (!employeeId || state.status !== 'ready') return;
-      setIsSaving(true);
-      setSaveError(null);
-
-      try {
-        await saveEmployeeEdits(employeeId, state.profile, formData);
-        // On confirmed persistence, return to the Employee Profile view
-        navigate(profilePath, { replace: true });
-      } catch (err) {
-        setIsSaving(false);
-        setSaveError(
-          err instanceof Error
-            ? err.message
-            : 'Could not save employee changes. Please check entered information and try again.',
-        );
-      }
-    },
-    [employeeId, state, navigate, profilePath],
-  );
 
   // Permission check
   if (!canEdit) {
@@ -102,7 +101,7 @@ export function EmployeeEditPage() {
       <Page maxWidth="default">
         <EmptyState
           title="Access Restricted"
-          description="You do not have permission to edit employee records (hrms.employees.update required)."
+          description="You do not have permission to edit employee records (hrms.employees.edit required)."
           primaryAction={{
             label: 'Back to Employee Profile',
             onClick: handleCancel,
@@ -149,18 +148,21 @@ export function EmployeeEditPage() {
   }
 
   return (
-    <RegistrationConfigLoader>
-      <EmployeeRegistration
-        mode="edit"
-        employeeId={employeeId}
-        employeeName={state.profile.employee.fullName}
-        employeeNumber={state.profile.employee.employeeNumber}
-        initialFormData={state.initialFormData}
-        onCancel={handleCancel}
-        onSaveEdit={handleSaveEdit}
-        isSavingEdit={isSaving}
-        saveEditError={saveError}
+    <Page maxWidth="full" gap="md" className="bezent-editor-v2-page-host">
+      <EmployeeEditorWorkspace
+        profile={state.profile}
+        canViewPayroll={canViewPayroll}
+        canViewDocuments={canViewDocuments}
+        canManageDocuments={canManageDocuments}
+        canManageActions={canManageActions}
+        documents={documents}
+        documentsLoading={documentsLoading}
+        documentsError={documentsError}
+        onReloadProfile={loadProfile}
+        onReloadDocuments={loadDocuments}
+        onBackToProfile={handleCancel}
+        onNavigateWorkflow={(path) => navigate(path)}
       />
-    </RegistrationConfigLoader>
+    </Page>
   );
 }

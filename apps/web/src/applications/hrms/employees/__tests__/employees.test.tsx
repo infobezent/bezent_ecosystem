@@ -241,7 +241,7 @@ describe('Employees Directory page', () => {
     expect(html).toContain('Manage and explore your workforce directory');
     expect(html).toContain('Import');
     expect(html).toContain('Export');
-    expect(html).not.toContain('Total Employees');
+    expect(html).toContain('Total Employees');
     expect(html).not.toContain('On Leave');
     expect(html).toContain('Search by name, employee ID, email, department...');
     expect(html).toContain('Filters');
@@ -312,14 +312,15 @@ describe('Employees Directory page', () => {
     expect(none).not.toContain('Export');
   });
 
-  it('renders candidate-style status filter tabs and view mode toggle', () => {
+  it('renders KPI status filter strip and view mode toggle without duplicate toolbar tabs', () => {
     const html = renderDirectory();
-    expect(html).toContain('All');
+    expect(html).toContain('Total Employees');
     expect(html).toContain('Probation');
     expect(html).toContain('Pending');
+    expect(html).toContain('Notice');
     expect(html).toContain('Separated');
     expect(html).toContain('bezent-view-toggle');
-    expect(html).toContain('bezent-filter-tabs');
+    expect(html).not.toContain('bezent-filter-tabs');
   });
 
   it('does not render active filter chips or increment filter count badge on default view', () => {
@@ -357,7 +358,17 @@ describe('EmployeeDirectoryTable', () => {
         onOpenEmployee={noop}
       />,
     );
-    for (const header of ['Employee', 'Department', 'Employment', 'Status', 'Actions']) {
+    for (const header of [
+      'Employee',
+      'Department',
+      'Manager',
+      'Location',
+      'Phone',
+      'Type',
+      'Joined',
+      'Status',
+      'Actions',
+    ]) {
       expect(html).toContain(`>${header}<`);
     }
     for (const value of [
@@ -675,15 +686,17 @@ describe('Employee Profile', () => {
     }
   });
 
-  it('offers the 8 canonical profile workspace sections and excludes non-profile onboarding steps', () => {
+  it('offers the 10 canonical profile workspace sections and excludes non-profile onboarding steps', () => {
     expect(PROFILE_TABS.map((tab) => tab.label)).toEqual([
+      'Overview',
       'Personal',
       'Employment',
       'Organization',
-      'Contact',
+      'Attendance',
       'Payroll',
       'Documents',
-      'Accounts',
+      'Skills',
+      'Access',
       'History',
     ]);
     const html = renderTab(fullProfile, 'overview');

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { ReviewSection, type ReviewSectionData } from '../components/ReviewSection';
 
 const baseData: ReviewSectionData = {
@@ -76,7 +77,11 @@ const baseData: ReviewSectionData = {
 
 describe('ReviewSection compact card layout', () => {
   it('renders 8 section summary cards without Working Hours, including Shift Pattern and Education Details', () => {
-    const html = renderToStaticMarkup(<ReviewSection data={baseData} onEditSection={vi.fn()} />);
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReviewSection data={baseData} onEditSection={vi.fn()} />
+      </MemoryRouter>,
+    );
 
     expect(html).toContain('reg-review-grid');
     expect(html).toContain('1. General Information');
