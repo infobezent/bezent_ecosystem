@@ -972,7 +972,7 @@ export function EmploymentSection({
 export function OrganizationSection({
   employee,
   canEdit = false,
-  canManageActions = false,
+  canManageActions = true,
   onOpenEmployee,
   onNavigateWorkflow,
   onReload,
