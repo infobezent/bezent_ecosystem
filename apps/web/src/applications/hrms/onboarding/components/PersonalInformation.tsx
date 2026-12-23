@@ -1237,13 +1237,13 @@ export function PersonalInformation({
 
       case 'personal.parentGuardians':
         return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={parentGuardians[0]?.name ?? ''}
-            span="full"
-          >
-            <Inline gap="sm" align="center">
+          <>
+            <RegistrationField
+              key={key}
+              fieldKey={key}
+              value={parentGuardians[0]?.name ?? ''}
+              htmlFor="pers-pg-rel"
+            >
               <Select
                 id="pers-pg-rel"
                 aria-label="Parent or Guardian Relationship"
@@ -1266,6 +1266,8 @@ export function PersonalInformation({
                   { value: 'Other', label: 'Other' },
                 ]}
               />
+            </RegistrationField>
+            <FormField key={`${key}-name`} label="Parent / Guardian Name" htmlFor="pers-pg-name">
               <Input
                 id="pers-pg-name"
                 type="text"
@@ -1286,8 +1288,8 @@ export function PersonalInformation({
                   });
                 }}
               />
-            </Inline>
-          </RegistrationField>
+            </FormField>
+          </>
         );
 
       case 'personal.mobilePhone':
