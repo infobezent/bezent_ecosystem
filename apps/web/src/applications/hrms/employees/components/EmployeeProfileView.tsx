@@ -280,8 +280,12 @@ export function EmployeeProfileView({
           <div id="sec-organization">
             <OrganizationSection
               employee={employee}
+              canEdit={canEdit}
               onOpenEmployee={onOpenEmployee}
               onNavigateWorkflow={onNavigateWorkflow}
+              onReload={() => {
+                onReload?.();
+              }}
             />
           </div>
 

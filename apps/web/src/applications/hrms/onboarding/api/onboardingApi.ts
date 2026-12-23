@@ -39,10 +39,31 @@ export type OnboardingStage =
   'preboarding' | 'documents' | 'induction' | 'completed' | (string & {});
 export type OnboardingStatus = 'draft' | 'active' | 'withdrawn' | 'completed';
 
+export interface OnboardingProgressSummary {
+  completedCount: number;
+  totalCount: number;
+  percentage: number;
+  pendingDocumentsCount: number;
+  overdueTasksCount: number;
+  pendingApprovalsCount: number;
+  mandatoryIncompleteCount: number;
+}
+
+export interface OnboardingCaseHistoryItem {
+  id: string;
+  caseId: string;
+  fromStage: string | null;
+  toStage: string;
+  action: 'transition' | 'revert' | 'withdraw' | 'complete';
+  notes: string | null;
+  createdAt: string;
+}
+
 export interface OnboardingCaseItem {
   id: string;
   tenantId: string;
   companyId: string;
+  candidateCode?: string | null;
   firstName: string;
   lastName?: string | null;
   fullName: string;
@@ -53,6 +74,13 @@ export interface OnboardingCaseItem {
   stage: OnboardingStage;
   status: OnboardingStatus;
   version?: number;
+  draftPayload?: Record<string, unknown> | null;
+  assignedHrId?: string | null;
+  assignedHrName?: string | null;
+  progress?: OnboardingProgressSummary;
+  withdrawalReason?: string | null;
+  withdrawnAt?: string | null;
+  completedAt?: string | null;
   departmentId: string;
   departmentName?: string | null;
   designationId: string;
@@ -87,8 +115,10 @@ export interface StageCounts {
   all: number;
   preboarding: number;
   documents: number;
+  induction?: number;
   completed: number;
-  [stageKey: string]: number;
+  withdrawn?: number;
+  [stageKey: string]: number | undefined;
 }
 
 export interface FetchNewHiresOptions {
@@ -104,6 +134,7 @@ export interface FetchNewHiresOptions {
   status?: string;
   joiningDateFrom?: string;
   joiningDateTo?: string;
+  assignedHr?: string;
 }
 
 export interface PaginatedNewHiresResponse {
@@ -142,6 +173,7 @@ export async function fetchNewHiresPaginated(
   if (options.status) params.set('status', options.status);
   if (options.joiningDateFrom) params.set('joiningDateFrom', options.joiningDateFrom);
   if (options.joiningDateTo) params.set('joiningDateTo', options.joiningDateTo);
+  if (options.assignedHr) params.set('assignedHr', options.assignedHr);
 
   const queryString = params.toString() ? `?${params.toString()}` : '';
   const res = await authorizedFetch(
@@ -226,4 +258,107 @@ export async function transitionCaseStage(
 
   const json = await res.json();
   return json.data;
+}
+
+export async function updateOnboardingCase(
+  caseId: string,
+  payload: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    phone?: string;
+    departmentId?: string;
+    designationId?: string;
+    locationId?: string;
+    joiningDate?: string;
+    employmentType?: EmploymentType;
+    draftPayload?: Record<string, unknown>;
+    version?: number;
+  },
+): Promise<OnboardingCaseItem> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/onboarding/cases/${encodeURIComponent(caseId)}/draft`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    const errorJson = await res.json().catch(() => ({}));
+    throw new Error(errorJson.error?.message || 'Failed to update onboarding record');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function withdrawOnboardingCase(
+  caseId: string,
+  payload: { reason: string; version: number },
+): Promise<OnboardingCaseItem> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/onboarding/cases/${encodeURIComponent(caseId)}/withdraw`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    const errorJson = await res.json().catch(() => ({}));
+    throw new Error(errorJson.error?.message || 'Failed to withdraw onboarding case');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function fetchOnboardingCaseHistory(
+  caseId: string,
+): Promise<OnboardingCaseHistoryItem[]> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/onboarding/cases/${encodeURIComponent(caseId)}/history`,
+  );
+  if (!res.ok) {
+    const errorJson = await res.json().catch(() => ({}));
+    throw new Error(errorJson.error?.message || 'Failed to fetch stage history');
+  }
+  const json = await res.json();
+  return json.data || [];
+}
+
+export async function exportNewHiresExcel(
+  options: FetchNewHiresOptions = {},
+): Promise<{ blob: Blob; fileName: string }> {
+  const params = new URLSearchParams();
+  if (options.stage && options.stage !== 'all') params.set('stage', options.stage);
+  if (options.search) params.set('search', options.search);
+  if (options.departmentId) params.set('departmentId', options.departmentId);
+  if (options.departmentIds && options.departmentIds.length > 0) {
+    params.set('departmentIds', options.departmentIds.join(','));
+  }
+  if (options.locationId) params.set('locationId', options.locationId);
+  if (options.locationIds && options.locationIds.length > 0) {
+    params.set('locationIds', options.locationIds.join(','));
+  }
+  if (options.employmentType) params.set('employmentType', options.employmentType);
+  if (options.status) params.set('status', options.status);
+  if (options.joiningDateFrom) params.set('joiningDateFrom', options.joiningDateFrom);
+  if (options.joiningDateTo) params.set('joiningDateTo', options.joiningDateTo);
+  if (options.assignedHr) params.set('assignedHr', options.assignedHr);
+
+  const queryString = params.toString() ? `?${params.toString()}` : '';
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/onboarding/new-hires/export${queryString}`,
+  );
+  if (!res.ok) {
+    const errorJson = await res.json().catch(() => ({}));
+    throw new Error(errorJson.error?.message || 'Failed to export onboarding report');
+  }
+
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const fileName =
+    match?.[1] || `BEZENT_Onboarding_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const blob = await res.blob();
+  return { blob, fileName };
 }
