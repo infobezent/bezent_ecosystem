@@ -389,5 +389,55 @@ describe('Employee Registration Shared Foundation & Review Wiring', () => {
       expect(html).toContain('Jane Doe');
       expect(html).toContain('EMP-001');
     });
+
+    it('renders documentSyncWarning banner in completion modal when document upload partially fails', () => {
+      const html = renderToStaticMarkup(
+        <MemoryRouter>
+          <ReviewSection
+            data={validReviewData}
+            onEditSection={() => {}}
+            documentSyncWarning="Employee created, but document upload failed: File too large."
+            createdEmployee={{
+              id: 'emp_server_created_100',
+              employeeNumber: 'EMP-002',
+              name: 'Jane Doe',
+            }}
+          />
+        </MemoryRouter>,
+      );
+
+      expect(html).toContain('Document Upload Incomplete');
+      expect(html).toContain('File too large.');
+    });
+
+    it('buildCreateEmployeePayload wires autoProvisionUser, omits dropped keys, and preserves empty joiningDate', () => {
+      const form: RegistrationFormData = JSON.parse(JSON.stringify(INITIAL_REGISTRATION_DATA));
+      form.personal.firstName = 'Asha';
+      form.onlineAccess.officialEmail = 'asha@example.com';
+      form.onlineAccess.accountActive = false;
+      form.onboarding.tasks = [
+        {
+          id: 't1',
+          taskName: 'Laptop Setup',
+          description: '',
+          assignedTo: 'IT',
+          dueDate: '',
+          status: 'Not Started',
+        },
+      ];
+      form.customFields = { custom_badge: 'Gold' };
+
+      const payload = buildCreateEmployeePayload(form);
+      expect(payload.autoProvisionUser).toBe(false);
+      expect(payload.joiningDate).toBe('');
+      expect(payload.probationEndDate).toBeNull();
+      expect((payload as unknown as Record<string, unknown>).onboarding).toBeUndefined();
+      expect((payload as unknown as Record<string, unknown>).customFields).toBeUndefined();
+
+      form.general.joiningDate = '2026-05-01';
+      form.general.probationPeriod = '3_months';
+      const payloadWithProbation = buildCreateEmployeePayload(form);
+      expect(payloadWithProbation.probationEndDate).toBe('2026-07-30');
+    });
   });
 });

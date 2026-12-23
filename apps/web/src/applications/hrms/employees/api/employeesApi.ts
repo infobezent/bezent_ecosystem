@@ -22,6 +22,7 @@ export type EmploymentStatus =
 export interface EmployeeRecord {
   id: string;
   employeeNumber: string;
+  userId?: string | null;
   firstName: string;
   lastName: string | null;
   fullName: string;
@@ -33,6 +34,7 @@ export interface EmployeeRecord {
   designationName: string | null;
   locationId: string | null;
   locationName: string | null;
+  locationCountry?: string | null;
   gender?: string | null;
   dateOfBirth?: string | null;
   totalExperienceYears?: string | number | null;
@@ -61,6 +63,7 @@ export interface EmployeeStatusCounts {
   active: number;
   probation: number;
   pending_activation: number;
+  notice: number;
   inactive: number;
 }
 
@@ -78,8 +81,11 @@ export interface ListEmployeesQuery {
   locationIds?: string[];
   employmentType?: EmploymentType;
   employmentStatus?: EmploymentStatus;
+  employmentStatuses?: EmploymentStatus[];
   joiningDateFrom?: string;
   joiningDateTo?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
   page?: number;
   pageSize?: number;
 }
@@ -135,6 +141,27 @@ export async function fetchEmployees(
   }
   const qs = params.toString();
   return request<EmployeeListResponse>(`/hrms/employees${qs ? `?${qs}` : ''}`);
+}
+
+export async function exportEmployees(query: ListEmployeesQuery = {}): Promise<EmployeeRecord[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (key === 'page' || key === 'pageSize') continue;
+    if (value !== undefined && value !== null && value !== '') {
+      if (Array.isArray(value)) {
+        if (value.length > 0) {
+          params.set(key, value.join(','));
+        }
+      } else {
+        params.set(key, String(value));
+      }
+    }
+  }
+  const qs = params.toString();
+  const body = await request<{ data: EmployeeRecord[] }>(
+    `/hrms/employees/export${qs ? `?${qs}` : ''}`,
+  );
+  return body.data;
 }
 
 export async function fetchEmployee(id: string): Promise<EmployeeRecord> {
@@ -268,6 +295,7 @@ export interface CreateEmployeeRequest {
   phone?: string | null;
   joiningDate: string;
   confirmedJoiningDate?: string | null;
+  probationEndDate?: string | null;
   departmentId?: string | null;
   designationId?: string | null;
   locationId?: string | null;
@@ -279,6 +307,7 @@ export interface CreateEmployeeRequest {
   referredByEmployeeId?: string | null;
   noticePeriodDays?: number | null;
   contractEndDate?: string | null;
+  autoProvisionUser?: boolean;
   details?: {
     personal?: Record<string, unknown>;
     familyMembers?: Array<Record<string, unknown>>;
@@ -394,6 +423,42 @@ export async function updateEmployeeSection(
 ): Promise<EmployeeProfile> {
   const res = await authorizedFetch(
     `${appConfig.apiBaseUrl}/hrms/employees/${encodeURIComponent(employeeId)}/${section}`,
+    {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+
+  if (!res.ok) {
+    const error = (
+      body as { error?: { message?: string; code?: string; details?: unknown } } | null
+    )?.error;
+    throw new EmployeesApiError(
+      error?.message ?? `Request failed with status ${res.status}`,
+      res.status,
+      error?.code ?? 'REQUEST_FAILED',
+    );
+  }
+
+  return (body as { data: EmployeeProfile }).data;
+}
+
+export async function saveEmployeeProfileWorkspace(
+  employeeId: string,
+  payload: { core?: Record<string, unknown>; details?: Record<string, unknown> },
+): Promise<EmployeeProfile> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/employees/${encodeURIComponent(employeeId)}/profile`,
     {
       method: 'PUT',
       headers: {

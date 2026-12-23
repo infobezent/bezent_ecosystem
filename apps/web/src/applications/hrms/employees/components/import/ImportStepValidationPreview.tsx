@@ -180,74 +180,76 @@ export const ImportStepValidationPreview: React.FC<ImportStepValidationPreviewPr
             onChange={(id: string) => setActiveTab(id)}
           />
 
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell>Row</TableHeaderCell>
-                <TableHeaderCell>Employee Name</TableHeaderCell>
-                <TableHeaderCell>Employee ID</TableHeaderCell>
-                <TableHeaderCell>Work Email</TableHeaderCell>
-                <TableHeaderCell>Department / Location</TableHeaderCell>
-                <TableHeaderCell>Status</TableHeaderCell>
-                <TableHeaderCell>Issues & Remarks</TableHeaderCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredRows.map((row: ImportRowItem) => (
-                <TableRow key={`${row.rowNumber}-${row.employeeNumber || row.workEmail}`}>
-                  <TableCell>
-                    <span>#{row.rowNumber}</span>
-                  </TableCell>
-                  <TableCell>
-                    <strong>{row.employeeName || '—'}</strong>
-                  </TableCell>
-                  <TableCell>
-                    <span>{row.employeeNumber || 'Auto-generated'}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span>{row.workEmail || '—'}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span>
-                      {row.department || '—'}
-                      {row.workLocation ? ` (${row.workLocation})` : ''}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {row.status === 'valid' && <Badge variant="success">Valid</Badge>}
-                    {row.status === 'duplicate' && <Badge variant="warning">Duplicate</Badge>}
-                    {row.status === 'error' && <Badge variant="danger">Error</Badge>}
-                  </TableCell>
-                  <TableCell>
-                    {!row.issues || row.issues.length === 0 ? (
-                      <span className="bezent-text-secondary">Ready for import</span>
-                    ) : (
-                      <Stack gap="xs">
-                        {row.issues.map((issue, idx: number) => (
-                          <Inline key={idx} gap="xs" align="center">
-                            <Badge
-                              variant={
-                                issue.category === 'required'
-                                  ? 'danger'
-                                  : issue.category === 'duplicate'
-                                    ? 'warning'
-                                    : 'neutral'
-                              }
-                            >
-                              {issue.category.toUpperCase()}
-                            </Badge>
-                            <span className="bezent-text-sm">
-                              <strong>{issue.field}:</strong> {issue.message}
-                            </span>
-                          </Inline>
-                        ))}
-                      </Stack>
-                    )}
-                  </TableCell>
+          <div className="bezent-table-card">
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Row</TableHeaderCell>
+                  <TableHeaderCell>Employee Name</TableHeaderCell>
+                  <TableHeaderCell>Employee ID</TableHeaderCell>
+                  <TableHeaderCell>Work Email</TableHeaderCell>
+                  <TableHeaderCell>Department / Location</TableHeaderCell>
+                  <TableHeaderCell>Status</TableHeaderCell>
+                  <TableHeaderCell>Issues & Remarks</TableHeaderCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {filteredRows.map((row: ImportRowItem) => (
+                  <TableRow key={`${row.rowNumber}-${row.employeeNumber || row.workEmail}`}>
+                    <TableCell>
+                      <span>#{row.rowNumber}</span>
+                    </TableCell>
+                    <TableCell>
+                      <strong>{row.employeeName || '—'}</strong>
+                    </TableCell>
+                    <TableCell>
+                      <span>{row.employeeNumber || 'Auto-generated'}</span>
+                    </TableCell>
+                    <TableCell>
+                      <span>{row.workEmail || '—'}</span>
+                    </TableCell>
+                    <TableCell>
+                      <span>
+                        {row.department || '—'}
+                        {row.workLocation ? ` (${row.workLocation})` : ''}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {row.status === 'valid' && <Badge variant="success">Valid</Badge>}
+                      {row.status === 'duplicate' && <Badge variant="warning">Duplicate</Badge>}
+                      {row.status === 'error' && <Badge variant="danger">Error</Badge>}
+                    </TableCell>
+                    <TableCell>
+                      {!row.issues || row.issues.length === 0 ? (
+                        <span className="bezent-text-secondary">Ready for import</span>
+                      ) : (
+                        <Stack gap="xs">
+                          {row.issues.map((issue, idx: number) => (
+                            <Inline key={idx} gap="xs" align="center">
+                              <Badge
+                                variant={
+                                  issue.category === 'required'
+                                    ? 'danger'
+                                    : issue.category === 'duplicate'
+                                      ? 'warning'
+                                      : 'neutral'
+                                }
+                              >
+                                {issue.category.toUpperCase()}
+                              </Badge>
+                              <span className="bezent-text-sm">
+                                <strong>{issue.field}:</strong> {issue.message}
+                              </span>
+                            </Inline>
+                          ))}
+                        </Stack>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </Stack>
       </Card>
 

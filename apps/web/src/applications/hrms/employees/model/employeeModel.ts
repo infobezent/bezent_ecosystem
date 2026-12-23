@@ -35,6 +35,29 @@ export function employmentTypeLabel(type: EmploymentType): string {
   return EMPLOYMENT_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type;
 }
 
+const COUNTRY_NAME_TO_ISO: Record<string, string> = {
+  india: 'IN',
+  'united states': 'US',
+  usa: 'US',
+  'united kingdom': 'GB',
+  uk: 'GB',
+  singapore: 'SG',
+  canada: 'CA',
+  australia: 'AU',
+  germany: 'DE',
+  uae: 'AE',
+  'united arab emirates': 'AE',
+  france: 'FR',
+  japan: 'JP',
+};
+
+export function resolveCountryCode(country?: string | null): string | null {
+  if (!country || !country.trim()) return null;
+  const trimmed = country.trim();
+  if (/^[A-Za-z]{2}$/.test(trimmed)) return trimmed.toUpperCase();
+  return COUNTRY_NAME_TO_ISO[trimmed.toLowerCase()] ?? null;
+}
+
 export function employmentStatusVariant(
   status: EmploymentStatus,
 ): 'success' | 'info' | 'warning' | 'danger' | 'neutral' {

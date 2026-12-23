@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import {
+  Button,
   Card,
   FormSection,
   FormGrid,
@@ -12,6 +13,7 @@ import {
 } from '../../../../design-system/components';
 
 import { fetchShifts, type FrontendShift } from '../../shifts/api/shiftApi';
+import { fetchEmployees, type EmployeeRecord } from '../../employees/api/employeesApi';
 
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
@@ -67,43 +69,72 @@ export interface GeneralInformationProps {
     locations: MasterOption[];
     jobLevels?: MasterOption[];
     grades?: MasterOption[];
+    businessUnits?: MasterOption[];
   } | null;
   employeeId?: string;
+  employeeIdError?: string | null;
+  onRetryEmployeeId?: () => void;
   data?: Partial<Chapter01GeneralState>;
   onChange?: (data: Partial<Chapter01GeneralState>) => void;
   mode?: 'registration' | 'edit';
 }
 
-const toOptions = (items?: MasterOption[]) =>
+const EMPLOYMENT_STATUS_DISPLAY: Record<string, string> = {
+  pending_activation: 'Pending Activation',
+  active: 'Active',
+  probation: 'Probation',
+  notice: 'Notice Period',
+  terminated: 'Terminated',
+  suspended: 'Suspended',
+  resigned: 'Resigned',
+};
+
+const EMPLOYMENT_TYPE_DISPLAY: Record<string, string> = {
+  full_time: 'Full Time',
+  part_time: 'Part Time',
+  contract: 'Contract (Fixed Term)',
+  intern: 'Intern (Fixed Term)',
+};
+
+const toOptions = (items?: MasterOption[], placeholderLabel = 'Select...') =>
   items && items.length > 0
-    ? [...items.map((i) => ({ value: i.name, label: i.name })), { value: 'other', label: 'Other' }]
+    ? [
+        { value: '', label: placeholderLabel },
+        ...items.map((i) => ({ value: i.name, label: i.name })),
+      ]
     : null;
 
 export function GeneralInformation({
   masters,
   employeeId: employeeIdProp,
+  employeeIdError = null,
+  onRetryEmployeeId,
   data,
   onChange,
   mode = 'registration',
 }: GeneralInformationProps) {
-  // State for all canonical general fields
+  // State for all canonical general fields (no hardcoded business fallbacks)
   const [employeeId, setEmployeeId] = useState(data?.employeeId ?? employeeIdProp ?? '');
   const [employmentType, setEmploymentType] = useState(data?.employmentType ?? 'full_time');
   const [employmentStatus] = useState(data?.employmentStatus ?? 'pending_activation');
-  const [department, setDepartment] = useState(data?.department ?? 'Engineering');
-  const [team, setTeam] = useState(data?.team ?? 'Product Development');
-  const [designation, setDesignation] = useState(data?.designation ?? 'Software Engineer');
-  const [gradeLevel, setGradeLevel] = useState(data?.gradeLevel ?? 'L2 - Mid Level');
-  const [reportingManager] = useState<string | null>(
+  const [department, setDepartment] = useState(data?.department ?? '');
+  const [team, setTeam] = useState(data?.team ?? '');
+  const [designation, setDesignation] = useState(data?.designation ?? '');
+  const [gradeLevel, setGradeLevel] = useState(data?.gradeLevel ?? '');
+  const [reportingManager, setReportingManager] = useState<string | null>(
     data?.reportingManager !== undefined ? data.reportingManager : null,
   );
-  const [organisationUnit, setOrganisationUnit] = useState(data?.organisationUnit ?? 'Technology');
-  const [officeLocation, setOfficeLocation] = useState(
-    data?.officeLocation ?? 'Chennai - Main Office',
-  );
-  const [joiningDate, setJoiningDate] = useState(data?.joiningDate ?? '2026-04-01');
+  const [managerOptions, setManagerOptions] = useState<EmployeeRecord[]>([]);
+  const [selectedManagerLabel, setSelectedManagerLabel] = useState<string>('');
+  const [managerQuery, setManagerQuery] = useState('');
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [managerLoading, setManagerLoading] = useState(false);
+  const managerComboboxRef = useRef<HTMLDivElement | null>(null);
+  const [organisationUnit, setOrganisationUnit] = useState(data?.organisationUnit ?? '');
+  const [officeLocation, setOfficeLocation] = useState(data?.officeLocation ?? '');
+  const [joiningDate, setJoiningDate] = useState(data?.joiningDate ?? '');
   const [confirmedJoiningDate, setConfirmedJoiningDate] = useState(
-    data?.confirmedJoiningDate ?? '2026-07-01',
+    data?.confirmedJoiningDate ?? '',
   );
   const [endDate, setEndDate] = useState(data?.endDate ?? '');
   const [sourceOfHire, setSourceOfHire] = useState(data?.sourceOfHire ?? 'direct_applicant');
@@ -132,6 +163,48 @@ export function GeneralInformation({
       active = false;
     };
   }, []);
+
+  // Load searchable Reporting Manager options in registration mode
+  useEffect(() => {
+    if (mode === 'edit') return;
+    let active = true;
+    const trimmed = managerQuery.trim();
+    const searchParam = trimmed && trimmed !== selectedManagerLabel ? trimmed : undefined;
+    const timer = setTimeout(() => {
+      setManagerLoading(true);
+      fetchEmployees({
+        search: searchParam,
+        pageSize: 20,
+        employmentStatuses: ['active', 'probation'],
+      })
+        .then((res) => {
+          if (active) setManagerOptions(res.data || []);
+        })
+        .catch(() => {
+          if (active) setManagerOptions([]);
+        })
+        .finally(() => {
+          if (active) setManagerLoading(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [managerQuery, selectedManagerLabel, mode]);
+
+  // Close manager combobox on outside click
+  useEffect(() => {
+    if (!managerOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (managerComboboxRef.current && !managerComboboxRef.current.contains(e.target as Node)) {
+        setManagerOpen(false);
+        setManagerQuery(selectedManagerLabel);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [managerOpen, selectedManagerLabel]);
 
   // Dynamic workforce settings data (Employment Types & Probation Policy)
   const [employmentTypesList, setEmploymentTypesList] = useState<
@@ -186,19 +259,8 @@ export function GeneralInformation({
     }
   };
 
-  // Registration defaults must be real master records, otherwise the employee is saved without them.
-  useEffect(() => {
-    if (!masters || mode === 'edit') return;
-    const first = (items: MasterOption[]) => items[0]?.name;
-    const pick = (items: MasterOption[], current: string) =>
-      items.length === 0 || items.some((i) => i.name === current) ? null : (first(items) ?? null);
-    const d = pick(masters.departments, department);
-    const g = pick(masters.designations, designation);
-    const l = pick(masters.locations, officeLocation);
-    if (d) handleDepartmentChange(d);
-    if (g) setDesignation(g);
-    if (l) setOfficeLocation(l);
-  }, [masters]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Fixed-term type check
+  const isFixedTerm = employmentType === 'contract' || employmentType === 'intern';
 
   // Custom field values state for dynamic custom fields
   const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
@@ -210,9 +272,6 @@ export function GeneralInformation({
     }
   }, [employeeIdProp]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fixed-term type check
-  const isFixedTerm = employmentType === 'contract' || employmentType === 'intern';
-
   const handleEmploymentTypeChange = (newType: string) => {
     setEmploymentType(newType);
     if (newType !== 'contract' && newType !== 'intern') {
@@ -220,19 +279,8 @@ export function GeneralInformation({
     }
   };
 
-  const DEPARTMENT_TEAMS: Record<string, string[]> = {
-    Engineering: ['Product Development', 'Frontend', 'Backend', 'QA'],
-    'Human Resources': ['Talent Acquisition', 'HR Operations', 'Employee Relations'],
-    Finance: ['Accounting', 'Payroll & Compliance', 'Financial Planning'],
-    Operations: ['Facilities', 'IT Systems', 'Procurement'],
-  };
-
   const handleDepartmentChange = (newDept: string) => {
     setDepartment(newDept);
-    const availableTeams = DEPARTMENT_TEAMS[newDept] || ['General'];
-    if (!availableTeams.includes(team)) {
-      setTeam(availableTeams[0] || 'General');
-    }
   };
 
   // Referral state
@@ -515,17 +563,33 @@ export function GeneralInformation({
             value={employeeId}
             htmlFor="reg-employee-id"
             span={span}
+            error={employeeIdError ?? undefined}
             helperText={
-              field.description ?? 'System-assigned unique ID (auto-generated by backend)'
+              employeeIdError
+                ? undefined
+                : (field.description ?? 'System-assigned unique ID (auto-generated)')
             }
           >
-            <Input
-              id="reg-employee-id"
-              value={employeeId}
-              readOnly
-              disabled
-              placeholder={configuredPlaceholder || 'Generating...'}
-            />
+            <Stack gap="xs">
+              <Input
+                id="reg-employee-id"
+                value={employeeId}
+                readOnly
+                disabled
+                placeholder={
+                  employeeIdError
+                    ? 'Assigned on submit by server'
+                    : configuredPlaceholder || 'Loading preview...'
+                }
+              />
+              {employeeIdError && onRetryEmployeeId && (
+                <div>
+                  <Button type="button" variant="secondary" size="sm" onClick={onRetryEmployeeId}>
+                    Retry ID Preview
+                  </Button>
+                </div>
+              )}
+            </Stack>
           </RegistrationField>
         );
 
@@ -547,13 +611,18 @@ export function GeneralInformation({
                 (employmentTypesList.length > 0
                   ? employmentTypesList.some((t) => t.value === employmentType)
                     ? employmentTypesList
-                    : [{ value: employmentType, label: employmentType }, ...employmentTypesList]
+                    : [
+                        {
+                          value: employmentType,
+                          label: EMPLOYMENT_TYPE_DISPLAY[employmentType] ?? employmentType,
+                        },
+                        ...employmentTypesList,
+                      ]
                   : [
                       { value: 'full_time', label: 'Full Time' },
                       { value: 'part_time', label: 'Part Time' },
                       { value: 'contract', label: 'Contract (Fixed Term)' },
                       { value: 'intern', label: 'Intern (Fixed Term)' },
-                      { value: 'other', label: 'Other' },
                     ])
               }
             />
@@ -568,10 +637,15 @@ export function GeneralInformation({
             value={employmentStatus}
             htmlFor="reg-employment-status"
             span={span}
+            helperText={
+              mode === 'edit'
+                ? 'Managed via Employee Administration'
+                : (field.description ?? 'Auto-set by Activation Timing policy')
+            }
           >
             <Input
               id="reg-employment-status"
-              value="Pending Activation"
+              value={EMPLOYMENT_STATUS_DISPLAY[employmentStatus] ?? employmentStatus}
               readOnly
               disabled
               placeholder={configuredPlaceholder}
@@ -589,8 +663,8 @@ export function GeneralInformation({
             span={span}
             helperText={
               mode === 'edit'
-                ? 'Department transfers require formal workflow approval. Use Workforce > Transfers.'
-                : undefined
+                ? 'Locked · Change via Workforce → Transfers'
+                : (field.description ?? 'Locked after creation (Transfers workflow)')
             }
           >
             <Select
@@ -600,12 +674,8 @@ export function GeneralInformation({
               onChange={(e) => handleDepartmentChange(e.target.value)}
               options={(() => {
                 const baseOptions = configuredOptions ||
-                  toOptions(masters?.departments) || [
-                    { value: 'Engineering', label: 'Engineering' },
-                    { value: 'Human Resources', label: 'Human Resources' },
-                    { value: 'Finance', label: 'Finance' },
-                    { value: 'Operations', label: 'Operations' },
-                    { value: 'other', label: 'Other' },
+                  toOptions(masters?.departments, 'Select Department') || [
+                    { value: '', label: 'Select Department' },
                   ];
                 if (department && !baseOptions.some((o) => o.value === department)) {
                   return [{ value: department, label: department }, ...baseOptions];
@@ -618,18 +688,27 @@ export function GeneralInformation({
 
       case 'general.team':
         return (
-          <RegistrationField key={key} fieldKey={key} value={team} htmlFor="reg-team" span={span}>
+          <RegistrationField
+            key={key}
+            fieldKey={key}
+            value={team}
+            htmlFor="reg-team"
+            span={span}
+            helperText={field.description ?? 'Preview only · Not saved'}
+          >
             <Select
               id="reg-team"
               value={team}
               onChange={(e) => setTeam(e.target.value)}
-              options={
-                configuredOptions ||
-                (DEPARTMENT_TEAMS[department] || ['General', 'other']).map((t) => ({
-                  value: t,
-                  label: t,
-                }))
-              }
+              options={(() => {
+                const baseOptions = configuredOptions || [
+                  { value: '', label: 'Select Team (Configure in Form Builder)' },
+                ];
+                if (team && !baseOptions.some((o) => o.value === team)) {
+                  return [{ value: team, label: team }, ...baseOptions];
+                }
+                return baseOptions;
+              })()}
             />
           </RegistrationField>
         );
@@ -644,8 +723,8 @@ export function GeneralInformation({
             span={span}
             helperText={
               mode === 'edit'
-                ? 'Promotions and designation changes require formal workflow approval. Use Workforce > Promotions.'
-                : undefined
+                ? 'Locked · Change via Workforce → Promotions'
+                : (field.description ?? 'Locked after creation (Promotions workflow)')
             }
           >
             <Select
@@ -655,12 +734,8 @@ export function GeneralInformation({
               onChange={(e) => setDesignation(e.target.value)}
               options={(() => {
                 const baseOptions = configuredOptions ||
-                  toOptions(masters?.designations) || [
-                    { value: 'Software Engineer', label: 'Software Engineer' },
-                    { value: 'Financial Analyst', label: 'Financial Analyst' },
-                    { value: 'Senior HR Specialist', label: 'Senior HR Specialist' },
-                    { value: 'Product Manager', label: 'Product Manager' },
-                    { value: 'other', label: 'Other' },
+                  toOptions(masters?.designations, 'Select Designation') || [
+                    { value: '', label: 'Select Designation' },
                   ];
                 if (designation && !baseOptions.some((o) => o.value === designation)) {
                   return [{ value: designation, label: designation }, ...baseOptions];
@@ -679,20 +754,30 @@ export function GeneralInformation({
             value={gradeLevel}
             htmlFor="reg-grade-level"
             span={span}
+            helperText={field.description ?? 'Preview only · Not saved'}
           >
             <Select
               id="reg-grade-level"
               value={gradeLevel}
               onChange={(e) => setGradeLevel(e.target.value)}
               options={(() => {
+                const combinedItems: MasterOption[] = [];
+                const seenNames = new Set<string>();
+                for (const item of masters?.jobLevels ?? []) {
+                  if (!seenNames.has(item.name)) {
+                    seenNames.add(item.name);
+                    combinedItems.push(item);
+                  }
+                }
+                for (const item of masters?.grades ?? []) {
+                  if (!seenNames.has(item.name)) {
+                    seenNames.add(item.name);
+                    combinedItems.push(item);
+                  }
+                }
                 const baseOptions = configuredOptions ||
-                  toOptions(masters?.jobLevels) || [
-                    { value: 'L1 - Entry Level', label: 'L1 - Entry Level' },
-                    { value: 'L2 - Mid Level', label: 'L2 - Mid Level' },
-                    { value: 'L3 - Senior Level', label: 'L3 - Senior Level' },
-                    { value: 'L4 - Lead', label: 'L4 - Lead' },
-                    { value: 'L5 - Executive', label: 'L5 - Executive' },
-                    { value: 'other', label: 'Other' },
+                  toOptions(combinedItems, 'Select Grade / Level') || [
+                    { value: '', label: 'Select Grade / Level' },
                   ];
                 if (gradeLevel && !baseOptions.some((o) => o.value === gradeLevel)) {
                   return [{ value: gradeLevel, label: gradeLevel }, ...baseOptions];
@@ -704,6 +789,26 @@ export function GeneralInformation({
         );
 
       case 'general.reportingManager':
+        if (mode === 'edit') {
+          return (
+            <RegistrationField
+              key={key}
+              fieldKey={key}
+              value={reportingManager}
+              htmlFor="reg-reporting-manager"
+              span={span}
+              disabled
+              helperText="Locked · Change via Employee Profile → Actions"
+            >
+              <Input
+                id="reg-reporting-manager"
+                value={reportingManager || ''}
+                placeholder={configuredPlaceholder || 'Not assigned'}
+                disabled
+              />
+            </RegistrationField>
+          );
+        }
         return (
           <RegistrationField
             key={key}
@@ -711,19 +816,96 @@ export function GeneralInformation({
             value={reportingManager}
             htmlFor="reg-reporting-manager"
             span={span}
-            disabled
-            helperText={
-              mode === 'edit'
-                ? 'Reporting manager reassignments require manager approval workflows.'
-                : undefined
-            }
+            helperText={field.description ?? 'Search by name or ID · Locked after creation'}
           >
-            <Input
-              id="reg-reporting-manager"
-              value={reportingManager || ''}
-              placeholder={configuredPlaceholder || 'Select Manager...'}
-              disabled
-            />
+            <div ref={managerComboboxRef} className="reg-manager-combobox">
+              <div className="reg-manager-combobox__control">
+                <Input
+                  id="reg-reporting-manager"
+                  role="combobox"
+                  aria-expanded={managerOpen}
+                  aria-autocomplete="list"
+                  aria-controls="reg-reporting-manager-listbox"
+                  value={
+                    managerOpen ? managerQuery : selectedManagerLabel || reportingManager || ''
+                  }
+                  placeholder={configuredPlaceholder || 'Search manager by name or ID...'}
+                  onFocus={() => {
+                    setManagerOpen(true);
+                    setManagerQuery(selectedManagerLabel);
+                  }}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setManagerQuery(nextVal);
+                    setManagerOpen(true);
+                    if (!nextVal.trim()) {
+                      setReportingManager(null);
+                      setSelectedManagerLabel('');
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setManagerOpen(false);
+                      setManagerQuery(selectedManagerLabel);
+                    }
+                  }}
+                />
+                {reportingManager && (
+                  <button
+                    type="button"
+                    className="reg-manager-combobox__clear"
+                    aria-label="Clear reporting manager"
+                    onClick={() => {
+                      setReportingManager(null);
+                      setSelectedManagerLabel('');
+                      setManagerQuery('');
+                      setManagerOpen(false);
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              {managerOpen && (
+                <div
+                  id="reg-reporting-manager-listbox"
+                  role="listbox"
+                  className="reg-manager-combobox__menu"
+                >
+                  {managerLoading ? (
+                    <div className="reg-manager-combobox__empty">Searching employees...</div>
+                  ) : managerOptions.length === 0 ? (
+                    <div className="reg-manager-combobox__empty">No matching employees</div>
+                  ) : (
+                    managerOptions.map((emp) => {
+                      const label = `${emp.fullName} (${emp.employeeNumber})`;
+                      const isSelected = reportingManager === emp.id;
+                      return (
+                        <button
+                          key={emp.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          className={`reg-manager-combobox__option ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => {
+                            setReportingManager(emp.id);
+                            setSelectedManagerLabel(label);
+                            setManagerQuery(label);
+                            setManagerOpen(false);
+                          }}
+                        >
+                          <span className="reg-manager-combobox__name">{emp.fullName}</span>
+                          <span className="reg-manager-combobox__meta">
+                            {emp.employeeNumber}
+                            {emp.departmentName ? ` · ${emp.departmentName}` : ''}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
           </RegistrationField>
         );
 
@@ -735,19 +917,22 @@ export function GeneralInformation({
             value={organisationUnit}
             htmlFor="reg-org-unit"
             span={span}
+            helperText={field.description ?? 'Preview only · Not saved'}
           >
             <Select
               id="reg-org-unit"
               value={organisationUnit}
               onChange={(e) => setOrganisationUnit(e.target.value)}
-              options={
-                configuredOptions || [
-                  { value: 'Technology', label: 'Technology' },
-                  { value: 'Operations', label: 'Operations' },
-                  { value: 'Corporate', label: 'Corporate' },
-                  { value: 'other', label: 'Other' },
-                ]
-              }
+              options={(() => {
+                const baseOptions = configuredOptions ||
+                  toOptions(masters?.businessUnits, 'Select Organisation Unit') || [
+                    { value: '', label: 'Select Organisation Unit' },
+                  ];
+                if (organisationUnit && !baseOptions.some((o) => o.value === organisationUnit)) {
+                  return [{ value: organisationUnit, label: organisationUnit }, ...baseOptions];
+                }
+                return baseOptions;
+              })()}
             />
           </RegistrationField>
         );
@@ -767,11 +952,8 @@ export function GeneralInformation({
               onChange={(e) => setOfficeLocation(e.target.value)}
               options={(() => {
                 const baseOptions = configuredOptions ||
-                  toOptions(masters?.locations) || [
-                    { value: 'Chennai - Main Office', label: 'Chennai - Main Office' },
-                    { value: 'Bengaluru', label: 'Bengaluru' },
-                    { value: 'Hyderabad', label: 'Hyderabad' },
-                    { value: 'other', label: 'Other' },
+                  toOptions(masters?.locations, 'Select Office Location') || [
+                    { value: '', label: 'Select Office Location' },
                   ];
                 if (officeLocation && !baseOptions.some((o) => o.value === officeLocation)) {
                   return [{ value: officeLocation, label: officeLocation }, ...baseOptions];
@@ -964,6 +1146,7 @@ export function GeneralInformation({
             htmlFor={`field-${key}`}
             hideLabel={field.type === 'checkbox'}
             span={span}
+            helperText={field.description ?? 'Preview only · Not saved'}
           >
             {renderDynamicFieldInput(field)}
           </RegistrationField>
@@ -1006,10 +1189,13 @@ export function GeneralInformation({
                         );
                       }}
                       options={(() => {
-                        const opts = shiftTemplates.map((s) => ({
-                          value: s.id,
-                          label: s.code ? `${s.name} (${s.code})` : s.name,
-                        }));
+                        const opts = [
+                          { value: '', label: 'Select shift pattern...' },
+                          ...shiftTemplates.map((s) => ({
+                            value: s.id,
+                            label: s.code ? `${s.name} (${s.code})` : s.name,
+                          })),
+                        ];
                         if (shiftId && !opts.some((o) => o.value === shiftId)) {
                           return [{ value: shiftId, label: shiftPatternName || shiftId }, ...opts];
                         }

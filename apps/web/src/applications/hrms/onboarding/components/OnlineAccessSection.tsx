@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   FormSection,
   FormGrid,
   FormField,
@@ -273,6 +274,11 @@ export function OnlineAccessSection({
 
   return (
     <Stack gap="xl">
+      <Alert variant="info" title="Standard Portal Provisioning">
+        Setting <strong>Account Active &amp; Enabled</strong> provisions an Employee Self-Service
+        portal account using the Official Email. Username, System Role, MFA, Force Password Setup,
+        and SSO policies are managed separately in User &amp; Role Administration.
+      </Alert>
       {groups.map((group) => {
         if (group.fields.length === 0) return null;
 

@@ -9,6 +9,7 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import {
+  exportEmployees,
   fetchEmployees,
   type EmployeeRecord,
   type EmploymentType,
@@ -23,6 +24,7 @@ import {
   countActiveFilters,
 } from '../components/EmployeeFilterPanel';
 import { WorkforceInfoPopover } from '../../components/WorkforceInfoPopover';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import {
   fetchOrganizationMasters,
   type OrganizationMasters,
@@ -218,7 +220,12 @@ export function EmployeeDirectoryPage() {
     if (tabId === 'active') return 'active';
     if (tabId === 'probation') return 'probation';
     if (tabId === 'pending_activation') return 'pending_activation';
-    if (tabId === 'inactive') return 'terminated';
+    if (tabId === 'notice') return 'notice';
+    return undefined;
+  };
+
+  const getTabStatuses = (tabId: string): EmploymentStatus[] | undefined => {
+    if (tabId === 'inactive') return ['terminated', 'resigned', 'suspended'];
     return undefined;
   };
 
@@ -232,22 +239,6 @@ export function EmployeeDirectoryPage() {
     }
     setPage(1);
   };
-
-  // Status tabs matching recruitment candidate directory with live status counts
-  const statusTabs = useMemo<Array<{ id: string; label: string; count?: number }>>(
-    () => [
-      { id: 'all', label: 'All', count: directory.statusCounts?.all },
-      { id: 'active', label: 'Active', count: directory.statusCounts?.active },
-      { id: 'probation', label: 'Probation', count: directory.statusCounts?.probation },
-      {
-        id: 'pending_activation',
-        label: 'Pending',
-        count: directory.statusCounts?.pending_activation,
-      },
-      { id: 'inactive', label: 'Separated', count: directory.statusCounts?.inactive },
-    ],
-    [directory.statusCounts],
-  );
 
   // Import dialog state (synced with URL query parameter for standalone popup)
   const [searchParams, setSearchParams] = useSearchParams();
@@ -308,6 +299,7 @@ export function EmployeeDirectoryPage() {
       setSortColumn(column);
       setSortDirection('asc');
     }
+    setPage(1);
   };
 
   const sortedEmployees = useMemo(() => {
@@ -367,6 +359,9 @@ export function EmployeeDirectoryPage() {
 
     const effectiveStatus =
       (appliedFilters.employmentStatus as EmploymentStatus) || getTabStatus(activeStatusTab);
+    const effectiveStatuses = appliedFilters.employmentStatus
+      ? undefined
+      : getTabStatuses(activeStatusTab);
 
     const timer = setTimeout(() => {
       fetchEmployees({
@@ -376,8 +371,11 @@ export function EmployeeDirectoryPage() {
         locationIds: appliedFilters.locationIds.length > 0 ? appliedFilters.locationIds : undefined,
         employmentType: (appliedFilters.employmentType as EmploymentType) || undefined,
         employmentStatus: effectiveStatus,
+        employmentStatuses: effectiveStatuses,
         joiningDateFrom: appliedFilters.joiningDateFrom || undefined,
         joiningDateTo: appliedFilters.joiningDateTo || undefined,
+        sortBy: sortColumn || undefined,
+        sortOrder: sortColumn ? sortDirection : undefined,
         page,
         pageSize,
       })
@@ -405,7 +403,16 @@ export function EmployeeDirectoryPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [search, appliedFilters, activeStatusTab, page, pageSize, reloadKey]);
+  }, [
+    search,
+    appliedFilters,
+    activeStatusTab,
+    sortColumn,
+    sortDirection,
+    page,
+    pageSize,
+    reloadKey,
+  ]);
 
   const withPageReset =
     <T,>(setter: (value: T) => void) =>
@@ -433,22 +440,25 @@ export function EmployeeDirectoryPage() {
     try {
       const effectiveStatus =
         (appliedFilters.employmentStatus as EmploymentStatus) || getTabStatus(activeStatusTab);
+      const effectiveStatuses = appliedFilters.employmentStatus
+        ? undefined
+        : getTabStatuses(activeStatusTab);
 
-      // Export up to 500 records matching current search and filters
-      const res = await fetchEmployees({
+      // Export all matching records for current search and filters
+      const records = await exportEmployees({
         search: search.trim() || undefined,
         departmentIds:
           appliedFilters.departmentIds.length > 0 ? appliedFilters.departmentIds : undefined,
         locationIds: appliedFilters.locationIds.length > 0 ? appliedFilters.locationIds : undefined,
         employmentType: (appliedFilters.employmentType as EmploymentType) || undefined,
         employmentStatus: effectiveStatus,
+        employmentStatuses: effectiveStatuses,
         joiningDateFrom: appliedFilters.joiningDateFrom || undefined,
         joiningDateTo: appliedFilters.joiningDateTo || undefined,
-        page: 1,
-        pageSize: 500,
+        sortBy: sortColumn || undefined,
+        sortOrder: sortColumn ? sortDirection : undefined,
       });
 
-      const records = res.data;
       if (records.length === 0) {
         alert('No employee records available to export.');
         return;
@@ -519,6 +529,61 @@ export function EmployeeDirectoryPage() {
       <span className="sr-only" hidden>
         Manage and explore your workforce directory
       </span>
+
+      {/* 1b. Workforce KPI Summary Strip */}
+      <RequestStatStrip
+        ariaLabel="Employee directory summary"
+        stats={[
+          {
+            label: 'Total Employees',
+            value: directory.statusCounts?.all ?? totalCount,
+            tone: 'neutral',
+            active: activeStatusTab === 'all',
+            onClick: () => handleStatusTabChange('all'),
+            hint: 'All employees in directory',
+          },
+          {
+            label: 'Active',
+            value: directory.statusCounts?.active ?? 0,
+            tone: 'success',
+            active: activeStatusTab === 'active',
+            onClick: () => handleStatusTabChange('active'),
+            hint: 'Confirmed active employees',
+          },
+          {
+            label: 'Probation',
+            value: directory.statusCounts?.probation ?? 0,
+            tone: 'info',
+            active: activeStatusTab === 'probation',
+            onClick: () => handleStatusTabChange('probation'),
+            hint: 'Employees currently on probation',
+          },
+          {
+            label: 'Pending',
+            value: directory.statusCounts?.pending_activation ?? 0,
+            tone: 'warning',
+            active: activeStatusTab === 'pending_activation',
+            onClick: () => handleStatusTabChange('pending_activation'),
+            hint: 'New hires pending activation',
+          },
+          {
+            label: 'Notice',
+            value: directory.statusCounts?.notice ?? 0,
+            tone: 'warning',
+            active: activeStatusTab === 'notice',
+            onClick: () => handleStatusTabChange('notice'),
+            hint: 'Employees currently serving notice period',
+          },
+          {
+            label: 'Separated',
+            value: directory.statusCounts?.inactive ?? 0,
+            tone: 'danger',
+            active: activeStatusTab === 'inactive',
+            onClick: () => handleStatusTabChange('inactive'),
+            hint: 'Terminated, resigned, or suspended employees',
+          },
+        ]}
+      />
 
       {/* 2. Candidates-style Search & Action Toolbar with Status Filter Tabs */}
       <Toolbar
@@ -597,29 +662,6 @@ export function EmployeeDirectoryPage() {
                 <BezentIcon name="viewGrid" size={18} />
               </button>
             </div>
-
-            {/* Horizontal Status Filter Tabs */}
-            <div
-              className="bezent-filter-tabs"
-              role="tablist"
-              aria-label="Filter employees by employment status"
-            >
-              {statusTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeStatusTab === tab.id}
-                  className={`bezent-filter-tab ${activeStatusTab === tab.id ? 'is-active' : ''}`}
-                  onClick={() => handleStatusTabChange(tab.id)}
-                >
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined && (
-                    <span className="bezent-filter-tab-count">{tab.count}</span>
-                  )}
-                </button>
-              ))}
-            </div>
           </Inline>
         }
         right={
@@ -647,14 +689,16 @@ export function EmployeeDirectoryPage() {
                 <BezentIcon name="download" size={18} />
               </IconButton>
             )}
-            <IconButton
-              label="Add Employee"
-              variant="solid"
-              tooltipDirection="down"
-              onClick={() => navigate('/hrms/workforce/onboarding/registration')}
-            >
-              <BezentIcon name="add" size={18} />
-            </IconButton>
+            {canImport && (
+              <IconButton
+                label="Add Employee"
+                variant="solid"
+                tooltipDirection="down"
+                onClick={() => navigate('/hrms/workforce/onboarding/registration?from=employees')}
+              >
+                <BezentIcon name="add" size={18} />
+              </IconButton>
+            )}
           </Inline>
         }
       />
@@ -793,7 +837,7 @@ export function EmployeeDirectoryPage() {
       <div className={viewMode === 'list' ? 'bezent-table-card' : undefined}>
         <EmployeeDirectoryTable
           status={directory.status}
-          employees={sortedEmployees}
+          employees={directory.employees}
           totalCount={totalCount}
           error={directory.error}
           activeMenuId={activeActionMenuId}
@@ -903,7 +947,6 @@ export function EmployeeDirectoryPage() {
         isOpen={isImportModalOpen}
         onClose={handleCloseImport}
         onImportSuccess={() => {
-          handleCloseImport();
           setPage(1);
           reload();
         }}

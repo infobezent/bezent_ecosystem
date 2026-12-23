@@ -1,5 +1,13 @@
 import { useMemo } from 'react';
-import { Card, FormSection, FormGrid, Checkbox, Select, Stack } from '../../../../design-system';
+import {
+  Alert,
+  Card,
+  FormSection,
+  FormGrid,
+  Checkbox,
+  Select,
+  Stack,
+} from '../../../../design-system';
 
 import { RegistrationField, useRegistrationConfig } from '../registration/registrationConfig';
 import type { RegistrationFieldConfig } from '../../settings/api/registrationSettingsApi';
@@ -178,6 +186,10 @@ export function OnboardingSection({ value, onChange }: OnboardingSectionProps = 
 
   return (
     <Stack gap="xl">
+      <Alert variant="info" title="Onboarding Tasks &amp; Assets — Preview Only">
+        Onboarding checklist tasks and hardware asset selections are not yet persisted to the
+        employee master record on creation. Manage active checklists in the Onboarding workflow.
+      </Alert>
       {groups.map((group) => {
         if (group.fields.length === 0) return null;
 

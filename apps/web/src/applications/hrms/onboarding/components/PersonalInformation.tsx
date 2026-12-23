@@ -1787,8 +1787,8 @@ export function PersonalInformation({
         <FormSection title="Education Details">
           <Stack gap="md">
             <span className="bezent-card__desc">
-              Add academic qualifications, degrees, and certifications. At least one education
-              record is required.
+              Add academic qualifications for review. Structured education entries are preview-only
+              during registration — upload degree certificates under Documents to persist them.
             </span>
 
             {showEduForm && (

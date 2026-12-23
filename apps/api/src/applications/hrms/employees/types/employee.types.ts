@@ -47,6 +47,8 @@ export interface UpdateEmployeeDto {
   probationEndDate?: string | null;
   employmentType?: EmploymentType;
   employmentStatus?: EmploymentStatus;
+  noticePeriodDays?: number | null;
+  contractEndDate?: string | null;
   userId?: string | null;
   referralCode?: string | null;
   referredByEmployeeId?: string | null;
@@ -69,6 +71,7 @@ export interface EmployeeListItem {
   designationName: string | null;
   locationId: string | null;
   locationName: string | null;
+  locationCountry?: string | null;
   gender?: string | null;
   dateOfBirth?: string | null;
   totalExperienceYears?: string | number | null;
@@ -105,6 +108,7 @@ export interface EmployeeStatusCounts {
   active: number;
   probation: number;
   pending_activation: number;
+  notice: number;
   inactive: number;
 }
 
@@ -114,10 +118,16 @@ export interface PaginatedEmployeesResult {
   statusCounts?: EmployeeStatusCounts;
 }
 
+export type EmployeeSortColumn =
+  'employee' | 'department' | 'location' | 'employment' | 'joinedDate' | 'status';
+export type EmployeeSortOrder = 'asc' | 'desc';
+
 export interface ListEmployeesParams {
   page?: number;
   pageSize?: number;
   search?: string;
+  sortBy?: EmployeeSortColumn;
+  sortOrder?: EmployeeSortOrder;
   departmentId?: string;
   departmentIds?: string[];
   designationId?: string;
@@ -125,6 +135,7 @@ export interface ListEmployeesParams {
   locationIds?: string[];
   employmentType?: EmploymentType;
   employmentStatus?: EmploymentStatus;
+  employmentStatuses?: EmploymentStatus[];
   joiningDateFrom?: string;
   joiningDateTo?: string;
 }

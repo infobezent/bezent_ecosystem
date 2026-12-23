@@ -238,6 +238,7 @@ export const EmployeeFilterPanel: React.FC<EmployeeFilterPanelProps> = ({
                 <option value="">All statuses</option>
                 <option value="active">Active</option>
                 <option value="probation">Probation</option>
+                <option value="pending_activation">Pending Activation</option>
                 <option value="notice">Notice</option>
                 <option value="terminated">Terminated</option>
                 <option value="suspended">Suspended</option>
