@@ -263,20 +263,20 @@ export const INITIAL_REGISTRATION_DATA: RegistrationFormData = {
     sourceOfHire: 'direct_applicant',
     referralId: '',
     referredByEmployeeId: null,
-    probationPeriod: '6_months',
-    noticePeriod: '30_days',
+    probationPeriod: '',
+    noticePeriod: '',
   },
   personal: {
     firstName: '',
     middleName: '',
     lastName: '',
     preferredName: '',
-    gender: 'Male',
+    gender: '',
     dob: '',
-    maritalStatus: 'Single',
-    bloodGroup: 'O+',
-    nationality: 'Indian',
-    nativeLanguage: 'English',
+    maritalStatus: '',
+    bloodGroup: '',
+    nationality: '',
+    nativeLanguage: '',
     personalEmail: '',
     mobilePhone: '',
     currentStreet: '',
@@ -285,7 +285,7 @@ export const INITIAL_REGISTRATION_DATA: RegistrationFormData = {
     currentDistrict: '',
     currentState: '',
     currentPin: '',
-    currentCountry: 'India',
+    currentCountry: '',
     isPermanentSameAsCurrent: true,
     permanentStreet: '',
     permanentAddressLine2: '',
@@ -293,7 +293,7 @@ export const INITIAL_REGISTRATION_DATA: RegistrationFormData = {
     permanentDistrict: '',
     permanentState: '',
     permanentPin: '',
-    permanentCountry: 'India',
+    permanentCountry: '',
     familyMembers: [],
     parentGuardians: [],
     nominationDetails: [],
@@ -613,6 +613,18 @@ export function buildCreateEmployeePayload(
       name: nom.nomineeName,
       relationship: nom.relationship,
       sharePercentage: Number(nom.percentage) || 0,
+    }));
+  }
+
+  // 4b. Educations
+  if (Array.isArray(p.educationDetails) && p.educationDetails.length > 0) {
+    details.educations = p.educationDetails.map((edu) => ({
+      qualificationLevel: edu.qualificationLevel,
+      degreeCourse: edu.degreeCourse || null,
+      specialisation: edu.specialisation || null,
+      institution: edu.institution,
+      yearOfPassing: edu.yearOfPassing || null,
+      score: edu.score || null,
     }));
   }
 

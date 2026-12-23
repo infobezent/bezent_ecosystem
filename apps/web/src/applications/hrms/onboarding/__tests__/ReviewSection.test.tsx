@@ -89,12 +89,12 @@ describe('ReviewSection compact card layout', () => {
     expect(html).toContain('General Shift (GS001)');
     expect(html).toContain('2. Personal Information');
     expect(html).toContain('3. Onboarding');
-    expect(html).toContain('4. Skills &amp; Qualifications');
-    expect(html).toContain('5. Emergency Contact');
-    expect(html).toContain('6. Accounts');
-    expect(html).toContain('7. Online Access');
+    expect(html).not.toContain('Skills &amp; Qualifications');
+    expect(html).toContain('4. Emergency Contact');
+    expect(html).toContain('5. Accounts');
+    expect(html).toContain('6. Online Access');
     expect(html).not.toContain('Working Hours');
-    expect(html).toContain('8. Documents');
+    expect(html).toContain('7. Documents');
     expect(html).toContain('Complete');
     expect(html).toContain('Action Required');
     expect(html).toContain('Not Configured');

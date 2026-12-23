@@ -338,7 +338,7 @@ export function PersonalSection({
   onReload?: () => void;
 }) {
   const [isEditing, setIsEditing] = useState(false);
-  const { employee, personal, familyMembers, nominees } = profile;
+  const { employee, personal, familyMembers, nominees, educations = [] } = profile;
   const address = personal
     ? [
         personal.addressStreet,
@@ -352,7 +352,7 @@ export function PersonalSection({
         .join(', ')
     : '';
 
-  if (!personal && familyMembers.length === 0 && nominees.length === 0) {
+  if (!personal && familyMembers.length === 0 && nominees.length === 0 && educations.length === 0) {
     if (isEditing) {
       return (
         <Stack gap="lg">
@@ -546,6 +546,35 @@ export function PersonalSection({
                   <TableCell>{nominee.name}</TableCell>
                   <TableCell>{nominee.relationship}</TableCell>
                   <TableCell>{`${nominee.sharePercentage}%`}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+      )}
+
+      {educations.length > 0 && (
+        <Section title="Education">
+          <Table compact aria-label="Education">
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Qualification</TableHeaderCell>
+                <TableHeaderCell>Degree / Course</TableHeaderCell>
+                <TableHeaderCell>Institution</TableHeaderCell>
+                <TableHeaderCell>Year</TableHeaderCell>
+                <TableHeaderCell>Score</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {educations.map((edu) => (
+                <TableRow key={edu.id}>
+                  <TableCell>{edu.qualificationLevel}</TableCell>
+                  <TableCell>
+                    {[edu.degreeCourse, edu.specialisation].filter(Boolean).join(' · ') || '—'}
+                  </TableCell>
+                  <TableCell>{edu.institution}</TableCell>
+                  <TableCell>{edu.yearOfPassing || '—'}</TableCell>
+                  <TableCell>{edu.score || '—'}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

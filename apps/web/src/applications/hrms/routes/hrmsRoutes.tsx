@@ -276,6 +276,11 @@ export const hrmsRoutes: RouteObject[] = [
         path: 'workforce/employees/import/history',
         element: lazyRoute(() => import('../employees'), 'EmployeeImportHistoryPage'),
       },
+      // Employee Registration alias (redirects to canonical Workforce / Onboarding / Registration)
+      {
+        path: 'workforce/employees/register',
+        element: <Navigate to="/hrms/workforce/onboarding/registration" replace />,
+      },
       // Canonical Employee Profile (under Workforce and legacy Administration)
       {
         path: 'workforce/employees/:employeeId',

@@ -814,6 +814,34 @@ export const employeeNominees = mysqlTable(
   ],
 );
 
+/** Academic qualifications / education records (repeatable). */
+export const employeeEducations = mysqlTable(
+  'employee_educations',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id),
+    employeeId: varchar('employee_id', { length: 64 })
+      .notNull()
+      .references(() => employees.id),
+    qualificationLevel: varchar('qualification_level', { length: 100 }).notNull(),
+    degreeCourse: varchar('degree_course', { length: 200 }),
+    specialisation: varchar('specialisation', { length: 200 }),
+    institution: varchar('institution', { length: 255 }).notNull(),
+    yearOfPassing: varchar('year_of_passing', { length: 10 }),
+    score: varchar('score', { length: 50 }),
+    sortOrder: int('sort_order').default(0).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    index('idx_emp_edu_tenant_company').on(table.tenantId, table.companyId),
+    index('idx_emp_edu_employee').on(table.employeeId),
+  ],
+);
+
 /** Emergency contacts (primary and optional secondary). */
 export const employeeEmergencyContacts = mysqlTable(
   'employee_emergency_contacts',
@@ -930,6 +958,7 @@ export const employeeWorkSchedules = mysqlTable(
 export type EmployeePersonalDetails = typeof employeePersonalDetails.$inferSelect;
 export type EmployeeFamilyMember = typeof employeeFamilyMembers.$inferSelect;
 export type EmployeeNominee = typeof employeeNominees.$inferSelect;
+export type EmployeeEducation = typeof employeeEducations.$inferSelect;
 export type EmployeeEmergencyContact = typeof employeeEmergencyContacts.$inferSelect;
 export type EmployeeBankAccount = typeof employeeBankAccounts.$inferSelect;
 export type EmployeeSkill = typeof employeeSkills.$inferSelect;

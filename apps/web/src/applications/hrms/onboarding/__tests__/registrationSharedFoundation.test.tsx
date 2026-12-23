@@ -54,7 +54,7 @@ describe('Employee Registration Shared Foundation & Review Wiring', () => {
       // Verify unwired chapters display incomplete or unconfigured states
       expect(html).toContain('No emergency contacts registered for this employee.');
       expect(html).toContain('Bank account and statutory details not configured.');
-      expect(html).toContain('No skills or qualifications recorded for this registration.');
+      expect(html).not.toContain('No skills or qualifications recorded for this registration.');
       expect(html).toContain('No onboarding tasks or assets configured for this registration.');
       expect(html).toContain('Online access and credentials not yet configured.');
       expect(html).toContain('No documents uploaded yet for this employee.');

@@ -809,15 +809,15 @@ export function ReviewSection({
           }
         />
 
-        {/* 4. Skills & Qualifications */}
-        <ReviewSummaryCard
-          title="4. Skills & Qualifications"
-          icon="learning"
-          status={sectionStatus('skills', data.skills.length > 0)}
-          sectionId="skills"
-          onEdit={onEditSection}
-          summaryFields={
-            data.skills.length > 0 ? (
+        {/* Skills & Qualifications (shown only when pre-populated, e.g. from recruitment) */}
+        {data.skills.length > 0 && (
+          <ReviewSummaryCard
+            title="Skills & Qualifications"
+            icon="learning"
+            status="complete"
+            sectionId="skills"
+            onEdit={onEditSection}
+            summaryFields={
               <>
                 <KvItem label="Total Skills" value={String(data.skills.length)} />
                 <KvItem label="Primary Skill" value={data.skills[0]?.skill || '—'} />
@@ -831,16 +831,8 @@ export function ReviewSection({
                   fullWidth
                 />
               </>
-            ) : (
-              <KvItem
-                label="Skills"
-                value="No skills or qualifications recorded for this registration."
-                fullWidth
-              />
-            )
-          }
-          expandedContent={
-            data.skills.length > 0 ? (
+            }
+            expandedContent={
               <>
                 {data.skills.map((skill) => (
                   <div key={skill.id} className="reg-review-subitem">
@@ -860,16 +852,16 @@ export function ReviewSection({
                   </div>
                 ))}
               </>
-            ) : undefined
-          }
-        />
+            }
+          />
+        )}
 
-        {/* 5. Emergency Contact */}
+        {/* 4. Emergency Contact */}
         <ReviewSummaryCard
-          title="5. Emergency Contact"
+          title="4. Emergency Contact"
           icon="employees"
           status={sectionStatus('emergency', Boolean(data.emergency.primaryContact?.name))}
-          sectionId="emergency"
+          sectionId="personal"
           onEdit={onEditSection}
           summaryFields={
             data.emergency.primaryContact ? (
@@ -939,9 +931,9 @@ export function ReviewSection({
           }
         />
 
-        {/* 6. Accounts */}
+        {/* 5. Accounts */}
         <ReviewSummaryCard
-          title="6. Accounts"
+          title="5. Accounts"
           icon="payroll"
           status={sectionStatus(
             'accounts',
@@ -1010,9 +1002,9 @@ export function ReviewSection({
           }
         />
 
-        {/* 7. Online Access */}
+        {/* 6. Online Access */}
         <ReviewSummaryCard
-          title="7. Online Access"
+          title="6. Online Access"
           icon="settings"
           status={sectionStatus(
             'online_access',
@@ -1060,9 +1052,9 @@ export function ReviewSection({
           }
         />
 
-        {/* 8. Documents */}
+        {/* 7. Documents */}
         <ReviewSummaryCard
-          title="8. Documents"
+          title="7. Documents"
           icon="documents"
           status={sectionStatus(
             'documents',

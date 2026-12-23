@@ -128,6 +128,19 @@ export function profileToRegistrationData(profile: EmployeeProfile): Registratio
     }));
   }
 
+  // Educations
+  if (profile.educations && profile.educations.length > 0) {
+    base.personal.educationDetails = profile.educations.map((edu) => ({
+      id: edu.id,
+      qualificationLevel: edu.qualificationLevel,
+      degreeCourse: edu.degreeCourse || '',
+      specialisation: edu.specialisation || '',
+      institution: edu.institution,
+      yearOfPassing: edu.yearOfPassing || '',
+      score: edu.score || '',
+    }));
+  }
+
   // 4. Skills Chapter
   if (skills && skills.length > 0) {
     base.skills.skills = skills.map((s) => ({
@@ -287,6 +300,18 @@ export async function saveEmployeeEdits(
       name: n.nomineeName,
       relationship: n.relationship,
       sharePercentage: n.percentage,
+    }));
+  }
+
+  // 4b. Educations
+  if (formData.personal.educationDetails) {
+    detailsPayload.educations = formData.personal.educationDetails.map((edu) => ({
+      qualificationLevel: edu.qualificationLevel,
+      degreeCourse: edu.degreeCourse || null,
+      specialisation: edu.specialisation || null,
+      institution: edu.institution,
+      yearOfPassing: edu.yearOfPassing || null,
+      score: edu.score || null,
     }));
   }
 

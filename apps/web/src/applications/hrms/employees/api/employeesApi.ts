@@ -268,11 +268,22 @@ export interface WorkSchedule {
   timeZone: string | null;
 }
 
+export interface EmployeeEducation {
+  id: string;
+  qualificationLevel: string;
+  degreeCourse: string | null;
+  specialisation: string | null;
+  institution: string;
+  yearOfPassing: string | null;
+  score: string | null;
+}
+
 export interface EmployeeProfile {
   employee: EmployeeRecord;
   personal: PersonalDetails | null;
   familyMembers: FamilyMember[];
   nominees: Nominee[];
+  educations?: EmployeeEducation[];
   emergencyContacts: EmergencyContact[];
   bankAccount: BankAccount | null;
   skills: Skill[];
@@ -313,6 +324,7 @@ export interface CreateEmployeeRequest {
     familyMembers?: Array<Record<string, unknown>>;
     parentGuardians?: Array<Record<string, unknown>>;
     nominees?: Array<Record<string, unknown>>;
+    educations?: Array<Record<string, unknown>>;
     emergencyContacts?: Array<Record<string, unknown>>;
     bankAccount?: Record<string, unknown>;
     skills?: Array<Record<string, unknown>>;
@@ -411,6 +423,7 @@ export type EmployeeDetailSectionKey =
   | 'personal'
   | 'family-members'
   | 'nominees'
+  | 'educations'
   | 'emergency-contacts'
   | 'bank-account'
   | 'skills'

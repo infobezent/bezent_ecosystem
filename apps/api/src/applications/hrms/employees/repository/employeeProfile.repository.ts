@@ -3,6 +3,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   employeeBankAccounts,
+  employeeEducations,
   employeeEmergencyContacts,
   employeeFamilyMembers,
   employeeNominees,
@@ -13,6 +14,7 @@ import {
   hrmsShifts,
   hrmsShiftAssignments,
   type EmployeeBankAccount,
+  type EmployeeEducation,
   type EmployeeEmergencyContact,
   type EmployeeFamilyMember,
   type EmployeeNominee,
@@ -23,6 +25,7 @@ import {
 import type { DbExecutor } from './employee.repository.js';
 import type {
   BankAccountInput,
+  EducationInput,
   EmergencyContactInput,
   FamilyMemberInput,
   NomineeInput,
@@ -38,6 +41,7 @@ export interface EmployeeRecordDetailRows {
   personal: EmployeePersonalDetails | null;
   familyMembers: EmployeeFamilyMember[];
   nominees: EmployeeNominee[];
+  educations: EmployeeEducation[];
   emergencyContacts: EmployeeEmergencyContact[];
   bankAccount: EmployeeBankAccount | null;
   skills: EmployeeSkill[];
@@ -48,6 +52,7 @@ type OwnedTable =
   | typeof employeePersonalDetails
   | typeof employeeFamilyMembers
   | typeof employeeNominees
+  | typeof employeeEducations
   | typeof employeeEmergencyContacts
   | typeof employeeBankAccounts
   | typeof employeeSkills
@@ -78,6 +83,7 @@ export class EmployeeProfileRepository {
       personal,
       familyMembers,
       nominees,
+      educations,
       emergencyContacts,
       bankAccount,
       skills,
@@ -100,6 +106,11 @@ export class EmployeeProfileRepository {
         .orderBy(asc(employeeNominees.sortOrder)),
       executor
         .select()
+        .from(employeeEducations)
+        .where(scope(employeeEducations))
+        .orderBy(asc(employeeEducations.sortOrder)),
+      executor
+        .select()
         .from(employeeEmergencyContacts)
         .where(scope(employeeEmergencyContacts))
         .orderBy(asc(employeeEmergencyContacts.priority)),
@@ -116,6 +127,7 @@ export class EmployeeProfileRepository {
       personal: personal[0] ?? null,
       familyMembers,
       nominees,
+      educations,
       emergencyContacts,
       bankAccount: bankAccount[0] ?? null,
       skills,
@@ -236,6 +248,19 @@ export class EmployeeProfileRepository {
     await tx.insert(employeeNominees).values(
       items.map((item, index) => ({
         id: `enm_${randomUUID()}`,
+        ...owner,
+        ...item,
+        sortOrder: index,
+      })),
+    );
+  }
+
+  async replaceEducations(tx: DbExecutor, owner: Owner, items: EducationInput[]) {
+    await tx.delete(employeeEducations).where(this.ownerScope(employeeEducations, owner));
+    if (items.length === 0) return;
+    await tx.insert(employeeEducations).values(
+      items.map((item, index) => ({
+        id: `eed_${randomUUID()}`,
         ...owner,
         ...item,
         sortOrder: index,

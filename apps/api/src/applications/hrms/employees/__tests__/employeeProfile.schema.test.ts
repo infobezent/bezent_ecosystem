@@ -73,6 +73,33 @@ describe('Employee record detail validation (Registration → Employee mapping)'
     expect(details['nominees[0].sharePercentage']).toBe('Required');
   });
 
+  it('validates educations and requires qualificationLevel and institution', () => {
+    const valid = validateEmployeeRecordSection('educations', [
+      {
+        qualificationLevel: "UG (Bachelor's Degree)",
+        degreeCourse: 'B.Tech',
+        specialisation: 'Computer Science',
+        institution: 'Anna University',
+        yearOfPassing: '2022',
+        score: '8.7',
+      },
+    ]);
+    expect(valid).toEqual([
+      {
+        qualificationLevel: "UG (Bachelor's Degree)",
+        degreeCourse: 'B.Tech',
+        specialisation: 'Computer Science',
+        institution: 'Anna University',
+        yearOfPassing: '2022',
+        score: '8.7',
+      },
+    ]);
+
+    const details = detailsOf(() => validateEmployeeRecordDetails({ educations: [{}] }));
+    expect(details['educations[0].qualificationLevel']).toBe('Required');
+    expect(details['educations[0].institution']).toBe('Required');
+  });
+
   it('validates bank account numbers and IFSC codes, uppercasing IFSC', () => {
     const account = validateEmployeeRecordSection('bankAccount', {
       accountHolderName: 'A',
