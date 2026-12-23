@@ -16,6 +16,11 @@ employeeRouter.get(
   controller.listEmployees,
 );
 employeeRouter.get(
+  '/hrms/employees/export',
+  requirePermission('hrms.employees.read'),
+  controller.exportEmployees,
+);
+employeeRouter.get(
   '/hrms/employees/distribution-trends',
   requirePermission('hrms.employees.read'),
   controller.getDistributionTrends,
@@ -58,6 +63,11 @@ employeeRouter.get(
   '/hrms/employees/:employeeId/profile',
   requirePermission('hrms.employees.read'),
   controller.getEmployeeProfile,
+);
+employeeRouter.put(
+  '/hrms/employees/:employeeId/profile',
+  requirePermission('hrms.employees.update'),
+  controller.updateEmployeeWorkspace,
 );
 
 // Employee-owned detail sections (full replacement per section).

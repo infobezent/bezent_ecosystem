@@ -5,9 +5,19 @@ import type {
   ListEmployeesParams,
   EmploymentType,
   EmploymentStatus,
+  EmployeeSortColumn,
   SourceOfHire,
   DistributionTrendGranularity,
 } from '../types/employee.types.js';
+
+export const VALID_SORT_COLUMNS: EmployeeSortColumn[] = [
+  'employee',
+  'department',
+  'location',
+  'employment',
+  'joinedDate',
+  'status',
+];
 
 export const VALID_SOURCES_OF_HIRE: SourceOfHire[] = [
   'direct_applicant',
@@ -407,6 +417,28 @@ export function validateUpdateEmployee(input: unknown): UpdateEmployeeDto {
     }
   }
 
+  if (data.noticePeriodDays !== undefined) {
+    if (data.noticePeriodDays === null || data.noticePeriodDays === '') {
+      result.noticePeriodDays = null;
+    } else {
+      const days =
+        typeof data.noticePeriodDays === 'number'
+          ? data.noticePeriodDays
+          : Number(data.noticePeriodDays);
+      if (!Number.isInteger(days) || days < 0 || days > 365) {
+        errors.noticePeriodDays = 'Notice period must be a whole number of days between 0 and 365';
+      } else {
+        result.noticePeriodDays = days;
+      }
+    }
+  }
+
+  if (data.contractEndDate !== undefined) {
+    const err = checkOptionalDate(data.contractEndDate, 'Contract end date');
+    if (err) errors.contractEndDate = err;
+    else result.contractEndDate = normalizeOptional(data.contractEndDate);
+  }
+
   if (data.userId !== undefined) {
     if (data.userId === null || data.userId === '') {
       result.userId = null;
@@ -489,12 +521,39 @@ export function validateListEmployeesParams(input: Record<string, unknown>): Lis
     params.employmentStatus = input.employmentStatus as EmploymentStatus;
   }
 
+  if (Array.isArray(input.employmentStatuses)) {
+    const valid = input.employmentStatuses.filter(
+      (st): st is EmploymentStatus =>
+        typeof st === 'string' && VALID_EMPLOYMENT_STATUSES.includes(st as EmploymentStatus),
+    );
+    if (valid.length > 0) params.employmentStatuses = valid;
+  } else if (typeof input.employmentStatuses === 'string' && input.employmentStatuses.trim()) {
+    const valid = input.employmentStatuses
+      .split(',')
+      .map((s) => s.trim())
+      .filter((st): st is EmploymentStatus =>
+        VALID_EMPLOYMENT_STATUSES.includes(st as EmploymentStatus),
+      );
+    if (valid.length > 0) params.employmentStatuses = valid;
+  }
+
   if (typeof input.joiningDateFrom === 'string' && DATE_REGEX.test(input.joiningDateFrom.trim())) {
     params.joiningDateFrom = input.joiningDateFrom.trim();
   }
 
   if (typeof input.joiningDateTo === 'string' && DATE_REGEX.test(input.joiningDateTo.trim())) {
     params.joiningDateTo = input.joiningDateTo.trim();
+  }
+
+  if (
+    typeof input.sortBy === 'string' &&
+    VALID_SORT_COLUMNS.includes(input.sortBy as EmployeeSortColumn)
+  ) {
+    params.sortBy = input.sortBy as EmployeeSortColumn;
+  }
+
+  if (input.sortOrder === 'asc' || input.sortOrder === 'desc') {
+    params.sortOrder = input.sortOrder;
   }
 
   return params;

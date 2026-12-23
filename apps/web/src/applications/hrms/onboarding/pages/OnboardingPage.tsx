@@ -197,13 +197,13 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     if (onAddNewHire) {
       onAddNewHire();
     } else {
-      navigate('/hrms/workforce/onboarding/registration');
+      navigate('/hrms/workforce/onboarding/registration?from=onboarding');
     }
   };
 
   const handleRowAction = (item: OnboardingCaseItem) => {
-    navigate(`/hrms/workforce/onboarding/registration/${item.id}`, {
-      state: { caseId: item.id, newHire: item },
+    navigate(`/hrms/workforce/onboarding/registration/${item.id}?from=onboarding`, {
+      state: { caseId: item.id, newHire: item, from: 'onboarding' },
     });
   };
 

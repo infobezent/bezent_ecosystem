@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button, Badge, Modal, Alert, Stack, Inline } from '../../../../design-system';
 import { BezentIcon, type BezentIconName } from '../../../../design-system/icons';
 import { RegistrationSectionId } from './EmployeeRegistration';
@@ -212,6 +213,7 @@ export interface ReviewSectionProps {
   onCreateEmployee?: () => void;
   isSubmitting?: boolean;
   submitError?: string | null;
+  documentSyncWarning?: string | null;
   createdEmployee?: { id: string; employeeNumber?: string | null; name?: string } | null;
   onDone?: () => void;
   mode?: 'registration' | 'edit';
@@ -334,10 +336,12 @@ export function ReviewSection({
   onCreateEmployee,
   isSubmitting = false,
   submitError = null,
+  documentSyncWarning = null,
   createdEmployee = null,
   onDone,
   mode = 'registration',
 }: ReviewSectionProps) {
+  const navigate = useNavigate();
   const [showValidationModal, setShowValidationModal] = useState(false);
 
   const calculatePendingFields = (): PendingFieldItem[] => {
@@ -1225,15 +1229,31 @@ export function ReviewSection({
               (ID: <strong>{createdEmployee?.employeeNumber || data.general.employeeId}</strong>)
               has been successfully created and registered in BEZENT HRMS.
             </Alert>
+            {documentSyncWarning && (
+              <Alert variant="warning" title="Document Upload Incomplete">
+                {documentSyncWarning}
+              </Alert>
+            )}
             <Stack gap="xs">
               <span>General employment record created in database</span>
               {data.accounts?.accountNumber && <span>Bank account configured</span>}
               {data.onlineAccess.officialEmail && <span>Official email registered</span>}
               <span>Employee profile activated</span>
             </Stack>
-            <Inline justify="end">
+            <Inline justify="end" gap="sm">
+              {createdEmployee?.id && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() =>
+                    navigate(`/hrms/workforce/employees/${encodeURIComponent(createdEmployee.id)}`)
+                  }
+                >
+                  View Employee Profile
+                </Button>
+              )}
               <Button type="button" variant="secondary" onClick={onDone}>
-                Done
+                Go to Directory
               </Button>
             </Inline>
           </Stack>

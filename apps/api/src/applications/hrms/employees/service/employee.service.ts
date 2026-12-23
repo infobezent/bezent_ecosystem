@@ -546,6 +546,15 @@ export class EmployeeService {
     return this.repo.listPaginated(tenantId, companyId, validatedParams);
   }
 
+  async exportEmployees(
+    tenantId: string,
+    companyId: string,
+    params: Record<string, unknown> = {},
+  ): Promise<EmployeeDetails[]> {
+    const validatedParams = validateListEmployeesParams(params);
+    return this.repo.listForExport(tenantId, companyId, validatedParams);
+  }
+
   async updateEmployee(
     tenantId: string,
     companyId: string,
@@ -649,6 +658,95 @@ export class EmployeeService {
     }
 
     return performUpdate();
+  }
+
+  /**
+   * Atomically updates core employee fields and employee-owned detail sections
+   * in a single database transaction so partial saves never occur.
+   */
+  async updateEmployeeWorkspace(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    input: unknown,
+    actor?: EmployeeUpdateActor | string,
+  ): Promise<EmployeeDetails> {
+    const body = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+    const coreInput = body.core && typeof body.core === 'object' ? body.core : {};
+    const detailsInput = body.details;
+
+    const existing = await this.repo.getById(tenantId, companyId, id);
+    if (!existing) {
+      throw new NotFoundError(`Employee with ID '${id}' not found`);
+    }
+
+    const validatedDto = validateUpdateEmployee(coreInput);
+    if (
+      validatedDto.employmentStatus &&
+      validatedDto.employmentStatus !== existing.employmentStatus
+    ) {
+      this.validateStatusTransition(existing.employmentStatus, validatedDto.employmentStatus);
+    }
+    if (validatedDto.email && validatedDto.email !== existing.email) {
+      const emailTaken = await this.repo.getByEmail(tenantId, companyId, validatedDto.email);
+      if (emailTaken && emailTaken.id !== id) {
+        throw new ConflictError(
+          `Employee with email '${validatedDto.email}' already exists`,
+          'EMPLOYEE_EMAIL_EXISTS',
+        );
+      }
+    }
+    await this.validateOrgAssignments(tenantId, companyId, validatedDto);
+    if (validatedDto.reportingManagerId === id) {
+      throw new BadRequestError(
+        'An employee cannot report to themselves',
+        'INVALID_REPORTING_MANAGER',
+      );
+    }
+    await this.validateReportingManager(tenantId, companyId, validatedDto.reportingManagerId);
+
+    const preparedDetails = detailsInput
+      ? await this.profileService.prepareDetails(tenantId, companyId, detailsInput)
+      : {};
+
+    const actorUserId = typeof actor === 'string' ? actor : (actor?.userId ?? null);
+    const actorEmail = typeof actor === 'object' && actor !== null ? (actor.email ?? null) : null;
+
+    return this.profileService.runInTransaction(async (tx) => {
+      if (Object.keys(validatedDto).length > 0) {
+        await this.repo.update(tenantId, companyId, id, validatedDto, tx as DbExecutor);
+        await this.audit.logEvent(
+          {
+            actorUserId,
+            actorEmail,
+            action: 'employee_updated',
+            targetType: 'employee',
+            targetId: id,
+            tenantId,
+            companyId,
+            metadata: {
+              employeeNumber: existing.employeeNumber,
+              changedFields: Object.keys(validatedDto),
+            },
+          },
+          tx,
+        );
+      }
+
+      if (Object.keys(preparedDetails).length > 0) {
+        await this.profileService.writeDetails(
+          tx as DbExecutor,
+          { tenantId, companyId, employeeId: id },
+          preparedDetails,
+        );
+      }
+
+      const updated = await this.repo.getById(tenantId, companyId, id, tx as DbExecutor);
+      if (!updated) {
+        throw new NotFoundError(`Employee with ID '${id}' not found`);
+      }
+      return updated;
+    });
   }
 
   /**

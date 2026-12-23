@@ -7,6 +7,7 @@ import {
   EmptyState,
   Grid,
   IconButton,
+  Inline,
   Section,
   Stack,
   Table,
@@ -17,6 +18,12 @@ import {
   TableRow,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import type { EmployeeActionListItem } from '../../employee-administration/api/employeeAdministrationApi';
+import {
+  ACTION_STATUS_LABELS,
+  actionStatusVariant,
+  actionTypeLabel,
+} from '../../employee-administration/model/actionCatalog';
 import type { EditableSectionType } from './ProfileSectionInlineForms';
 import {
   PersonalDetailsInlineForm,
@@ -71,13 +78,96 @@ function NothingRecorded({ title, description }: { title: string; description: s
 // Overview
 // ---------------------------------------------------------------------------
 
+export interface OverviewDocumentItem {
+  id: string;
+  documentName: string;
+  category: string;
+  status: string;
+  expiryDate: string | null;
+  updatedAt: string;
+}
+
+function computeCompletionPct(fields: unknown[]): number {
+  if (fields.length === 0) return 0;
+  const filled = fields.filter(
+    (v) => v !== null && v !== undefined && String(v).trim() !== '',
+  ).length;
+  return Math.round((filled / fields.length) * 100);
+}
+
 export function ProfileOverview({
   employee,
+  profile,
+  documents = [],
+  recentActions = [],
   onOpenEmployee,
+  onOpenAction,
 }: {
   employee: EmployeeRecord;
+  profile?: EmployeeProfile;
+  documents?: OverviewDocumentItem[];
+  recentActions?: EmployeeActionListItem[];
   onOpenEmployee: (employeeId: string) => void;
+  onOpenAction?: (actionId: string) => void;
 }) {
+  const personalPct = computeCompletionPct([
+    employee.firstName,
+    employee.phone || profile?.personal?.workPhone,
+    profile?.personal?.gender,
+    profile?.personal?.dateOfBirth,
+    profile?.personal?.personalEmail,
+    profile?.personal?.addressCity,
+  ]);
+
+  const employmentPct = computeCompletionPct([
+    employee.employeeNumber,
+    employee.joiningDate,
+    employee.departmentId,
+    employee.designationId,
+    employee.locationId,
+    employee.employmentType,
+  ]);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const in30DaysIso = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const alerts: Array<{ variant: 'warning' | 'info' | 'danger'; text: string }> = [];
+
+  if (
+    employee.employmentStatus === 'probation' &&
+    employee.probationEndDate &&
+    employee.probationEndDate <= in30DaysIso
+  ) {
+    alerts.push({
+      variant: employee.probationEndDate <= todayIso ? 'warning' : 'info',
+      text: `Probation end date: ${formatDate(employee.probationEndDate)}`,
+    });
+  }
+
+  const pendingActions = recentActions.filter((a) => a.status === 'pending');
+  if (pendingActions.length > 0) {
+    alerts.push({
+      variant: 'warning',
+      text: `${pendingActions.length} pending HR workflow action(s) awaiting completion.`,
+    });
+  }
+
+  const expiringDocs = documents.filter(
+    (d) => d.expiryDate && d.expiryDate >= todayIso && d.expiryDate <= in30DaysIso,
+  );
+  if (expiringDocs.length > 0) {
+    alerts.push({
+      variant: 'warning',
+      text: `${expiringDocs.length} employee document(s) expiring within 30 days.`,
+    });
+  }
+
+  if (documents.length === 0) {
+    alerts.push({
+      variant: 'info',
+      text: 'No employee documents uploaded yet.',
+    });
+  }
+
   return (
     <Stack gap="lg">
       <Section title="Contact">
@@ -129,6 +219,10 @@ export function ProfileOverview({
             { label: 'Employment Type', value: employmentTypeLabel(employee.employmentType) },
             { label: 'Joining Date', value: formatDate(employee.joiningDate) },
             {
+              label: 'Current Shift',
+              value: profile?.workSchedule?.workSchedule ?? 'Not Assigned',
+            },
+            {
               label: 'Probation End Date',
               value: employee.probationEndDate ? formatDate(employee.probationEndDate) : null,
             },
@@ -152,6 +246,75 @@ export function ProfileOverview({
           ]}
         />
       </Section>
+
+      {profile && (
+        <Section title="Profile Completion">
+          <Grid columns={3} gap="md">
+            <Stack gap="xs">
+              <Inline justify="between" align="center">
+                <span className="bezent-text-sm bezent-font-semibold">Personal Information</span>
+                <span className="bezent-text-sm">{personalPct}%</span>
+              </Inline>
+              <progress
+                className="bezent-profile-v2-completion-bar"
+                value={personalPct}
+                max={100}
+                aria-label="Personal information completion"
+              />
+            </Stack>
+            <Stack gap="xs">
+              <Inline justify="between" align="center">
+                <span className="bezent-text-sm bezent-font-semibold">Employment Information</span>
+                <span className="bezent-text-sm">{employmentPct}%</span>
+              </Inline>
+              <progress
+                className="bezent-profile-v2-completion-bar"
+                value={employmentPct}
+                max={100}
+                aria-label="Employment information completion"
+              />
+            </Stack>
+            <Stack gap="xs">
+              <Inline justify="between" align="center">
+                <span className="bezent-text-sm bezent-font-semibold">Documents Recorded</span>
+                <span className="bezent-text-sm">{documents.length}</span>
+              </Inline>
+              <span className="bezent-text-muted bezent-text-sm">
+                {documents.filter((d) => d.status === 'verified').length} verified
+              </span>
+            </Stack>
+          </Grid>
+        </Section>
+      )}
+
+      {alerts.length > 0 && (
+        <Section title="Important Alerts">
+          <Stack gap="sm">
+            {alerts.map((alert, idx) => (
+              <Alert key={idx} variant={alert.variant}>
+                {alert.text}
+              </Alert>
+            ))}
+          </Stack>
+        </Section>
+      )}
+
+      {recentActions.length > 0 && (
+        <Section title="Recent Activities">
+          <Stack gap="xs">
+            {recentActions.slice(0, 5).map((act) => (
+              <Inline key={act.id} justify="between" align="center">
+                <Button variant="text" size="sm" onClick={() => onOpenAction?.(act.id)}>
+                  {actionTypeLabel(act.actionType)} · {formatDate(act.effectiveDate)}
+                </Button>
+                <Badge variant={actionStatusVariant(act.status)} size="sm">
+                  {ACTION_STATUS_LABELS[act.status]}
+                </Badge>
+              </Inline>
+            ))}
+          </Stack>
+        </Section>
+      )}
     </Stack>
   );
 }
@@ -712,9 +875,11 @@ export function CanonicalPersonalSection({
 /** 2. Employment Section */
 export function EmploymentSection({
   employee,
+  canManageActions = false,
   onNavigateWorkflow,
 }: {
   employee: EmployeeRecord;
+  canManageActions?: boolean;
   onNavigateWorkflow: (path: string) => void;
 }) {
   return (
@@ -722,13 +887,15 @@ export function EmploymentSection({
       <Section
         title="Employment Status & Terms"
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onNavigateWorkflow('/hrms/workforce/promotions')}
-          >
-            Request Term Change
-          </Button>
+          canManageActions ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigateWorkflow('/hrms/workforce/promotions')}
+            >
+              Request Term Change
+            </Button>
+          ) : undefined
         }
       >
         <Fields
@@ -758,7 +925,7 @@ export function EmploymentSection({
       <Section
         title="Probation & Lifecycle"
         actions={
-          employee.employmentStatus === 'probation' ? (
+          canManageActions && employee.employmentStatus === 'probation' ? (
             <Button
               variant="outline"
               size="sm"
@@ -787,11 +954,11 @@ export function EmploymentSection({
               label: 'Contract End Date',
               value: employee.contractEndDate
                 ? formatDate(employee.contractEndDate)
-                : 'Permanent / N/A',
+                : 'Not Applicable',
             },
             {
               label: 'Last Working Date',
-              value: employee.lastWorkingDate ? formatDate(employee.lastWorkingDate) : 'Active',
+              value: employee.lastWorkingDate ? formatDate(employee.lastWorkingDate) : 'Not Set',
             },
           ]}
         />
@@ -803,10 +970,12 @@ export function EmploymentSection({
 /** 3. Organization Section */
 export function OrganizationSection({
   employee,
+  canManageActions = false,
   onOpenEmployee,
   onNavigateWorkflow,
 }: {
   employee: EmployeeRecord;
+  canManageActions?: boolean;
   onOpenEmployee: (id: string) => void;
   onNavigateWorkflow: (path: string) => void;
 }) {
@@ -815,13 +984,15 @@ export function OrganizationSection({
       <Section
         title="Position & Placement"
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onNavigateWorkflow('/hrms/workforce/transfers')}
-          >
-            Initiate Transfer
-          </Button>
+          canManageActions ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigateWorkflow('/hrms/workforce/transfers')}
+            >
+              Initiate Transfer
+            </Button>
+          ) : undefined
         }
       >
         <Fields
@@ -1046,12 +1217,12 @@ export function PayrollSection({
         </Section>
       )}
 
-      <Section title="Statutory Identifiers & Tax">
+      <Section title="Compensation, Statutory & Tax">
         <Fields
           items={[
-            { label: 'Statutory Compliance', value: 'Standard Company Rules' },
-            { label: 'Tax Regime', value: 'Authorized Payroll Group' },
-            { label: 'Disbursement Frequency', value: 'Monthly' },
+            { label: 'Salary Structure', value: 'Not Configured' },
+            { label: 'PF / ESI / PT / LWF', value: 'Not Configured' },
+            { label: 'Tax Regime', value: 'Not Available' },
           ]}
         />
       </Section>
@@ -1064,8 +1235,11 @@ export function DocumentsSection({
   documents,
   loading,
   error,
+  hasMore = false,
+  loadingMore = false,
   onViewDocument,
   onRetry,
+  onLoadMore,
 }: {
   documents: Array<{
     id: string;
@@ -1077,8 +1251,11 @@ export function DocumentsSection({
   }>;
   loading: boolean;
   error: string | null;
+  hasMore?: boolean;
+  loadingMore?: boolean;
   onViewDocument: (id: string) => void;
   onRetry: () => void;
+  onLoadMore?: () => void;
 }) {
   if (loading) {
     return (
@@ -1112,62 +1289,93 @@ export function DocumentsSection({
   }
 
   return (
-    <Table hoverable aria-label="Employee Documents">
-      <TableHead>
-        <TableRow>
-          <TableHeaderCell>Document Name</TableHeaderCell>
-          <TableHeaderCell>Category</TableHeaderCell>
-          <TableHeaderCell>Status</TableHeaderCell>
-          <TableHeaderCell>Expiry Date</TableHeaderCell>
-          <TableHeaderCell>Updated</TableHeaderCell>
-          <TableHeaderCell>Actions</TableHeaderCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {documents.map((doc) => (
-          <TableRow key={doc.id}>
-            <TableCell>{doc.documentName}</TableCell>
-            <TableCell>{doc.category}</TableCell>
-            <TableCell>
-              <Badge variant={doc.status === 'verified' ? 'success' : 'neutral'} size="sm">
-                {doc.status}
-              </Badge>
-            </TableCell>
-            <TableCell>{formatDate(doc.expiryDate)}</TableCell>
-            <TableCell>{formatDate(doc.updatedAt)}</TableCell>
-            <TableCell>
-              <Button variant="text" size="sm" onClick={() => onViewDocument(doc.id)}>
-                View
-              </Button>
-            </TableCell>
+    <Stack gap="md">
+      <Table hoverable aria-label="Employee Documents">
+        <TableHead>
+          <TableRow>
+            <TableHeaderCell>Document Name</TableHeaderCell>
+            <TableHeaderCell>Category</TableHeaderCell>
+            <TableHeaderCell>Status</TableHeaderCell>
+            <TableHeaderCell>Expiry Date</TableHeaderCell>
+            <TableHeaderCell>Updated</TableHeaderCell>
+            <TableHeaderCell>Actions</TableHeaderCell>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHead>
+        <TableBody>
+          {documents.map((doc) => (
+            <TableRow key={doc.id}>
+              <TableCell>{doc.documentName}</TableCell>
+              <TableCell>{doc.category}</TableCell>
+              <TableCell>
+                <Badge variant={doc.status === 'verified' ? 'success' : 'neutral'} size="sm">
+                  {doc.status}
+                </Badge>
+              </TableCell>
+              <TableCell>{formatDate(doc.expiryDate)}</TableCell>
+              <TableCell>{formatDate(doc.updatedAt)}</TableCell>
+              <TableCell>
+                <Button variant="text" size="sm" onClick={() => onViewDocument(doc.id)}>
+                  View
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {hasMore && onLoadMore && (
+        <Inline justify="center">
+          <Button variant="outline" size="sm" loading={loadingMore} onClick={onLoadMore}>
+            Load More Documents
+          </Button>
+        </Inline>
+      )}
+    </Stack>
   );
 }
 
 /** 7. Accounts & Access Section */
 export function SystemAccountsSection({ employee }: { employee: EmployeeRecord }) {
+  const hasLinkedUser = Boolean(employee.userId);
+  const isLifecycleRestricted =
+    employee.employmentStatus === 'terminated' ||
+    employee.employmentStatus === 'resigned' ||
+    employee.employmentStatus === 'suspended';
+  const isLoginEligible = hasLinkedUser && !isLifecycleRestricted;
+
   return (
     <Stack gap="lg">
       <Section title="BEZENT Platform Access">
         <Fields
           items={[
-            { label: 'Work Email / Username', value: employee.email },
+            { label: 'Work Email', value: employee.email || 'Not Assigned' },
             {
-              label: 'Platform Access Status',
+              label: 'Linked User Account',
               value: (
-                <Badge
-                  variant={employee.employmentStatus === 'active' ? 'success' : 'neutral'}
-                  size="sm"
-                >
-                  {employee.employmentStatus === 'active' ? 'Active SSO / Password' : 'Restricted'}
+                <Badge variant={hasLinkedUser ? 'success' : 'neutral'} size="sm">
+                  {hasLinkedUser ? 'Linked' : 'Not Linked'}
                 </Badge>
               ),
             },
-            { label: 'Employee Directory Profile', value: 'Accessible in Company Workspace' },
-            { label: 'Assigned Identity Model', value: 'Employee ≠ User (Linked Member)' },
+            {
+              label: 'Login Eligibility',
+              value: (
+                <Badge variant={isLoginEligible ? 'success' : 'warning'} size="sm">
+                  {isLoginEligible
+                    ? 'Eligible'
+                    : hasLinkedUser
+                      ? 'Restricted (Lifecycle Status)'
+                      : 'Not Provisioned'}
+                </Badge>
+              ),
+            },
+            {
+              label: 'Account Restrictions',
+              value: isLifecycleRestricted
+                ? `Blocked due to status: ${EMPLOYMENT_STATUS_LABELS[employee.employmentStatus]}`
+                : hasLinkedUser
+                  ? 'None'
+                  : 'No user account provisioned',
+            },
           ]}
         />
       </Section>

@@ -165,10 +165,12 @@ export interface EmployeeRegistrationProps {
   masters?: React.ComponentProps<typeof GeneralInformation>['masters'];
   isOpen?: boolean;
   onCancel: () => void;
+  onDone?: () => void;
   onSave?: (data: Record<string, unknown>) => void;
   onSubmit?: (formData: RegistrationFormData) => Promise<void>;
   isSubmitting?: boolean;
   submitError?: string | null;
+  documentSyncWarning?: string | null;
   createdEmployee?: { id: string; employeeNumber?: string | null; name?: string } | null;
   initialDraft?: EmployeeRegistrationDraft | null;
 
@@ -191,10 +193,12 @@ export function EmployeeRegistration({
   masters,
   isOpen = true,
   onCancel,
+  onDone,
   onSave,
   onSubmit,
   isSubmitting = false,
   submitError = null,
+  documentSyncWarning = null,
   createdEmployee = null,
   initialDraft,
   mode = 'registration',
@@ -358,6 +362,7 @@ export function EmployeeRegistration({
   const [employeeId, setEmployeeId] = useState(
     initialFormData?.general.employeeId || employeeIdProp || initialDraft?.employeeId || '',
   );
+  const [employeeNumberError, setEmployeeNumberError] = useState<string | null>(null);
 
   // Sync initialFormData when loaded or changed asynchronously
   useEffect(() => {
@@ -382,19 +387,11 @@ export function EmployeeRegistration({
     }
   }, [initialFormData]);
 
-  // Auto-fetch next unique Employee ID from backend on mount (Registration mode only)
-  useEffect(() => {
-    if (
-      isEditMode ||
-      initialFormData?.general.employeeId ||
-      employeeIdProp ||
-      initialDraft?.employeeId
-    ) {
-      return;
-    }
+  const fetchNextEmployeeNumber = useCallback(() => {
+    setEmployeeNumberError(null);
     authorizedFetch(`${appConfig.apiBaseUrl}/hrms/employees/next-number`)
       .then((res) => {
-        if (!res.ok) throw new Error('Failed to fetch next number');
+        if (!res.ok) throw new Error('Unable to preview next employee ID from server.');
         return res.json();
       })
       .then((body) => {
@@ -410,19 +407,33 @@ export function EmployeeRegistration({
           }
         }
       })
-      .catch(() => {
-        // Fallback if backend dev server is temporarily uncontactable
-        setEmployeeId('EMP2026001');
-        setFormData((prev) => ({
-          ...prev,
-          general: { ...prev.general, employeeId: 'EMP2026001' },
-        }));
-        if (savedStepDataRef.current['general']) {
-          (savedStepDataRef.current['general'] as Record<string, unknown>).employeeId =
-            'EMP2026001';
-        }
+      .catch((err: unknown) => {
+        setEmployeeNumberError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to preview next employee ID. Server will assign one on submit.',
+        );
       });
-  }, [isEditMode, initialFormData?.general.employeeId, employeeIdProp, initialDraft?.employeeId]);
+  }, []);
+
+  // Auto-fetch next unique Employee ID from backend on mount (Registration mode only)
+  useEffect(() => {
+    if (
+      isEditMode ||
+      initialFormData?.general.employeeId ||
+      employeeIdProp ||
+      initialDraft?.employeeId
+    ) {
+      return;
+    }
+    fetchNextEmployeeNumber();
+  }, [
+    isEditMode,
+    initialFormData?.general.employeeId,
+    employeeIdProp,
+    initialDraft?.employeeId,
+    fetchNextEmployeeNumber,
+  ]);
 
   // Document Section State
   const [documentsList, setDocumentsList] = useState<DocumentItemState[]>(
@@ -450,137 +461,65 @@ export function EmployeeRegistration({
         },
   );
 
-  // Repeatable lists state for Personal, Onboarding, Skills, Emergency
-  const [, setFamilyMembers] = useState([
-    {
-      id: 'fam-1',
-      name: 'Sunita Kumar',
-      relationship: 'Spouse',
-      dob: '1996-08-14',
-      dependent: true,
-    },
-    { id: 'fam-2', name: 'Aarav Kumar', relationship: 'Child', dob: '2023-01-10', dependent: true },
-  ]);
-
-  const [, setNominationDetails] = useState([
-    {
-      id: 'nom-1',
-      nomineeName: 'Sunita Kumar',
-      relationship: 'Spouse',
-      percentage: 100,
-      isMinor: false,
-    },
-  ]);
-
-  const [, setOnboardingTasks] = useState([
-    {
-      id: 'tsk-1',
-      taskDescription: 'Submit signed NDA & Confidentiality Agreement',
-      assignedTo: 'Arun Kumar',
-      dueDate: '2026-04-02',
-      status: 'Completed',
-    },
-    {
-      id: 'tsk-2',
-      taskDescription: 'Complete IT & Security Orientation Module',
-      assignedTo: 'Arun Kumar',
-      dueDate: '2026-04-05',
-      status: 'Pending',
-    },
-    {
-      id: 'tsk-3',
-      taskDescription: 'Collect Work Laptop & Security Keycard',
-      assignedTo: 'IT Admin (Ramesh P)',
-      dueDate: '2026-04-01',
-      status: 'In Progress',
-    },
-  ]);
-
-  const [, setAssignedAssets] = useState([
-    {
-      id: 'ast-1',
-      assetName: 'MacBook Pro 16" M3 Max',
-      category: 'Laptop',
-      serialNumber: 'MBP-2026-9901',
-      issueDate: '2026-04-01',
-      quantity: 1,
-    },
-    {
-      id: 'ast-2',
-      assetName: 'YubiKey 5C NFC Security Key',
-      category: 'Security Token',
-      serialNumber: 'YK-88912',
-      issueDate: '2026-04-01',
-      quantity: 1,
-    },
-  ]);
-
-  const [, setSkillsList] = useState([
-    {
-      id: 'skl-1',
-      skill: 'TypeScript / React Framework',
-      skillType: 'Technical',
-      levelType: 'Advanced',
-      level: 'Level 4',
-      levelDate: '2025-11-20',
-      yearsExperience: 4,
-      examiner: 'Karthik V (Tech Lead)',
-      verifiedBy: 'Priya S (HR)',
-      mentor: 'Rakesh Kumar',
-    },
-    {
-      id: 'skl-2',
-      skill: 'Node.js & Microservices Architecture',
-      skillType: 'Backend',
-      levelType: 'Intermediate',
-      level: 'Level 3',
-      levelDate: '2025-09-15',
-      yearsExperience: 3,
-      examiner: 'Karthik V (Tech Lead)',
-      verifiedBy: 'Priya S (HR)',
-      mentor: 'Rakesh Kumar',
-    },
-  ]);
-
-  const [, setSecondaryContact] = useState<{
-    name: string;
-    relationship: string;
-    phone: string;
-    altPhone: string;
-    email: string;
-    address: string;
-  } | null>({
-    name: 'Rajesh Kumar',
-    relationship: 'Brother',
-    phone: '+91 98765 43211',
-    altPhone: '',
-    email: 'rajesh.k@gmail.com',
-    address: 'Block B, Green Acres, Chennai',
-  });
-
-  // Deletion Handlers for Repeatable Items
+  // Deletion Handlers for Repeatable Items (backed directly by authoritative formData)
   const handleDeleteFamilyMember = (id: string) => {
-    setFamilyMembers((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      personal: {
+        ...prev.personal,
+        familyMembers: prev.personal.familyMembers.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteNominee = (id: string) => {
-    setNominationDetails((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      personal: {
+        ...prev.personal,
+        nominationDetails: prev.personal.nominationDetails.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteTask = (id: string) => {
-    setOnboardingTasks((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      onboarding: {
+        ...prev.onboarding,
+        tasks: prev.onboarding.tasks.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteAsset = (id: string) => {
-    setAssignedAssets((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      onboarding: {
+        ...prev.onboarding,
+        assets: prev.onboarding.assets.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteSkill = (id: string) => {
-    setSkillsList((prev) => prev.filter((item) => item.id !== id));
+    setFormData((prev) => ({
+      ...prev,
+      skills: {
+        ...prev.skills,
+        skills: prev.skills.skills.filter((item) => item.id !== id),
+      },
+    }));
   };
 
   const handleDeleteSecondaryContact = () => {
-    setSecondaryContact(null);
+    setFormData((prev) => ({
+      ...prev,
+      emergency: {
+        ...prev.emergency,
+        secondaryContact: null,
+      },
+    }));
   };
 
   const handleDeleteDocument = (id: string) => {
@@ -610,8 +549,9 @@ export function EmployeeRegistration({
         passportPhoto,
         items: documentsList as unknown as RegistrationFormData['documents']['items'],
       },
+      ...(Object.keys(customFieldValues).length > 0 ? { customFields: customFieldValues } : {}),
     }),
-    [formData, documentsList, isExperiencedHire, passportPhoto],
+    [formData, documentsList, isExperiencedHire, passportPhoto, customFieldValues],
   );
 
   const reviewData: ReviewSectionData = useMemo(() => {
@@ -876,6 +816,31 @@ export function EmployeeRegistration({
       const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
       const lastUpdated = `Today at ${timeStr}`;
 
+      // Strip raw bank account numbers before persisting drafts to browser localStorage
+      const sanitizedFormData: RegistrationFormData = formData.accounts.bankAccount
+        ? {
+            ...formData,
+            accounts: {
+              ...formData.accounts,
+              bankAccount: {
+                ...formData.accounts.bankAccount,
+                accountNumber: '',
+                reEnterAccountNumber: '',
+              },
+            },
+          }
+        : formData;
+      const sanitizedReviewData: ReviewSectionData = reviewData.accounts
+        ? {
+            ...reviewData,
+            accounts: {
+              ...reviewData.accounts,
+              accountNumber: '',
+              reEnterAccountNumber: '',
+            },
+          }
+        : reviewData;
+
       const newDraft: EmployeeRegistrationDraft = {
         id: draftId,
         employeeId: currentEmployeeNumber || employeeId,
@@ -884,8 +849,8 @@ export function EmployeeRegistration({
         completedSectionsCount: 8,
         pendingSectionLabels: ['Personal Information', 'Documents'],
         lastUpdated,
-        reviewData,
-        formData,
+        reviewData: sanitizedReviewData,
+        formData: sanitizedFormData,
       };
 
       setDraftsList((prev) => {
@@ -936,11 +901,9 @@ export function EmployeeRegistration({
         navigateToSection(destination);
         return;
       }
-
       const isDirty = allSections.some((s) => isSectionDirty(s.id));
-
       if (isDirty) {
-        setPendingDestination(destination);
+        setPendingDestination('__EXIT__');
         setShowUnsavedModal(true);
       } else {
         onCancel();
@@ -1201,6 +1164,8 @@ export function EmployeeRegistration({
               <GeneralInformation
                 masters={masters}
                 employeeId={employeeId}
+                employeeIdError={employeeNumberError}
+                onRetryEmployeeId={fetchNextEmployeeNumber}
                 data={formData.general}
                 mode={mode}
                 onChange={updateGeneral}
@@ -1254,6 +1219,23 @@ export function EmployeeRegistration({
                   if (isEditMode) {
                     void handleSaveEditClick();
                   } else if (onSubmit) {
+                    if (!registrationData.general.joiningDate.trim()) {
+                      showToast('Joining Date is required before creating an employee.');
+                      return;
+                    }
+                    if (!registrationData.personal.firstName.trim()) {
+                      showToast('First Name is required before creating an employee.');
+                      return;
+                    }
+                    const resolvedEmail = (
+                      registrationData.onlineAccess.officialEmail ||
+                      registrationData.personal.personalEmail ||
+                      ''
+                    ).trim();
+                    if (!resolvedEmail) {
+                      showToast('Work or Personal Email is required before creating an employee.');
+                      return;
+                    }
                     void onSubmit(registrationData);
                   } else if (onSave) {
                     onSave(reviewData as unknown as Record<string, unknown>);
@@ -1261,8 +1243,9 @@ export function EmployeeRegistration({
                 }}
                 isSubmitting={isEditMode ? isSavingEdit : isSubmitting}
                 submitError={isEditMode ? saveEditError : submitError}
+                documentSyncWarning={isEditMode ? null : documentSyncWarning}
                 createdEmployee={createdEmployee}
-                onDone={onCancel}
+                onDone={onDone ?? onCancel}
               />
             ) : (
               <Stack gap="lg">

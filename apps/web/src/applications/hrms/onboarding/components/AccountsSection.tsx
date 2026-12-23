@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
+  Alert,
   FormSection,
   FormGrid,
   Input,
@@ -719,6 +720,10 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
 
   return (
     <Stack gap="xl">
+      <Alert variant="info" title="Bank Account Saved · Payroll Not Configured">
+        Bank account details are saved to the employee record. Salary structure and statutory
+        elections (PF/ESI/PT/Tax Regime) are not yet persisted by the Payroll module.
+      </Alert>
       {groups.map((group) => {
         if (group.fields.length === 0) return null;
 
