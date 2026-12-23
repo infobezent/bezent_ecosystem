@@ -52,6 +52,8 @@ onboardingRouter.post(
 );
 
 // Existing New Hire compatibility routes
+onboardingRouter.get('/hrms/onboarding/columns', controller.getTableColumns);
+onboardingRouter.put('/hrms/onboarding/columns', controller.saveTableColumns);
 onboardingRouter.get('/hrms/onboarding/new-hires/export', controller.exportNewHires);
 onboardingRouter.get('/hrms/onboarding/new-hires', controller.listNewHires);
 onboardingRouter.post('/hrms/onboarding/new-hires', controller.createNewHire);

@@ -362,3 +362,93 @@ export async function exportNewHiresExcel(
   const blob = await res.blob();
   return { blob, fileName };
 }
+
+export type OnboardingColumnDataType = 'text' | 'number' | 'date' | 'dropdown' | 'checkbox';
+
+export interface OnboardingTableColumnConfig {
+  key: string;
+  label: string;
+  kind: 'default' | 'custom';
+  fixed?: boolean;
+  visible: boolean;
+  order: number;
+  width?: number;
+  dataType?: OnboardingColumnDataType;
+  options?: string[];
+  defaultValue?: string | number | boolean | null;
+  required?: boolean;
+}
+
+export const DEFAULT_ONBOARDING_COLUMNS: readonly OnboardingTableColumnConfig[] = [
+  {
+    key: 'newHire',
+    label: 'New Hire',
+    kind: 'default',
+    fixed: true,
+    visible: true,
+    order: 0,
+    width: 260,
+  },
+  { key: 'department', label: 'Department', kind: 'default', visible: true, order: 1, width: 170 },
+  {
+    key: 'location',
+    label: 'Work Location',
+    kind: 'default',
+    visible: false,
+    order: 2,
+    width: 160,
+  },
+  {
+    key: 'employment',
+    label: 'Employment Type',
+    kind: 'default',
+    visible: false,
+    order: 3,
+    width: 150,
+  },
+  {
+    key: 'joiningDate',
+    label: 'Date of Joining',
+    kind: 'default',
+    visible: true,
+    order: 4,
+    width: 140,
+  },
+  { key: 'stage', label: 'Onboarding Stage', kind: 'default', visible: true, order: 5, width: 180 },
+  { key: 'progress', label: 'Progress', kind: 'default', visible: true, order: 6, width: 130 },
+  { key: 'assignedHr', label: 'Assigned HR', kind: 'default', visible: true, order: 7, width: 160 },
+  {
+    key: 'actions',
+    label: 'Actions',
+    kind: 'default',
+    fixed: true,
+    visible: true,
+    order: 999,
+    width: 130,
+  },
+];
+
+export async function fetchOnboardingColumns(): Promise<OnboardingTableColumnConfig[]> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/onboarding/columns`);
+  if (!res.ok) {
+    throw new Error('Failed to load column preferences');
+  }
+  const json = await res.json();
+  return Array.isArray(json.data) ? json.data : [...DEFAULT_ONBOARDING_COLUMNS];
+}
+
+export async function saveOnboardingColumns(
+  columns: OnboardingTableColumnConfig[],
+): Promise<OnboardingTableColumnConfig[]> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/hrms/onboarding/columns`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ columns }),
+  });
+  if (!res.ok) {
+    const errorJson = await res.json().catch(() => ({}));
+    throw new Error(errorJson.error?.message || 'Failed to save column preferences');
+  }
+  const json = await res.json();
+  return Array.isArray(json.data) ? json.data : columns;
+}
