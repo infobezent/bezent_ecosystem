@@ -258,6 +258,34 @@
   flex-shrink: 0;
 }
 
+.onboarding-directory-page .bezent-toolbar {
+  gap: 12px;
+}
+
+.onboarding-directory-page .bezent-toolbar__left {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.onboarding-directory-page .bezent-toolbar__left > .bezent-inline {
+  width: 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.onboarding-directory-page .bezent-search-bar {
+  flex: 0 1 220px;
+  min-width: 150px;
+}
+
+.onb-tabs-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
 .onboarding-directory-page .bezent-filter-tabs {
   margin-left: 0;
   padding: 3px;
@@ -266,8 +294,35 @@
   white-space: nowrap;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  flex-shrink: 1;
-  min-width: 0;
+  max-width: 100%;
+}
+
+.onboarding-directory-page .bezent-toolbar__right {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 1024px) {
+  .onboarding-directory-page .bezent-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .onboarding-directory-page .bezent-toolbar__left {
+    flex: 1 1 100%;
+  }
+
+  .onboarding-directory-page .bezent-toolbar__left > .bezent-inline {
+    flex-wrap: wrap;
+  }
+
+  .onboarding-directory-page .bezent-filter-tabs {
+    flex: 1 1 100%;
+  }
+
+  .onboarding-directory-page .bezent-toolbar__right {
+    margin-left: auto;
+  }
 }
 
 .onboarding-directory-page .bezent-filter-tabs::-webkit-scrollbar {
@@ -638,4 +693,145 @@
   overflow: hidden;
   border: 1px solid var(--border-default, #cbd5e1);
   flex-shrink: 0;
+}
+
+/* ==========================================================================
+   7. Workforce Onboarding Table Progress, Columns & Details
+   ========================================================================== */
+
+.onb-id-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-surface-secondary, #f1f5f9);
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #475569);
+  margin-right: 6px;
+}
+
+.onb-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 90px;
+}
+
+.onb-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+}
+
+.onb-progress-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-surface-secondary, #e2e8f0);
+  overflow: hidden;
+}
+
+.onb-progress-bar--lg {
+  height: 7px;
+}
+
+.onb-progress-fill {
+  height: 100%;
+  background: var(--blue-interactive);
+  border-radius: 999px;
+  transition: width 200ms ease;
+}
+
+.onb-col-anchor {
+  position: relative;
+}
+
+.onb-col-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 190px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-default, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.onb-col-popover-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-tertiary, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.onb-details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .onb-details-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.onb-details-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.onb-details-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-tertiary, #64748b);
+  text-transform: uppercase;
+}
+
+.onb-details-val {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #0f172a);
+}
+
+.onb-progress-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-default, #e2e8f0);
+  background: var(--bg-surface-secondary, #f8fafc);
+}
+
+.onb-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.onb-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  background: var(--bg-surface, #ffffff);
+  font-size: 12.5px;
 }

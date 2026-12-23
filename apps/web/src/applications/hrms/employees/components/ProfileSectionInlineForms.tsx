@@ -1,17 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  FormField,
   FormGrid,
   Inline,
   Input,
   LocaleDatePicker,
+  SearchInput,
   Select,
   Stack,
   Switch,
 } from '../../../../design-system/components';
-import type { EmployeeProfile } from '../api/employeesApi';
-import { updateEmployee, updateEmployeeSection } from '../api/employeesApi';
+import type { EmployeeProfile, EmployeeRecord } from '../api/employeesApi';
+import { fetchEmployees, updateEmployee, updateEmployeeSection } from '../api/employeesApi';
+import {
+  fetchOrganizationMasters,
+  type OrganizationMasters,
+} from '../../api/organizationMastersApi';
+import { useToast } from '../../../../platform/toast';
 
 export type EditableSectionType =
   'personal-details' | 'personal-contact' | 'emergency-contacts' | 'bank-account';
@@ -742,6 +749,205 @@ export function BankAccountInlineForm({ profile, onCancel, onSaved }: InlineForm
           onChange={(e) => setBankLocation(e.target.value)}
           placeholder="City / location (optional)"
         />
+      </FormGrid>
+
+      <Inline justify="end" gap="sm">
+        <Button variant="outline" size="sm" onClick={onCancel} disabled={isSaving}>
+          Cancel
+        </Button>
+        <Button variant="primary" size="sm" loading={isSaving} onClick={handleSave}>
+          Save Changes
+        </Button>
+      </Inline>
+    </Stack>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 5. Position & Placement Inline Form
+// ---------------------------------------------------------------------------
+export function PositionPlacementInlineForm({
+  employee,
+  onCancel,
+  onSaved,
+}: {
+  employee: EmployeeRecord;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [departmentId, setDepartmentId] = useState(employee.departmentId ?? '');
+  const [designationId, setDesignationId] = useState(employee.designationId ?? '');
+  const [locationId, setLocationId] = useState(employee.locationId ?? '');
+  const [reportingManagerId, setReportingManagerId] = useState(employee.reportingManagerId ?? '');
+  const [managerSearch, setManagerSearch] = useState('');
+
+  const [masters, setMasters] = useState<OrganizationMasters | null>(null);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [isLoadingOptions, setIsLoadingOptions] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetchOrganizationMasters().catch(() => null),
+      fetchEmployees({ pageSize: 200 })
+        .then((r) => r.data)
+        .catch(() => [] as EmployeeRecord[]),
+    ]).then(([loadedMasters, loadedEmployees]) => {
+      if (!active) return;
+      if (loadedMasters) setMasters(loadedMasters);
+      setEmployees(loadedEmployees);
+      setIsLoadingOptions(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const departmentOptions = useMemo(
+    () => [
+      { value: '', label: 'Not assigned' },
+      ...(masters?.departments ?? []).map((d) => ({ value: d.id, label: d.name })),
+    ],
+    [masters],
+  );
+
+  const designationOptions = useMemo(
+    () => [
+      { value: '', label: 'Not assigned' },
+      ...(masters?.designations ?? []).map((d) => ({ value: d.id, label: d.name })),
+    ],
+    [masters],
+  );
+
+  const locationOptions = useMemo(
+    () => [
+      { value: '', label: 'Headquarters / Not assigned' },
+      ...(masters?.locations ?? []).map((l) => ({ value: l.id, label: l.name })),
+    ],
+    [masters],
+  );
+
+  const managerOptions = useMemo(() => {
+    const q = managerSearch.trim().toLowerCase();
+    const candidates = employees.filter((emp) => emp.id !== employee.id);
+    const filtered = q
+      ? candidates.filter(
+          (emp) =>
+            `${emp.firstName} ${emp.lastName ?? ''}`.toLowerCase().includes(q) ||
+            (emp.employeeNumber ?? '').toLowerCase().includes(q) ||
+            emp.id === reportingManagerId,
+        )
+      : candidates;
+
+    const mapped = filtered.map((emp) => ({
+      value: emp.id,
+      label:
+        `${emp.firstName} ${emp.lastName ?? ''}`.trim() +
+        (emp.employeeNumber ? ` (${emp.employeeNumber})` : ''),
+    }));
+
+    if (
+      reportingManagerId &&
+      !mapped.some((opt) => opt.value === reportingManagerId) &&
+      employee.reportingManagerName
+    ) {
+      mapped.unshift({
+        value: reportingManagerId,
+        label: employee.reportingManagerName,
+      });
+    }
+
+    return [{ value: '', label: 'Not assigned' }, ...mapped];
+  }, [employees, employee.id, employee.reportingManagerName, managerSearch, reportingManagerId]);
+
+  const handleSave = async () => {
+    if (!employee.id) return;
+    if (reportingManagerId && reportingManagerId === employee.id) {
+      setSaveError('An employee cannot report to themselves.');
+      return;
+    }
+
+    const nextDept = departmentId || null;
+    const nextDesig = designationId || null;
+    const nextLoc = locationId || null;
+    const nextMgr = reportingManagerId || null;
+
+    const unchanged =
+      nextDept === (employee.departmentId ?? null) &&
+      nextDesig === (employee.designationId ?? null) &&
+      nextLoc === (employee.locationId ?? null) &&
+      nextMgr === (employee.reportingManagerId ?? null);
+
+    if (unchanged) {
+      onCancel();
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await updateEmployee(employee.id, {
+        departmentId: nextDept,
+        designationId: nextDesig,
+        locationId: nextLoc,
+        reportingManagerId: nextMgr,
+      });
+      toast.success('Position & placement updated successfully.');
+      onSaved();
+    } catch (err: unknown) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to update position & placement.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <Stack gap="md">
+      {saveError && <Alert variant="error">{saveError}</Alert>}
+
+      <FormGrid columns={2} gap="md">
+        <Select
+          label="Department"
+          value={departmentId}
+          onChange={(e) => setDepartmentId(e.target.value)}
+          options={departmentOptions}
+          disabled={isLoadingOptions || isSaving}
+        />
+        <Select
+          label="Designation"
+          value={designationId}
+          onChange={(e) => setDesignationId(e.target.value)}
+          options={designationOptions}
+          disabled={isLoadingOptions || isSaving}
+        />
+        <Select
+          label="Work Location"
+          value={locationId}
+          onChange={(e) => setLocationId(e.target.value)}
+          options={locationOptions}
+          disabled={isLoadingOptions || isSaving}
+        />
+        <FormField label="Reporting Manager" htmlFor="pos-reporting-manager">
+          <Stack gap="xs">
+            <SearchInput
+              placeholder="Search manager by name or ID..."
+              value={managerSearch}
+              onChange={(e) => setManagerSearch(e.target.value)}
+              onClear={() => setManagerSearch('')}
+              aria-label="Search reporting manager"
+            />
+            <Select
+              id="pos-reporting-manager"
+              value={reportingManagerId}
+              onChange={(e) => setReportingManagerId(e.target.value)}
+              options={managerOptions}
+              disabled={isLoadingOptions || isSaving}
+            />
+          </Stack>
+        </FormField>
       </FormGrid>
 
       <Inline justify="end" gap="sm">

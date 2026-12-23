@@ -45,11 +45,33 @@ export class OnboardingService {
     const page = params?.page ?? 1;
     const pageSize = params?.pageSize ?? 25;
     return this.repo.listNewHiresPaginated(tenantId, companyId, {
+      ...params,
       page,
       pageSize,
-      stage: params?.stage,
-      search: params?.search,
     });
+  }
+
+  async listNewHiresForExport(
+    tenantId: string,
+    companyId: string,
+    params?: ListNewHiresParams,
+  ): Promise<OnboardingCaseListItem[]> {
+    const first = await this.repo.listNewHiresPaginated(tenantId, companyId, {
+      ...params,
+      page: 1,
+      pageSize: 100,
+    });
+    const all = [...first.items];
+    const totalPages = first.pagination.totalPages || 1;
+    for (let p = 2; p <= totalPages; p++) {
+      const next = await this.repo.listNewHiresPaginated(tenantId, companyId, {
+        ...params,
+        page: p,
+        pageSize: 100,
+      });
+      all.push(...next.items);
+    }
+    return all;
   }
 
   async listCases(
@@ -86,6 +108,14 @@ export class OnboardingService {
     dto: CreateNewHireDto,
   ): Promise<OnboardingCaseListItem> {
     await this.ensureOnboardingEnabled(tenantId, companyId);
+
+    const existingDuplicate = await this.repo.findActiveByEmail(tenantId, companyId, dto.email);
+    if (existingDuplicate) {
+      throw new ConflictError(
+        `An active onboarding record already exists for email '${dto.email}'.`,
+        'ONBOARDING_DUPLICATE_EMAIL',
+      );
+    }
 
     const id = `case_${randomUUID()}`;
 
@@ -256,6 +286,7 @@ export class OnboardingService {
     companyId: string,
     id: string,
     dto: TransitionStageDto,
+    actorLabel?: string,
   ): Promise<OnboardingCaseListItem> {
     const existing = await this.getCaseById(tenantId, companyId, id);
 
@@ -342,6 +373,17 @@ export class OnboardingService {
       action = targetConfig.isTerminal || dto.toStage === 'completed' ? 'complete' : 'transition';
     }
 
+    if (
+      action === 'complete' &&
+      existing.progress &&
+      existing.progress.mandatoryIncompleteCount > 0
+    ) {
+      throw new BadRequestError(
+        `Cannot complete onboarding: ${existing.progress.mandatoryIncompleteCount} mandatory task(s) or required document(s) remain incomplete.`,
+        'MANDATORY_TASKS_INCOMPLETE',
+      );
+    }
+
     const success = await this.repo.transitionStageWithHistory(
       tenantId,
       companyId,
@@ -350,7 +392,7 @@ export class OnboardingService {
       existing.stage,
       dto.toStage,
       action,
-      dto.notes,
+      dto.notes ?? (actorLabel ? `By: ${actorLabel}` : undefined),
     );
 
     if (!success) {
@@ -371,6 +413,7 @@ export class OnboardingService {
     companyId: string,
     id: string,
     dto: WithdrawCaseDto,
+    actorLabel?: string,
   ): Promise<OnboardingCaseListItem> {
     const existing = await this.getCaseById(tenantId, companyId, id);
 
