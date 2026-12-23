@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useInRouterContext } from 'react-router-dom';
 import { Button, Inline, PageHeader, Stack, Toolbar } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
+import {
+  createEmailTemplate as createEmailTemplateApi,
+  fetchEmailTemplates as fetchEmailTemplatesApi,
+  updateEmailTemplate as updateEmailTemplateApi,
+} from '../api/notificationSettingsApi';
+import type { EmailTemplate } from '../types/notificationSettings.types';
 import type {
   FormTemplateItem,
   EmailTemplateItem,
@@ -51,6 +57,36 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
   const [searchQuery, setSearchQuery] = useState('');
   const toast = useToast();
 
+  useEffect(() => {
+    let active = true;
+    const toEmailItem = (tpl: EmailTemplate): EmailTemplateItem => ({
+      id: tpl.id,
+      name: tpl.name,
+      code: tpl.relatedEvent || tpl.id,
+      category: (tpl.category?.toLowerCase() as EmailTemplateItem['category']) || 'onboarding',
+      subject: tpl.subject,
+      body: tpl.body,
+      status: tpl.isActive ? 'published' : 'draft',
+      triggerEvent: `Triggered on ${tpl.relatedEvent.replace(/_/g, ' ')}`,
+      mergeTags: (tpl.availableVariables || []).map((v) => `{{${v}}}`),
+      showCompanyLogo: true,
+    });
+
+    fetchEmailTemplatesApi()
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length > 0) {
+          setEmailTemplates(list.map(toEmailItem));
+        }
+      })
+      .catch(() => {
+        // Keep fallback templates when API is unavailable (e.g. isolated unit tests)
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const showNotice = (msg: string) => {
     toast.success(msg);
   };
@@ -86,20 +122,38 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
         navigate(`/hrms/settings/forms/${formCode}`);
       }
     } else if (createCategory === 'emails') {
-      const newEmail: EmailTemplateItem = {
-        id: `email-${Date.now()}`,
+      const subject = `Notification: ${name}`;
+      const body = `Dear {{employee_name}},\n\nThis is a notification regarding ${name}.\n\nWarm regards,\n{{company_name}} HR Team`;
+      void createEmailTemplateApi({
         name,
-        code: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        category: (typeOrCategory as any) || 'lifecycle',
-        subject: `Notification: ${name}`,
-        body: `Dear {{employee.name}},\n\nThis is a notification regarding ${name}.\n\nWarm regards,\nPeople Team`,
-        status: 'draft',
-        triggerEvent: 'Configurable event trigger',
-        mergeTags: ['{{employee.name}}', '{{company.name}}', '{{effective.date}}'],
-        showCompanyLogo: true,
-      };
-      setEmailTemplates((prev) => [...prev, newEmail]);
-      showNotice(`Email Template "${name}" added.`);
+        category: typeOrCategory || 'Onboarding',
+        relatedEvent: 'employee_created',
+        subject,
+        body,
+        isActive: true,
+      })
+        .then((created) => {
+          setEmailTemplates((prev) => [
+            ...prev,
+            {
+              id: created.id,
+              name: created.name,
+              code: created.relatedEvent || created.id,
+              category:
+                (created.category?.toLowerCase() as EmailTemplateItem['category']) || 'onboarding',
+              subject: created.subject,
+              body: created.body,
+              status: created.isActive ? 'published' : 'draft',
+              triggerEvent: `Triggered on ${created.relatedEvent.replace(/_/g, ' ')}`,
+              mergeTags: (created.availableVariables || []).map((v) => `{{${v}}}`),
+              showCompanyLogo: true,
+            },
+          ]);
+          showNotice(`Email Template "${created.name}" saved.`);
+        })
+        .catch((err) => {
+          toast.error(err instanceof Error ? err.message : 'Failed to create email template');
+        });
     } else if (createCategory === 'letters') {
       const newLetter: LetterFormatItem = {
         id: `letter-${Date.now()}`,
@@ -372,8 +426,18 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
         onClose={() => setActiveEmail(null)}
         template={activeEmail}
         onSave={(updated) => {
-          setEmailTemplates((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-          showNotice(`Email template "${updated.name}" updated successfully.`);
+          void updateEmailTemplateApi(updated.id, {
+            subject: updated.subject,
+            body: updated.body,
+            isActive: updated.status === 'published',
+          })
+            .then(() => {
+              setEmailTemplates((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+              showNotice(`Email template "${updated.name}" saved to settings.`);
+            })
+            .catch((err) => {
+              toast.error(err instanceof Error ? err.message : 'Failed to save email template');
+            });
         }}
       />
 

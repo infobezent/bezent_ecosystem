@@ -16,6 +16,7 @@ export const SUPPORTED_EVENT_KEYS = [
   'document_rejected',
   'document_approved',
   'conversion_completed',
+  'employee_created',
 ] as const;
 
 export type SupportedEventKey = (typeof SUPPORTED_EVENT_KEYS)[number];

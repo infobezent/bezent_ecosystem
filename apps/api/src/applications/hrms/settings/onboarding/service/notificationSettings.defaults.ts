@@ -217,6 +217,38 @@ Welcome aboard!
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
+  {
+    id: 'tpl_employee_welcome',
+    name: 'Employee Welcome Email',
+    category: 'Onboarding',
+    relatedEvent: 'employee_created',
+    subject: 'Welcome to {{company_name}} — Your Employee Self-Service Account is Ready',
+    body: `Hi {{first_name}},
+
+Welcome to {{company_name}}! Your Employee Self-Service (ESS) portal account has been created.
+
+Employee ID: {{employee_number}}
+Work Email: {{work_email}}
+Joining Date: {{joining_date}}
+
+You can sign in anytime using your Work Email and a one-time sign-in code on the BEZENT portal.
+
+Warm regards,
+{{company_name}} HR Team`,
+    availableVariables: [
+      'first_name',
+      'employee_name',
+      'employee_number',
+      'work_email',
+      'company_name',
+      'joining_date',
+    ],
+    isActive: true,
+    isSystem: true,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
 ];
 
 export const DEFAULT_EVENT_CONFIGS: EventNotificationConfig[] = [

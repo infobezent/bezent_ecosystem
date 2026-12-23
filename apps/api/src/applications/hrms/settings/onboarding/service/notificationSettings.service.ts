@@ -31,6 +31,9 @@ export const ALLOWED_DYNAMIC_VARIABLES = [
   'document_name',
   'stage_name',
   'employee_name',
+  'first_name',
+  'employee_number',
+  'work_email',
 ] as const;
 
 export class NotificationSettingsService {
