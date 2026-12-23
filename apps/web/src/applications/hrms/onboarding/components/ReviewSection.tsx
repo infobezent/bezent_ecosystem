@@ -242,12 +242,15 @@ interface KvItemProps {
   label: string;
   value: ReactNode;
   fullWidth?: boolean;
+  mutedNote?: boolean;
 }
 
-function KvItem({ label, value, fullWidth }: KvItemProps) {
+function KvItem({ label, value, fullWidth, mutedNote }: KvItemProps) {
   const isEmpty = value === '—' || value === null || value === undefined || value === '';
   return (
-    <div className={`reg-review-kv-item${fullWidth ? ' reg-review-kv-item--full' : ''}`}>
+    <div
+      className={`reg-review-kv-item${fullWidth ? ' reg-review-kv-item--full' : ''}${mutedNote ? ' reg-review-kv-item--note' : ''}`}
+    >
       <span className="reg-review-kv-label">{label}</span>
       <span className={`reg-review-kv-value${isEmpty ? ' is-empty' : ''}`}>{value || '—'}</span>
     </div>
@@ -264,6 +267,8 @@ interface ReviewSummaryCardProps {
   onEdit: (sectionId: RegistrationSectionId) => void;
   summaryFields: ReactNode;
   expandedContent?: ReactNode;
+  span?: 2 | 3;
+  kvCols?: 2 | 3;
 }
 
 function ReviewSummaryCard({
@@ -274,6 +279,8 @@ function ReviewSummaryCard({
   onEdit,
   summaryFields,
   expandedContent,
+  span = 2,
+  kvCols = 2,
 }: ReviewSummaryCardProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -287,7 +294,7 @@ function ReviewSummaryCard({
         : 'Not Configured';
 
   return (
-    <div className="reg-review-card">
+    <div className={`reg-review-card reg-review-card--span-${span} reg-review-card--${status}`}>
       <div className="reg-review-card-header">
         <div className="reg-review-card-title-wrap">
           <span className="reg-review-card-icon" aria-hidden="true">
@@ -298,29 +305,42 @@ function ReviewSummaryCard({
             {badgeLabel}
           </Badge>
         </div>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(sectionId)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="reg-review-card-edit-btn"
+          onClick={() => onEdit(sectionId)}
+        >
           Edit
         </Button>
       </div>
 
-      <div className="reg-review-kv-list">{summaryFields}</div>
+      <div className={`reg-review-kv-list${kvCols === 3 ? ' reg-review-kv-list--3col' : ''}`}>
+        {summaryFields}
+      </div>
 
       {expanded && expandedContent && (
         <div className="reg-review-expanded-block">{expandedContent}</div>
       )}
 
-      {expandedContent && (
-        <div className="reg-review-card-footer">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpanded((prev) => !prev)}
-          >
-            {expanded ? 'Show Less' : 'View All'}
-          </Button>
-        </div>
-      )}
+      <div className="reg-review-card-footer">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="reg-review-card-review-btn"
+          onClick={() => {
+            if (expandedContent) {
+              setExpanded((prev) => !prev);
+            } else {
+              onEdit(sectionId);
+            }
+          }}
+        >
+          {expanded ? 'Show Less' : 'Review'}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -543,6 +563,8 @@ export function ReviewSection({
         .map(([name]) => formatEnum(name))
     : [];
 
+  const hasSkills = data.skills.length > 0;
+
   return (
     <div className="review-section">
       {submitError && (
@@ -554,41 +576,54 @@ export function ReviewSection({
         </Alert>
       )}
 
-      <Alert variant={isComplete ? 'success' : 'warning'}>
-        <Inline justify="between" align="center" wrap>
-          <span>
-            <strong>{isComplete ? 'Registration Ready' : 'Pending Action Required'}</strong>
-            {' — '}
-            {isComplete
-              ? 'Core registration details verified. Ready to create employee record.'
-              : `${pendingItems.length} required field${pendingItems.length > 1 ? 's' : ''} need attention across ${Object.keys(sectionPendingMap).length} section(s).`}
-          </span>
+      <div
+        className={`reg-review-status-panel${isComplete ? ' is-complete' : ' is-pending'}`}
+        role="status"
+      >
+        <div className="reg-review-status-panel__top">
+          <div className="reg-review-status-panel__heading">
+            <span className="reg-review-status-panel__icon" aria-hidden="true">
+              <BezentIcon name={isComplete ? 'checkCircle' : 'warning'} size={18} />
+            </span>
+            <div className="reg-review-status-panel__copy">
+              <strong className="reg-review-status-panel__title">
+                {isComplete ? 'Registration Ready' : 'Pending Action Required'}
+              </strong>
+              <span className="reg-review-status-panel__desc">
+                {isComplete
+                  ? 'Core registration details verified. Ready to create employee record.'
+                  : `${pendingItems.length} required field${pendingItems.length > 1 ? 's' : ''} need attention across ${Object.keys(sectionPendingMap).length} section(s).`}
+              </span>
+            </div>
+          </div>
           <Badge variant={isComplete ? 'success' : 'warning'}>
             {isComplete ? 'Verified' : `${pendingItems.length} Pending`}
           </Badge>
-        </Inline>
-      </Alert>
-
-      {!isComplete && (
-        <div className="reg-review-pending-bar">
-          <div className="reg-review-pending-header">
-            <span>Pending Work Summary ({pendingItems.length})</span>
-          </div>
-          <div className="reg-review-pending-pills">
-            {pendingItems.map((item, idx) => (
-              <Button
-                key={`${item.sectionId}-${item.fieldName}-${idx}`}
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onEditSection(item.sectionId)}
-              >
-                {item.sectionLabel}: {item.fieldName} →
-              </Button>
-            ))}
-          </div>
         </div>
-      )}
+
+        {!isComplete && (
+          <div className="reg-review-pending-bar">
+            <div className="reg-review-pending-header">
+              <span>Pending Work Summary ({pendingItems.length})</span>
+            </div>
+            <div className="reg-review-pending-pills">
+              {pendingItems.map((item, idx) => (
+                <button
+                  key={`${item.sectionId}-${item.fieldName}-${idx}`}
+                  type="button"
+                  className="reg-review-pending-pill"
+                  onClick={() => onEditSection(item.sectionId)}
+                >
+                  <span>
+                    {item.sectionLabel}: {item.fieldName}
+                  </span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="reg-review-grid">
         {/* 1. General Information */}
@@ -598,6 +633,8 @@ export function ReviewSection({
           status={sectionStatus('general', Boolean(data.general.employeeId))}
           sectionId="general"
           onEdit={onEditSection}
+          span={3}
+          kvCols={3}
           summaryFields={
             <>
               <KvItem label="Employee ID" value={formatText(data.general.employeeId)} />
@@ -638,6 +675,7 @@ export function ReviewSection({
           status={sectionStatus('personal', Boolean(data.personal.fullName))}
           sectionId="personal"
           onEdit={onEditSection}
+          span={3}
           summaryFields={
             <>
               <KvItem label="Full Name" value={formatText(data.personal.fullName)} />
@@ -747,6 +785,7 @@ export function ReviewSection({
           )}
           sectionId="onboarding"
           onEdit={onEditSection}
+          span={2}
           summaryFields={
             data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
               <>
@@ -763,6 +802,7 @@ export function ReviewSection({
                 label="Onboarding"
                 value="No onboarding tasks or assets configured for this registration."
                 fullWidth
+                mutedNote
               />
             )
           }
@@ -814,13 +854,14 @@ export function ReviewSection({
         />
 
         {/* Skills & Qualifications (shown only when pre-populated, e.g. from recruitment) */}
-        {data.skills.length > 0 && (
+        {hasSkills && (
           <ReviewSummaryCard
             title="Skills & Qualifications"
             icon="learning"
             status="complete"
             sectionId="skills"
             onEdit={onEditSection}
+            span={2}
             summaryFields={
               <>
                 <KvItem label="Total Skills" value={String(data.skills.length)} />
@@ -867,6 +908,7 @@ export function ReviewSection({
           status={sectionStatus('emergency', Boolean(data.emergency.primaryContact?.name))}
           sectionId="personal"
           onEdit={onEditSection}
+          span={2}
           summaryFields={
             data.emergency.primaryContact ? (
               <>
@@ -889,6 +931,7 @@ export function ReviewSection({
                 label="Emergency Contact"
                 value="No emergency contacts registered for this employee."
                 fullWidth
+                mutedNote
               />
             )
           }
@@ -947,6 +990,7 @@ export function ReviewSection({
           )}
           sectionId="accounts"
           onEdit={onEditSection}
+          span={2}
           summaryFields={
             data.accounts ? (
               <>
@@ -970,6 +1014,7 @@ export function ReviewSection({
                 label="Accounts"
                 value="Bank account and statutory details not configured."
                 fullWidth
+                mutedNote
               />
             )
           }
@@ -1016,6 +1061,7 @@ export function ReviewSection({
           )}
           sectionId="personal"
           onEdit={onEditSection}
+          span={hasSkills ? 2 : 3}
           summaryFields={
             data.onlineAccess.officialEmail || data.onlineAccess.username ? (
               <>
@@ -1037,6 +1083,7 @@ export function ReviewSection({
                 label="Online Access"
                 value="Online access and credentials not yet configured."
                 fullWidth
+                mutedNote
               />
             )
           }
@@ -1066,6 +1113,7 @@ export function ReviewSection({
           )}
           sectionId="documents"
           onEdit={onEditSection}
+          span={hasSkills ? 2 : 3}
           summaryFields={
             data.documents.items.length > 0 || Boolean(data.documents.passportPhoto?.fileName) ? (
               <>
@@ -1105,6 +1153,7 @@ export function ReviewSection({
                 label="Documents"
                 value="No documents uploaded yet for this employee."
                 fullWidth
+                mutedNote
               />
             )
           }
