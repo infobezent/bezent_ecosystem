@@ -630,6 +630,12 @@
   display: none;
 }
 
+.onboarding-directory-page .bezent-wf-directory-table .bezent-table-col--actions {
+  width: auto;
+  min-width: 112px;
+  max-width: none;
+}
+
 .onb-filter-popover .bezent-filter-panel__footer-compact {
   padding: 10px 14px;
 }

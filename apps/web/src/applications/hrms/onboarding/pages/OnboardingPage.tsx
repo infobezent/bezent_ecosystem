@@ -1048,7 +1048,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                             {visibleColumns.map((col) => {
                               if (col.key === 'newHire') {
                                 return (
-                                  <TableCell key={col.key}>
+                                  <TableCell key={col.key} className="bezent-wf-col--employee">
                                     <div className="bezent-table-cell--avatar-meta">
                                       <Avatar
                                         initials={initials}
