@@ -10438,3 +10438,23 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
   margin-left: auto;
   flex-shrink: 0;
 }
+
+@media (max-width: 767px) {
+  .ess-change-req-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .ess-change-req-metric-card {
+    padding: 10px 12px;
+  }
+
+  .ess-change-req-metric-val {
+    font-size: 20px;
+  }
+
+  .ess-change-req-metric-label {
+    font-size: 12px;
+  }
+}
