@@ -75,7 +75,7 @@ export class EssProfileService {
         ctx.id,
         todayIso,
       );
-      if (resolved.shift) {
+      if (resolved.shift && resolved.resolutionSource !== 'default_shift') {
         assignedShift = {
           id: resolved.shift.id,
           name: resolved.shift.name,
