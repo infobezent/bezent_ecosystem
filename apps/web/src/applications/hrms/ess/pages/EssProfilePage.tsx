@@ -1104,17 +1104,6 @@ export function EssProfilePage() {
               <button
                 type="button"
                 className="ess-profile-mobile-row"
-                onClick={() => handleOpenChangeRequest()}
-              >
-                <span className="ess-profile-mobile-row-left">
-                  <BezentIcon name="edit" size={18} color="currentColor" />
-                  <span>Edit profile information</span>
-                </span>
-                <BezentIcon name="chevron-right" size={16} color="currentColor" />
-              </button>
-              <button
-                type="button"
-                className="ess-profile-mobile-row"
                 onClick={() => {
                   setActiveTab('change_requests');
                   setMobileSection('change_requests');
