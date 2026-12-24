@@ -8,7 +8,6 @@ import {
   Inline,
   Badge,
   Button,
-  IconButton,
   Alert,
   LoadingState,
   EmptyState,
@@ -439,13 +438,6 @@ export function EssProfilePage() {
   const handleCancelContactEdit = () => {
     setIsEditingContact(false);
     setContactError(null);
-  };
-
-  const handleStartEditAddress = () => {
-    if (!profile) return;
-    handleStartEditContact();
-    setIsEditingContact(false);
-    setIsEditingAddress(true);
   };
 
   const handleCancelAddressEdit = () => {
@@ -1223,7 +1215,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="employees" size={16} />
+                        <BezentIcon name="support" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Basic Information</h3>
@@ -1812,7 +1804,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="employees" size={16} />
+                        <BezentIcon name="support" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Emergency Contacts</h3>
@@ -1894,15 +1886,28 @@ export function EssProfilePage() {
                       ))}
                     </div>
                   ) : (
-                    <EmptyState
-                      size="compact"
-                      title="No Emergency Contacts Configured"
-                      description="Designate a primary contact for urgent medical or workplace reachability."
-                      primaryAction={{
-                        label: 'Add Emergency Contact',
-                        onClick: handleOpenAddEmergency,
-                      }}
-                    />
+                    <div className="ess-profile-empty-inline">
+                      <span className="ess-profile-empty-inline-icon" aria-hidden="true">
+                        <BezentIcon name="support" size={16} />
+                      </span>
+                      <div className="ess-profile-empty-inline-content">
+                        <span className="ess-profile-empty-inline-title">
+                          No emergency contacts added
+                        </span>
+                        <span className="ess-profile-empty-inline-desc">
+                          Add a primary contact for urgent reachability
+                        </span>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<BezentIcon name="add" size={14} />}
+                        onClick={handleOpenAddEmergency}
+                        className="ess-profile-empty-inline-action"
+                      >
+                        Add
+                      </Button>
+                    </div>
                   )}
                 </div>
 
@@ -1911,7 +1916,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="employees" size={16} />
+                        <BezentIcon name="support" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Family & Dependents</h3>
@@ -1983,15 +1988,28 @@ export function EssProfilePage() {
                       ))}
                     </div>
                   ) : (
-                    <EmptyState
-                      size="compact"
-                      title="No Family Members Registered"
-                      description="Register dependents and beneficiaries for corporate healthcare and welfare records."
-                      primaryAction={{
-                        label: 'Add Family Member',
-                        onClick: handleOpenAddFamily,
-                      }}
-                    />
+                    <div className="ess-profile-empty-inline">
+                      <span className="ess-profile-empty-inline-icon" aria-hidden="true">
+                        <BezentIcon name="employees" size={16} />
+                      </span>
+                      <div className="ess-profile-empty-inline-content">
+                        <span className="ess-profile-empty-inline-title">
+                          No family members added
+                        </span>
+                        <span className="ess-profile-empty-inline-desc">
+                          Add dependents for welfare and insurance records
+                        </span>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<BezentIcon name="add" size={14} />}
+                        onClick={handleOpenAddFamily}
+                        className="ess-profile-empty-inline-action"
+                      >
+                        Add
+                      </Button>
+                    </div>
                   )}
                 </div>
               </>

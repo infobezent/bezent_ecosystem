@@ -10195,6 +10195,9 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
   }
 
   .ess-profile-mobile-backbar {
+    position: sticky;
+    top: 8px;
+    z-index: 10;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -10204,6 +10207,7 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
     border-radius: 10px;
     background: var(--bg-surface, #ffffff);
     border: 1px solid var(--border-subtle, #e2e8f0);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   }
 
   .ess-profile-mobile-backbtn {
@@ -10423,4 +10427,9 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
     text-align: right;
     font-size: 13px;
   }
+}
+
+.ess-profile-empty-inline-action {
+  margin-left: auto;
+  flex-shrink: 0;
 }
