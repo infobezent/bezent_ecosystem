@@ -32,6 +32,9 @@ const MERGE_FIELDS_DATA: Record<string, { label: string; tag: string }[]> = {
     { label: 'Position / Designation', tag: '{{position_name}}' },
     { label: 'Joining Date', tag: '{{joining_date}}' },
     { label: 'Employee Name', tag: '{{employee_name}}' },
+    { label: 'First Name (Welcome)', tag: '{{first_name}}' },
+    { label: 'Employee Number', tag: '{{employee_number}}' },
+    { label: 'Work Email', tag: '{{work_email}}' },
   ],
   Company: [
     { label: 'Company Name', tag: '{{company_name}}' },
@@ -577,6 +580,7 @@ export function EmailTemplatesModal({
                             { value: 'document_rejected', label: 'Document Rejected' },
                             { value: 'checklist_assigned', label: 'Checklist Assigned' },
                             { value: 'conversion_completed', label: 'Onboarding Completed' },
+                            { value: 'employee_created', label: 'Employee Created (Welcome)' },
                           ]}
                         />
                       </div>

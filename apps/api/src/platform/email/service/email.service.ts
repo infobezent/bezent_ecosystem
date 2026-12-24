@@ -23,6 +23,7 @@ class SmtpTransport implements EmailTransport {
       to: message.to,
       subject: message.subject,
       text: message.text,
+      ...(message.html ? { html: message.html } : {}),
     });
   }
 }
@@ -49,6 +50,7 @@ class ResendTransport implements EmailTransport {
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        ...(message.html ? { html: message.html } : {}),
       }),
     });
 

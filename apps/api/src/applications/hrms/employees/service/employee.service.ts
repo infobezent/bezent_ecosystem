@@ -17,6 +17,9 @@ import { NotFoundError, ConflictError, BadRequestError } from '../../../../app/e
 import { provisionUserForEmployee, syncLinkedUserEmail } from './employeeUserBridge.service.js';
 import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
 import { auditService, AuditService } from '../../../../platform/audit/service/audit.service.js';
+import { emailService, EmailService } from '../../../../platform/email/service/email.service.js';
+import { NotificationSettingsRepository } from '../../settings/onboarding/repository/notificationSettings.repository.js';
+import { DEFAULT_EMAIL_TEMPLATES } from '../../settings/onboarding/service/notificationSettings.defaults.js';
 
 export interface EmployeeUpdateActor {
   userId?: string | null;
@@ -39,6 +42,8 @@ export class EmployeeService {
     private readonly orgRepo = new OrganizationRepository(),
     private readonly profileService = new EmployeeProfileService(),
     private readonly audit: AuditService = auditService,
+    private readonly email: EmailService = emailService,
+    private readonly notificationSettingsRepo = new NotificationSettingsRepository(),
   ) {}
 
   private async validateOrgAssignments(
@@ -413,6 +418,72 @@ export class EmployeeService {
         await (tx
           ? provisionUserForEmployee(tenantId, companyId, bridgeEmp, tx as DbExecutor)
           : provisionUserForEmployee(tenantId, companyId, bridgeEmp));
+        try {
+          const defaultWelcomeTpl = DEFAULT_EMAIL_TEMPLATES.find(
+            (t) => t.id === 'tpl_employee_welcome',
+          );
+          let welcomeTpl = defaultWelcomeTpl;
+          try {
+            const templates = await this.notificationSettingsRepo.getEmailTemplates(
+              tenantId,
+              companyId,
+            );
+            const matched = templates.find(
+              (t) => t.id === 'tpl_employee_welcome' || t.relatedEvent === 'employee_created',
+            );
+            if (matched) welcomeTpl = matched;
+          } catch {
+            // Fall back to default template when settings lookup is unavailable
+          }
+
+          if (!welcomeTpl || welcomeTpl.isActive) {
+            const fullName = [validatedDto.firstName, validatedDto.lastName]
+              .filter(Boolean)
+              .join(' ');
+            const vars: Record<string, string> = {
+              first_name: validatedDto.firstName,
+              employee_name: fullName || validatedDto.firstName,
+              employee_number: created.employeeNumber,
+              work_email: validatedDto.email,
+              company_name: 'BEZENT',
+              joining_date: validatedDto.joiningDate,
+            };
+            const render = (tplText: string) =>
+              tplText.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) => vars[k] ?? '');
+            const escapeHtml = (s: string) =>
+              s
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            const renderHtml = (tplHtml: string) =>
+              tplHtml.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) =>
+                escapeHtml(vars[k] ?? ''),
+              );
+
+            const subject = render(
+              welcomeTpl?.subject ||
+                'Welcome to {{company_name}} — Your Employee Self-Service Account is Ready',
+            );
+            const text = render(
+              welcomeTpl?.body ||
+                `Hi {{first_name}},\n\nWelcome to {{company_name}}! Your Employee Self-Service (ESS) portal account has been created.\n\nEmployee ID: {{employee_number}}\nWork Email: {{work_email}}\n\nYou can sign in anytime using your Work Email and a one-time sign-in code on the BEZENT portal.\n`,
+            );
+            const html = welcomeTpl?.htmlBody ? renderHtml(welcomeTpl.htmlBody) : undefined;
+
+            await this.email.send({
+              to: validatedDto.email,
+              subject,
+              text,
+              ...(html ? { html } : {}),
+            });
+          }
+        } catch (emailErr) {
+          console.warn(
+            `[email:welcome] Failed to send welcome email to ${validatedDto.email}:`,
+            emailErr,
+          );
+        }
       } catch (err) {
         console.warn(
           `[auth:bridge] Failed to auto-provision user for employee ${validatedDto.email}:`,

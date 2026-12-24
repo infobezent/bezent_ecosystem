@@ -1,12 +1,8 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  Alert,
   FormSection,
   FormGrid,
   Input,
-  LocaleDatePicker,
-  Select,
-  Checkbox,
   IconButton,
   Card,
   Stack,
@@ -26,6 +22,7 @@ interface BankInfo {
 }
 
 const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const ACCOUNT_NUMBER_REGEX = /^[A-Za-z0-9]{6,34}$/;
 
 const BANK_PREFIX_MAP: Record<string, string> = {
   HDFC: 'HDFC Bank Ltd',
@@ -68,41 +65,7 @@ const IFSC_DATABASE: Record<string, BankInfo> = {
   },
 };
 
-const SALARY_STRUCTURE_OPTIONS = [
-  { value: 'Standard IT Professional Structure', label: 'Standard IT Professional Structure' },
-  { value: 'Executive Management Structure', label: 'Executive Management Structure' },
-  { value: 'Sales & Commission Structure', label: 'Sales & Commission Structure' },
-  { value: 'Other', label: 'Other' },
-];
-
-const PAY_GRADE_OPTIONS = [
-  { value: 'L1 - Entry Level', label: 'L1 - Entry Level' },
-  { value: 'L2 - Mid Level', label: 'L2 - Mid Level' },
-  { value: 'L3 - Senior Specialist', label: 'L3 - Senior Specialist' },
-  { value: 'L4 - Lead / Manager', label: 'L4 - Lead / Manager' },
-  { value: 'L5 - Executive', label: 'L5 - Executive' },
-];
-
-const PAYROLL_GROUP_OPTIONS = [
-  { value: 'Core Engineering Payroll', label: 'Core Engineering Payroll' },
-  { value: 'Executive Payroll', label: 'Executive Payroll' },
-  { value: 'Contractor Payroll', label: 'Contractor Payroll' },
-];
-
-const PAYMENT_FREQUENCY_OPTIONS = [
-  { value: 'Monthly', label: 'Monthly' },
-  { value: 'Weekly', label: 'Weekly' },
-  { value: 'Bi-weekly', label: 'Bi-weekly' },
-];
-
-const TAX_REGIME_OPTIONS = [
-  { value: 'New Tax Regime', label: 'New Tax Regime (Default Sec 115BAC)' },
-  { value: 'Old Tax Regime', label: 'Old Tax Regime (With Deductions)' },
-];
-
 type BankAccount = NonNullable<Chapter06AccountsState['bankAccount']>;
-type SalaryDetails = NonNullable<Chapter06AccountsState['salaryDetails']>;
-type StatutoryDetails = NonNullable<Chapter06AccountsState['statutoryDetails']>;
 
 const EMPTY_BANK_ACCOUNT: BankAccount = {
   accountHolderName: '',
@@ -119,19 +82,14 @@ export interface GradeOption {
   name: string;
 }
 
-const toGradeOptions = (items?: GradeOption[]) =>
-  items && items.length > 0
-    ? [...items.map((i) => ({ value: i.name, label: i.name })), { value: 'other', label: 'Other' }]
-    : null;
-
 export interface AccountsSectionProps {
   value?: Chapter06AccountsState;
   onChange?: (updated: Chapter06AccountsState) => void;
-  /** Real Grade master data (from GET /hrms/workforce/grades); Pay Grade falls back to a static list when absent. */
+  /** Kept for backward compatibility with EmployeeRegistration props. */
   grades?: GradeOption[];
 }
 
-export function AccountsSection({ value, onChange, grades }: AccountsSectionProps = {}) {
+export function AccountsSection({ value, onChange }: AccountsSectionProps = {}) {
   const bankAccount = value?.bankAccount ?? null;
   const salaryDetails = value?.salaryDetails ?? null;
   const statutoryDetails = value?.statutoryDetails ?? null;
@@ -143,18 +101,6 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
   const accountHolderName = bankAccount?.accountHolderName ?? '';
   const accountNumber = bankAccount?.accountNumber ?? '';
   const reAccountNumber = bankAccount?.reEnterAccountNumber ?? '';
-
-  const salaryStructure = salaryDetails?.salaryStructure ?? '';
-  const payGrade = salaryDetails?.payGrade ?? '';
-  const annualCtc = salaryDetails?.annualCtc;
-  const payrollGroup = salaryDetails?.payrollGroup ?? '';
-  const salaryEffectiveDate = salaryDetails?.salaryEffectiveDate ?? '';
-  const paymentFrequency = salaryDetails?.paymentFrequency ?? '';
-
-  const isPfApplicable = statutoryDetails?.pfApplicable ?? false;
-  const isEsiApplicable = statutoryDetails?.esiApplicable ?? false;
-  const isPtApplicable = statutoryDetails?.ptApplicable ?? false;
-  const taxRegime = statutoryDetails?.taxRegime ?? '';
 
   // Local-only UI state (never part of the persisted record).
   const [showAccountNumber, setShowAccountNumber] = useState(false);
@@ -193,22 +139,6 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
       bankAccount: { ...EMPTY_BANK_ACCOUNT, ...bankAccount, ...patch },
       salaryDetails,
       statutoryDetails,
-    });
-  };
-
-  const updateSalaryDetails = (patch: Partial<SalaryDetails>) => {
-    onChange?.({
-      bankAccount,
-      salaryDetails: { ...salaryDetails, ...patch },
-      statutoryDetails,
-    });
-  };
-
-  const updateStatutoryDetails = (patch: Partial<StatutoryDetails>) => {
-    onChange?.({
-      bankAccount,
-      salaryDetails,
-      statutoryDetails: { ...statutoryDetails, ...patch },
     });
   };
 
@@ -355,6 +285,14 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
       : 'Enter 11-digit IFSC code (e.g. HDFC0001234, SBIN0004321)';
   }, [ifscLoading, ifscCode, ifscVerifiedInfo, bankName, branchName]);
 
+  const accountNumberFormatError = useMemo(() => {
+    const trimmed = accountNumber.trim();
+    if (!trimmed) return '';
+    return ACCOUNT_NUMBER_REGEX.test(trimmed)
+      ? ''
+      : 'Account number must be 6–34 letters or digits.';
+  }, [accountNumber]);
+
   const accountMismatchError = useMemo(() => {
     if (!reAccountNumber) return '';
     return accountNumber !== reAccountNumber ? '⚠️ Account numbers do not match.' : '';
@@ -362,8 +300,19 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
 
   const config = useRegistrationConfig();
 
+  const BANK_FIELD_KEYS = new Set([
+    'accounts.ifscCode',
+    'accounts.bankName',
+    'accounts.branchName',
+    'accounts.accountHolder',
+    'accounts.accountNumber',
+    'accounts.reAccountNumber',
+  ]);
+
   const accountsFields = useMemo(() => {
-    const fields = config.fields.filter((f) => f.section === 'accounts' && f.enabled);
+    const fields = config.fields.filter(
+      (f) => f.section === 'accounts' && f.enabled && BANK_FIELD_KEYS.has(f.key),
+    );
     return [...fields].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }, [config.fields]);
 
@@ -376,11 +325,8 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
   }, [accountsFields, config.metadata]);
 
   const renderField = (field: RegistrationFieldConfig) => {
-    const { key, width, config: fConfig } = field;
+    const { key, width } = field;
     const span = width === 'full' ? 'full' : undefined;
-    const configuredOptions = Array.isArray(fConfig?.options)
-      ? (fConfig.options as Array<{ value: string; label: string }>)
-      : undefined;
 
     switch (key) {
       case 'accounts.ifscCode':
@@ -413,7 +359,14 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             htmlFor="acc-bank-name"
             span={span}
           >
-            <Input id="acc-bank-name" type="text" value={bankName} readOnly />
+            <Input
+              id="acc-bank-name"
+              type="text"
+              placeholder="Auto-filled from IFSC or enter bank name"
+              value={bankName}
+              readOnly={Boolean(ifscVerifiedInfo)}
+              onChange={(e) => updateBankAccount({ bankName: e.target.value })}
+            />
           </RegistrationField>
         );
 
@@ -427,7 +380,14 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             span={span}
             helperText={bankLocation || undefined}
           >
-            <Input id="acc-branch-name" type="text" value={branchName} readOnly />
+            <Input
+              id="acc-branch-name"
+              type="text"
+              placeholder="Auto-filled from IFSC or enter branch name"
+              value={branchName}
+              readOnly={Boolean(ifscVerifiedInfo?.branchName)}
+              onChange={(e) => updateBankAccount({ branchName: e.target.value })}
+            />
           </RegistrationField>
         );
 
@@ -443,6 +403,7 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             <Input
               id="acc-account-holder"
               type="text"
+              placeholder="Name as per bank passbook"
               value={accountHolderName}
               onChange={(e) => updateBankAccount({ accountHolderName: e.target.value })}
             />
@@ -457,7 +418,12 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
             value={accountNumber}
             htmlFor="acc-account-number"
             span={span}
-            helperText="Confidential · Stored securely and masked in API outputs"
+            error={accountNumberFormatError || undefined}
+            helperText={
+              accountNumberFormatError
+                ? undefined
+                : 'Confidential · 6–34 letters or digits, masked in API outputs'
+            }
           >
             <Input
               id="acc-account-number"
@@ -519,200 +485,6 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
           </RegistrationField>
         );
 
-      case 'accounts.salaryStructure':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={salaryStructure}
-            htmlFor="acc-salary-structure"
-            span={span}
-          >
-            <Select
-              id="acc-salary-structure"
-              value={salaryStructure}
-              onChange={(e) => updateSalaryDetails({ salaryStructure: e.target.value })}
-              options={configuredOptions || SALARY_STRUCTURE_OPTIONS}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.payGrade':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={payGrade}
-            htmlFor="acc-pay-grade"
-            span={span}
-          >
-            <Select
-              id="acc-pay-grade"
-              value={payGrade}
-              onChange={(e) => updateSalaryDetails({ payGrade: e.target.value })}
-              options={(() => {
-                const baseOptions =
-                  configuredOptions || toGradeOptions(grades) || PAY_GRADE_OPTIONS;
-                if (payGrade && !baseOptions.some((o) => o.value === payGrade)) {
-                  return [{ value: payGrade, label: payGrade }, ...baseOptions];
-                }
-                return baseOptions;
-              })()}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.annualCtc':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={annualCtc ?? ''}
-            htmlFor="acc-annual-ctc"
-            span={span}
-          >
-            <Input
-              id="acc-annual-ctc"
-              type="number"
-              min="0"
-              value={annualCtc !== undefined ? String(annualCtc) : ''}
-              onChange={(e) =>
-                updateSalaryDetails({
-                  annualCtc: e.target.value === '' ? undefined : Number(e.target.value),
-                })
-              }
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.payrollGroup':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={payrollGroup}
-            htmlFor="acc-payroll-group"
-            span={span}
-          >
-            <Select
-              id="acc-payroll-group"
-              value={payrollGroup}
-              onChange={(e) => updateSalaryDetails({ payrollGroup: e.target.value })}
-              options={configuredOptions || PAYROLL_GROUP_OPTIONS}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.salaryEffectiveDate':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={salaryEffectiveDate}
-            htmlFor="acc-salary-effective-date"
-            span={span}
-          >
-            <LocaleDatePicker
-              id="acc-salary-effective-date"
-              value={salaryEffectiveDate}
-              onChange={(val) => updateSalaryDetails({ salaryEffectiveDate: val })}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.paymentFrequency':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={paymentFrequency}
-            htmlFor="acc-payment-frequency"
-            span={span}
-          >
-            <Select
-              id="acc-payment-frequency"
-              value={paymentFrequency}
-              onChange={(e) => updateSalaryDetails({ paymentFrequency: e.target.value })}
-              options={configuredOptions || PAYMENT_FREQUENCY_OPTIONS}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.isPfApplicable':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={isPfApplicable}
-            hideLabel
-            orientation="vertical"
-            span="full"
-          >
-            <Checkbox
-              id="acc-pf-applicable"
-              label={field.label}
-              checked={isPfApplicable}
-              onChange={(e) => updateStatutoryDetails({ pfApplicable: e.target.checked })}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.isEsiApplicable':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={isEsiApplicable}
-            hideLabel
-            orientation="vertical"
-            span="full"
-          >
-            <Checkbox
-              id="acc-esi-applicable"
-              label={field.label}
-              checked={isEsiApplicable}
-              onChange={(e) => updateStatutoryDetails({ esiApplicable: e.target.checked })}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.isPtApplicable':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={isPtApplicable}
-            hideLabel
-            orientation="vertical"
-            span="full"
-          >
-            <Checkbox
-              id="acc-pt-applicable"
-              label={field.label}
-              checked={isPtApplicable}
-              onChange={(e) => updateStatutoryDetails({ ptApplicable: e.target.checked })}
-            />
-          </RegistrationField>
-        );
-
-      case 'accounts.taxRegime':
-        return (
-          <RegistrationField
-            key={key}
-            fieldKey={key}
-            value={taxRegime}
-            htmlFor="acc-tax-regime"
-            span={span}
-          >
-            <Select
-              id="acc-tax-regime"
-              value={taxRegime}
-              onChange={(e) => updateStatutoryDetails({ taxRegime: e.target.value })}
-              options={configuredOptions || TAX_REGIME_OPTIONS}
-            />
-          </RegistrationField>
-        );
-
       default:
         return null;
     }
@@ -720,10 +492,6 @@ export function AccountsSection({ value, onChange, grades }: AccountsSectionProp
 
   return (
     <Stack gap="xl">
-      <Alert variant="info" title="Bank Account Saved · Payroll Not Configured">
-        Bank account details are saved to the employee record. Salary structure and statutory
-        elections (PF/ESI/PT/Tax Regime) are not yet persisted by the Payroll module.
-      </Alert>
       {groups.map((group) => {
         if (group.fields.length === 0) return null;
 
