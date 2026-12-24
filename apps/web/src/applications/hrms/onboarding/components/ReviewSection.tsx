@@ -260,6 +260,7 @@ function KvItem({ label, value, fullWidth, mutedNote }: KvItemProps) {
 type CardStatus = 'complete' | 'action_required' | 'optional';
 
 interface ReviewSummaryCardProps {
+  id?: string;
   title: string;
   icon: BezentIconName;
   status: CardStatus;
@@ -267,11 +268,12 @@ interface ReviewSummaryCardProps {
   onEdit: (sectionId: RegistrationSectionId) => void;
   summaryFields: ReactNode;
   expandedContent?: ReactNode;
-  span?: 2 | 3;
-  kvCols?: 2 | 3;
+  kvCols?: 2 | 3 | 4;
+  compactEmpty?: boolean;
 }
 
 function ReviewSummaryCard({
+  id,
   title,
   icon,
   status,
@@ -279,8 +281,8 @@ function ReviewSummaryCard({
   onEdit,
   summaryFields,
   expandedContent,
-  span = 2,
-  kvCols = 2,
+  kvCols = 3,
+  compactEmpty = false,
 }: ReviewSummaryCardProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -294,7 +296,10 @@ function ReviewSummaryCard({
         : 'Not Configured';
 
   return (
-    <div className={`reg-review-card reg-review-card--span-${span} reg-review-card--${status}`}>
+    <section
+      id={id}
+      className={`reg-review-card reg-review-card--${status}${compactEmpty ? ' reg-review-card--compact' : ''}`}
+    >
       <div className="reg-review-card-header">
         <div className="reg-review-card-title-wrap">
           <span className="reg-review-card-icon" aria-hidden="true">
@@ -305,43 +310,46 @@ function ReviewSummaryCard({
             {badgeLabel}
           </Badge>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="reg-review-card-edit-btn"
-          onClick={() => onEdit(sectionId)}
-        >
-          Edit
-        </Button>
+        <div className="reg-review-card-header-actions">
+          {expandedContent && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="reg-review-card-edit-btn"
+              onClick={() => onEdit(sectionId)}
+            >
+              Edit
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="reg-review-card-review-btn"
+            onClick={() => {
+              if (expandedContent) {
+                setExpanded((prev) => !prev);
+              } else {
+                onEdit(sectionId);
+              }
+            }}
+          >
+            {expanded ? 'Show Less' : 'Review'}
+          </Button>
+        </div>
       </div>
 
-      <div className={`reg-review-kv-list${kvCols === 3 ? ' reg-review-kv-list--3col' : ''}`}>
+      <div
+        className={`reg-review-kv-list${kvCols === 4 ? ' reg-review-kv-list--4col' : kvCols === 3 ? ' reg-review-kv-list--3col' : ''}`}
+      >
         {summaryFields}
       </div>
 
       {expanded && expandedContent && (
         <div className="reg-review-expanded-block">{expandedContent}</div>
       )}
-
-      <div className="reg-review-card-footer">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="reg-review-card-review-btn"
-          onClick={() => {
-            if (expandedContent) {
-              setExpanded((prev) => !prev);
-            } else {
-              onEdit(sectionId);
-            }
-          }}
-        >
-          {expanded ? 'Show Less' : 'Review'}
-        </Button>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -565,6 +573,49 @@ export function ReviewSection({
 
   const hasSkills = data.skills.length > 0;
 
+  const generalStatus = sectionStatus('general', Boolean(data.general.employeeId));
+  const personalStatus = sectionStatus('personal', Boolean(data.personal.fullName));
+  const onboardingStatus = sectionStatus(
+    'onboarding',
+    data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0,
+  );
+  const emergencyStatus = sectionStatus('emergency', Boolean(data.emergency.primaryContact?.name));
+  const accountsStatus = sectionStatus(
+    'accounts',
+    Boolean(data.accounts?.bankName || data.accounts?.accountNumber || data.accounts?.annualCtc),
+  );
+  const onlineAccessStatus = sectionStatus(
+    'personal',
+    Boolean(data.onlineAccess.officialEmail || data.onlineAccess.username),
+  );
+  const documentsStatus = sectionStatus(
+    'documents',
+    data.documents.items.length > 0 || Boolean(data.documents.passportPhoto?.fileName),
+  );
+
+  const outlineSections: Array<{
+    anchorId: string;
+    label: string;
+    status: CardStatus;
+  }> = [
+    { anchorId: 'review-card-general', label: 'General', status: generalStatus },
+    { anchorId: 'review-card-personal', label: 'Personal', status: personalStatus },
+    { anchorId: 'review-card-onboarding', label: 'Onboarding', status: onboardingStatus },
+    ...(hasSkills
+      ? [{ anchorId: 'review-card-skills', label: 'Skills', status: 'complete' as CardStatus }]
+      : []),
+    { anchorId: 'review-card-emergency', label: 'Emergency Contact', status: emergencyStatus },
+    { anchorId: 'review-card-accounts', label: 'Accounts', status: accountsStatus },
+    { anchorId: 'review-card-online-access', label: 'Online Access', status: onlineAccessStatus },
+    { anchorId: 'review-card-documents', label: 'Documents', status: documentsStatus },
+  ];
+
+  const scrollToSectionCard = (anchorId: string) => {
+    if (typeof document !== 'undefined') {
+      document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
   return (
     <div className="review-section">
       {submitError && (
@@ -576,657 +627,701 @@ export function ReviewSection({
         </Alert>
       )}
 
-      <div
-        className={`reg-review-status-panel${isComplete ? ' is-complete' : ' is-pending'}`}
-        role="status"
-      >
-        <div className="reg-review-status-panel__top">
-          <div className="reg-review-status-panel__heading">
-            <span className="reg-review-status-panel__icon" aria-hidden="true">
-              <BezentIcon name={isComplete ? 'checkCircle' : 'warning'} size={18} />
-            </span>
-            <div className="reg-review-status-panel__copy">
-              <strong className="reg-review-status-panel__title">
-                {isComplete ? 'Registration Ready' : 'Pending Action Required'}
-              </strong>
-              <span className="reg-review-status-panel__desc">
-                {isComplete
-                  ? 'Core registration details verified. Ready to create employee record.'
-                  : `${pendingItems.length} required field${pendingItems.length > 1 ? 's' : ''} need attention across ${Object.keys(sectionPendingMap).length} section(s).`}
-              </span>
-            </div>
-          </div>
-          <Badge variant={isComplete ? 'success' : 'warning'}>
-            {isComplete ? 'Verified' : `${pendingItems.length} Pending`}
-          </Badge>
-        </div>
-
-        {!isComplete && (
-          <div className="reg-review-pending-bar">
-            <div className="reg-review-pending-header">
-              <span>Pending Work Summary ({pendingItems.length})</span>
-            </div>
-            <div className="reg-review-pending-pills">
-              {pendingItems.map((item, idx) => (
-                <button
-                  key={`${item.sectionId}-${item.fieldName}-${idx}`}
-                  type="button"
-                  className="reg-review-pending-pill"
-                  onClick={() => onEditSection(item.sectionId)}
-                >
-                  <span>
-                    {item.sectionLabel}: {item.fieldName}
+      <div className="reg-review-workspace">
+        {/* LEFT STICKY SUMMARY & SUBMISSION RAIL */}
+        <aside className="reg-review-rail">
+          <div
+            className={`reg-review-status-panel${isComplete ? ' is-complete' : ' is-pending'}`}
+            role="status"
+          >
+            <div className="reg-review-status-panel__top">
+              <div className="reg-review-status-panel__heading">
+                <span className="reg-review-status-panel__icon" aria-hidden="true">
+                  <BezentIcon name={isComplete ? 'checkCircle' : 'warning'} size={18} />
+                </span>
+                <div className="reg-review-status-panel__copy">
+                  <strong className="reg-review-status-panel__title">
+                    {isComplete ? 'Registration Ready' : 'Pending Action Required'}
+                  </strong>
+                  <span className="reg-review-status-panel__desc">
+                    {isComplete
+                      ? 'Core registration details verified. Ready to create employee record.'
+                      : `${pendingItems.length} required field${pendingItems.length > 1 ? 's' : ''} need attention across ${Object.keys(sectionPendingMap).length} section(s).`}
                   </span>
-                  <span aria-hidden="true">→</span>
+                </div>
+              </div>
+              <Badge variant={isComplete ? 'success' : 'warning'}>
+                {isComplete ? 'Verified' : `${pendingItems.length} Pending`}
+              </Badge>
+            </div>
+
+            {!isComplete && (
+              <div className="reg-review-pending-bar">
+                <div className="reg-review-pending-header">
+                  <span>Pending Work Summary ({pendingItems.length})</span>
+                </div>
+                <div className="reg-review-pending-list">
+                  {pendingItems.map((item, idx) => (
+                    <button
+                      key={`${item.sectionId}-${item.fieldName}-${idx}`}
+                      type="button"
+                      className="reg-review-pending-row"
+                      onClick={() => onEditSection(item.sectionId)}
+                    >
+                      <span className="reg-review-pending-row__text">
+                        <strong>{item.sectionLabel}:</strong> {item.fieldName}
+                      </span>
+                      <span className="reg-review-pending-row__action" aria-hidden="true">
+                        Fix →
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Section Readiness Quick Jump */}
+          <div className="reg-review-outline">
+            <div className="reg-review-outline__header">Sections Overview</div>
+            <div className="reg-review-outline__list">
+              {outlineSections.map((sec) => (
+                <button
+                  key={sec.anchorId}
+                  type="button"
+                  className="reg-review-outline__item"
+                  onClick={() => scrollToSectionCard(sec.anchorId)}
+                >
+                  <span
+                    className={`reg-review-outline__dot reg-review-outline__dot--${sec.status}`}
+                    aria-hidden="true"
+                  />
+                  <span className="reg-review-outline__label">{sec.label}</span>
+                  <span className="reg-review-outline__status">
+                    {sec.status === 'complete'
+                      ? 'Ready'
+                      : sec.status === 'action_required'
+                        ? 'Action'
+                        : 'Optional'}
+                  </span>
                 </button>
               ))}
             </div>
           </div>
-        )}
-      </div>
 
-      <div className="reg-review-grid">
-        {/* 1. General Information */}
-        <ReviewSummaryCard
-          title="1. General Information"
-          icon="workforce"
-          status={sectionStatus('general', Boolean(data.general.employeeId))}
-          sectionId="general"
-          onEdit={onEditSection}
-          span={3}
-          kvCols={3}
-          summaryFields={
-            <>
-              <KvItem label="Employee ID" value={formatText(data.general.employeeId)} />
-              <KvItem label="Department" value={formatText(data.general.department)} />
-              <KvItem label="Designation" value={formatText(data.general.designation)} />
-              <KvItem label="Joining Date" value={formatText(data.general.joiningDate)} />
-              <KvItem label="Employment Type" value={formatEnum(data.general.employmentType)} />
-              <KvItem label="Shift Pattern" value={formatText(data.general.shiftPattern)} />
-            </>
-          }
-          expandedContent={
-            <div className="reg-review-kv-list">
-              <KvItem label="Status" value={formatEnum(data.general.employmentStatus)} />
-              <KvItem label="Team" value={formatText(data.general.team)} />
-              <KvItem label="Grade / Level" value={formatText(data.general.gradeLevel)} />
-              <KvItem
-                label="Reporting Manager"
-                value={data.general.reportingManager || 'Unassigned'}
-              />
-              <KvItem label="Organisation Unit" value={formatText(data.general.organisationUnit)} />
-              <KvItem label="Office Location" value={formatText(data.general.officeLocation)} />
-              <KvItem
-                label="Confirmed Joining"
-                value={formatText(data.general.confirmedJoiningDate)}
-              />
-              <KvItem label="End Date" value={formatText(data.general.endDate)} />
-              <KvItem label="Source of Hire" value={formatEnum(data.general.sourceOfHire)} />
-              <KvItem label="Probation Period" value={formatText(data.general.probationPeriod)} />
-              <KvItem label="Notice Period" value={formatText(data.general.noticePeriod)} />
-            </div>
-          }
-        />
-
-        {/* 2. Personal Information */}
-        <ReviewSummaryCard
-          title="2. Personal Information"
-          icon="user"
-          status={sectionStatus('personal', Boolean(data.personal.fullName))}
-          sectionId="personal"
-          onEdit={onEditSection}
-          span={3}
-          summaryFields={
-            <>
-              <KvItem label="Full Name" value={formatText(data.personal.fullName)} />
-              <KvItem label="Personal Email" value={formatText(data.personal.personalEmail)} />
-              <KvItem label="Mobile Phone" value={formatText(data.personal.mobilePhone)} />
-              <KvItem label="Gender" value={formatEnum(data.personal.gender)} />
-            </>
-          }
-          expandedContent={
-            <>
-              <div className="reg-review-kv-list">
-                <KvItem label="Date of Birth" value={formatText(data.personal.dob)} />
-                <KvItem label="Marital Status" value={formatEnum(data.personal.maritalStatus)} />
-                <KvItem label="Nationality" value={formatText(data.personal.nationality)} />
-                <KvItem label="Blood Group" value={formatText(data.personal.bloodGroup)} />
-                <KvItem label="Aadhaar" value={formatText(data.personal.aadhaarNumber)} />
-                <KvItem label="PAN" value={formatText(data.personal.panNumber)} />
-                <KvItem
-                  label="Differently Abled"
-                  value={formatText(data.personal.differentlyAbled)}
-                />
-                <KvItem label="Emergency Phone" value={formatText(data.personal.emergencyPhone)} />
-                <KvItem label="Current Address" value={currentAddress || '—'} fullWidth />
-                <KvItem label="Permanent Address" value={permanentAddress || '—'} fullWidth />
+          {/* ESS Portal Access + Final Submit Actions */}
+          {mode !== 'edit' && onPortalAccessChange && (
+            <div className="reg-review-complete-bar reg-review-complete-bar--rail">
+              <div className="reg-review-complete-bar__copy">
+                <strong>ESS Portal Access</strong>
+                <span className="reg-review-kv-label">
+                  Provision an Employee Self-Service login account using the employee&apos;s Work
+                  Email upon creation.
+                </span>
               </div>
-              {(data.personal.educationDetails?.length ?? 0) > 0 && (
-                <Stack gap="xs">
-                  <span className="reg-review-kv-label">
-                    Education Details ({data.personal.educationDetails!.length})
-                  </span>
-                  {data.personal.educationDetails!.map((edu) => (
-                    <div key={edu.id} className="reg-review-subitem">
-                      <span>
-                        <strong>{edu.qualificationLevel}</strong>
-                        {edu.degreeCourse ? ` — ${edu.degreeCourse}` : ''}
-                        {edu.institution ? ` (${edu.institution})` : ''}
-                        {edu.yearOfPassing ? ` · ${edu.yearOfPassing}` : ''}
-                        {edu.score ? ` · ${edu.score}` : ''}
-                      </span>
-                    </div>
-                  ))}
-                </Stack>
-              )}
-              {data.personal.familyMembers.length > 0 && (
-                <Stack gap="xs">
-                  <span className="reg-review-kv-label">
-                    Family Members ({data.personal.familyMembers.length})
-                  </span>
-                  {data.personal.familyMembers.map((fm) => (
-                    <div key={fm.id} className="reg-review-subitem">
-                      <span>
-                        <strong>{fm.name}</strong> ({fm.relationship})
-                      </span>
-                      {onDeleteFamilyMember && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            confirmAndDelete(fm.name, () => onDeleteFamilyMember(fm.id))
-                          }
-                        >
-                          Delete
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </Stack>
-              )}
-              {data.personal.nominationDetails.length > 0 && (
-                <Stack gap="xs">
-                  <span className="reg-review-kv-label">
-                    Nominations ({data.personal.nominationDetails.length})
-                  </span>
-                  {data.personal.nominationDetails.map((nom) => (
-                    <div key={nom.id} className="reg-review-subitem">
-                      <span>
-                        <strong>{nom.nomineeName}</strong> ({nom.relationship} · {nom.percentage}%)
-                      </span>
-                      {onDeleteNominee && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            confirmAndDelete(nom.nomineeName, () => onDeleteNominee(nom.id))
-                          }
-                        >
-                          Delete
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </Stack>
-              )}
-            </>
-          }
-        />
-
-        {/* 3. Onboarding */}
-        <ReviewSummaryCard
-          title="3. Onboarding"
-          icon="onboarding"
-          status={sectionStatus(
-            'onboarding',
-            data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0,
-          )}
-          sectionId="onboarding"
-          onEdit={onEditSection}
-          span={2}
-          summaryFields={
-            data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
-              <>
-                <KvItem label="Tasks Assigned" value={String(data.onboarding.tasks.length)} />
-                <KvItem label="Assets Allocated" value={String(data.onboarding.assets.length)} />
-                <KvItem
-                  label="Next Task"
-                  value={data.onboarding.tasks[0]?.taskDescription || 'None'}
-                  fullWidth
-                />
-              </>
-            ) : (
-              <KvItem
-                label="Onboarding"
-                value="No onboarding tasks or assets configured for this registration."
-                fullWidth
-                mutedNote
+              <Switch
+                checked={Boolean(portalAccessEnabled)}
+                onChange={(e) => onPortalAccessChange(e.target.checked)}
+                label="Grant ESS Portal Access"
               />
-            )
-          }
-          expandedContent={
-            data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
-              <>
-                {data.onboarding.tasks.map((task) => (
-                  <div key={task.id} className="reg-review-subitem">
-                    <span>
-                      <strong>{task.taskDescription}</strong>
-                      {task.assignedTo ? ` · ${task.assignedTo}` : ''}
-                    </span>
-                    {onDeleteTask && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          confirmAndDelete(task.taskDescription, () => onDeleteTask(task.id))
-                        }
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                {data.onboarding.assets.map((asset) => (
-                  <div key={asset.id} className="reg-review-subitem">
-                    <span>
-                      <strong>{asset.assetName}</strong> ({asset.category} × {asset.quantity})
-                    </span>
-                    {onDeleteAsset && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          confirmAndDelete(asset.assetName, () => onDeleteAsset(asset.id))
-                        }
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </>
-            ) : undefined
-          }
-        />
+            </div>
+          )}
 
-        {/* Skills & Qualifications (shown only when pre-populated, e.g. from recruitment) */}
-        {hasSkills && (
+          <div className="reg-review-complete-bar reg-review-complete-bar--rail">
+            <div className="reg-review-complete-bar__copy">
+              <strong>
+                {mode === 'edit'
+                  ? 'Update Review & Save Changes'
+                  : 'Registration Review & Completion'}
+              </strong>
+              <span className="reg-review-kv-label">
+                {mode === 'edit'
+                  ? 'Verify updated sections before saving changes to the employee record.'
+                  : 'Verify required sections before creating the official employee record.'}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              disabled={isSubmitting}
+              onClick={handleFinalCreateClick}
+              className="reg-review-submit-btn"
+            >
+              {isSubmitting
+                ? mode === 'edit'
+                  ? 'Saving Changes...'
+                  : 'Creating Employee...'
+                : mode === 'edit'
+                  ? 'Save Changes'
+                  : 'Create Employee'}
+            </Button>
+          </div>
+        </aside>
+
+        {/* RIGHT VERTICAL SCANNABLE REVIEW DOSSIER */}
+        <div className="reg-review-grid">
+          {/* 1. General Information */}
           <ReviewSummaryCard
-            title="Skills & Qualifications"
-            icon="learning"
-            status="complete"
-            sectionId="skills"
+            id="review-card-general"
+            title="1. General Information"
+            icon="workforce"
+            status={generalStatus}
+            sectionId="general"
             onEdit={onEditSection}
-            span={2}
+            kvCols={3}
             summaryFields={
               <>
-                <KvItem label="Total Skills" value={String(data.skills.length)} />
-                <KvItem label="Primary Skill" value={data.skills[0]?.skill || '—'} />
+                <KvItem label="Employee ID" value={formatText(data.general.employeeId)} />
+                <KvItem label="Department" value={formatText(data.general.department)} />
+                <KvItem label="Designation" value={formatText(data.general.designation)} />
+                <KvItem label="Joining Date" value={formatText(data.general.joiningDate)} />
+                <KvItem label="Employment Type" value={formatEnum(data.general.employmentType)} />
+                <KvItem label="Shift Pattern" value={formatText(data.general.shiftPattern)} />
+              </>
+            }
+            expandedContent={
+              <div className="reg-review-kv-list">
+                <KvItem label="Status" value={formatEnum(data.general.employmentStatus)} />
+                <KvItem label="Team" value={formatText(data.general.team)} />
+                <KvItem label="Grade / Level" value={formatText(data.general.gradeLevel)} />
                 <KvItem
-                  label="Proficiency / Exp"
-                  value={
-                    data.skills[0]
-                      ? `${data.skills[0].level || '—'} · ${data.skills[0].yearsExperience} yrs`
-                      : '—'
-                  }
-                  fullWidth
+                  label="Reporting Manager"
+                  value={data.general.reportingManager || 'Unassigned'}
                 />
+                <KvItem
+                  label="Organisation Unit"
+                  value={formatText(data.general.organisationUnit)}
+                />
+                <KvItem label="Office Location" value={formatText(data.general.officeLocation)} />
+                <KvItem
+                  label="Confirmed Joining"
+                  value={formatText(data.general.confirmedJoiningDate)}
+                />
+                <KvItem label="End Date" value={formatText(data.general.endDate)} />
+                <KvItem label="Source of Hire" value={formatEnum(data.general.sourceOfHire)} />
+                <KvItem label="Probation Period" value={formatText(data.general.probationPeriod)} />
+                <KvItem label="Notice Period" value={formatText(data.general.noticePeriod)} />
+              </div>
+            }
+          />
+
+          {/* 2. Personal Information */}
+          <ReviewSummaryCard
+            id="review-card-personal"
+            title="2. Personal Information"
+            icon="user"
+            status={personalStatus}
+            sectionId="personal"
+            onEdit={onEditSection}
+            kvCols={4}
+            summaryFields={
+              <>
+                <KvItem label="Full Name" value={formatText(data.personal.fullName)} />
+                <KvItem label="Personal Email" value={formatText(data.personal.personalEmail)} />
+                <KvItem label="Mobile Phone" value={formatText(data.personal.mobilePhone)} />
+                <KvItem label="Gender" value={formatEnum(data.personal.gender)} />
               </>
             }
             expandedContent={
               <>
-                {data.skills.map((skill) => (
-                  <div key={skill.id} className="reg-review-subitem">
-                    <span>
-                      <strong>{skill.skill}</strong> ({skill.level} · {skill.yearsExperience} yrs)
+                <div className="reg-review-kv-list">
+                  <KvItem label="Date of Birth" value={formatText(data.personal.dob)} />
+                  <KvItem label="Marital Status" value={formatEnum(data.personal.maritalStatus)} />
+                  <KvItem label="Nationality" value={formatText(data.personal.nationality)} />
+                  <KvItem label="Blood Group" value={formatText(data.personal.bloodGroup)} />
+                  <KvItem label="Aadhaar" value={formatText(data.personal.aadhaarNumber)} />
+                  <KvItem label="PAN" value={formatText(data.personal.panNumber)} />
+                  <KvItem
+                    label="Differently Abled"
+                    value={formatText(data.personal.differentlyAbled)}
+                  />
+                  <KvItem
+                    label="Emergency Phone"
+                    value={formatText(data.personal.emergencyPhone)}
+                  />
+                  <KvItem label="Current Address" value={currentAddress || '—'} fullWidth />
+                  <KvItem label="Permanent Address" value={permanentAddress || '—'} fullWidth />
+                </div>
+                {(data.personal.educationDetails?.length ?? 0) > 0 && (
+                  <Stack gap="xs">
+                    <span className="reg-review-kv-label">
+                      Education Details ({data.personal.educationDetails!.length})
                     </span>
-                    {onDeleteSkill && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => confirmAndDelete(skill.skill, () => onDeleteSkill(skill.id))}
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                ))}
+                    {data.personal.educationDetails!.map((edu) => (
+                      <div key={edu.id} className="reg-review-subitem">
+                        <span>
+                          <strong>{edu.qualificationLevel}</strong>
+                          {edu.degreeCourse ? ` — ${edu.degreeCourse}` : ''}
+                          {edu.institution ? ` (${edu.institution})` : ''}
+                          {edu.yearOfPassing ? ` · ${edu.yearOfPassing}` : ''}
+                          {edu.score ? ` · ${edu.score}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </Stack>
+                )}
+                {data.personal.familyMembers.length > 0 && (
+                  <Stack gap="xs">
+                    <span className="reg-review-kv-label">
+                      Family Members ({data.personal.familyMembers.length})
+                    </span>
+                    {data.personal.familyMembers.map((fm) => (
+                      <div key={fm.id} className="reg-review-subitem">
+                        <span>
+                          <strong>{fm.name}</strong> ({fm.relationship})
+                        </span>
+                        {onDeleteFamilyMember && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              confirmAndDelete(fm.name, () => onDeleteFamilyMember(fm.id))
+                            }
+                          >
+                            Delete
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </Stack>
+                )}
+                {data.personal.nominationDetails.length > 0 && (
+                  <Stack gap="xs">
+                    <span className="reg-review-kv-label">
+                      Nominations ({data.personal.nominationDetails.length})
+                    </span>
+                    {data.personal.nominationDetails.map((nom) => (
+                      <div key={nom.id} className="reg-review-subitem">
+                        <span>
+                          <strong>{nom.nomineeName}</strong> ({nom.relationship} · {nom.percentage}
+                          %)
+                        </span>
+                        {onDeleteNominee && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              confirmAndDelete(nom.nomineeName, () => onDeleteNominee(nom.id))
+                            }
+                          >
+                            Delete
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </Stack>
+                )}
               </>
             }
           />
-        )}
 
-        {/* 4. Emergency Contact */}
-        <ReviewSummaryCard
-          title="4. Emergency Contact"
-          icon="employees"
-          status={sectionStatus('emergency', Boolean(data.emergency.primaryContact?.name))}
-          sectionId="personal"
-          onEdit={onEditSection}
-          span={2}
-          summaryFields={
-            data.emergency.primaryContact ? (
-              <>
+          {/* 3. Onboarding */}
+          <ReviewSummaryCard
+            id="review-card-onboarding"
+            title="3. Onboarding"
+            icon="onboarding"
+            status={onboardingStatus}
+            sectionId="onboarding"
+            onEdit={onEditSection}
+            kvCols={3}
+            compactEmpty={data.onboarding.tasks.length === 0 && data.onboarding.assets.length === 0}
+            summaryFields={
+              data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
+                <>
+                  <KvItem label="Tasks Assigned" value={String(data.onboarding.tasks.length)} />
+                  <KvItem label="Assets Allocated" value={String(data.onboarding.assets.length)} />
+                  <KvItem
+                    label="Next Task"
+                    value={data.onboarding.tasks[0]?.taskDescription || 'None'}
+                  />
+                </>
+              ) : (
                 <KvItem
-                  label="Primary Contact"
-                  value={formatText(data.emergency.primaryContact.name)}
-                />
-                <KvItem
-                  label="Relationship"
-                  value={formatText(data.emergency.primaryContact.relationship)}
-                />
-                <KvItem
-                  label="Phone"
-                  value={formatText(data.emergency.primaryContact.phone)}
+                  label="Onboarding"
+                  value="No onboarding tasks or assets configured for this registration."
                   fullWidth
+                  mutedNote
                 />
-              </>
-            ) : (
-              <KvItem
-                label="Emergency Contact"
-                value="No emergency contacts registered for this employee."
-                fullWidth
-                mutedNote
-              />
-            )
-          }
-          expandedContent={
-            data.emergency.primaryContact || data.emergency.secondaryContact ? (
-              <>
-                {data.emergency.primaryContact && (
-                  <div className="reg-review-kv-list">
-                    <KvItem
-                      label="Alt Phone"
-                      value={formatText(data.emergency.primaryContact.altPhone)}
-                    />
-                    <KvItem label="Email" value={formatText(data.emergency.primaryContact.email)} />
-                    <KvItem
-                      label="Address"
-                      value={formatText(data.emergency.primaryContact.address)}
-                      fullWidth
-                    />
-                  </div>
-                )}
-                {data.emergency.secondaryContact && (
-                  <div className="reg-review-subitem">
-                    <span>
-                      Secondary: <strong>{data.emergency.secondaryContact.name}</strong> (
-                      {data.emergency.secondaryContact.relationship} ·{' '}
-                      {data.emergency.secondaryContact.phone})
-                    </span>
-                    {onDeleteSecondaryContact && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          confirmAndDelete('secondary contact', onDeleteSecondaryContact)
-                        }
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </>
-            ) : undefined
-          }
-        />
+              )
+            }
+            expandedContent={
+              data.onboarding.tasks.length > 0 || data.onboarding.assets.length > 0 ? (
+                <>
+                  {data.onboarding.tasks.map((task) => (
+                    <div key={task.id} className="reg-review-subitem">
+                      <span>
+                        <strong>{task.taskDescription}</strong>
+                        {task.assignedTo ? ` · ${task.assignedTo}` : ''}
+                      </span>
+                      {onDeleteTask && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            confirmAndDelete(task.taskDescription, () => onDeleteTask(task.id))
+                          }
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  {data.onboarding.assets.map((asset) => (
+                    <div key={asset.id} className="reg-review-subitem">
+                      <span>
+                        <strong>{asset.assetName}</strong> ({asset.category} × {asset.quantity})
+                      </span>
+                      {onDeleteAsset && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            confirmAndDelete(asset.assetName, () => onDeleteAsset(asset.id))
+                          }
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </>
+              ) : undefined
+            }
+          />
 
-        {/* 5. Accounts */}
-        <ReviewSummaryCard
-          title="5. Accounts"
-          icon="payroll"
-          status={sectionStatus(
-            'accounts',
-            Boolean(
-              data.accounts?.bankName || data.accounts?.accountNumber || data.accounts?.annualCtc,
-            ),
+          {/* Skills & Qualifications (shown only when pre-populated, e.g. from recruitment) */}
+          {hasSkills && (
+            <ReviewSummaryCard
+              id="review-card-skills"
+              title="Skills & Qualifications"
+              icon="learning"
+              status="complete"
+              sectionId="skills"
+              onEdit={onEditSection}
+              kvCols={3}
+              summaryFields={
+                <>
+                  <KvItem label="Total Skills" value={String(data.skills.length)} />
+                  <KvItem label="Primary Skill" value={data.skills[0]?.skill || '—'} />
+                  <KvItem
+                    label="Proficiency / Exp"
+                    value={
+                      data.skills[0]
+                        ? `${data.skills[0].level || '—'} · ${data.skills[0].yearsExperience} yrs`
+                        : '—'
+                    }
+                    fullWidth
+                  />
+                </>
+              }
+              expandedContent={
+                <>
+                  {data.skills.map((skill) => (
+                    <div key={skill.id} className="reg-review-subitem">
+                      <span>
+                        <strong>{skill.skill}</strong> ({skill.level} · {skill.yearsExperience} yrs)
+                      </span>
+                      {onDeleteSkill && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            confirmAndDelete(skill.skill, () => onDeleteSkill(skill.id))
+                          }
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </>
+              }
+            />
           )}
-          sectionId="accounts"
-          onEdit={onEditSection}
-          span={2}
-          summaryFields={
-            data.accounts ? (
-              <>
-                <KvItem label="Bank Name" value={formatText(data.accounts.bankName)} />
-                <KvItem label="IFSC Code" value={formatText(data.accounts.ifscCode)} />
+
+          {/* 4. Emergency Contact */}
+          <ReviewSummaryCard
+            id="review-card-emergency"
+            title="4. Emergency Contact"
+            icon="employees"
+            status={emergencyStatus}
+            sectionId="personal"
+            onEdit={onEditSection}
+            kvCols={3}
+            compactEmpty={!data.emergency.primaryContact}
+            summaryFields={
+              data.emergency.primaryContact ? (
+                <>
+                  <KvItem
+                    label="Primary Contact"
+                    value={formatText(data.emergency.primaryContact.name)}
+                  />
+                  <KvItem
+                    label="Relationship"
+                    value={formatText(data.emergency.primaryContact.relationship)}
+                  />
+                  <KvItem label="Phone" value={formatText(data.emergency.primaryContact.phone)} />
+                </>
+              ) : (
                 <KvItem
-                  label="Account Number"
-                  value={maskAccountNumber(data.accounts.accountNumber)}
+                  label="Emergency Contact"
+                  value="No emergency contacts registered for this employee."
+                  fullWidth
+                  mutedNote
                 />
+              )
+            }
+            expandedContent={
+              data.emergency.primaryContact || data.emergency.secondaryContact ? (
+                <>
+                  {data.emergency.primaryContact && (
+                    <div className="reg-review-kv-list">
+                      <KvItem
+                        label="Alt Phone"
+                        value={formatText(data.emergency.primaryContact.altPhone)}
+                      />
+                      <KvItem
+                        label="Email"
+                        value={formatText(data.emergency.primaryContact.email)}
+                      />
+                      <KvItem
+                        label="Address"
+                        value={formatText(data.emergency.primaryContact.address)}
+                        fullWidth
+                      />
+                    </div>
+                  )}
+                  {data.emergency.secondaryContact && (
+                    <div className="reg-review-subitem">
+                      <span>
+                        Secondary: <strong>{data.emergency.secondaryContact.name}</strong> (
+                        {data.emergency.secondaryContact.relationship} ·{' '}
+                        {data.emergency.secondaryContact.phone})
+                      </span>
+                      {onDeleteSecondaryContact && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            confirmAndDelete('secondary contact', onDeleteSecondaryContact)
+                          }
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : undefined
+            }
+          />
+
+          {/* 5. Accounts */}
+          <ReviewSummaryCard
+            id="review-card-accounts"
+            title="5. Accounts"
+            icon="payroll"
+            status={accountsStatus}
+            sectionId="accounts"
+            onEdit={onEditSection}
+            kvCols={4}
+            compactEmpty={!data.accounts}
+            summaryFields={
+              data.accounts ? (
+                <>
+                  <KvItem label="Bank Name" value={formatText(data.accounts.bankName)} />
+                  <KvItem label="IFSC Code" value={formatText(data.accounts.ifscCode)} />
+                  <KvItem
+                    label="Account Number"
+                    value={maskAccountNumber(data.accounts.accountNumber)}
+                  />
+                  <KvItem
+                    label="Annual CTC"
+                    value={
+                      data.accounts.annualCtc
+                        ? `₹${data.accounts.annualCtc.toLocaleString('en-IN')}`
+                        : '—'
+                    }
+                  />
+                </>
+              ) : (
                 <KvItem
-                  label="Annual CTC"
-                  value={
-                    data.accounts.annualCtc
-                      ? `₹${data.accounts.annualCtc.toLocaleString('en-IN')}`
-                      : '—'
-                  }
+                  label="Accounts"
+                  value="Bank account and statutory details not configured."
+                  fullWidth
+                  mutedNote
                 />
-              </>
-            ) : (
-              <KvItem
-                label="Accounts"
-                value="Bank account and statutory details not configured."
-                fullWidth
-                mutedNote
-              />
-            )
-          }
-          expandedContent={
-            data.accounts ? (
+              )
+            }
+            expandedContent={
+              data.accounts ? (
+                <div className="reg-review-kv-list">
+                  <KvItem label="Holder Name" value={formatText(data.accounts.accountHolderName)} />
+                  <KvItem label="Branch" value={formatText(data.accounts.branchName)} />
+                  <KvItem label="Pay Grade" value={formatText(data.accounts.payGrade)} />
+                  <KvItem
+                    label="Salary Structure"
+                    value={formatText(data.accounts.salaryStructure)}
+                  />
+                  <KvItem label="Payroll Group" value={formatText(data.accounts.payrollGroup)} />
+                  <KvItem label="Tax Regime" value={formatText(data.accounts.taxRegime)} />
+                  <KvItem
+                    label="Statutory"
+                    value={
+                      [
+                        data.accounts.pfApplicable ? 'PF' : null,
+                        data.accounts.esiApplicable ? 'ESI' : null,
+                        data.accounts.ptApplicable ? 'PT' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || '—'
+                    }
+                  />
+                  <KvItem
+                    label="Benefits"
+                    value={enabledBenefits.length > 0 ? enabledBenefits.join(', ') : '—'}
+                  />
+                </div>
+              ) : undefined
+            }
+          />
+
+          {/* 6. Online Access */}
+          <ReviewSummaryCard
+            id="review-card-online-access"
+            title="6. Online Access"
+            icon="settings"
+            status={onlineAccessStatus}
+            sectionId="personal"
+            onEdit={onEditSection}
+            kvCols={3}
+            compactEmpty={!(data.onlineAccess.officialEmail || data.onlineAccess.username)}
+            summaryFields={
+              data.onlineAccess.officialEmail || data.onlineAccess.username ? (
+                <>
+                  <KvItem
+                    label="Official Email"
+                    value={formatText(data.onlineAccess.officialEmail)}
+                  />
+                  <KvItem label="Username" value={formatText(data.onlineAccess.username)} />
+                  <KvItem
+                    label="Role"
+                    value={formatText(
+                      data.onlineAccess.employeeRole || data.onlineAccess.portalRoleScope,
+                    )}
+                  />
+                </>
+              ) : (
+                <KvItem
+                  label="Online Access"
+                  value="Online access and credentials not yet configured."
+                  fullWidth
+                  mutedNote
+                />
+              )
+            }
+            expandedContent={
               <div className="reg-review-kv-list">
-                <KvItem label="Holder Name" value={formatText(data.accounts.accountHolderName)} />
-                <KvItem label="Branch" value={formatText(data.accounts.branchName)} />
-                <KvItem label="Pay Grade" value={formatText(data.accounts.payGrade)} />
                 <KvItem
-                  label="Salary Structure"
-                  value={formatText(data.accounts.salaryStructure)}
+                  label="Account Active"
+                  value={data.onlineAccess.accountActive ? 'Active' : 'Inactive'}
                 />
-                <KvItem label="Payroll Group" value={formatText(data.accounts.payrollGroup)} />
-                <KvItem label="Tax Regime" value={formatText(data.accounts.taxRegime)} />
+                <KvItem label="MFA Required" value={data.onlineAccess.mfaRequired ? 'Yes' : 'No'} />
+                <KvItem label="Invitation" value={formatText(data.onlineAccess.invitationStatus)} />
                 <KvItem
-                  label="Statutory"
-                  value={
-                    [
-                      data.accounts.pfApplicable ? 'PF' : null,
-                      data.accounts.esiApplicable ? 'ESI' : null,
-                      data.accounts.ptApplicable ? 'PT' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(', ') || '—'
-                  }
-                />
-                <KvItem
-                  label="Benefits"
-                  value={enabledBenefits.length > 0 ? enabledBenefits.join(', ') : '—'}
+                  label="Modules"
+                  value={enabledModules.length > 0 ? enabledModules.join(', ') : 'Standard'}
                 />
               </div>
-            ) : undefined
-          }
-        />
+            }
+          />
 
-        {/* 6. Online Access */}
-        <ReviewSummaryCard
-          title="6. Online Access"
-          icon="settings"
-          status={sectionStatus(
-            'personal',
-            Boolean(data.onlineAccess.officialEmail || data.onlineAccess.username),
-          )}
-          sectionId="personal"
-          onEdit={onEditSection}
-          span={hasSkills ? 2 : 3}
-          summaryFields={
-            data.onlineAccess.officialEmail || data.onlineAccess.username ? (
-              <>
+          {/* 7. Documents */}
+          <ReviewSummaryCard
+            id="review-card-documents"
+            title="7. Documents"
+            icon="documents"
+            status={documentsStatus}
+            sectionId="documents"
+            onEdit={onEditSection}
+            kvCols={3}
+            compactEmpty={
+              data.documents.items.length === 0 && !data.documents.passportPhoto?.fileName
+            }
+            summaryFields={
+              data.documents.items.length > 0 || Boolean(data.documents.passportPhoto?.fileName) ? (
+                <>
+                  <KvItem
+                    label="Hire Type"
+                    value={data.documents.isExperiencedHire ? 'Experienced' : 'Fresher'}
+                  />
+                  <KvItem label="Documents" value={String(data.documents.items.length)} />
+                  <KvItem
+                    label="Passport Photo"
+                    value={
+                      data.documents.passportPhoto?.previewUrl ? (
+                        <Inline gap="sm" align="center">
+                          <div className="reg-review-photo-thumb">
+                            <img
+                              src={data.documents.passportPhoto.previewUrl}
+                              alt="Passport photograph"
+                              className="reg-photo-img"
+                            />
+                          </div>
+                          <span>
+                            {data.documents.passportPhoto.fileName || 'Uploaded'}
+                            {data.documents.passportPhoto.fileSizeFormatted
+                              ? ` (${data.documents.passportPhoto.fileSizeFormatted})`
+                              : ''}
+                          </span>
+                        </Inline>
+                      ) : (
+                        data.documents.passportPhoto?.fileName || 'Not Uploaded'
+                      )
+                    }
+                  />
+                </>
+              ) : (
                 <KvItem
-                  label="Official Email"
-                  value={formatText(data.onlineAccess.officialEmail)}
+                  label="Documents"
+                  value="No documents uploaded yet for this employee."
                   fullWidth
+                  mutedNote
                 />
-                <KvItem label="Username" value={formatText(data.onlineAccess.username)} />
-                <KvItem
-                  label="Role"
-                  value={formatText(
-                    data.onlineAccess.employeeRole || data.onlineAccess.portalRoleScope,
-                  )}
-                />
-              </>
-            ) : (
-              <KvItem
-                label="Online Access"
-                value="Online access and credentials not yet configured."
-                fullWidth
-                mutedNote
-              />
-            )
-          }
-          expandedContent={
-            <div className="reg-review-kv-list">
-              <KvItem
-                label="Account Active"
-                value={data.onlineAccess.accountActive ? 'Active' : 'Inactive'}
-              />
-              <KvItem label="MFA Required" value={data.onlineAccess.mfaRequired ? 'Yes' : 'No'} />
-              <KvItem label="Invitation" value={formatText(data.onlineAccess.invitationStatus)} />
-              <KvItem
-                label="Modules"
-                value={enabledModules.length > 0 ? enabledModules.join(', ') : 'Standard'}
-              />
-            </div>
-          }
-        />
-
-        {/* 7. Documents */}
-        <ReviewSummaryCard
-          title="7. Documents"
-          icon="documents"
-          status={sectionStatus(
-            'documents',
-            data.documents.items.length > 0 || Boolean(data.documents.passportPhoto?.fileName),
-          )}
-          sectionId="documents"
-          onEdit={onEditSection}
-          span={hasSkills ? 2 : 3}
-          summaryFields={
-            data.documents.items.length > 0 || Boolean(data.documents.passportPhoto?.fileName) ? (
-              <>
-                <KvItem
-                  label="Hire Type"
-                  value={data.documents.isExperiencedHire ? 'Experienced' : 'Fresher'}
-                />
-                <KvItem label="Documents" value={String(data.documents.items.length)} />
-                <KvItem
-                  label="Passport Photo"
-                  value={
-                    data.documents.passportPhoto?.previewUrl ? (
-                      <Inline gap="sm" align="center">
-                        <div className="reg-review-photo-thumb">
-                          <img
-                            src={data.documents.passportPhoto.previewUrl}
-                            alt="Passport photograph"
-                            className="reg-photo-img"
-                          />
-                        </div>
-                        <span>
-                          {data.documents.passportPhoto.fileName || 'Uploaded'}
-                          {data.documents.passportPhoto.fileSizeFormatted
-                            ? ` (${data.documents.passportPhoto.fileSizeFormatted})`
-                            : ''}
-                        </span>
-                      </Inline>
-                    ) : (
-                      data.documents.passportPhoto?.fileName || 'Not Uploaded'
-                    )
-                  }
-                  fullWidth
-                />
-              </>
-            ) : (
-              <KvItem
-                label="Documents"
-                value="No documents uploaded yet for this employee."
-                fullWidth
-                mutedNote
-              />
-            )
-          }
-          expandedContent={
-            data.documents.items.length > 0 ? (
-              <>
-                {data.documents.items.map((doc) => (
-                  <div key={doc.id} className="reg-review-subitem">
-                    <span>
-                      <strong>{doc.name}</strong> · {doc.status || 'Pending'}
-                    </span>
-                    {onDeleteDocument && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => confirmAndDelete(doc.name, () => onDeleteDocument(doc.id))}
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </>
-            ) : undefined
-          }
-        />
-      </div>
-
-      {/* FINAL CREATE / SAVE ACTION BAR */}
-      {mode !== 'edit' && onPortalAccessChange && (
-        <div className="reg-review-complete-bar">
-          <Stack gap="xs">
-            <strong>ESS Portal Access</strong>
-            <span className="reg-review-kv-label">
-              Provision an Employee Self-Service login account using the employee&apos;s Work Email
-              upon creation.
-            </span>
-          </Stack>
-          <Switch
-            checked={Boolean(portalAccessEnabled)}
-            onChange={(e) => onPortalAccessChange(e.target.checked)}
-            label="Grant ESS Portal Access"
+              )
+            }
+            expandedContent={
+              data.documents.items.length > 0 ? (
+                <>
+                  {data.documents.items.map((doc) => (
+                    <div key={doc.id} className="reg-review-subitem">
+                      <span>
+                        <strong>{doc.name}</strong> · {doc.status || 'Pending'}
+                      </span>
+                      {onDeleteDocument && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => confirmAndDelete(doc.name, () => onDeleteDocument(doc.id))}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </>
+              ) : undefined
+            }
           />
         </div>
-      )}
-
-      <div className="reg-review-complete-bar">
-        <Stack gap="xs">
-          <strong>
-            {mode === 'edit' ? 'Update Review & Save Changes' : 'Registration Review & Completion'}
-          </strong>
-          <span className="reg-review-kv-label">
-            {mode === 'edit'
-              ? 'Verify updated sections before saving changes to the employee record.'
-              : 'Verify required sections before creating the official employee record.'}
-          </span>
-        </Stack>
-        <Button
-          type="button"
-          variant="primary"
-          size="lg"
-          disabled={isSubmitting}
-          onClick={handleFinalCreateClick}
-        >
-          {isSubmitting
-            ? mode === 'edit'
-              ? 'Saving Changes...'
-              : 'Creating Employee...'
-            : mode === 'edit'
-              ? 'Save Changes'
-              : 'Create Employee'}
-        </Button>
       </div>
 
       {showValidationModal && (
