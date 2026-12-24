@@ -1,7 +1,14 @@
 import { formatBalance } from '../../leave/components/leaveDisplay';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Page, Alert, LoadingState, EmptyState, Modal } from '../../../../design-system/components';
+import {
+  Page,
+  Alert,
+  Badge,
+  LoadingState,
+  EmptyState,
+  Modal,
+} from '../../../../design-system/components';
 import {
   AttendanceMonthlyCalendar,
   EssAttendanceHero,
@@ -631,11 +638,8 @@ export function EssDashboardPage() {
                       </span>
                       <span className="ess-leave-ring-total">
                         {bal.totalDays !== null
-                          ? formatBalance(bal.totalDays, data.leaveBalancePrecision).padStart(
-                              2,
-                              '0',
-                            )
-                          : '∞'}
+                          ? `of ${formatBalance(bal.totalDays, data.leaveBalancePrecision)}`
+                          : 'Unlimited'}
                       </span>
                     </div>
                   </div>
@@ -691,68 +695,93 @@ export function EssDashboardPage() {
 
         {/* ── 6. Latest Payslip & Pay Information ────────────────────── */}
         <div className="ess-panel-card ess-payslip-panel">
-          <div className="ess-payslip-card-inner">
-            <div className="ess-payslip-top">
-              <div className="ess-payslip-title-group">
-                <div className="ess-payslip-icon-wrap">
-                  <BezentIcon name="payroll" size={22} color="currentColor" />
+          {payslip && payslip.released ? (
+            <div className="ess-payslip-card-inner">
+              <div className="ess-payslip-top">
+                <div className="ess-payslip-title-group">
+                  <div className="ess-payslip-icon-wrap">
+                    <BezentIcon name="payroll" size={22} color="currentColor" />
+                  </div>
+                  <h2 className="ess-payslip-title">Payslip · {payslip.month}</h2>
                 </div>
-                <h2 className="ess-payslip-title">Payslip · {payslip?.month || 'Sep 2026'}</h2>
+                <span className="ess-payslip-status-badge">
+                  <span className="ess-payslip-status-dot" aria-hidden="true" />
+                  <span>Available</span>
+                </span>
               </div>
-              <span className="ess-payslip-status-badge">
-                <span className="ess-payslip-status-dot" aria-hidden="true" />
-                <span>Available</span>
-              </span>
-            </div>
 
-            <div className="ess-payslip-amount-row">
-              <span className="ess-payslip-amount">
-                {showSalary
-                  ? `₹ ${payslip?.actualAmount?.toLocaleString('en-IN') || '84,500'}`
-                  : '₹ ××××××'}
-              </span>
-              <button
-                type="button"
-                className="ess-payslip-toggle-pill"
-                onClick={() => setShowSalary(!showSalary)}
-                aria-label={showSalary ? 'Hide salary amount' : 'Show salary amount'}
-                title={showSalary ? 'Hide amount' : 'Show amount'}
-              >
-                {showSalary ? (
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path
-                      d="M3 3L21 21M10.58 10.58A2 2 0 0 0 13.42 13.42M9.88 5.09A9.77 9.77 0 0 1 12 4.86C16.5 4.86 20.27 8.11 21.5 12C20.99 13.61 20.06 15.05 18.82 16.2M6.61 6.61C4.62 7.96 3.17 9.83 2.5 12C3.73 15.89 7.5 19.14 12 19.14C13.76 19.14 15.42 18.64 16.84 17.78"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  <BezentIcon name="eye" size={15} color="currentColor" />
-                )}
-              </button>
-            </div>
+              <div className="ess-payslip-amount-row">
+                <span className="ess-payslip-amount">
+                  {showSalary ? `₹ ${payslip.actualAmount.toLocaleString('en-IN')}` : '₹ ××××××'}
+                </span>
+                <button
+                  type="button"
+                  className="ess-payslip-toggle-pill"
+                  onClick={() => setShowSalary(!showSalary)}
+                  aria-label={showSalary ? 'Hide salary amount' : 'Show salary amount'}
+                  title={showSalary ? 'Hide amount' : 'Show amount'}
+                >
+                  {showSalary ? (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M3 3L21 21M10.58 10.58A2 2 0 0 0 13.42 13.42M9.88 5.09A9.77 9.77 0 0 1 12 4.86C16.5 4.86 20.27 8.11 21.5 12C20.99 13.61 20.06 15.05 18.82 16.2M6.61 6.61C4.62 7.96 3.17 9.83 2.5 12C3.73 15.89 7.5 19.14 12 19.14C13.76 19.14 15.42 18.64 16.84 17.78"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  ) : (
+                    <BezentIcon name="eye" size={15} color="currentColor" />
+                  )}
+                </button>
+              </div>
 
-            <div className="ess-payslip-actions">
-              <button
-                type="button"
-                className="ess-btn-secondary ess-payslip-action-btn"
-                onClick={() => navigate('/ess/payslips')}
-              >
-                <BezentIcon name="documents" size={15} color="currentColor" />
-                <span>View Details</span>
-              </button>
-              <button
-                type="button"
-                className="ess-btn-primary ess-payslip-action-btn"
-                onClick={() => navigate('/ess/payslips')}
-              >
-                <BezentIcon name="download" size={15} color="currentColor" />
-                <span>Download PDF</span>
-              </button>
+              <div className="ess-payslip-actions">
+                <button
+                  type="button"
+                  className="ess-btn-secondary ess-payslip-action-btn"
+                  onClick={() => navigate('/ess/payslips')}
+                >
+                  <BezentIcon name="documents" size={15} color="currentColor" />
+                  <span>View Details</span>
+                </button>
+                <button
+                  type="button"
+                  className="ess-btn-primary ess-payslip-action-btn"
+                  onClick={() => navigate('/ess/payslips')}
+                >
+                  <BezentIcon name="download" size={15} color="currentColor" />
+                  <span>Download PDF</span>
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="ess-payslip-card-inner">
+              <div className="ess-payslip-top">
+                <div className="ess-payslip-title-group">
+                  <div className="ess-payslip-icon-wrap">
+                    <BezentIcon name="payroll" size={22} color="currentColor" />
+                  </div>
+                  <h2 className="ess-payslip-title">Payslips</h2>
+                </div>
+                <Badge variant="neutral">Not Configured</Badge>
+              </div>
+              <p className="ess-section-subtitle">
+                Payroll integration is not configured for your organization yet.
+              </p>
+              <div className="ess-payslip-actions">
+                <button
+                  type="button"
+                  className="ess-btn-secondary ess-payslip-action-btn"
+                  onClick={() => navigate('/ess/payslips')}
+                >
+                  <BezentIcon name="documents" size={15} color="currentColor" />
+                  <span>View Payslips</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ── 6. Desktop Company Feeds (Row 3, Col 1) ─────────────── */}

@@ -1035,7 +1035,9 @@ export function EssAttendancePage() {
                                   ? 'Missing Punch'
                                   : rec.isLate
                                     ? 'Late'
-                                    : rec.status.replace(/_/g, ' ')}
+                                    : rec.status
+                                        .replace(/_/g, ' ')
+                                        .replace(/\b\w/g, (c) => c.toUpperCase())}
                               </Badge>
                             </TableCell>
                             <TableCell align="right">
@@ -1117,7 +1119,7 @@ export function EssAttendancePage() {
                         ? 'Late'
                         : isTodayRow && !hasPunchedOut
                           ? 'Present · Active'
-                          : rec.status.replace(/_/g, ' ');
+                          : rec.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
                     return (
                       <div

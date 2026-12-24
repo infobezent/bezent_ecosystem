@@ -109,36 +109,26 @@ export class EssService {
       history: attWorkspace.history,
     };
 
-    // Action center tasks (combining pending items and assigned tasks)
-    const actionCenterTasks = [
-      {
-        id: 'act-att-corr',
-        title: 'Missed Punch Correction',
-        category: 'attendance' as const,
-        subtitle: 'Attendance • Needs attention',
-        priority: 'urgent' as const,
-        link: '/ess/attendance',
-        dueDate: 'Today',
-      },
-      {
-        id: 'act-policy-ack',
-        title: 'Policy Acknowledgment',
-        category: 'documents' as const,
-        subtitle: 'Documents • Action required',
-        priority: 'action_required' as const,
-        link: '/ess/documents',
-        dueDate: 'In 3 days',
-      },
-      {
-        id: 'act-learn-train',
-        title: 'Mandatory Information Security Training',
-        category: 'learning' as const,
-        subtitle: 'Learning • Due soon',
-        priority: 'due_soon' as const,
+    // Action center tasks derived from real assigned tasks
+    const openTasks = allTasks.filter((t) => t.status !== 'completed');
+    const actionCenterTasks: EssDashboardData['actionCenterTasks'] = openTasks
+      .slice(0, 5)
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        category: 'general' as const,
+        subtitle: t.description || 'Assigned task',
+        priority:
+          t.priority === 'high'
+            ? ('urgent' as const)
+            : t.priority === 'medium'
+              ? ('action_required' as const)
+              : ('due_soon' as const),
         link: '/ess/tasks',
-        dueDate: 'Oct 25',
-      },
-    ];
+        dueDate: t.dueDate
+          ? new Date(t.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+          : undefined,
+      }));
 
     const shiftTiming =
       attWorkspace.today.shift?.isAssigned !== false &&
@@ -147,13 +137,26 @@ export class EssService {
         ? `${attWorkspace.today.shift.startTime}–${attWorkspace.today.shift.endTime}`
         : attWorkspace.today.shift?.name || 'Unassigned';
 
+    const pendingActionsCount = assignedTasksCount + pendingRequestsCount;
+    const summaryParts: string[] = [];
+    if (assignedTasksCount > 0) {
+      summaryParts.push(`${assignedTasksCount} ${assignedTasksCount === 1 ? 'task' : 'tasks'}`);
+    }
+    if (pendingRequestsCount > 0) {
+      summaryParts.push(
+        `${pendingRequestsCount} pending ${pendingRequestsCount === 1 ? 'request' : 'requests'}`,
+      );
+    }
+
     const dailyBriefing = {
-      pendingActionsCount: 3 + pendingRequestsCount,
+      pendingActionsCount,
       actionsSummary:
-        'You have 1 attendance correction, 1 policy acknowledgment and 1 assigned training pending.',
+        summaryParts.length > 0
+          ? `You have ${summaryParts.join(' and ')} awaiting attention.`
+          : 'You are all caught up — no pending tasks or requests.',
       todayShift: shiftTiming,
-      workLocation: attWorkspace.today.workLocation || 'Office',
-      upcomingEventTitle: 'Engineering All-Hands Meeting',
+      workLocation: attWorkspace.today.workLocation || summary.locationName || 'Office',
+      upcomingEventTitle: upcomingHolidays[0]?.name,
     };
 
     // Published milestone achievement posters & Social Company Feed posts
@@ -161,7 +164,7 @@ export class EssService {
       .getCompanyFeedPosts(ctx.tenantId, ctx.companyId, 10)
       .catch(() => []);
 
-    const milestoneFeedPosts: EssFeedPost[] = publishedFeed.map((post) => ({
+    const companyFeed: EssFeedPost[] = publishedFeed.map((post) => ({
       id: post.id,
       type: 'milestone_poster' as const,
       title: post.title,
@@ -179,128 +182,52 @@ export class EssService {
         ?.posterData as EssFeedPost['posterData'],
     }));
 
-    const defaultCompanyFeed: EssFeedPost[] = [
-      {
-        id: 'feed-1',
-        type: 'birthday' as const,
-        title: 'Happy Birthday, Priya! 🎂',
-        subtitle: 'Birthday • Today',
-        message: 'Wishing you a fantastic year filled with happiness and success!',
-        date: 'Today',
-        badge: 'Birthday',
-        likesCount: 14,
-        commentsCount: 6,
-        hasLiked: false,
-      },
-      {
-        id: 'feed-2',
-        type: 'new_joiner' as const,
-        title: 'Welcome our new teammate, Karthik Raja!',
-        subtitle: 'New Joiner • Engineering Department',
-        message: 'Karthik joins us as Senior Frontend Engineer. Welcome aboard and happy building!',
-        date: 'Yesterday',
-        badge: 'New Joiner',
-        likesCount: 22,
-        commentsCount: 9,
-        hasLiked: true,
-      },
-      {
-        id: 'feed-3',
-        type: 'event' as const,
-        title: 'Annual Innovation Hackathon 2026',
-        subtitle: 'Company Event • Oct 28',
-        message:
-          'Registration is now open for our annual hackathon. Form your team and register before Friday!',
-        date: 'Oct 28, 2026',
-        badge: 'Event',
-        likesCount: 31,
-        commentsCount: 12,
-        hasLiked: false,
-      },
-    ];
-
-    const companyFeed = [...milestoneFeedPosts, ...defaultCompanyFeed];
-
-    // Upcoming calendar events
-    const upcomingEvents = [
-      {
-        id: 'evt-1',
-        title: 'Company Celebration & Townhall',
-        dateStr: `${currentYear}-10-20`,
-        dayNumber: 20,
-        monthShort: 'OCT',
-        category: 'Company Event',
-        teamOrVenue: 'Main Auditorium / Hybrid',
-      },
-      {
-        id: 'evt-2',
-        title: 'Engineering Team Sprint Planning',
-        dateStr: `${currentYear}-10-24`,
-        dayNumber: 24,
-        monthShort: 'OCT',
-        category: 'Team Meeting',
-        teamOrVenue: 'Engineering Team Room',
-      },
-      {
-        id: 'evt-3',
-        title: 'Diwali Holiday Celebration',
-        dateStr: `${currentYear}-10-30`,
-        dayNumber: 30,
-        monthShort: 'OCT',
-        category: 'Holiday Reminder',
-        teamOrVenue: 'Company Calendar',
-      },
-    ];
+    // Upcoming calendar events derived from real upcoming company holidays
+    const upcomingEvents = upcomingHolidays.slice(0, 5).map((h) => {
+      const [, hm, hd] = h.date.split('-').map(Number);
+      const monthDate = hm ? new Date(Date.UTC(currentYear, hm - 1, hd || 1)) : new Date();
+      return {
+        id: `hol-${h.date}`,
+        title: h.name,
+        dateStr: h.date,
+        dayNumber: hd || 1,
+        monthShort: monthDate
+          .toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+          .toUpperCase(),
+        category: 'Holiday',
+        teamOrVenue: h.dayOfWeek,
+      };
+    });
 
     const growth = {
-      learningProgressPercent: 65,
-      activeCoursesCount: 2,
-      activeGoalsCount: 3,
-      pendingReviewsCount: 1,
-      nextDeadline: 'Oct 31, 2026',
+      learningProgressPercent: 0,
+      activeCoursesCount: 0,
+      activeGoalsCount: 0,
+      pendingReviewsCount: 0,
     };
 
-    const myTeam = {
-      reportingManagerName: 'Vikram Rathore',
-      reportingManagerDesignation: 'VP of Engineering',
-      teamMembers: [
-        {
-          id: 'tm-1',
-          name: 'Priya Sharma',
-          designation: 'Senior UI/UX Designer',
-          status: 'working' as const,
-          workLocation: 'Office',
-        },
-        {
-          id: 'tm-2',
-          name: 'Karthik Raja',
-          designation: 'Frontend Engineer',
-          status: 'working' as const,
-          workLocation: 'Office',
-        },
-        {
-          id: 'tm-3',
-          name: 'Ananya Deshmukh',
-          designation: 'Backend Architect',
-          status: 'on_break' as const,
-          workLocation: 'WFH',
-        },
-        {
-          id: 'tm-4',
-          name: 'Rahul Nair',
-          designation: 'DevOps Engineer',
-          status: 'on_leave' as const,
-          workLocation: 'Office',
-        },
-      ],
-    };
+    const myTeam = summary.reportingManagerName
+      ? {
+          reportingManagerName: summary.reportingManagerName,
+          reportingManagerDesignation: summary.reportingManagerDesignation || 'Reporting Manager',
+          teamMembers: [],
+        }
+      : undefined;
 
-    const latestPayslip = {
-      month: 'September 2026',
-      released: true,
-      maskedAmount: '₹ ••••••',
-      actualAmount: 84500,
-    };
+    const profileFields = [
+      summary.firstName,
+      summary.lastName,
+      summary.email,
+      summary.workPhone,
+      summary.departmentName,
+      summary.designationTitle,
+      summary.locationName,
+      summary.reportingManagerName,
+    ];
+    const profileCompleteness = Math.round(
+      (profileFields.filter((v) => Boolean(v && String(v).trim())).length / profileFields.length) *
+        100,
+    );
 
     return {
       employee: summary,
@@ -318,8 +245,8 @@ export class EssService {
       upcomingEvents,
       growth,
       myTeam,
-      latestPayslip,
-      profileCompleteness: 85,
+      latestPayslip: undefined,
+      profileCompleteness,
       recentNotifications: notifications.slice(0, 5),
       upcomingHolidays,
     };

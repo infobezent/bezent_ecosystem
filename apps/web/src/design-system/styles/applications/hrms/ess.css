@@ -6482,9 +6482,7 @@ button.ess-leave-balance-cta:hover .bezent-material-icon {
 .ess-next-holiday-text {
   font-size: 13px;
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
 }
 
 .ess-next-holiday-text strong {
@@ -10320,4 +10318,28 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
   .ess-profile-mobile-backbar {
     display: none;
   }
+}
+
+.ess-requests-filter-row > * {
+  min-width: 165px;
+  width: auto;
+}
+
+.ess-detail-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ess-detail-field-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ess-detail-field-value {
+  font-size: 13.5px;
+  color: var(--text-primary);
+  word-break: break-word;
 }
