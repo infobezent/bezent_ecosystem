@@ -99,7 +99,7 @@ describe('Onboarding Main Page Architecture & Components', () => {
     expect(html).toContain('Add New Hire');
   });
 
-  it('renders the four onboarding KPI summary cards matching Job Openings design', () => {
+  it('renders the onboarding KPI summary cards', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OnboardingPage />
@@ -107,12 +107,13 @@ describe('Onboarding Main Page Architecture & Components', () => {
     );
 
     expect(html).toContain('Total New Hires');
-    expect(html).toContain('Onboarding in Progress');
-    expect(html).toContain('Completed Onboarding');
+    expect(html).toContain('Preboarding');
+    expect(html).toContain('Documents');
+    expect(html).toContain('Completed');
     expect(html).toContain('Withdrawn');
   });
 
-  it('renders New Hires workspace section with tabs, search, and loading state', () => {
+  it('renders New Hires workspace section with search, filter button, and loading state', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OnboardingPage />
@@ -120,11 +121,11 @@ describe('Onboarding Main Page Architecture & Components', () => {
     );
 
     expect(html).toContain('New Hires');
-    expect(html).toContain('All');
     expect(html).toContain('Preboarding');
     expect(html).toContain('Documents');
     expect(html).toContain('Completed');
     expect(html).toContain('Search by name, email, department...');
+    expect(html).toContain('aria-label="Filters"');
     expect(html).toContain('Loading new hire records');
   });
 
