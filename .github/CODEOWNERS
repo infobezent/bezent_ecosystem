@@ -2,7 +2,7 @@
 #
 # Four owners, per AGENTS.md Article 20 and ADR-025:
 #   Dev 1  Platform & Architecture      @mukeshm2002
-#   Dev 2  HRMS People & Talent         @Soundhranayaki1
+#   Dev 2  HRMS People & Talent         @mukeshm2002 (interim)
 #   Dev 3  Global Frontend Foundation   @sabinrahul
 #   Dev 4  HRMS Time & Pay              @bhujasadhanand
 #
@@ -13,9 +13,9 @@
 # ============================================================
 
 /.github/ @mukeshm2002
-/docs/ @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
-/AGENTS.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
-/CLAUDE.md @mukeshm2002 @Soundhranayaki1 @sabinrahul @bhujasadhanand
+/docs/ @mukeshm2002 @sabinrahul @bhujasadhanand
+/AGENTS.md @mukeshm2002 @sabinrahul @bhujasadhanand
+/CLAUDE.md @mukeshm2002 @sabinrahul @bhujasadhanand
 
 
 # ============================================================
@@ -49,26 +49,26 @@
 
 
 # ============================================================
-# HRMS People & Talent — Dev 2 (web and api)
+# HRMS People & Talent — Reassigned to @mukeshm2002
 # ============================================================
 
-/apps/web/src/applications/hrms/onboarding/ @Soundhranayaki1
-/apps/web/src/applications/hrms/offboarding/ @Soundhranayaki1
-/apps/web/src/applications/hrms/employees/ @Soundhranayaki1
-/apps/web/src/applications/hrms/employee-administration/ @Soundhranayaki1
-/apps/web/src/applications/hrms/records/ @Soundhranayaki1
-/apps/web/src/applications/hrms/documents/ @Soundhranayaki1
-/apps/web/src/applications/hrms/promotions/ @Soundhranayaki1
-/apps/web/src/applications/hrms/transfers/ @Soundhranayaki1
-/apps/web/src/applications/hrms/milestones/ @Soundhranayaki1
-/apps/web/src/applications/hrms/overview/ @Soundhranayaki1
+/apps/web/src/applications/hrms/onboarding/ @mukeshm2002
+/apps/web/src/applications/hrms/offboarding/ @mukeshm2002
+/apps/web/src/applications/hrms/employees/ @mukeshm2002
+/apps/web/src/applications/hrms/employee-administration/ @mukeshm2002
+/apps/web/src/applications/hrms/records/ @mukeshm2002
+/apps/web/src/applications/hrms/documents/ @mukeshm2002
+/apps/web/src/applications/hrms/promotions/ @mukeshm2002
+/apps/web/src/applications/hrms/transfers/ @mukeshm2002
+/apps/web/src/applications/hrms/milestones/ @mukeshm2002
+/apps/web/src/applications/hrms/overview/ @mukeshm2002
 
-/apps/api/src/applications/hrms/onboarding/ @Soundhranayaki1
-/apps/api/src/applications/hrms/employees/ @Soundhranayaki1
-/apps/api/src/applications/hrms/employee-administration/ @Soundhranayaki1
-/apps/api/src/applications/hrms/workforce/ @Soundhranayaki1
-/apps/api/src/applications/hrms/documents/ @Soundhranayaki1
-/apps/api/src/applications/hrms/milestones/ @Soundhranayaki1
+/apps/api/src/applications/hrms/onboarding/ @mukeshm2002
+/apps/api/src/applications/hrms/employees/ @mukeshm2002
+/apps/api/src/applications/hrms/employee-administration/ @mukeshm2002
+/apps/api/src/applications/hrms/workforce/ @mukeshm2002
+/apps/api/src/applications/hrms/documents/ @mukeshm2002
+/apps/api/src/applications/hrms/milestones/ @mukeshm2002
 
 
 # ============================================================
@@ -107,10 +107,10 @@
 /apps/web/src/applications/hrms/ess/**/*Timesheets* @mukeshm2002 @sabinrahul
 /apps/web/src/applications/hrms/ess/**/*Leave* @bhujasadhanand
 /apps/web/src/applications/hrms/ess/components/leave/ @bhujasadhanand
-/apps/web/src/applications/hrms/ess/api/essProfileApi.ts @Soundhranayaki1
-/apps/web/src/applications/hrms/ess/pages/EssProfilePage.tsx @Soundhranayaki1
-/apps/web/src/applications/hrms/ess/pages/EssDocumentsPage.tsx @Soundhranayaki1
-/apps/web/src/applications/hrms/ess/pages/EssRequestsPage.tsx @Soundhranayaki1
+/apps/web/src/applications/hrms/ess/api/essProfileApi.ts @mukeshm2002
+/apps/web/src/applications/hrms/ess/pages/EssProfilePage.tsx @mukeshm2002
+/apps/web/src/applications/hrms/ess/pages/EssDocumentsPage.tsx @mukeshm2002
+/apps/web/src/applications/hrms/ess/pages/EssRequestsPage.tsx @mukeshm2002
 
 
 # ============================================================
