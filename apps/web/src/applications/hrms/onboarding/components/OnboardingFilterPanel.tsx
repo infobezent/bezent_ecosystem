@@ -71,22 +71,9 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
       }
     };
 
-    const handleMouseDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      if (panelRef.current?.contains(target)) return;
-      // Ignore clicks inside portaled datepicker popups
-      if (target.closest('.bezent-datepicker-popup')) return;
-      // Ignore clicks on the filter anchor button itself (handled by its toggle)
-      if (target.closest('.bezent-filter-anchor')) return;
-      onClose();
-    };
-
     document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handleMouseDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handleMouseDown);
     };
   }, [isOpen, onClose]);
 
@@ -113,7 +100,12 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
   const locations = masters?.locations ?? [];
 
   return (
-    <div ref={panelRef} className="bezent-filter-panel" role="dialog" aria-label="Filter New Hires">
+    <div
+      ref={panelRef}
+      className="bezent-filter-panel bezent-filter-panel--docked"
+      role="region"
+      aria-label="Filter New Hires"
+    >
       {/* 1. Panel Header */}
       <div className="bezent-filter-panel__header">
         <div className="bezent-filter-panel__title-group">
