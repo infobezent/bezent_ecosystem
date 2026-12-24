@@ -171,42 +171,38 @@ export const OffboardingFilterPanel: React.FC<OffboardingFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Department */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label" htmlFor="offboarding-filter-department">
-            Department
-          </label>
-          <div className="bezent-filter-select-wrap">
-            <select
-              id="offboarding-filter-department"
-              className="bezent-filter-select-control"
-              value={draft.departmentId}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  departmentId: e.target.value,
-                }))
-              }
-            >
-              <option value="">All Departments</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name}
-                </option>
-              ))}
-            </select>
-            <span className="bezent-filter-select-chevron">
-              <BezentIcon name="chevronDown" size={16} />
-            </span>
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label" htmlFor="offboarding-filter-department">
+              Department
+            </label>
+            <div className="bezent-filter-select-wrap">
+              <select
+                id="offboarding-filter-department"
+                className="bezent-filter-select-control"
+                value={draft.departmentId}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    departmentId: e.target.value,
+                  }))
+                }
+              >
+                <option value="">All Departments</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+              <span className="bezent-filter-select-chevron">
+                <BezentIcon name="chevronDown" size={16} />
+              </span>
+            </div>
           </div>
-        </div>
 
-        {/* Row 3: Last Working Date Range */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label">Last Working Date Range</label>
-          <div className="bezent-filter-dates-grid">
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Last Working From</label>
             <LocaleDatePicker
               id="offboarding-filter-date-from"
               ariaLabel="Last working date from"
@@ -219,6 +215,10 @@ export const OffboardingFilterPanel: React.FC<OffboardingFilterPanelProps> = ({
                 }))
               }
             />
+          </div>
+
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Last Working To</label>
             <LocaleDatePicker
               id="offboarding-filter-date-to"
               ariaLabel="Last working date to"

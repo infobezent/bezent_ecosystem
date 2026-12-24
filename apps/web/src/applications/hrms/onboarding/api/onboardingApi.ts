@@ -260,6 +260,18 @@ export async function transitionCaseStage(
   return json.data;
 }
 
+export async function fetchOnboardingCaseById(caseId: string): Promise<OnboardingCaseItem> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/onboarding/cases/${encodeURIComponent(caseId)}`,
+  );
+  if (!res.ok) {
+    const errorJson = await res.json().catch(() => ({}));
+    throw new Error(errorJson.error?.message || 'Failed to fetch onboarding case');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
 export async function updateOnboardingCase(
   caseId: string,
   payload: {
@@ -277,7 +289,7 @@ export async function updateOnboardingCase(
   },
 ): Promise<OnboardingCaseItem> {
   const res = await authorizedFetch(
-    `${appConfig.apiBaseUrl}/hrms/onboarding/cases/${encodeURIComponent(caseId)}/draft`,
+    `${appConfig.apiBaseUrl}/hrms/onboarding/cases/${encodeURIComponent(caseId)}`,
     {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

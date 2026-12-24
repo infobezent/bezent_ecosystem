@@ -93,7 +93,8 @@ describe('Compact EmployeeFilterPanel and Filter Utilities', () => {
     expect(html).toContain('Active');
     expect(html).toContain('Terminated');
 
-    expect(html).toContain('Joining Date');
+    expect(html).toContain('Joining From');
+    expect(html).toContain('Joining To');
 
     // Footer actions
     expect(html).toContain('Clear all');

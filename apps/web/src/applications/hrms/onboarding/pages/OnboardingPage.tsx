@@ -41,7 +41,6 @@ import {
   fetchOnboardingColumns,
   fetchOrganizationMasters,
   fetchNewHiresPaginated,
-  saveOnboardingColumns,
   transitionCaseStage,
   type OrganizationMasters,
   type OnboardingCaseItem,
@@ -55,8 +54,6 @@ import {
   EMPTY_ONBOARDING_FILTER_STATE,
   countActiveOnboardingFilters,
 } from '../components/OnboardingFilterPanel';
-import { OnboardingBulkImportModal } from '../components/OnboardingBulkImportModal';
-import { OnboardingColumnsPopover } from '../components/OnboardingColumnsPopover';
 import { OnboardingDetailsModal, OnboardingEditModal } from '../components/OnboardingModals';
 import { fetchStageConfigs } from '../../settings/api/onboardingSettingsApi';
 import type { OnboardingStageConfig } from '../../settings/types/settings';
@@ -112,8 +109,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
 
-  // Customizable table columns (default + custom)
-  const [isColumnsOpen, setIsColumnsOpen] = useState(false);
+  // Table columns (default)
   const [tableColumns, setTableColumns] =
     useState<OnboardingTableColumnConfig[]>(loadCachedColumns);
   const visibleColumns = useMemo(
@@ -121,10 +117,9 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     [tableColumns],
   );
 
-  // Modals: Details, Edit, Bulk Import
+  // Modals: Details, Edit
   const [detailsCase, setDetailsCase] = useState<OnboardingCaseItem | null>(null);
   const [editingCase, setEditingCase] = useState<OnboardingCaseItem | null>(null);
-  const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Sorting
   const [sortColumn, setSortColumn] = useState<string>('newHire');
@@ -242,28 +237,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
       cancelled = true;
     };
   }, []);
-
-  const handleApplyColumns = async (nextColumns: OnboardingTableColumnConfig[]) => {
-    setTableColumns(nextColumns);
-    try {
-      localStorage.setItem(ONBOARDING_COLUMNS_STORAGE_KEY, JSON.stringify(nextColumns));
-    } catch {
-      // ignore storage quota errors
-    }
-    try {
-      const saved = await saveOnboardingColumns(nextColumns);
-      setTableColumns(saved);
-      try {
-        localStorage.setItem(ONBOARDING_COLUMNS_STORAGE_KEY, JSON.stringify(saved));
-      } catch {
-        // ignore storage quota errors
-      }
-      toast.success('Table columns updated.');
-      setIsColumnsOpen(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save column preferences');
-    }
-  };
 
   const handleTabChange = (newTabId: string) => {
     setActiveTab(newTabId);
@@ -558,18 +531,10 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     return (counts.preboarding ?? 0) + (counts.documents ?? 0);
   }, [stageConfigs, counts]);
 
-  const totalNewHiresCount = counts.all ?? 0;
-  const completedOnboardingCount = counts.completed ?? 0;
-  const withdrawnOnboardingCount = counts.withdrawn ?? 0;
-  const inProgressOnboardingCount = Math.max(
-    0,
-    totalNewHiresCount - completedOnboardingCount - withdrawnOnboardingCount,
-  );
-
   return (
     <Page maxWidth="full" gap="lg">
       <div className="employees-directory-page onboarding-directory-page">
-        <Stack gap="lg">
+        <Stack gap="md">
           {/* 1. Page Header */}
           <PageHeader
             title={
@@ -586,35 +551,29 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
             Manage new hires from pre-joining through employee creation.
           </span>
 
-          {/* 2. Onboarding KPI Summary Strip (matching Job Openings KPI design) */}
+          {/* 2. Onboarding KPI Summary Strip (clickable stage quick-filters matching Employee Directory) */}
           <RequestStatStrip
             ariaLabel="Onboarding key metrics"
-            stats={[
-              {
-                label: 'Total New Hires',
-                value: totalNewHiresCount,
-                tone: 'neutral',
-                hint: 'All unique onboarding records including withdrawn',
-              },
-              {
-                label: 'Onboarding in Progress',
-                value: inProgressOnboardingCount,
-                tone: 'info',
-                hint: 'Pre-boarding, Document Collection, and Induction & Orientation',
-              },
-              {
-                label: 'Completed Onboarding',
-                value: completedOnboardingCount,
-                tone: 'success',
-                hint: 'Candidates who completed all mandatory onboarding requirements',
-              },
-              {
-                label: 'Withdrawn',
-                value: withdrawnOnboardingCount,
-                tone: 'danger',
-                hint: 'Candidates whose onboarding process was discontinued',
-              },
-            ]}
+            stats={tabItems.map((tab) => {
+              const tone =
+                tab.id === 'completed'
+                  ? 'success'
+                  : tab.id === 'withdrawn'
+                    ? 'danger'
+                    : tab.id === 'documents'
+                      ? 'warning'
+                      : tab.id === 'all'
+                        ? 'neutral'
+                        : 'info';
+              return {
+                label: tab.id === 'all' ? 'Total New Hires' : tab.label,
+                value: tab.count ?? 0,
+                tone,
+                active: activeTab === tab.id,
+                onClick: () => handleTabChange(tab.id),
+                hint: `Filter by ${tab.id === 'all' ? 'all new hires' : tab.label}`,
+              };
+            })}
           />
 
           {error && (
@@ -662,16 +621,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                       </span>
                     )}
                   </IconButton>
-                  <OnboardingFilterPanel
-                    isOpen={isFilterPanelOpen}
-                    onClose={() => setIsFilterPanelOpen(false)}
-                    appliedFilters={appliedFilters}
-                    onApply={(newFilters) => {
-                      setAppliedFilters(newFilters);
-                      setPage(1);
-                    }}
-                    masters={masters}
-                  />
                 </div>
 
                 {/* Reset Button (Icon-only) */}
@@ -720,26 +669,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                 <span className="bezent-records-text" hidden>
                   {`${totalItems} New Hires`}
                 </span>
-                <div className="onb-col-anchor">
-                  <IconButton
-                    label="Manage Columns"
-                    variant={isColumnsOpen ? 'solid' : 'ghost'}
-                    tooltipDirection="down"
-                    onClick={() => setIsColumnsOpen((prev) => !prev)}
-                    aria-expanded={isColumnsOpen}
-                    aria-label="Customize table columns"
-                  >
-                    <BezentIcon name="settings" size={16} />
-                  </IconButton>
-                  <OnboardingColumnsPopover
-                    isOpen={isColumnsOpen}
-                    columns={tableColumns}
-                    onClose={() => setIsColumnsOpen(false)}
-                    onApply={(nextCols) => {
-                      void handleApplyColumns(nextCols);
-                    }}
-                  />
-                </div>
                 <IconButton
                   label="Export"
                   variant="ghost"
@@ -749,14 +678,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                   }}
                 >
                   <BezentIcon name="export" size={18} />
-                </IconButton>
-                <IconButton
-                  label="Bulk Import"
-                  variant="ghost"
-                  tooltipDirection="down"
-                  onClick={() => setIsImportOpen(true)}
-                >
-                  <BezentIcon name="upload" size={18} />
                 </IconButton>
                 <IconButton
                   label="Add New Hire"
@@ -770,33 +691,16 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
             }
           />
 
-          {/* Dedicated Onboarding Stage Tabs Row */}
-          <div className="onb-tabs-row">
-            <div
-              className="bezent-filter-tabs"
-              role="tablist"
-              aria-label="Filter new hires by stage"
-            >
-              {tabItems.map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`bezent-filter-tab ${isActive ? 'is-active' : ''}`}
-                    onClick={() => handleTabChange(tab.id)}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count !== undefined && (
-                      <span className="bezent-filter-tab-count">{tab.count}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <OnboardingFilterPanel
+            isOpen={isFilterPanelOpen}
+            onClose={() => setIsFilterPanelOpen(false)}
+            appliedFilters={appliedFilters}
+            onApply={(newFilters) => {
+              setAppliedFilters(newFilters);
+              setPage(1);
+            }}
+            masters={masters}
+          />
 
           {/* Active Filter Chips (rendered below toolbar without pushing down table when empty) */}
           {appliedCount > 0 && (
@@ -931,7 +835,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           {/* 4. Table / Content States */}
           {loading ? (
             <div className="bezent-table-card">
-              <Table hoverable aria-label="New Hires">
+              <Table compact hoverable className="bezent-wf-directory-table" aria-label="New Hires">
                 <TableHead>
                   <TableRow>
                     {visibleColumns.map((col) => (
@@ -1099,7 +1003,12 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                 </Grid>
               ) : (
                 <div className="bezent-table-card">
-                  <Table hoverable aria-label="New Hires">
+                  <Table
+                    compact
+                    hoverable
+                    className="bezent-wf-directory-table"
+                    aria-label="New Hires"
+                  >
                     <colgroup>
                       {visibleColumns.map((col) => (
                         <col key={col.key} width={col.width ? `${col.width}px` : undefined} />
@@ -1140,7 +1049,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                             {visibleColumns.map((col) => {
                               if (col.key === 'newHire') {
                                 return (
-                                  <TableCell key={col.key}>
+                                  <TableCell key={col.key} className="bezent-wf-col--employee">
                                     <div className="bezent-table-cell--avatar-meta">
                                       <Avatar
                                         initials={initials}
@@ -1165,14 +1074,15 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                                               : undefined
                                           }
                                         >
-                                          {item.candidateCode && (
-                                            <span className="onb-id-badge">
-                                              {item.candidateCode}
-                                            </span>
-                                          )}
-                                          {item.email && !/^stage\.test\./i.test(item.email)
-                                            ? item.email
-                                            : '—'}
+                                          {[
+                                            item.candidateCode,
+                                            item.designationName ||
+                                              (item.email && !/^stage\.test\./i.test(item.email)
+                                                ? item.email
+                                                : ''),
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' • ') || '—'}
                                         </span>
                                       </div>
                                     </div>
@@ -1483,7 +1393,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           </Stack>
         </Modal>
       )}
-      {/* Onboarding Details, Edit & Bulk Import Modals */}
+      {/* Onboarding Details & Edit Modals */}
       <OnboardingDetailsModal
         item={detailsCase}
         onClose={() => setDetailsCase(null)}
@@ -1499,17 +1409,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
         onSaved={() => {
           toast.success('Onboarding details updated.');
           setEditingCase(null);
-          void loadData();
-        }}
-      />
-
-      <OnboardingBulkImportModal
-        isOpen={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
-        masters={masters}
-        existingEmails={new Set(cases.map((c) => (c.email || '').toLowerCase()).filter(Boolean))}
-        onImported={() => {
-          toast.success('Bulk onboarding import completed.');
           void loadData();
         }}
       />

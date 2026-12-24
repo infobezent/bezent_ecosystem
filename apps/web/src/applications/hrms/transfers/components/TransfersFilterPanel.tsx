@@ -172,48 +172,48 @@ export const TransfersFilterPanel: React.FC<TransfersFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Department */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label" htmlFor="filter-department">
-            Department
-          </label>
-          <div className="bezent-filter-select-wrap">
-            <select
-              id="filter-department"
-              className="bezent-filter-select-control"
-              value={draft.departmentId}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  departmentId: e.target.value,
-                }))
-              }
-            >
-              <option value="">All departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-            <span className="bezent-filter-select-chevron">
-              <BezentIcon name="chevronDown" size={16} />
-            </span>
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label" htmlFor="filter-department">
+              Department
+            </label>
+            <div className="bezent-filter-select-wrap">
+              <select
+                id="filter-department"
+                className="bezent-filter-select-control"
+                value={draft.departmentId}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    departmentId: e.target.value,
+                  }))
+                }
+              >
+                <option value="">All departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+              <span className="bezent-filter-select-chevron">
+                <BezentIcon name="chevronDown" size={16} />
+              </span>
+            </div>
           </div>
-        </div>
 
-        {/* Row 3: Effective Date Range */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label">Effective Date Range</label>
-          <div className="bezent-filter-dates-grid">
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Effective From</label>
             <LocaleDatePicker
               ariaLabel="From date"
               placeholder="From date"
               value={draft.effectiveDateFrom}
               onChange={(val) => setDraft((prev) => ({ ...prev, effectiveDateFrom: val }))}
             />
+          </div>
+
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Effective To</label>
             <LocaleDatePicker
               ariaLabel="To date"
               placeholder="To date"

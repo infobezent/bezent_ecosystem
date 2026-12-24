@@ -171,42 +171,38 @@ export const PromotionsFilterPanel: React.FC<PromotionsFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Department */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label" htmlFor="promotions-filter-department">
-            Department
-          </label>
-          <div className="bezent-filter-select-wrap">
-            <select
-              id="promotions-filter-department"
-              className="bezent-filter-select-control"
-              value={draft.departmentId}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  departmentId: e.target.value,
-                }))
-              }
-            >
-              <option value="">All Departments</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name}
-                </option>
-              ))}
-            </select>
-            <span className="bezent-filter-select-chevron">
-              <BezentIcon name="chevronDown" size={16} />
-            </span>
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label" htmlFor="promotions-filter-department">
+              Department
+            </label>
+            <div className="bezent-filter-select-wrap">
+              <select
+                id="promotions-filter-department"
+                className="bezent-filter-select-control"
+                value={draft.departmentId}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    departmentId: e.target.value,
+                  }))
+                }
+              >
+                <option value="">All Departments</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+              <span className="bezent-filter-select-chevron">
+                <BezentIcon name="chevronDown" size={16} />
+              </span>
+            </div>
           </div>
-        </div>
 
-        {/* Row 3: Effective Date Range */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label">Effective Date Range</label>
-          <div className="bezent-filter-dates-grid">
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Effective From</label>
             <LocaleDatePicker
               id="promotions-filter-date-from"
               ariaLabel="From date"
@@ -219,6 +215,10 @@ export const PromotionsFilterPanel: React.FC<PromotionsFilterPanelProps> = ({
                 }))
               }
             />
+          </div>
+
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Effective To</label>
             <LocaleDatePicker
               id="promotions-filter-date-to"
               ariaLabel="To date"

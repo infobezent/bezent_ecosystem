@@ -413,6 +413,33 @@ export class OnboardingController {
     }
   };
 
+  updateCase = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyContext = req.companyContext;
+      if (!companyContext) {
+        throw new AppError('Context not resolved', 400, 'CONTEXT_MISSING');
+      }
+
+      const rawId = req.params.caseId;
+      const caseId = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!caseId) {
+        throw new AppError('Onboarding case ID is required', 400, 'VALIDATION_ERROR');
+      }
+
+      const validatedDto = validateUpdateDraft(req.body);
+      const updated = await this.service.updateCase(
+        companyContext.tenantId,
+        companyContext.companyId,
+        caseId,
+        validatedDto,
+      );
+
+      res.json({ data: updated });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   submitCase = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const companyContext = req.companyContext;

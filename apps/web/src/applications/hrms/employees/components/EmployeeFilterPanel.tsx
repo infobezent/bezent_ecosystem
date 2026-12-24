@@ -187,10 +187,7 @@ export const EmployeeFilterPanel: React.FC<EmployeeFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Employment Type | Status */}
-        <div className="bezent-filter-form-grid">
           <div className="bezent-filter-form-group">
             <label className="bezent-filter-label" htmlFor="filter-employment-type">
               Employment Type
@@ -249,18 +246,19 @@ export const EmployeeFilterPanel: React.FC<EmployeeFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 3: Joining Date Range */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label">Joining Date</label>
-          <div className="bezent-filter-dates-grid">
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Joining From</label>
             <LocaleDatePicker
               ariaLabel="From date"
               placeholder="From date"
               value={draft.joiningDateFrom}
               onChange={(val) => setDraft((prev) => ({ ...prev, joiningDateFrom: val }))}
             />
+          </div>
+
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Joining To</label>
             <LocaleDatePicker
               ariaLabel="To date"
               placeholder="To date"

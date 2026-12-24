@@ -1505,8 +1505,11 @@ button.ess-hero-btn--break-start:hover:not(:disabled) .bezent-material-icon {
     margin: 0;
     width: 100%;
     box-sizing: border-box;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
     border-radius: var(--radius-card);
-    padding: 16px 16px 32px;
+    padding: 16px;
     background: linear-gradient(
       135deg,
       var(--accent-subtle) 0%,
@@ -1558,8 +1561,9 @@ button.ess-hero-btn--break-start:hover:not(:disabled) .bezent-material-icon {
   }
 
   .ess-hero-banner-shift {
-    right: 12px;
-    bottom: 8px;
+    position: static;
+    align-self: flex-start;
+    max-width: 100%;
     font-size: 10.5px;
     padding: 2px 8px;
   }
@@ -6482,9 +6486,7 @@ button.ess-leave-balance-cta:hover .bezent-material-icon {
 .ess-next-holiday-text {
   font-size: 13px;
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
 }
 
 .ess-next-holiday-text strong {
@@ -10320,4 +10322,28 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
   .ess-profile-mobile-backbar {
     display: none;
   }
+}
+
+.ess-requests-filter-row > * {
+  min-width: 165px;
+  width: auto;
+}
+
+.ess-detail-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ess-detail-field-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ess-detail-field-value {
+  font-size: 13.5px;
+  color: var(--text-primary);
+  word-break: break-word;
 }

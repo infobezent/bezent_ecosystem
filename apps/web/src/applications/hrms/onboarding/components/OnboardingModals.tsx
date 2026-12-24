@@ -349,16 +349,18 @@ export function OnboardingDetailsModal({
               Transition Stage
             </Button>
           )}
-          <Button
-            variant="primary"
-            type="button"
-            onClick={() => {
-              onClose();
-              onContinueRegistration(item);
-            }}
-          >
-            {item.stage === 'completed' ? 'View Registration' : 'Continue Onboarding'}
-          </Button>
+          {item.status !== 'withdrawn' && (
+            <Button
+              variant="primary"
+              type="button"
+              onClick={() => {
+                onClose();
+                onContinueRegistration(item);
+              }}
+            >
+              {item.stage === 'completed' ? 'View Registration' : 'Continue Onboarding'}
+            </Button>
+          )}
         </Actions>
       }
     >

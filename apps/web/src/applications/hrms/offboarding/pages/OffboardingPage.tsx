@@ -29,6 +29,7 @@ import { NewEmployeeActionModal } from '../../employee-administration/components
 import { EmployeeActionDetailModal } from '../../employee-administration/components/EmployeeActionDetailModal';
 import { employeeProfilePath } from '../../employees/model/employeeModel';
 import { WorkforceInfoPopover } from '../../components/WorkforceInfoPopover';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import {
   OffboardingFilterPanel,
   type OffboardingFilterState,
@@ -330,6 +331,25 @@ export function OffboardingPage({
         {subtitle}
       </span>
 
+      <RequestStatStrip
+        ariaLabel="Offboarding summary"
+        stats={statusTabs.map((tab) => ({
+          label: tab.label,
+          value: tab.count ?? 0,
+          tone:
+            tab.id === 'applied'
+              ? 'success'
+              : tab.id === 'pending'
+                ? 'warning'
+                : tab.id === 'cancelled'
+                  ? 'danger'
+                  : 'neutral',
+          active: activeStatusTab === tab.id,
+          onClick: () => handleStatusTabChange(tab.id),
+          hint: `Filter by ${tab.label}`,
+        }))}
+      />
+
       {/* 3. Search & Filter Toolbar matching Employee Directory */}
       <Toolbar
         left={
@@ -406,29 +426,6 @@ export function OffboardingPage({
               >
                 <BezentIcon name="viewGrid" size={18} />
               </button>
-            </div>
-
-            {/* Horizontal Filter Tabs */}
-            <div
-              className="bezent-filter-tabs"
-              role="tablist"
-              aria-label="Filter offboarding by status"
-            >
-              {statusTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeStatusTab === tab.id}
-                  className={`bezent-filter-tab ${activeStatusTab === tab.id ? 'is-active' : ''}`}
-                  onClick={() => handleStatusTabChange(tab.id)}
-                >
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined && (
-                    <span className="bezent-filter-tab-count">{tab.count}</span>
-                  )}
-                </button>
-              ))}
             </div>
           </Inline>
         }
