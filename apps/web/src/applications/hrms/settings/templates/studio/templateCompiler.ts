@@ -313,6 +313,14 @@ const BRAND_GRADIENT_MAP: Record<string, string> = {
   '#1e293b': 'linear-gradient(120deg,#0f172a,#334155)',
 };
 
+function isPublicEmailImageUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('data:image/')) return true;
+  if (!/^https:\/\//i.test(trimmed)) return false;
+  return !/^https:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(trimmed);
+}
+
 export function compileBlocksToHtml(
   blocks: TemplateBlock[],
   options: CompileHtmlOptions = {},
@@ -333,13 +341,13 @@ export function compileBlocksToHtml(
         case 'header': {
           const showLogo = block.showLogo ?? options.showCompanyLogo ?? true;
           const logoImg =
-            showLogo && options.companyLogoUrl
-              ? `<div style="display:inline-block;background-color:#ffffff;padding:6px 10px;border-radius:8px;margin-bottom:14px;"><img src="${escapeHtml(options.companyLogoUrl)}" alt="${escapeHtml(companyName)}" style="max-height:30px;display:block;" /></div>`
+            showLogo && isPublicEmailImageUrl(options.companyLogoUrl)
+              ? `<div style="display:inline-block;background-color:#ffffff;padding:6px 10px;border-radius:8px;margin-bottom:14px;"><img src="${escapeHtml(options.companyLogoUrl!)}" alt="${escapeHtml(companyName)}" style="max-height:30px;display:block;" /></div>`
               : '';
           return `<tr><td style="padding:28px 26px;background-color:${brandColor};background-image:${brandGradient};color:#ffffff;text-align:${align};border-radius:10px;">
             ${logoImg}
-            <div style="font-size:15px;font-weight:700;letter-spacing:0.02em;">${escapeHtml(block.title || companyName)}</div>
-            ${block.subtitle ? `<div style="font-size:20px;font-weight:700;line-height:1.25;margin-top:16px;">${escapeHtml(block.subtitle)}</div>` : ''}
+            <div style="font-size:15px;font-weight:700;letter-spacing:0.02em;color:#ffffff;">${escapeHtml(block.title || companyName)}</div>
+            ${block.subtitle ? `<div style="font-size:20px;font-weight:700;line-height:1.25;margin-top:16px;color:#ffffff;">${escapeHtml(block.subtitle)}</div>` : ''}
           </td></tr>`;
         }
         case 'heading': {
@@ -417,7 +425,7 @@ export function compileBlocksToHtml(
     .join('\n');
 
   const maxWidth = isLetter ? '760px' : '600px';
-  return `<div style="background-color:#f1f5f9;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  return `<div style="color-scheme:light only;background-color:#f1f5f9;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   <table role="presentation" align="center" width="100%" cellspacing="0" cellpadding="0" style="max-width:${maxWidth};margin:0 auto;background-color:#ffffff;border-radius:8px;border:1px solid #e2e8f0;border-collapse:separate;">
     ${blockRows}
   </table>
