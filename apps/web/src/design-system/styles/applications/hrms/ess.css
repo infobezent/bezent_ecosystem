@@ -10378,11 +10378,19 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
 
   .ess-profile-field-item {
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 12px;
+    gap: 4px 12px;
     padding: 11px 0;
     border-bottom: 1px solid var(--border-subtle, #f1f5f9);
+  }
+
+  .ess-profile-field-hint {
+    flex-basis: 100%;
+    text-align: left;
+    font-size: 11.5px;
+    margin-top: 2px;
   }
 
   .ess-profile-field-item:last-child {
