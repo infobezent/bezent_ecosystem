@@ -283,6 +283,7 @@ export function EssProfilePage() {
   });
   const [savingEmergency, setSavingEmergency] = useState(false);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
+  const [showEmergencyOptional, setShowEmergencyOptional] = useState(false);
 
   // ── Family Member Modal State ───────────────────────────────────────
   const [familyModalOpen, setFamilyModalOpen] = useState(false);
@@ -2058,7 +2059,6 @@ export function EssProfilePage() {
       <Modal
         isOpen={emergencyModalOpen}
         title={editingEmergencyIndex !== null ? 'Edit Emergency Contact' : 'Add Emergency Contact'}
-        description="Configure trusted contact information for urgent workplace emergencies"
         onClose={() => setEmergencyModalOpen(false)}
         footer={
           <Inline gap="sm" justify="end">
@@ -2079,70 +2079,82 @@ export function EssProfilePage() {
           </Inline>
         }
       >
-        <Stack gap="md">
+        <Stack gap="sm" className="ess-profile-change-modal-stack">
           {emergencyError && (
             <Alert variant="error" title="Validation Error">
               {emergencyError}
             </Alert>
           )}
 
-          <FormSection title="Contact Credentials">
+          <FormGrid columns={1}>
+            <Input
+              label="Full Name"
+              placeholder="e.g. Priya Narayanan"
+              value={emergencyForm.name}
+              onChange={(e) => setEmergencyForm({ ...emergencyForm, name: e.target.value })}
+              required
+            />
+
+            <Input
+              label="Phone Number"
+              placeholder="e.g. +91 98765 43210"
+              value={emergencyForm.phone}
+              onChange={(e) => setEmergencyForm({ ...emergencyForm, phone: e.target.value })}
+              required
+            />
+          </FormGrid>
+
+          <FormGrid columns={2}>
+            <Select
+              label="Relationship"
+              value={emergencyForm.relationship}
+              onChange={(e) => setEmergencyForm({ ...emergencyForm, relationship: e.target.value })}
+              options={RELATIONSHIP_OPTIONS}
+            />
+
+            <Select
+              label="Priority"
+              value={emergencyForm.priority}
+              onChange={(e) =>
+                setEmergencyForm({
+                  ...emergencyForm,
+                  priority: e.target.value as 'primary' | 'secondary',
+                })
+              }
+              options={[
+                { value: 'primary', label: 'Primary' },
+                { value: 'secondary', label: 'Secondary' },
+              ]}
+            />
+          </FormGrid>
+
+          {showEmergencyOptional || Boolean(emergencyForm.email || emergencyForm.address) ? (
             <FormGrid columns={1}>
               <Input
-                label="Contact Full Name"
-                placeholder="Full name of emergency contact person"
-                value={emergencyForm.name}
-                onChange={(e) => setEmergencyForm({ ...emergencyForm, name: e.target.value })}
-                required
-              />
-
-              <Select
-                label="Relationship to Employee"
-                value={emergencyForm.relationship}
-                onChange={(e) =>
-                  setEmergencyForm({ ...emergencyForm, relationship: e.target.value })
-                }
-                options={RELATIONSHIP_OPTIONS}
-              />
-
-              <Input
-                label="Primary Phone Number"
-                placeholder="e.g. +91 98765 43210"
-                value={emergencyForm.phone}
-                onChange={(e) => setEmergencyForm({ ...emergencyForm, phone: e.target.value })}
-                required
-              />
-
-              <Input
-                label="Email Address (Optional)"
+                label="Email (Optional)"
                 placeholder="e.g. contact@example.com"
                 value={emergencyForm.email ?? ''}
                 onChange={(e) => setEmergencyForm({ ...emergencyForm, email: e.target.value })}
               />
 
               <Input
-                label="Residential Address (Optional)"
+                label="Address (Optional)"
                 placeholder="Street address or city"
                 value={emergencyForm.address ?? ''}
                 onChange={(e) => setEmergencyForm({ ...emergencyForm, address: e.target.value })}
               />
-
-              <Select
-                label="Priority Hierarchy"
-                value={emergencyForm.priority}
-                onChange={(e) =>
-                  setEmergencyForm({
-                    ...emergencyForm,
-                    priority: e.target.value as 'primary' | 'secondary',
-                  })
-                }
-                options={[
-                  { value: 'primary', label: 'Primary (First point of contact)' },
-                  { value: 'secondary', label: 'Secondary (Fallback contact)' },
-                ]}
-              />
             </FormGrid>
-          </FormSection>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              leftIcon={<BezentIcon name="add" size={14} />}
+              onClick={() => setShowEmergencyOptional(true)}
+            >
+              Add email or address (optional)
+            </Button>
+          )}
         </Stack>
       </Modal>
 
@@ -2150,7 +2162,6 @@ export function EssProfilePage() {
       <Modal
         isOpen={familyModalOpen}
         title={editingFamilyIndex !== null ? 'Edit Family Member' : 'Add Family Member'}
-        description="Register dependents and family members on corporate record"
         onClose={() => setFamilyModalOpen(false)}
         footer={
           <Inline gap="sm" justify="end">
@@ -2167,45 +2178,46 @@ export function EssProfilePage() {
           </Inline>
         }
       >
-        <Stack gap="md">
+        <Stack gap="sm" className="ess-profile-change-modal-stack">
           {familyError && (
             <Alert variant="error" title="Validation Error">
               {familyError}
             </Alert>
           )}
 
-          <FormSection title="Dependent Information">
-            <FormGrid columns={1}>
-              <Input
-                label="Full Name"
-                placeholder="Legal name of family member"
-                value={familyForm.name}
-                onChange={(e) => setFamilyForm({ ...familyForm, name: e.target.value })}
-                required
-              />
+          <FormGrid columns={1}>
+            <Input
+              label="Full Name"
+              placeholder="e.g. Aarav Narayanan"
+              value={familyForm.name}
+              onChange={(e) => setFamilyForm({ ...familyForm, name: e.target.value })}
+              required
+            />
+          </FormGrid>
 
-              <Select
-                label="Relationship"
-                value={familyForm.relationship}
-                onChange={(e) => setFamilyForm({ ...familyForm, relationship: e.target.value })}
-                options={RELATIONSHIP_OPTIONS}
-              />
+          <FormGrid columns={2}>
+            <Select
+              label="Relationship"
+              value={familyForm.relationship}
+              onChange={(e) => setFamilyForm({ ...familyForm, relationship: e.target.value })}
+              options={RELATIONSHIP_OPTIONS}
+            />
 
-              <LocaleDatePicker
-                label="Date of Birth"
-                value={familyForm.dateOfBirth ?? ''}
-                onChange={(val) => setFamilyForm({ ...familyForm, dateOfBirth: val })}
-                helperText="Format: YYYY-MM-DD. Cannot be in the future."
-              />
+            <LocaleDatePicker
+              label="Date of Birth"
+              value={familyForm.dateOfBirth ?? ''}
+              onChange={(val) => setFamilyForm({ ...familyForm, dateOfBirth: val })}
+            />
+          </FormGrid>
 
-              <Input
-                label="Contact Phone (Optional)"
-                placeholder="e.g. +91 98765 43210"
-                value={familyForm.phone ?? ''}
-                onChange={(e) => setFamilyForm({ ...familyForm, phone: e.target.value })}
-              />
-            </FormGrid>
-          </FormSection>
+          <FormGrid columns={1}>
+            <Input
+              label="Phone (Optional)"
+              placeholder="e.g. +91 98765 43210"
+              value={familyForm.phone ?? ''}
+              onChange={(e) => setFamilyForm({ ...familyForm, phone: e.target.value })}
+            />
+          </FormGrid>
         </Stack>
       </Modal>
 
