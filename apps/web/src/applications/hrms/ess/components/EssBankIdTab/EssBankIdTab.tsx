@@ -330,12 +330,11 @@ export function EssBankIdTab({
       <Modal
         isOpen={bankModalOpen}
         title="Salary Bank Account Update"
-        description="Payroll security and statutory compliance instructions"
         onClose={() => setBankModalOpen(false)}
         footer={
           <Inline gap="sm" justify="end">
             <Button variant="secondary" onClick={() => setBankModalOpen(false)}>
-              Cancel
+              Close
             </Button>
             {onNavigateToDocuments && (
               <Button
@@ -345,40 +344,32 @@ export function EssBankIdTab({
                   onNavigateToDocuments();
                 }}
               >
-                Go to Documents Portal
+                Upload Proof
               </Button>
             )}
           </Inline>
         }
       >
         <Stack gap="md">
-          <Alert variant="info" title="Verification Policy Notice">
-            For payroll fraud prevention and banking regulation compliance, salary account changes
-            require formal HR & Payroll verification. Direct online modification of bank account
-            numbers is restricted.
+          <Alert variant="info" title="HR Verification Required">
+            Salary account changes require HR &amp; Payroll verification and cannot be edited
+            directly.
           </Alert>
 
           <div className="ess-bank-id-steps">
             <div className="ess-bank-id-step-item">
               <span className="ess-bank-id-step-num">1</span>
-              <span>
-                Obtain a signed cancelled cheque or official bank statement showing your legal name,
-                account number, and IFSC code.
-              </span>
+              <span>Prepare a cancelled cheque or bank statement with your name and IFSC.</span>
             </div>
             <div className="ess-bank-id-step-item">
               <span className="ess-bank-id-step-num">2</span>
               <span>
-                Upload the document under <strong>Bank & Payroll</strong> in the ESS Documents
-                portal for administrative review.
+                Upload it under <strong>Bank &amp; Payroll</strong> in ESS Documents.
               </span>
             </div>
             <div className="ess-bank-id-step-item">
               <span className="ess-bank-id-step-num">3</span>
-              <span>
-                HR & Payroll Administration will verify your bank mandate before the upcoming
-                monthly payroll cutoff.
-              </span>
+              <span>HR verifies and updates your account before the next payroll run.</span>
             </div>
           </div>
         </Stack>

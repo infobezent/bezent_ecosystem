@@ -2032,7 +2032,11 @@ export function EssProfilePage() {
 
         {/* ── Tab: Bank & ID (Four Finalized Sections) ─────────────── */}
         {activeTab === 'bank_id' && profile && (
-          <EssBankIdTab profile={profile} documents={documents} />
+          <EssBankIdTab
+            profile={profile}
+            documents={documents}
+            onNavigateToDocuments={() => navigate?.('/ess/documents')}
+          />
         )}
 
         {/* ── Tab: Change Requests (V1 Production Tab) ─────────────── */}
