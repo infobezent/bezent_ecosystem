@@ -10353,7 +10353,7 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
 }
 
 .ess-profile-change-modal-stack,
-.ess-profile-change-modal-stack > * {
+.ess-profile-change-modal-stack * {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;

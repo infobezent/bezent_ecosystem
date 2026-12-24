@@ -51,9 +51,9 @@ const PROFILE_TABS: TabItem[] = [
 ];
 
 const CHANGE_SECTIONS = [
-  { value: 'personal', label: 'Basic & Identity Details (Name, DOB, Gender, Marital Status)' },
-  { value: 'address', label: 'Permanent / Residential Address' },
-  { value: 'emergency_contact', label: 'Emergency Contact Hierarchy' },
+  { value: 'personal', label: 'Basic & Identity Details' },
+  { value: 'address', label: 'Residential / Permanent Address' },
+  { value: 'emergency_contact', label: 'Emergency Contact' },
 ];
 
 const RELATIONSHIP_OPTIONS = [
@@ -2240,155 +2240,148 @@ export function EssProfilePage() {
           </Inline>
         }
       >
-        <Stack gap="md" className="ess-profile-change-modal-stack">
+        <Stack gap="sm" className="ess-profile-change-modal-stack">
           {changeError && (
             <Alert variant="error" title="Submission Error">
               {changeError}
             </Alert>
           )}
 
-          <span>
-            To preserve organizational compliance and data integrity, core employment and statutory
-            fields must be verified by HR Administration before changes are applied.
-          </span>
+          <FormGrid columns={1}>
+            <Select
+              label="Section"
+              value={changeSection}
+              onChange={(e) => {
+                const s = e.target.value as typeof changeSection;
+                setChangeSection(s);
+                setChangeProposedValue('');
+                if (s === 'personal') setChangeField('name');
+                else if (s === 'address') setChangeField('addressStreet');
+                else if (s === 'emergency_contact') setChangeField('emergencyContactName');
+                else setChangeField('');
+              }}
+              options={CHANGE_SECTIONS}
+            />
 
-          <FormSection title="Requested Correction Details">
-            <FormGrid columns={1}>
-              <Select
-                label="Category Section"
-                value={changeSection}
-                onChange={(e) => {
-                  const s = e.target.value as typeof changeSection;
-                  setChangeSection(s);
-                  setChangeProposedValue('');
-                  if (s === 'personal') setChangeField('name');
-                  else if (s === 'address') setChangeField('addressStreet');
-                  else if (s === 'emergency_contact') setChangeField('emergencyContactName');
-                  else setChangeField('');
-                }}
-                options={CHANGE_SECTIONS}
-              />
-
-              {changeSection === 'bank_account' ? (
-                <Alert variant="warning" title="Controlled Statutory Verification Protocol">
-                  Salary bank account modifications cannot be submitted through generic change
-                  requests. To safeguard employee payroll funds, please refer to the Bank &amp; ID
-                  tab for instructions and submit verified cancelled cheque documentation directly
-                  to HR Administration.
-                </Alert>
-              ) : (
-                <>
-                  {changeSection === 'personal' && (
-                    <Select
-                      label="Specific Field to Correct"
-                      value={changeField}
-                      onChange={(e) => {
-                        setChangeField(e.target.value);
-                        setChangeProposedValue('');
-                      }}
-                      options={[
-                        { value: 'name', label: 'Legal Full Name' },
-                        { value: 'dateOfBirth', label: 'Date of Birth' },
-                        { value: 'gender', label: 'Gender' },
-                        { value: 'maritalStatus', label: 'Marital Status' },
-                        { value: 'bloodGroup', label: 'Blood Group' },
-                        { value: 'nationality', label: 'Nationality' },
-                      ]}
-                    />
-                  )}
-
-                  {changeSection === 'address' && (
-                    <Select
-                      label="Specific Field to Correct"
-                      value={changeField}
-                      onChange={(e) => {
-                        setChangeField(e.target.value);
-                        setChangeProposedValue('');
-                      }}
-                      options={[
-                        { value: 'addressStreet', label: 'Residential Street Address' },
-                        { value: 'addressCity', label: 'City / Town' },
-                        { value: 'addressPostalCode', label: 'Postal PIN Code' },
-                        { value: 'addressState', label: 'State / Province' },
-                      ]}
-                    />
-                  )}
-
-                  {changeSection === 'emergency_contact' && (
-                    <Select
-                      label="Specific Field to Correct"
-                      value={changeField}
-                      onChange={(e) => {
-                        setChangeField(e.target.value);
-                        setChangeProposedValue('');
-                      }}
-                      options={[
-                        { value: 'emergencyContactName', label: 'Primary Contact Name' },
-                        { value: 'emergencyContactPhone', label: 'Primary Contact Phone' },
-                        {
-                          value: 'emergencyContactRelationship',
-                          label: 'Relationship to Contact',
-                        },
-                      ]}
-                    />
-                  )}
-
-                  {changeField === 'gender' ? (
-                    <Select
-                      label="Proposed Value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={GENDER_OPTIONS}
-                    />
-                  ) : changeField === 'maritalStatus' ? (
-                    <Select
-                      label="Proposed Value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={MARITAL_STATUS_OPTIONS}
-                    />
-                  ) : changeField === 'bloodGroup' ? (
-                    <Select
-                      label="Proposed Value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={BLOOD_GROUP_OPTIONS}
-                    />
-                  ) : changeField === 'emergencyContactRelationship' ? (
-                    <Select
-                      label="Proposed Relationship"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={RELATIONSHIP_OPTIONS}
-                    />
-                  ) : changeField === 'dateOfBirth' ? (
-                    <LocaleDatePicker
-                      label="Proposed Date of Birth"
-                      value={changeProposedValue}
-                      onChange={(val) => setChangeProposedValue(val)}
-                    />
-                  ) : (
-                    <Input
-                      label="Proposed New Value"
-                      placeholder="Enter exact new legal value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      required
-                    />
-                  )}
-
-                  <Input
-                    label="Official Reason / Justification"
-                    placeholder="e.g. Legal name update after marriage, corrected birth certificate record"
-                    value={changeReason}
-                    onChange={(e) => setChangeReason(e.target.value)}
-                    required
-                    helperText="Provide context for HR verification."
+            {changeSection === 'bank_account' ? (
+              <Alert variant="warning" title="Controlled Statutory Verification Protocol">
+                Salary bank account modifications cannot be submitted through generic change
+                requests. To safeguard employee payroll funds, please refer to the Bank &amp; ID tab
+                for instructions and submit verified cancelled cheque documentation directly to HR
+                Administration.
+              </Alert>
+            ) : (
+              <>
+                {changeSection === 'personal' && (
+                  <Select
+                    label="Specific Field to Correct"
+                    value={changeField}
+                    onChange={(e) => {
+                      setChangeField(e.target.value);
+                      setChangeProposedValue('');
+                    }}
+                    options={[
+                      { value: 'name', label: 'Legal Full Name' },
+                      { value: 'dateOfBirth', label: 'Date of Birth' },
+                      { value: 'gender', label: 'Gender' },
+                      { value: 'maritalStatus', label: 'Marital Status' },
+                      { value: 'bloodGroup', label: 'Blood Group' },
+                      { value: 'nationality', label: 'Nationality' },
+                    ]}
                   />
-                </>
-              )}
-            </FormGrid>
-          </FormSection>
+                )}
+
+                {changeSection === 'address' && (
+                  <Select
+                    label="Specific Field to Correct"
+                    value={changeField}
+                    onChange={(e) => {
+                      setChangeField(e.target.value);
+                      setChangeProposedValue('');
+                    }}
+                    options={[
+                      { value: 'addressStreet', label: 'Residential Street Address' },
+                      { value: 'addressCity', label: 'City / Town' },
+                      { value: 'addressPostalCode', label: 'Postal PIN Code' },
+                      { value: 'addressState', label: 'State / Province' },
+                    ]}
+                  />
+                )}
+
+                {changeSection === 'emergency_contact' && (
+                  <Select
+                    label="Specific Field to Correct"
+                    value={changeField}
+                    onChange={(e) => {
+                      setChangeField(e.target.value);
+                      setChangeProposedValue('');
+                    }}
+                    options={[
+                      { value: 'emergencyContactName', label: 'Primary Contact Name' },
+                      { value: 'emergencyContactPhone', label: 'Primary Contact Phone' },
+                      {
+                        value: 'emergencyContactRelationship',
+                        label: 'Relationship to Contact',
+                      },
+                    ]}
+                  />
+                )}
+
+                {changeField === 'gender' ? (
+                  <Select
+                    label="Proposed Value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={GENDER_OPTIONS}
+                  />
+                ) : changeField === 'maritalStatus' ? (
+                  <Select
+                    label="Proposed Value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={MARITAL_STATUS_OPTIONS}
+                  />
+                ) : changeField === 'bloodGroup' ? (
+                  <Select
+                    label="Proposed Value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={BLOOD_GROUP_OPTIONS}
+                  />
+                ) : changeField === 'emergencyContactRelationship' ? (
+                  <Select
+                    label="Proposed Relationship"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={RELATIONSHIP_OPTIONS}
+                  />
+                ) : changeField === 'dateOfBirth' ? (
+                  <LocaleDatePicker
+                    label="Proposed Date of Birth"
+                    value={changeProposedValue}
+                    onChange={(val) => setChangeProposedValue(val)}
+                  />
+                ) : (
+                  <Input
+                    label="Proposed New Value"
+                    placeholder="Enter exact new legal value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    required
+                  />
+                )}
+
+                <Input
+                  label="Reason"
+                  placeholder="e.g. Name update or typo correction"
+                  value={changeReason}
+                  onChange={(e) => setChangeReason(e.target.value)}
+                  required
+                  helperText="Briefly explain why this change is needed."
+                />
+              </>
+            )}
+          </FormGrid>
         </Stack>
       </Modal>
     </Page>
