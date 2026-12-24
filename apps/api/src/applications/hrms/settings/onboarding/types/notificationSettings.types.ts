@@ -150,6 +150,7 @@ export interface NotificationsOverviewDto {
 export interface SendTestEmailDto {
   templateId: string;
   recipientEmail: string;
+  htmlBody?: string;
   sampleVariables?: Record<string, string>;
 }
 
@@ -157,6 +158,7 @@ export interface TemplatePreviewDto {
   templateId?: string;
   subject?: string;
   body?: string;
+  htmlBody?: string;
   sampleVariables?: Record<string, string>;
 }
 

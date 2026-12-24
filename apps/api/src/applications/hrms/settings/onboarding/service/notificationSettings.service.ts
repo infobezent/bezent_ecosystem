@@ -376,18 +376,36 @@ export class NotificationSettingsService {
     });
   }
 
+  interpolateHtmlVariables(html: string, variables: Record<string, string>): string {
+    const escapeHtml = (val: string) =>
+      val
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    return html.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, varName) => {
+      if (Object.prototype.hasOwnProperty.call(variables, varName)) {
+        return escapeHtml(variables[varName] ?? '');
+      }
+      return match;
+    });
+  }
+
   async previewTemplate(
     tenantId: string,
     companyId: string,
     dto: TemplatePreviewDto,
-  ): Promise<{ subject: string; body: string }> {
+  ): Promise<{ subject: string; body: string; htmlBody?: string }> {
     let subject = dto.subject || '';
     let body = dto.body || '';
+    let htmlBody = dto.htmlBody || '';
 
     if (dto.templateId) {
       const template = await this.getEmailTemplateById(tenantId, companyId, dto.templateId);
       subject = subject || template.subject;
       body = body || template.body;
+      htmlBody = htmlBody || template.htmlBody || '';
     }
 
     const sampleVars: Record<string, string> = {
@@ -406,6 +424,7 @@ export class NotificationSettingsService {
     return {
       subject: this.interpolateVariables(subject, sampleVars),
       body: this.interpolateVariables(body, sampleVars),
+      ...(htmlBody ? { htmlBody: this.interpolateHtmlVariables(htmlBody, sampleVars) } : {}),
     };
   }
 
@@ -421,6 +440,7 @@ export class NotificationSettingsService {
     const template = await this.getEmailTemplateById(tenantId, companyId, dto.templateId);
     const preview = await this.previewTemplate(tenantId, companyId, {
       templateId: dto.templateId,
+      htmlBody: dto.htmlBody,
       sampleVariables: dto.sampleVariables,
     });
 
@@ -446,6 +466,7 @@ export class NotificationSettingsService {
         to: dto.recipientEmail.trim(),
         subject: `[TEST] ${preview.subject}`,
         text: preview.body,
+        ...(preview.htmlBody ? { html: preview.htmlBody } : {}),
       });
 
       await this.repository.appendHistoryItem(tenantId, companyId, historyItem);
@@ -603,6 +624,9 @@ export class NotificationSettingsService {
 
         const subject = this.interpolateVariables(template.subject, sampleVars);
         const body = this.interpolateVariables(template.body, sampleVars);
+        const html = template.htmlBody
+          ? this.interpolateHtmlVariables(template.htmlBody, sampleVars)
+          : undefined;
 
         const historyItem: NotificationHistoryItem = {
           id: `nh_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
@@ -625,6 +649,7 @@ export class NotificationSettingsService {
             to: payload.candidateEmail,
             subject,
             text: body,
+            ...(html ? { html } : {}),
           });
           dispatchedEmail = true;
         } catch (err: any) {

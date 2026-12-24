@@ -331,9 +331,17 @@ function TemplateStudioInner({
     setTestSending(true);
     setTestFeedback(null);
     try {
+      const compiledHtml = compileBlocksToHtml(blocks, {
+        brandColor,
+        companyName: '{{company_name}}',
+        companyLogoUrl,
+        showCompanyLogo,
+        mode: isEmail ? 'email' : 'letter',
+      });
       await sendTestEmail({
         templateId: target.item.id,
         recipientEmail: recipient,
+        htmlBody: compiledHtml,
         sampleVariables: {
           ...SAMPLE_STUDIO_VARS,
           company_name: companyName,
