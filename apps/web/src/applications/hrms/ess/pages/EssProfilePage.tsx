@@ -8,6 +8,7 @@ import {
   Inline,
   Badge,
   Button,
+  IconButton,
   Alert,
   LoadingState,
   EmptyState,
@@ -1231,15 +1232,15 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <Button
+                    <IconButton
                       id="ess-profile-basic-change-btn"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<BezentIcon name="edit" size={14} />}
+                      variant="ghost"
+                      tooltipDirection="left"
+                      label="Request Change"
                       onClick={() => handleOpenChangeRequest('name')}
                     >
-                      Request Change
-                    </Button>
+                      <BezentIcon name="edit" size={16} />
+                    </IconButton>
                   </div>
 
                   <div className="ess-profile-field-grid">
@@ -1295,15 +1296,15 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <Button
+                    <IconButton
                       id="ess-profile-personal-change-btn"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<BezentIcon name="edit" size={14} />}
+                      variant="ghost"
+                      tooltipDirection="left"
+                      label="Request Change"
                       onClick={() => handleOpenChangeRequest('dateOfBirth')}
                     >
-                      Request Change
-                    </Button>
+                      <BezentIcon name="edit" size={16} />
+                    </IconButton>
                   </div>
 
                   <div className="ess-profile-field-grid">
@@ -1416,15 +1417,15 @@ export function EssProfilePage() {
                       </div>
                     </div>
                     {!isEditingContact && (
-                      <Button
+                      <IconButton
                         id="ess-profile-contact-edit-btn"
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<BezentIcon name="edit" size={14} />}
+                        variant="ghost"
+                        tooltipDirection="left"
+                        label="Edit Contact Details"
                         onClick={handleStartEditContact}
                       >
-                        Edit Contact Details
-                      </Button>
+                        <BezentIcon name="edit" size={16} />
+                      </IconButton>
                     )}
                   </div>
 
@@ -1562,15 +1563,15 @@ export function EssProfilePage() {
                       </div>
                     </div>
                     {!isEditingAddress && (
-                      <Button
+                      <IconButton
                         id="ess-profile-address-edit-btn"
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<BezentIcon name="edit" size={14} />}
+                        variant="ghost"
+                        tooltipDirection="left"
+                        label="Edit Addresses"
                         onClick={handleStartEditAddress}
                       >
-                        Edit Addresses
-                      </Button>
+                        <BezentIcon name="edit" size={16} />
+                      </IconButton>
                     )}
                   </div>
 
