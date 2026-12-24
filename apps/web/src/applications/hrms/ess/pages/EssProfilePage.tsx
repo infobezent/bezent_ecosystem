@@ -1227,8 +1227,7 @@ export function EssProfilePage() {
                       <div>
                         <h3 className="ess-profile-section-heading">Basic Information</h3>
                         <p className="ess-profile-section-desc">
-                          Official employee identity and organization placement recorded on
-                          corporate file
+                          Official employee identity and account status recorded on corporate file
                         </p>
                       </div>
                     </div>
@@ -1268,61 +1267,6 @@ export function EssProfilePage() {
                         <span className="ess-profile-field-label">Official Work Email</span>
                       </div>
                       <span className="ess-profile-field-value">{emp.email || '—'}</span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Designation</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.designationTitle || 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Department</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.departmentName || 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Reporting Manager</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {reportingManager?.name || emp.reportingManagerName || 'Not assigned'}
-                        {reportingManager?.designation && ` (${reportingManager.designation})`}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Work Location</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.locationName || 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Date of Joining</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.joiningDate ? formatDate(emp.joiningDate) : 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Employment Type</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {formatLabel(emp.employmentType || 'full_time')}
-                      </span>
                     </div>
 
                     <div className="ess-profile-field-item">

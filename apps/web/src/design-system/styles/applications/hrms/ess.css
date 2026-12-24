@@ -10365,3 +10365,47 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
 .ess-profile-emp-id {
   white-space: nowrap;
 }
+
+@media (max-width: 767px) {
+  .ess-profile-section-panel {
+    border-radius: 16px;
+    padding: 14px 16px;
+  }
+
+  .ess-profile-field-grid {
+    gap: 0;
+  }
+
+  .ess-profile-field-item {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--border-subtle, #f1f5f9);
+  }
+
+  .ess-profile-field-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .ess-profile-field-label-row {
+    flex-shrink: 0;
+    max-width: 48%;
+    flex-wrap: wrap;
+  }
+
+  .ess-profile-field-label {
+    text-transform: none;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .ess-profile-field-value,
+  .ess-profile-address-block {
+    text-align: right;
+    font-size: 13px;
+  }
+}
