@@ -187,10 +187,7 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Employment Type | Status */}
-        <div className="bezent-filter-form-grid">
           <div className="bezent-filter-form-group">
             <label className="bezent-filter-label" htmlFor="filter-employment-type">
               Employment Type
@@ -246,10 +243,7 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 3: Joining Date From | Joining Date To */}
-        <div className="bezent-filter-dates-grid">
           <div className="bezent-filter-form-group">
             <label className="bezent-filter-label">Joining Date From</label>
             <LocaleDatePicker
@@ -268,21 +262,20 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
               onChange={(val) => setDraft((prev) => ({ ...prev, joiningDateTo: val }))}
             />
           </div>
-        </div>
 
-        {/* Row 4: Assigned HR (full width) */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label" htmlFor="filter-assigned-hr">
-            Assigned HR
-          </label>
-          <input
-            id="filter-assigned-hr"
-            type="text"
-            className="bezent-filter-select-control"
-            placeholder="Filter by HR representative name..."
-            value={draft.assignedHr}
-            onChange={(e) => setDraft((prev) => ({ ...prev, assignedHr: e.target.value }))}
-          />
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label" htmlFor="filter-assigned-hr">
+              Assigned HR
+            </label>
+            <input
+              id="filter-assigned-hr"
+              type="text"
+              className="bezent-filter-select-control"
+              placeholder="Filter by HR representative name..."
+              value={draft.assignedHr}
+              onChange={(e) => setDraft((prev) => ({ ...prev, assignedHr: e.target.value }))}
+            />
+          </div>
         </div>
       </div>
 
