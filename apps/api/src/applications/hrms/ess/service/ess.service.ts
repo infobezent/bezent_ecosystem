@@ -159,12 +159,14 @@ export class EssService {
       upcomingEventTitle: upcomingHolidays[0]?.name,
     };
 
-    // Published milestone achievement posters & Social Company Feed posts
-    const publishedFeed = await milestoneRepository
-      .getCompanyFeedPosts(ctx.tenantId, ctx.companyId, 10)
-      .catch(() => []);
+    // Published milestone achievement posters & real employee celebration feeds
+    const [publishedFeed, celebrationCandidates] = await Promise.all([
+      milestoneRepository.getCompanyFeedPosts(ctx.tenantId, ctx.companyId, 10).catch(() => []),
+      this.repo.getCompanyCelebrationCandidates?.(ctx.tenantId, ctx.companyId).catch(() => []) ??
+        Promise.resolve([]),
+    ]);
 
-    const companyFeed: EssFeedPost[] = publishedFeed.map((post) => ({
+    const milestoneFeedPosts: EssFeedPost[] = publishedFeed.map((post) => ({
       id: post.id,
       type: 'milestone_poster' as const,
       title: post.title,
@@ -181,6 +183,89 @@ export class EssService {
       posterData: (post.metadata as Record<string, unknown> | null)
         ?.posterData as EssFeedPost['posterData'],
     }));
+
+    const todayMmDd = todayStr.slice(5, 10);
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7);
+    const sevenDaysAgoStr = sevenDaysAgo.toISOString().slice(0, 10);
+
+    const birthdayPosts: EssFeedPost[] = [];
+    const anniversaryPosts: EssFeedPost[] = [];
+    const newJoinerPosts: EssFeedPost[] = [];
+
+    for (const emp of celebrationCandidates) {
+      const fullName = `${emp.firstName}${emp.lastName ? ` ${emp.lastName}` : ''}`.trim();
+      const deptSuffix = emp.departmentName ? ` • ${emp.departmentName}` : '';
+
+      if (
+        emp.dateOfBirth &&
+        emp.dateOfBirth.length >= 10 &&
+        emp.dateOfBirth.slice(5, 10) === todayMmDd
+      ) {
+        birthdayPosts.push({
+          id: `bday-${emp.id}-${todayStr}`,
+          type: 'birthday',
+          title: `Happy Birthday, ${fullName}!`,
+          subtitle: `Birthday${deptSuffix || ' • Today'}`,
+          message: `Wishing ${emp.firstName} a wonderful birthday and a great year ahead!`,
+          date: 'Today',
+          badge: 'Birthday',
+          likesCount: 0,
+          commentsCount: 0,
+          hasLiked: false,
+        });
+      }
+
+      if (emp.joiningDate && emp.joiningDate.length >= 10) {
+        const joinYear = Number(emp.joiningDate.slice(0, 4));
+        if (emp.joiningDate.slice(5, 10) === todayMmDd && joinYear > 0 && joinYear < currentYear) {
+          const years = currentYear - joinYear;
+          anniversaryPosts.push({
+            id: `anniv-${emp.id}-${todayStr}`,
+            type: 'anniversary',
+            title: `Happy ${years}-Year Work Anniversary, ${fullName}!`,
+            subtitle: `Work Anniversary${deptSuffix || ' • Today'}`,
+            message: `Celebrating ${years} ${years === 1 ? 'year' : 'years'} of ${emp.firstName} with the team!`,
+            date: 'Today',
+            badge: 'Anniversary',
+            likesCount: 0,
+            commentsCount: 0,
+            hasLiked: false,
+          });
+        } else if (emp.joiningDate >= sevenDaysAgoStr && emp.joiningDate <= todayStr) {
+          const [jy, jm, jd] = emp.joiningDate.split('-').map(Number);
+          const joinDateLabel =
+            emp.joiningDate === todayStr
+              ? 'Today'
+              : jy && jm && jd
+                ? new Date(Date.UTC(jy, jm - 1, jd)).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    timeZone: 'UTC',
+                  })
+                : emp.joiningDate;
+          newJoinerPosts.push({
+            id: `joiner-${emp.id}`,
+            type: 'new_joiner',
+            title: `Welcome, ${fullName}!`,
+            subtitle: `New Joiner${deptSuffix}`,
+            message: `${emp.firstName} joined the team${emp.departmentName ? ` in ${emp.departmentName}` : ''}. Welcome aboard!`,
+            date: joinDateLabel,
+            badge: 'New Joiner',
+            likesCount: 0,
+            commentsCount: 0,
+            hasLiked: false,
+          });
+        }
+      }
+    }
+
+    const companyFeed: EssFeedPost[] = [
+      ...milestoneFeedPosts,
+      ...birthdayPosts,
+      ...anniversaryPosts,
+      ...newJoinerPosts,
+    ];
 
     // Upcoming calendar events derived from real upcoming company holidays
     const upcomingEvents = upcomingHolidays.slice(0, 5).map((h) => {
