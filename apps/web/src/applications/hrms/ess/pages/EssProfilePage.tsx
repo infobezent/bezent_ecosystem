@@ -1222,7 +1222,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="information" size={16} />
+                        <BezentIcon name="employees" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Basic Information</h3>
@@ -1285,7 +1285,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="personal" size={16} />
+                        <BezentIcon name="contacts" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Personal Details</h3>
@@ -1406,7 +1406,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="mail" size={16} />
+                        <BezentIcon name="notifications" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Contact Information</h3>
@@ -1552,7 +1552,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="location" size={16} />
+                        <BezentIcon name="home" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Address Information</h3>

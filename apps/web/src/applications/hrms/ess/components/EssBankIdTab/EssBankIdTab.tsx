@@ -161,7 +161,7 @@ export function EssBankIdTab({
       {/* ── 1. Salary Bank Account ─────────────────────────────────── */}
       <SectionPanel
         id="ess-section-bank-account"
-        iconName="bank"
+        iconName="payroll"
         title="Salary Bank Account"
         description="Verified corporate bank account for monthly payroll and expense reimbursement disbursements"
         action={
@@ -202,7 +202,7 @@ export function EssBankIdTab({
           </div>
         ) : (
           <CompactEmptyInline
-            iconName="bank"
+            iconName="payroll"
             title="No bank account registered"
             description="Corporate salary disbursement account details will appear here once registered."
           />
@@ -212,7 +212,7 @@ export function EssBankIdTab({
       {/* ── 2. Tax & Government Identifiers ────────────────────────── */}
       <SectionPanel
         id="ess-section-government-ids"
-        iconName="badge-check"
+        iconName="approvals"
         title="Tax & Government Identifiers"
         description="Statutory tax identifiers and government-issued personal identification records"
       >
@@ -238,7 +238,7 @@ export function EssBankIdTab({
           </div>
         ) : (
           <CompactEmptyInline
-            iconName="badge-check"
+            iconName="approvals"
             title="No government identifiers on file"
             description="Statutory tax and personal identity records will appear here when verified."
           />
@@ -248,7 +248,7 @@ export function EssBankIdTab({
       {/* ── 3. Social Security & Benefits ───────────────────────────── */}
       <SectionPanel
         id="ess-section-social-security"
-        iconName="shield-check"
+        iconName="security"
         title="Social Security & Benefits"
         description="Universal retirement, provident fund, and statutory social security enrollment"
       >
@@ -274,7 +274,7 @@ export function EssBankIdTab({
           </div>
         ) : (
           <CompactEmptyInline
-            iconName="shield-check"
+            iconName="security"
             title="No social security records available"
             description="Provident Fund (UAN) and Employee State Insurance (ESI) details will appear here once verified by HR."
           />
