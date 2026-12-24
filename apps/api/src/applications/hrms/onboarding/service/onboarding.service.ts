@@ -253,7 +253,29 @@ export class OnboardingService {
         `Cannot update draft: Case ${id} is in '${existing.status}' status, not 'draft'`,
       );
     }
+    return this.applyCaseUpdate(tenantId, companyId, id, existing, dto);
+  }
 
+  async updateCase(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    dto: UpdateDraftDto,
+  ): Promise<OnboardingCaseListItem> {
+    const existing = await this.getCaseById(tenantId, companyId, id);
+    if (existing.status === 'completed' || existing.status === 'withdrawn') {
+      throw new ConflictError(`Cannot update case: Case ${id} is already '${existing.status}'`);
+    }
+    return this.applyCaseUpdate(tenantId, companyId, id, existing, dto);
+  }
+
+  private async applyCaseUpdate(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    existing: OnboardingCaseListItem,
+    dto: UpdateDraftDto,
+  ): Promise<OnboardingCaseListItem> {
     const expectedVersion = dto.version ?? existing.version;
 
     const updated = await this.repo.updateWithVersion(tenantId, companyId, id, expectedVersion, {

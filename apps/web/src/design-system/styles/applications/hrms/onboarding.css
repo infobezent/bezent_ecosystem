@@ -612,6 +612,22 @@
 .onb-filter-popover .bezent-filter-select-control {
   height: 34px;
   font-size: 13px;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+  padding-right: 30px;
+}
+
+.onb-inline-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.onb-inline-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .onb-filter-popover .bezent-filter-panel__footer-compact {

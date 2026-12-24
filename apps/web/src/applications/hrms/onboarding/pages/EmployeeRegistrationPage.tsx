@@ -6,6 +6,7 @@ import type { ReviewSectionData } from '../components/ReviewSection';
 import { RegistrationConfigLoader } from '../registration/registrationConfig';
 import { createEmployee } from '../../employees/api/employeesApi';
 import { syncRegistrationDocuments } from '../api/syncEmployeeDocuments';
+import { fetchOnboardingCaseById, type OnboardingCaseItem } from '../api/onboardingApi';
 import {
   fetchOrganizationMasters,
   fetchJobLevels,
@@ -43,8 +44,83 @@ export function EmployeeRegistrationPage({ onCancel }: { onCancel?: () => void }
   const candidateName = state?.newHire?.candidateName || state?.newHire?.employeeName;
   const effectiveCaseId = caseId || state?.caseId;
 
+  const [loadedCase, setLoadedCase] = useState<OnboardingCaseItem | null>(null);
+  const [caseLoading, setCaseLoading] = useState(Boolean(effectiveCaseId && !directDraft));
+
+  useEffect(() => {
+    if (!effectiveCaseId || directDraft) {
+      setCaseLoading(false);
+      return;
+    }
+    let isMounted = true;
+    setCaseLoading(true);
+    fetchOnboardingCaseById(effectiveCaseId)
+      .then((item) => {
+        if (isMounted) setLoadedCase(item);
+      })
+      .catch((err) => {
+        console.warn('Could not load onboarding case for registration:', err);
+      })
+      .finally(() => {
+        if (isMounted) setCaseLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [effectiveCaseId, directDraft]);
+
   const initialDraft: EmployeeRegistrationDraft | null = useMemo(() => {
     if (directDraft) return directDraft;
+    if (loadedCase) {
+      const dp = (loadedCase.draftPayload ?? {}) as Record<string, unknown>;
+      const dpGeneral =
+        typeof dp.general === 'object' && dp.general !== null
+          ? (dp.general as Record<string, unknown>)
+          : {};
+      const dpPersonal =
+        typeof dp.personal === 'object' && dp.personal !== null
+          ? (dp.personal as Record<string, unknown>)
+          : {};
+      return {
+        id: loadedCase.id,
+        employeeId: loadedCase.candidateCode || `CASE-${loadedCase.id.slice(-6).toUpperCase()}`,
+        employeeName: loadedCase.fullName || candidateName || 'New Hire Case',
+        activeSection: 'general',
+        completedSectionsCount: 0,
+        pendingSectionLabels: [],
+        lastUpdated: loadedCase.updatedAt || loadedCase.createdAt || new Date().toISOString(),
+        reviewData: {
+          personal: {
+            firstName: loadedCase.firstName || '',
+            lastName: loadedCase.lastName || '',
+            personalEmail: loadedCase.email || '',
+            mobilePhone: loadedCase.phone || '',
+            ...dpPersonal,
+          },
+          general: {
+            department: loadedCase.departmentId || '',
+            designation: loadedCase.designationId || '',
+            officeLocation: loadedCase.locationId || '',
+            joiningDate: loadedCase.joiningDate || '',
+            employmentType: loadedCase.employmentType || 'full_time',
+            ...dpGeneral,
+          },
+          onboarding: (dp.onboarding as Record<string, unknown>) ?? {},
+          skills: Array.isArray(dp.skills) ? dp.skills : [],
+          emergency: Array.isArray(dp.emergency) ? dp.emergency : [],
+          accounts: (dp.accounts as Record<string, unknown>) ?? {},
+          onlineAccess: (dp.onlineAccess as Record<string, unknown>) ?? {},
+          workingHours: (dp.workingHours as Record<string, unknown>) ?? {},
+          documents: Array.isArray(dp.documents) ? dp.documents : [],
+          documentsList: Array.isArray(dp.documentsList) ? dp.documentsList : [],
+          isExperiencedHire: Boolean(dp.isExperiencedHire),
+          passportPhoto: (dp.passportPhoto as { fileName: string; filePreviewUrl: string }) ?? {
+            fileName: '',
+            filePreviewUrl: '',
+          },
+        } as unknown as ReviewSectionData,
+      };
+    }
     if (effectiveCaseId || candidateName) {
       return {
         id: effectiveCaseId || 'case-draft',
@@ -71,7 +147,7 @@ export function EmployeeRegistrationPage({ onCancel }: { onCancel?: () => void }
       };
     }
     return null;
-  }, [directDraft, effectiveCaseId, candidateName]);
+  }, [directDraft, loadedCase, effectiveCaseId, candidateName]);
 
   const [masters, setMasters] = useState<OrganizationMasters | null>(null);
   const [jobLevels, setJobLevels] = useState<MasterOption[]>([]);
@@ -215,10 +291,15 @@ export function EmployeeRegistrationPage({ onCancel }: { onCancel?: () => void }
     }
   }
 
+  if (caseLoading) {
+    return <LoadingState label="Loading onboarding case…" fill />;
+  }
+
   // The form renders only once the company's resolved Registration configuration is loaded.
   return (
     <RegistrationConfigLoader>
       <EmployeeRegistration
+        key={loadedCase?.id ?? effectiveCaseId ?? 'new'}
         masters={masters ? { ...masters, jobLevels, grades, businessUnits } : null}
         onCancel={handleCancel}
         onDone={handleDone}

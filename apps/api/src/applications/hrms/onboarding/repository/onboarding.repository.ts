@@ -418,6 +418,7 @@ export class OnboardingRepository {
           like(onboardingCases.id, searchPattern),
           like(onboardingCases.firstName, searchPattern),
           like(onboardingCases.lastName, searchPattern),
+          sql`CONCAT(COALESCE(${onboardingCases.firstName}, ''), ' ', COALESCE(${onboardingCases.lastName}, '')) LIKE ${searchPattern}`,
           like(onboardingCases.email, searchPattern),
           like(departments.name, searchPattern),
           like(designations.name, searchPattern),
