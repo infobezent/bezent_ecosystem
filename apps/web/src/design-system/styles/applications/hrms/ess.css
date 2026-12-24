@@ -10361,3 +10361,7 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
     overflow-x: visible;
   }
 }
+
+.ess-profile-emp-id {
+  white-space: nowrap;
+}

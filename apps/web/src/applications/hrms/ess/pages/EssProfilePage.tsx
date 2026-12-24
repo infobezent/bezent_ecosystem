@@ -998,8 +998,13 @@ export function EssProfilePage() {
               {emp.locationName ? ` · ${emp.locationName}` : ''}
             </p>
             <p className="ess-profile-mobile-sub">
-              {emp.email}
-              {emp.employeeNumber ? ` | ${emp.employeeNumber}` : ''}
+              <span>{emp.email}</span>
+              {emp.employeeNumber && (
+                <>
+                  {' · '}
+                  <span className="ess-profile-emp-id">{emp.employeeNumber}</span>
+                </>
+              )}
             </p>
 
             <div className="ess-profile-mobile-hero-stats">
@@ -1019,7 +1024,7 @@ export function EssProfilePage() {
               <span>
                 Manager:{' '}
                 <strong>
-                  {reportingManager?.name || emp.reportingManagerName || 'Unassigned'}
+                  {reportingManager?.name || emp.reportingManagerName || 'Not assigned'}
                 </strong>
               </span>
             </div>
