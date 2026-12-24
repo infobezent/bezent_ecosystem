@@ -834,7 +834,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           {/* 4. Table / Content States */}
           {loading ? (
             <div className="bezent-table-card">
-              <Table hoverable aria-label="New Hires">
+              <Table compact hoverable className="bezent-wf-directory-table" aria-label="New Hires">
                 <TableHead>
                   <TableRow>
                     {visibleColumns.map((col) => (
@@ -1002,7 +1002,12 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                 </Grid>
               ) : (
                 <div className="bezent-table-card">
-                  <Table hoverable aria-label="New Hires">
+                  <Table
+                    compact
+                    hoverable
+                    className="bezent-wf-directory-table"
+                    aria-label="New Hires"
+                  >
                     <colgroup>
                       {visibleColumns.map((col) => (
                         <col key={col.key} width={col.width ? `${col.width}px` : undefined} />
