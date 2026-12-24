@@ -450,6 +450,16 @@ export class EmployeeService {
             };
             const render = (tplText: string) =>
               tplText.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) => vars[k] ?? '');
+            const escapeHtml = (s: string) =>
+              s
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            const renderHtml = (tplHtml: string) =>
+              tplHtml.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) =>
+                escapeHtml(vars[k] ?? ''),
+              );
 
             const subject = render(
               welcomeTpl?.subject ||
@@ -459,11 +469,13 @@ export class EmployeeService {
               welcomeTpl?.body ||
                 `Hi {{first_name}},\n\nWelcome to {{company_name}}! Your Employee Self-Service (ESS) portal account has been created.\n\nEmployee ID: {{employee_number}}\nWork Email: {{work_email}}\n\nYou can sign in anytime using your Work Email and a one-time sign-in code on the BEZENT portal.\n`,
             );
+            const html = welcomeTpl?.htmlBody ? renderHtml(welcomeTpl.htmlBody) : undefined;
 
             await this.email.send({
               to: validatedDto.email,
               subject,
               text,
+              ...(html ? { html } : {}),
             });
           }
         } catch (emailErr) {

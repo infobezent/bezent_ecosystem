@@ -23,6 +23,7 @@ interface EmailTemplateModalProps {
   onClose: () => void;
   template: EmailTemplateItem | null;
   onSave: (updated: EmailTemplateItem) => void;
+  onOpenStudio?: (template: EmailTemplateItem) => void;
 }
 
 const SAMPLE_PREVIEW_VALUES: Record<string, string> = {
@@ -57,7 +58,13 @@ function interpolateSample(text: string, companyName: string): string {
   });
 }
 
-export function EmailTemplateModal({ isOpen, onClose, template, onSave }: EmailTemplateModalProps) {
+export function EmailTemplateModal({
+  isOpen,
+  onClose,
+  template,
+  onSave,
+  onOpenStudio,
+}: EmailTemplateModalProps) {
   if (!template || !isOpen) return null;
 
   return (
@@ -66,6 +73,7 @@ export function EmailTemplateModal({ isOpen, onClose, template, onSave }: EmailT
       onClose={onClose}
       template={template}
       onSave={onSave}
+      onOpenStudio={onOpenStudio}
     />
   );
 }
@@ -75,11 +83,13 @@ function EmailTemplateModalInner({
   onClose,
   template,
   onSave,
+  onOpenStudio,
 }: {
   isOpen: boolean;
   onClose: () => void;
   template: EmailTemplateItem;
   onSave: (updated: EmailTemplateItem) => void;
+  onOpenStudio?: (template: EmailTemplateItem) => void;
 }) {
   const auth = useOptionalAuth();
   const activeCompany = auth?.activeCompany;
@@ -220,6 +230,24 @@ function EmailTemplateModalInner({
             >
               Live Preview
             </Button>
+            {onOpenStudio && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onOpenStudio({
+                    ...template,
+                    subject,
+                    body,
+                    showCompanyLogo,
+                    status: isActive ? 'published' : 'draft',
+                  })
+                }
+                type="button"
+              >
+                Visual Studio
+              </Button>
+            )}
           </Inline>
           <Inline gap="xs" align="center">
             {previewMode && (

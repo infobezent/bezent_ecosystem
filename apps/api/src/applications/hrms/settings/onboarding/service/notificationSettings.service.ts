@@ -267,6 +267,10 @@ export class NotificationSettingsService {
       relatedEvent: dto.relatedEvent?.trim() || 'candidate_stage_changed',
       subject: dto.subject.trim(),
       body: dto.body.trim(),
+      ...(dto.htmlBody !== undefined ? { htmlBody: dto.htmlBody } : {}),
+      ...(Array.isArray(dto.blocks) ? { blocks: dto.blocks } : {}),
+      ...(dto.showCompanyLogo !== undefined ? { showCompanyLogo: dto.showCompanyLogo } : {}),
+      ...(dto.brandColor !== undefined ? { brandColor: dto.brandColor } : {}),
       availableVariables: Array.isArray(dto.availableVariables)
         ? dto.availableVariables
         : [...ALLOWED_DYNAMIC_VARIABLES],
@@ -303,6 +307,11 @@ export class NotificationSettingsService {
         dto.relatedEvent !== undefined ? dto.relatedEvent.trim() : existing.relatedEvent,
       subject: dto.subject !== undefined ? dto.subject.trim() : existing.subject,
       body: dto.body !== undefined ? dto.body.trim() : existing.body,
+      htmlBody: dto.htmlBody !== undefined ? dto.htmlBody : existing.htmlBody,
+      blocks: Array.isArray(dto.blocks) ? dto.blocks : existing.blocks,
+      showCompanyLogo:
+        dto.showCompanyLogo !== undefined ? Boolean(dto.showCompanyLogo) : existing.showCompanyLogo,
+      brandColor: dto.brandColor !== undefined ? dto.brandColor : existing.brandColor,
       isActive: dto.isActive !== undefined ? Boolean(dto.isActive) : existing.isActive,
       version: existing.version + 1,
       updatedAt: new Date().toISOString(),

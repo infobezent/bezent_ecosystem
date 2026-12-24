@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EmployeeService } from '../service/employee.service.js';
 import { emailService } from '../../../../platform/email/service/email.service.js';
+import * as employeeUserBridge from '../service/employeeUserBridge.service.js';
 import type { EmployeeRepository } from '../repository/employee.repository.js';
 import type { OrganizationRepository } from '../../../../platform/organization/repository/organization.repository.js';
 import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
@@ -326,6 +327,7 @@ describe('EmployeeService', () => {
 
   describe('welcome email on portal provisioning', () => {
     it('sends a welcome email when autoProvisionUser is true', async () => {
+      vi.spyOn(employeeUserBridge, 'provisionUserForEmployee').mockResolvedValue('usr_1');
       const sendSpy = vi.spyOn(emailService, 'send').mockResolvedValue(undefined);
       vi.mocked(mockRepo.getByEmail!).mockResolvedValue(null);
       vi.mocked(mockRepo.getByEmployeeNumber!).mockResolvedValue(null);

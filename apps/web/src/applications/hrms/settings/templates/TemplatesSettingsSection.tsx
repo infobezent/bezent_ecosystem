@@ -20,9 +20,8 @@ import {
   DEFAULT_EMAIL_TEMPLATES,
   DEFAULT_LETTER_FORMATS,
 } from './mockTemplatesData';
-import { EmailTemplateModal } from './EmailTemplateModal';
-import { LetterFormatModal } from './LetterFormatModal';
 import { CreateTemplateModal } from './CreateTemplateModal';
+import { TemplateStudioModal, type StudioTarget } from './studio/TemplateStudioModal';
 
 export interface TemplatesSettingsSectionProps {
   onBack?: () => void;
@@ -51,8 +50,7 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
     useState<EmailTemplateItem[]>(DEFAULT_EMAIL_TEMPLATES);
   const [letterFormats, setLetterFormats] = useState<LetterFormatItem[]>(DEFAULT_LETTER_FORMATS);
 
-  const [activeEmail, setActiveEmail] = useState<EmailTemplateItem | null>(null);
-  const [activeLetter, setActiveLetter] = useState<LetterFormatItem | null>(null);
+  const [studioTarget, setStudioTarget] = useState<StudioTarget | null>(null);
   const [createCategory, setCreateCategory] = useState<TemplateCategory | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const toast = useToast();
@@ -66,10 +64,13 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
       category: (tpl.category?.toLowerCase() as EmailTemplateItem['category']) || 'onboarding',
       subject: tpl.subject,
       body: tpl.body,
+      htmlBody: tpl.htmlBody,
+      blocks: tpl.blocks as EmailTemplateItem['blocks'],
+      brandColor: tpl.brandColor,
       status: tpl.isActive ? 'published' : 'draft',
       triggerEvent: `Triggered on ${tpl.relatedEvent.replace(/_/g, ' ')}`,
       mergeTags: (tpl.availableVariables || []).map((v) => `{{${v}}}`),
-      showCompanyLogo: true,
+      showCompanyLogo: tpl.showCompanyLogo ?? true,
     });
 
     fetchEmailTemplatesApi()
@@ -319,10 +320,13 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
               <div
                 key={email.id}
                 className="bezent-cif-card"
-                onClick={() => setActiveEmail(email)}
+                onClick={() => setStudioTarget({ kind: 'email', item: email })}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setActiveEmail(email)}
+                onKeyDown={(e) =>
+                  (e.key === 'Enter' || e.key === ' ') &&
+                  setStudioTarget({ kind: 'email', item: email })
+                }
                 title={`Edit Email Template: ${email.name}`}
                 aria-label={`Edit Email Template: ${email.name}`}
               >
@@ -378,10 +382,13 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
               <div
                 key={letter.id}
                 className="bezent-cif-card"
-                onClick={() => setActiveLetter(letter)}
+                onClick={() => setStudioTarget({ kind: 'letter', item: letter })}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setActiveLetter(letter)}
+                onKeyDown={(e) =>
+                  (e.key === 'Enter' || e.key === ' ') &&
+                  setStudioTarget({ kind: 'letter', item: letter })
+                }
                 title={`Configure Letter Format: ${letter.name}`}
                 aria-label={`Configure Letter Format: ${letter.name}`}
               >
@@ -420,35 +427,32 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
         </div>
       </Stack>
 
-      {/* Interactive Email Template Modal */}
-      <EmailTemplateModal
-        isOpen={Boolean(activeEmail)}
-        onClose={() => setActiveEmail(null)}
-        template={activeEmail}
-        onSave={(updated) => {
+      {/* Full-Screen Canva-Style Visual Template Studio */}
+      <TemplateStudioModal
+        isOpen={Boolean(studioTarget)}
+        target={studioTarget}
+        onClose={() => setStudioTarget(null)}
+        onSaveEmail={(updated) => {
           void updateEmailTemplateApi(updated.id, {
             subject: updated.subject,
             body: updated.body,
+            htmlBody: updated.htmlBody,
+            blocks: updated.blocks as unknown as EmailTemplate['blocks'],
+            showCompanyLogo: updated.showCompanyLogo,
+            brandColor: updated.brandColor,
             isActive: updated.status === 'published',
           })
             .then(() => {
               setEmailTemplates((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-              showNotice(`Email template "${updated.name}" saved to settings.`);
+              showNotice(`Email template "${updated.name}" published from Visual Studio.`);
             })
             .catch((err) => {
               toast.error(err instanceof Error ? err.message : 'Failed to save email template');
             });
         }}
-      />
-
-      {/* Interactive Letter Format Modal */}
-      <LetterFormatModal
-        isOpen={Boolean(activeLetter)}
-        onClose={() => setActiveLetter(null)}
-        letter={activeLetter}
-        onSave={(updated) => {
+        onSaveLetter={(updated) => {
           setLetterFormats((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
-          showNotice(`Letter format "${updated.name}" updated successfully.`);
+          showNotice(`Letter format "${updated.name}" published from Visual Studio.`);
         }}
       />
 
