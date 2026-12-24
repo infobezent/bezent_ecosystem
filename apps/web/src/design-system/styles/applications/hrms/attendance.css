@@ -8608,7 +8608,7 @@ thead .bezent-attendance-col--sticky-right {
 }
 
 .bezent-req-stats__item--active {
-  background: var(--bg-hover, #c2e7ff);
+  background: var(--bg-card, #ffffff);
   box-shadow: inset 0 -2px 0 var(--blue-interactive);
 }
 
