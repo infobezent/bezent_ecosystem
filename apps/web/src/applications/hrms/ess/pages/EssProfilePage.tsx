@@ -54,7 +54,6 @@ const CHANGE_SECTIONS = [
   { value: 'personal', label: 'Basic & Identity Details (Name, DOB, Gender, Marital Status)' },
   { value: 'address', label: 'Permanent / Residential Address' },
   { value: 'emergency_contact', label: 'Emergency Contact Hierarchy' },
-  { value: 'bank_account', label: 'Salary Bank Account' },
 ];
 
 const RELATIONSHIP_OPTIONS = [
@@ -263,8 +262,9 @@ export function EssProfilePage() {
   // Active Tab
   const [activeTab, setActiveTab] = useState<string>('personal');
 
-  // ── Contact Details Edit State ──────────────────────────────────────
+  // ── Contact & Address Details Edit State ────────────────────────────
   const [isEditingContact, setIsEditingContact] = useState(false);
+  const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [contactForm, setContactForm] = useState<Partial<EssPersonalDetails>>({});
   const [savingContact, setSavingContact] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
@@ -387,6 +387,7 @@ export function EssProfilePage() {
       setError(err instanceof Error ? err.message : 'Failed to retrieve employee profile');
     } finally {
       setLoading(false);
+      setCareerHistoryLoading(false);
     }
   }, []);
 
@@ -439,6 +440,18 @@ export function EssProfilePage() {
     setContactError(null);
   };
 
+  const handleStartEditAddress = () => {
+    if (!profile) return;
+    handleStartEditContact();
+    setIsEditingContact(false);
+    setIsEditingAddress(true);
+  };
+
+  const handleCancelAddressEdit = () => {
+    setIsEditingAddress(false);
+    setContactError(null);
+  };
+
   const handleSaveContactDetails = async () => {
     setSavingContact(true);
     setContactError(null);
@@ -453,6 +466,7 @@ export function EssProfilePage() {
       const updated = await essProfileApi.updateContactDetails(contactForm);
       setProfile(updated);
       setIsEditingContact(false);
+      setIsEditingAddress(false);
       toast.success(
         'Your contact telephone numbers and residential addresses have been saved successfully.',
         'Contact Details Updated',
@@ -1164,7 +1178,10 @@ export function EssProfilePage() {
           <button
             type="button"
             className="ess-profile-mobile-backbtn"
-            onClick={() => setMobileSection(null)}
+            onClick={() => {
+              setMobileSection(null);
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
           >
             <BezentIcon name="arrowLeft" size={16} color="currentColor" />
             <span>Back to Profile</span>
@@ -1595,20 +1612,20 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    {!isEditingContact && (
+                    {!isEditingAddress && (
                       <Button
                         id="ess-profile-address-edit-btn"
                         variant="secondary"
                         size="sm"
                         leftIcon={<BezentIcon name="edit" size={14} />}
-                        onClick={handleStartEditContact}
+                        onClick={handleStartEditAddress}
                       >
                         Edit Addresses
                       </Button>
                     )}
                   </div>
 
-                  {!isEditingContact ? (
+                  {!isEditingAddress ? (
                     <div className="ess-profile-field-grid">
                       <div className="ess-profile-field-item">
                         <div className="ess-profile-field-label-row">
@@ -1638,16 +1655,22 @@ export function EssProfilePage() {
                       <div className="ess-profile-field-item">
                         <div className="ess-profile-field-label-row">
                           <span className="ess-profile-field-label">Permanent Address</span>
-                          {pd?.isPermanentSameAsCurrent && (
+                          {pd?.isPermanentSameAsCurrent && pd?.addressStreet && (
                             <Badge variant="info" size="sm">
                               Same as Current
                             </Badge>
                           )}
                         </div>
                         {pd?.isPermanentSameAsCurrent ? (
-                          <span className="ess-profile-field-value">
-                            Identical to current residential address.
-                          </span>
+                          pd?.addressStreet ? (
+                            <span className="ess-profile-field-value">
+                              Identical to current residential address.
+                            </span>
+                          ) : (
+                            <span className="ess-profile-field-value is-empty">
+                              No permanent address specified.
+                            </span>
+                          )
                         ) : pd?.permanentAddressStreet ? (
                           <div className="ess-profile-address-block">
                             <div>{pd.permanentAddressStreet}</div>
@@ -1852,7 +1875,7 @@ export function EssProfilePage() {
                         <Button
                           id="ess-address-cancel-btn"
                           variant="secondary"
-                          onClick={handleCancelContactEdit}
+                          onClick={handleCancelAddressEdit}
                           disabled={savingContact}
                         >
                           Cancel
@@ -1889,7 +1912,7 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    {emergencyContacts.length < 2 && (
+                    {emergencyContacts.length > 0 && emergencyContacts.length < 2 && (
                       <Button
                         id="ess-add-emergency-btn"
                         variant="secondary"
@@ -1987,15 +2010,17 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <Button
-                      id="ess-add-family-btn"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<BezentIcon name="add" size={14} />}
-                      onClick={handleOpenAddFamily}
-                    >
-                      Add Family Member
-                    </Button>
+                    {familyMembers.length > 0 && (
+                      <Button
+                        id="ess-add-family-btn"
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<BezentIcon name="add" size={14} />}
+                        onClick={handleOpenAddFamily}
+                      >
+                        Add Family Member
+                      </Button>
+                    )}
                   </div>
 
                   {familyMembers.length > 0 ? (
@@ -2282,7 +2307,7 @@ export function EssProfilePage() {
           </Inline>
         }
       >
-        <Stack gap="md">
+        <Stack gap="md" className="ess-profile-change-modal-stack">
           {changeError && (
             <Alert variant="error" title="Submission Error">
               {changeError}

@@ -10347,3 +10347,17 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
   color: var(--text-primary);
   word-break: break-word;
 }
+
+.ess-profile-change-modal-stack,
+.ess-profile-change-modal-stack > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 767px) {
+  .ess-change-req-filters {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
