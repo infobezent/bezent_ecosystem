@@ -283,15 +283,23 @@ export function EssChangeRequestsTab({
 
         {/* ── Request List ────────────────────────────────────────── */}
         {sortedRequests.length === 0 ? (
-          <EmptyState
-            size="compact"
-            title="No Profile Change Requests"
-            description="You have not submitted any profile correction requests yet. If your legal identity or address requires updating, submit a request for HR verification."
-            primaryAction={{
-              label: 'Submit First Request',
-              onClick: onRequestNewChange,
-            }}
-          />
+          <div className="ess-change-req-empty-card">
+            <div className="ess-change-req-empty-icon" aria-hidden="true">
+              <BezentIcon name="edit" size={22} />
+            </div>
+            <h4 className="ess-change-req-empty-title">No Profile Change Requests</h4>
+            <p className="ess-change-req-empty-desc">
+              Submit a request to update your legal name, address, or emergency contact.
+            </p>
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<BezentIcon name="add" size={14} />}
+              onClick={onRequestNewChange}
+            >
+              Submit First Request
+            </Button>
+          </div>
         ) : filteredRequests.length === 0 ? (
           <EmptyState
             size="compact"

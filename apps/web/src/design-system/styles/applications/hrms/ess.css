@@ -10458,3 +10458,56 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
     font-size: 12px;
   }
 }
+
+.ess-change-req-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 20px;
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    var(--bg-surface-secondary, #f8fafc) 0%,
+    var(--bg-surface, #ffffff) 100%
+  );
+  border: 1px dashed var(--border-default, #cbd5e1);
+}
+
+.ess-change-req-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-subtle, #eef2ff);
+  color: var(--primary-accent, #4f46e5);
+}
+
+.ess-change-req-empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+}
+
+.ess-change-req-empty-desc {
+  margin: 0 0 4px;
+  max-width: 340px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary, #64748b);
+}
+
+@media (max-width: 767px) {
+  .ess-change-req-metrics {
+    display: none;
+  }
+
+  .ess-change-req-filter-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
