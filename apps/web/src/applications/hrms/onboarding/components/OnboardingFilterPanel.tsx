@@ -113,12 +113,7 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
   const locations = masters?.locations ?? [];
 
   return (
-    <div
-      ref={panelRef}
-      className="bezent-filter-panel onb-filter-popover"
-      role="dialog"
-      aria-label="Filter New Hires"
-    >
+    <div ref={panelRef} className="bezent-filter-panel" role="dialog" aria-label="Filter New Hires">
       {/* 1. Panel Header */}
       <div className="bezent-filter-panel__header">
         <div className="bezent-filter-panel__title-group">

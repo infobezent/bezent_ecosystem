@@ -609,9 +609,7 @@
   margin-bottom: 4px;
 }
 
-.onb-filter-popover .bezent-filter-select-control {
-  height: 34px;
-  font-size: 13px;
+.onboarding-directory-page .bezent-filter-select-control {
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
