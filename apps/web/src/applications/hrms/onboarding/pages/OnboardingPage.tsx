@@ -531,18 +531,10 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     return (counts.preboarding ?? 0) + (counts.documents ?? 0);
   }, [stageConfigs, counts]);
 
-  const totalNewHiresCount = counts.all ?? 0;
-  const completedOnboardingCount = counts.completed ?? 0;
-  const withdrawnOnboardingCount = counts.withdrawn ?? 0;
-  const inProgressOnboardingCount = Math.max(
-    0,
-    totalNewHiresCount - completedOnboardingCount - withdrawnOnboardingCount,
-  );
-
   return (
     <Page maxWidth="full" gap="lg">
       <div className="employees-directory-page onboarding-directory-page">
-        <Stack gap="lg">
+        <Stack gap="md">
           {/* 1. Page Header */}
           <PageHeader
             title={
@@ -559,35 +551,29 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
             Manage new hires from pre-joining through employee creation.
           </span>
 
-          {/* 2. Onboarding KPI Summary Strip (matching Job Openings KPI design) */}
+          {/* 2. Onboarding KPI Summary Strip (clickable stage quick-filters matching Employee Directory) */}
           <RequestStatStrip
             ariaLabel="Onboarding key metrics"
-            stats={[
-              {
-                label: 'Total New Hires',
-                value: totalNewHiresCount,
-                tone: 'neutral',
-                hint: 'All unique onboarding records including withdrawn',
-              },
-              {
-                label: 'Onboarding in Progress',
-                value: inProgressOnboardingCount,
-                tone: 'info',
-                hint: 'Pre-boarding, Document Collection, and Induction & Orientation',
-              },
-              {
-                label: 'Completed Onboarding',
-                value: completedOnboardingCount,
-                tone: 'success',
-                hint: 'Candidates who completed all mandatory onboarding requirements',
-              },
-              {
-                label: 'Withdrawn',
-                value: withdrawnOnboardingCount,
-                tone: 'danger',
-                hint: 'Candidates whose onboarding process was discontinued',
-              },
-            ]}
+            stats={tabItems.map((tab) => {
+              const tone =
+                tab.id === 'completed'
+                  ? 'success'
+                  : tab.id === 'withdrawn'
+                    ? 'danger'
+                    : tab.id === 'documents'
+                      ? 'warning'
+                      : tab.id === 'all'
+                        ? 'neutral'
+                        : 'info';
+              return {
+                label: tab.id === 'all' ? 'Total New Hires' : tab.label,
+                value: tab.count ?? 0,
+                tone,
+                active: activeTab === tab.id,
+                onClick: () => handleTabChange(tab.id),
+                hint: `Filter by ${tab.id === 'all' ? 'all new hires' : tab.label}`,
+              };
+            })}
           />
 
           {error && (
@@ -685,32 +671,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                   >
                     <BezentIcon name="viewGrid" size={18} />
                   </button>
-                </div>
-
-                {/* Inline Onboarding Stage Tabs */}
-                <div
-                  className="bezent-filter-tabs onb-inline-tabs"
-                  role="tablist"
-                  aria-label="Filter new hires by stage"
-                >
-                  {tabItems.map((tab) => {
-                    const isActive = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        className={`bezent-filter-tab ${isActive ? 'is-active' : ''}`}
-                        onClick={() => handleTabChange(tab.id)}
-                      >
-                        <span>{tab.label}</span>
-                        {tab.count !== undefined && (
-                          <span className="bezent-filter-tab-count">{tab.count}</span>
-                        )}
-                      </button>
-                    );
-                  })}
                 </div>
               </Inline>
             }
@@ -1108,14 +1068,15 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                                               : undefined
                                           }
                                         >
-                                          {item.candidateCode && (
-                                            <span className="onb-id-badge">
-                                              {item.candidateCode}
-                                            </span>
-                                          )}
-                                          {item.email && !/^stage\.test\./i.test(item.email)
-                                            ? item.email
-                                            : '—'}
+                                          {[
+                                            item.candidateCode,
+                                            item.designationName ||
+                                              (item.email && !/^stage\.test\./i.test(item.email)
+                                                ? item.email
+                                                : ''),
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' • ') || '—'}
                                         </span>
                                       </div>
                                     </div>
