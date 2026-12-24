@@ -1232,15 +1232,6 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <IconButton
-                      id="ess-profile-basic-change-btn"
-                      variant="ghost"
-                      tooltipDirection="left"
-                      label="Request Change"
-                      onClick={() => handleOpenChangeRequest('name')}
-                    >
-                      <BezentIcon name="edit" size={16} />
-                    </IconButton>
                   </div>
 
                   <div className="ess-profile-field-grid">
@@ -1296,15 +1287,6 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <IconButton
-                      id="ess-profile-personal-change-btn"
-                      variant="ghost"
-                      tooltipDirection="left"
-                      label="Request Change"
-                      onClick={() => handleOpenChangeRequest('dateOfBirth')}
-                    >
-                      <BezentIcon name="edit" size={16} />
-                    </IconButton>
                   </div>
 
                   <div className="ess-profile-field-grid">
@@ -1416,17 +1398,6 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    {!isEditingContact && (
-                      <IconButton
-                        id="ess-profile-contact-edit-btn"
-                        variant="ghost"
-                        tooltipDirection="left"
-                        label="Edit Contact Details"
-                        onClick={handleStartEditContact}
-                      >
-                        <BezentIcon name="edit" size={16} />
-                      </IconButton>
-                    )}
                   </div>
 
                   {contactError && (
@@ -1562,17 +1533,6 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    {!isEditingAddress && (
-                      <IconButton
-                        id="ess-profile-address-edit-btn"
-                        variant="ghost"
-                        tooltipDirection="left"
-                        label="Edit Addresses"
-                        onClick={handleStartEditAddress}
-                      >
-                        <BezentIcon name="edit" size={16} />
-                      </IconButton>
-                    )}
                   </div>
 
                   {!isEditingAddress ? (
