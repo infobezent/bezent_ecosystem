@@ -171,7 +171,7 @@ export function EssBankIdTab({
             onClick={() => setBankModalOpen(true)}
             data-testid="request-bank-update-btn"
           >
-            Request Account Update
+            <span className="ess-hide-mobile">Request Account </span>Update
           </Button>
         }
       >

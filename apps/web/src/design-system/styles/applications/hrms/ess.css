@@ -10378,11 +10378,16 @@ button.ess-att-reg-empty-btn:hover:not(:disabled) .bezent-material-icon {
 
   .ess-profile-section-header {
     flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     margin-bottom: 8px;
     padding-bottom: 10px;
+  }
+
+  .ess-hide-mobile {
+    display: none;
   }
 
   .ess-profile-section-desc,
