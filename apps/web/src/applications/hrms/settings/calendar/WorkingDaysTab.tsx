@@ -17,29 +17,6 @@ import type { CompanyShiftTemplate } from '../../attendance/types/attendance.typ
 import { WorkingDaysEditor, getOffWeeksFromToken } from '../../shifts/components/WorkingDaysEditor';
 import { parseWeeklyOffConfigFromWorkingDays } from '../../shifts/utils/weeklyOff';
 
-const PRESETS: Array<{ id: string; label: string; days: string[] }> = [
-  {
-    id: 'mon-fri',
-    label: 'Mon–Fri (5-Day)',
-    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-  },
-  {
-    id: 'mon-sat',
-    label: 'Mon–Sat (6-Day)',
-    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-  },
-  {
-    id: '2nd-4th-sat',
-    label: '2nd & 4th Sat Off',
-    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday:off:2,4'],
-  },
-  {
-    id: '1st-3rd-sat',
-    label: '1st & 3rd Sat Off',
-    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday:off:1,3'],
-  },
-];
-
 const WEEKDAY_NAMES = [
   'Sunday',
   'Monday',
@@ -175,26 +152,6 @@ export function WorkingDaysTab() {
             {error}
           </Alert>
         )}
-
-        <Inline gap="sm" align="center" wrap>
-          <span>Quick Presets:</span>
-          {PRESETS.map((preset) => {
-            const isActive =
-              preset.days.length === workingDays.length &&
-              preset.days.every((d, i) => workingDays[i] === d);
-            return (
-              <Button
-                key={preset.id}
-                type="button"
-                size="sm"
-                variant={isActive ? 'primary' : 'secondary'}
-                onClick={() => setWorkingDays(preset.days)}
-              >
-                {preset.label}
-              </Button>
-            );
-          })}
-        </Inline>
 
         <WorkingDaysEditor value={workingDays} onChange={setWorkingDays} />
 
