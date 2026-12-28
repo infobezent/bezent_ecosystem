@@ -11,6 +11,7 @@ import {
   periodCodeForDate,
 } from './attendancePeriodCalendar.js';
 import { attendanceMonthlySummaryService } from './attendanceMonthlySummary.service.js';
+import { attendanceMonthlySummaryRepository } from '../repository/attendanceMonthlySummary.repository.js';
 import type {
   AttendancePolicy,
   AttendanceGeneralSettingsWithV1,
@@ -1425,6 +1426,9 @@ export class AttendanceSettingsService {
   ): Promise<ShiftRosterSettings> {
     const prev = await this.repo.getShiftRosterSettings(tenantId, companyId);
     const updated = await this.repo.updateShiftRosterSettings(tenantId, companyId, input);
+    await attendanceMonthlySummaryRepository
+      .markNonLockedSummariesStale(tenantId, companyId)
+      .catch(() => {});
 
     await this.repo.recordAuditLog(tenantId, companyId, {
       category: 'general',

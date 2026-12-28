@@ -2071,6 +2071,28 @@ export class AttendanceSettingsRepository {
       });
     }
 
+    if (input.shifts && input.shifts.length > 0) {
+      for (const s of input.shifts) {
+        if (!s.id || !Array.isArray(s.workingDays) || s.workingDays.length === 0) continue;
+        await db
+          .update(hrmsShifts)
+          .set({
+            workingDays: s.workingDays,
+            weeklyOffConfig:
+              s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(hrmsShifts.id, s.id),
+              eq(hrmsShifts.tenantId, tenantId),
+              eq(hrmsShifts.companyId, companyId),
+            ),
+          )
+          .catch(() => {});
+      }
+    }
+
     return this.getShiftRosterSettings(tenantId, companyId);
   }
 

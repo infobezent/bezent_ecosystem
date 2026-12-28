@@ -33,9 +33,14 @@ export class AttendanceMonthlySummaryEngineService {
     options?: {
       timezone?: string;
       actorUserId?: string;
-      prefetchedSources?: Awaited<
-        ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
-      >;
+      prefetchedSources?: Omit<
+        Awaited<ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>>,
+        'holidays'
+      > & {
+        holidays?: Awaited<
+          ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
+        >['holidays'];
+      };
       prefetchedJoiningDate?: string;
     },
   ): Promise<CalculatedEmployeeMonth> {
@@ -201,6 +206,12 @@ export class AttendanceMonthlySummaryEngineService {
     const approvedOtByDate = new Map(
       (otSources.overtimeRequests ?? []).map((ot) => [ot.workDate, ot]),
     );
+    const holidaySources = (
+      sources as { holidays?: Array<{ date: string; name: string; type?: string }> }
+    ).holidays;
+    const mandatoryHolidayByDate = new Map(
+      (holidaySources ?? []).filter((h) => h.type !== 'optional').map((h) => [h.date, h]),
+    );
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${month}-${String(day).padStart(2, '0')}`;
@@ -215,6 +226,7 @@ export class AttendanceMonthlySummaryEngineService {
 
       const isFuture = dateStr > todayStr;
       const isWeeklyOff = !isScheduledWorkingDay(workingDaysConfig, dateStr);
+      const calendarHoliday = mandatoryHolidayByDate.get(dateStr);
 
       // Sources for this day
       const dailyAtt = dailyByDate.get(dateStr);
@@ -247,7 +259,10 @@ export class AttendanceMonthlySummaryEngineService {
         processingIssues++;
       }
 
-      if (dailyAtt?.status === 'holiday') {
+      if (
+        dailyAtt?.status === 'holiday' ||
+        (calendarHoliday && !isWeeklyOff && (!dailyAtt || dailyAtt.status === 'absent'))
+      ) {
         holidayDays++;
         dailyRecords.push({
           date: dateStr,
@@ -272,7 +287,7 @@ export class AttendanceMonthlySummaryEngineService {
               (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
             ),
           ),
-          notes: dailyAtt?.notes ?? null,
+          notes: dailyAtt?.notes ?? calendarHoliday?.name ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -312,7 +327,7 @@ export class AttendanceMonthlySummaryEngineService {
               (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
             ),
           ),
-          notes: dailyAtt?.notes ?? null,
+          notes: dailyAtt?.notes ?? calendarHoliday?.name ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -388,7 +403,7 @@ export class AttendanceMonthlySummaryEngineService {
               (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
             ),
           ),
-          notes: dailyAtt?.notes ?? null,
+          notes: dailyAtt?.notes ?? calendarHoliday?.name ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
