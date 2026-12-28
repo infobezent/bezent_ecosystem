@@ -674,6 +674,7 @@ export function EssAttendancePage() {
             <AttendanceMonthlyCalendar
               variant="compact"
               hasScheduledShift={isShiftAssigned}
+              workingDays={today?.shift?.workingDays}
               initialDate={calendarDate}
               summary={{
                 presentDays: summary.presentDays,

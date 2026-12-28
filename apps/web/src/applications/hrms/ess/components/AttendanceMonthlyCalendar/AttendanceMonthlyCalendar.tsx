@@ -33,6 +33,8 @@ export interface AttendanceMonthlyCalendarProps {
   loading?: boolean;
   variant?: 'default' | 'compact';
   hasScheduledShift?: boolean;
+  workingDays?: (string | number)[];
+  holidays?: Array<{ date: string; name?: string }>;
   extraHeaderActions?: ReactNode;
   hideHeaderTitle?: boolean;
   hideHeader?: boolean;
@@ -300,6 +302,8 @@ export function AttendanceMonthlyCalendar({
   loading = false,
   variant = 'default',
   hasScheduledShift = true,
+  workingDays,
+  holidays,
   extraHeaderActions,
   hideHeaderTitle = false,
   hideHeader = false,
@@ -395,6 +399,52 @@ export function AttendanceMonthlyCalendar({
     return map;
   }, [history]);
 
+  const workingDaySet = useMemo(() => {
+    if (!workingDays || workingDays.length === 0) return null;
+    const dayNameMap: Record<string, number> = {
+      '0': 0,
+      sun: 0,
+      sunday: 0,
+      '1': 1,
+      mon: 1,
+      monday: 1,
+      '2': 2,
+      tue: 2,
+      tuesday: 2,
+      '3': 3,
+      wed: 3,
+      wednesday: 3,
+      '4': 4,
+      thu: 4,
+      thursday: 4,
+      '5': 5,
+      fri: 5,
+      friday: 5,
+      '6': 6,
+      sat: 6,
+      saturday: 6,
+    };
+    const set = new Set<number>();
+    for (const d of workingDays) {
+      const idx = typeof d === 'number' ? d : dayNameMap[String(d).trim().toLowerCase()];
+      if (idx !== undefined && idx >= 0 && idx <= 6) {
+        set.add(idx);
+      }
+    }
+    return set.size > 0 ? set : null;
+  }, [workingDays]);
+
+  const holidayMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!holidays) return map;
+    for (const h of holidays) {
+      if (h.date) {
+        map.set(h.date, h.name || 'Public Holiday');
+      }
+    }
+    return map;
+  }, [holidays]);
+
   // Calendar days grid
   const calendarDays = useMemo(() => {
     const year = currentDate.getFullYear();
@@ -440,8 +490,11 @@ export function AttendanceMonthlyCalendar({
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const isToday = dateStr === todayStr;
       const isFuture = dateStr > todayStr;
-      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      const isWeekend = workingDaySet
+        ? !workingDaySet.has(dayOfWeek)
+        : dayOfWeek === 0 || dayOfWeek === 6;
       const record = recordsMap.get(dateStr);
+      const holidayName = holidayMap.get(dateStr);
 
       let statusType:
         | 'present'
@@ -458,7 +511,7 @@ export function AttendanceMonthlyCalendar({
       if (isFuture) {
         if (record?.status === 'on_leave') {
           statusType = 'leave';
-        } else if (record?.status === 'holiday') {
+        } else if (record?.status === 'holiday' || holidayName) {
           statusType = 'holiday';
         } else if (isWeekend) {
           statusType = 'weekly-off';
@@ -481,6 +534,8 @@ export function AttendanceMonthlyCalendar({
         } else if (record.status === 'incomplete') {
           statusType = 'pending';
         }
+      } else if (holidayName) {
+        statusType = 'holiday';
       } else if (isWeekend) {
         statusType = 'weekly-off';
       } else {

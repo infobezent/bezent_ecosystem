@@ -1,5 +1,6 @@
 export type SettingsModuleId =
   | 'overview'
+  | 'calendar'
   | 'dashboard'
   | 'workforce'
   | 'onboarding'
@@ -37,6 +38,14 @@ export const SETTINGS_MODULE_CARDS: SettingsModuleCard[] = [
     description:
       'Configure auto-numbering series, hierarchy, forms, onboarding workflows, probation, transfers, and clearance.',
     icon: 'workforce',
+  },
+  {
+    id: 'calendar',
+    name: 'Working Calendar',
+    tagline: 'Holidays & Week Offs',
+    description:
+      'Configure shared public holidays, working days, week offs, and shift schedules across all calendars.',
+    icon: 'calendar',
   },
   {
     id: 'leave',
