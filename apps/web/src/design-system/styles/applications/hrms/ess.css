@@ -6151,6 +6151,11 @@ button.ess-payslip-action-btn.ess-btn-primary:hover:not(:disabled) .bezent-mater
   color: #b45309;
 }
 
+.ess-compact-cal__day--weekly-off {
+  background: var(--bg-surface-secondary, #f1f5f9);
+  color: var(--text-tertiary, #64748b);
+}
+
 .ess-compact-cal__day--selected {
   background: var(--primary-accent);
   color: #ffffff;
@@ -6191,6 +6196,7 @@ button.ess-payslip-action-btn.ess-btn-primary:hover:not(:disabled) .bezent-mater
   color: #b45309;
 }
 
+.ess-compact-cal__dot--weekly-off,
 .ess-compact-cal__dot--neutral {
   color: var(--text-muted);
 }
