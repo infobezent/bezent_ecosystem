@@ -535,7 +535,7 @@ export function EssDashboardPage() {
             variant="compact"
             hasScheduledShift={Boolean(today.shift?.isAssigned)}
             workingDays={today.shift?.workingDays}
-            holidays={data.upcomingHolidays}
+            holidays={data.holidays ?? data.upcomingHolidays}
             initialDate={selectedMonthDate}
             summary={monthSummary}
             history={monthHistory}

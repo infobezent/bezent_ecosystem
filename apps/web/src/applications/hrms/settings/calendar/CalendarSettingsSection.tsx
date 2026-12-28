@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Stack, Tabs, type TabItem } from '../../../../design-system/components';
 import { HolidaysTab } from '../leave/HolidaysTab';
 import { WorkingDaysTab } from './WorkingDaysTab';
@@ -10,13 +10,33 @@ const CALENDAR_SETTINGS_TABS: Array<TabItem & { id: CalendarSettingsTabId }> = [
   { id: 'working-days', label: 'Working Days & Week Offs' },
 ];
 
+function getInitialTab(): CalendarSettingsTabId {
+  if (typeof window === 'undefined') return 'holidays';
+  const param = new URLSearchParams(window.location.search).get('tab');
+  return param === 'working-days' ? 'working-days' : 'holidays';
+}
+
 /**
  * Unified Working Calendar & Holidays workspace in HRMS Settings.
  * Centralizes shared holiday calendars and working-day/week-off schedules
  * consumed across Attendance, Leave, and ESS calendars.
  */
 export function CalendarSettingsSection() {
-  const [activeTab, setActiveTab] = useState<CalendarSettingsTabId>('holidays');
+  const [activeTab, setActiveTab] = useState<CalendarSettingsTabId>(getInitialTab);
+
+  const handleTabChange = (nextId: string) => {
+    const next = nextId === 'working-days' ? 'working-days' : 'holidays';
+    setActiveTab(next);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      window.history.replaceState(window.history.state, '', url);
+    }
+  };
+
+  useEffect(() => {
+    setActiveTab(getInitialTab());
+  }, []);
 
   return (
     <Stack gap="md">
@@ -28,7 +48,7 @@ export function CalendarSettingsSection() {
       <Tabs
         items={CALENDAR_SETTINGS_TABS}
         activeId={activeTab}
-        onChange={(id) => setActiveTab(id as CalendarSettingsTabId)}
+        onChange={handleTabChange}
         variant="underline"
       />
 

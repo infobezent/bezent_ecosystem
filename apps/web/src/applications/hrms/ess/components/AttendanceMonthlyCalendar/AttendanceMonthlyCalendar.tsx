@@ -399,7 +399,7 @@ export function AttendanceMonthlyCalendar({
     return map;
   }, [history]);
 
-  const workingDaySet = useMemo(() => {
+  const workingDayOffWeeks = useMemo(() => {
     if (!workingDays || workingDays.length === 0) return null;
     const dayNameMap: Record<string, number> = {
       '0': 0,
@@ -424,15 +424,42 @@ export function AttendanceMonthlyCalendar({
       sat: 6,
       saturday: 6,
     };
-    const set = new Set<number>();
+    const legacyOffMap: Record<string, string[]> = {
+      '2nd_4th_off': ['2', '4'],
+      '1st_3rd_off': ['1', '3'],
+      '1st_last_off': ['1', 'last'],
+      '2nd_last_off': ['2', 'last'],
+      last_off: ['last'],
+    };
+    const map = new Map<number, string[]>();
     for (const d of workingDays) {
-      const dayKey = String(d).split(':')[0]?.trim().toLowerCase() ?? '';
+      const raw = String(d).trim().toLowerCase();
+      const parts = raw.split(':');
+      const dayKey = parts[0]?.trim() ?? '';
       const idx = typeof d === 'number' ? d : dayNameMap[dayKey];
       if (idx !== undefined && idx >= 0 && idx <= 6) {
-        set.add(idx);
+        let offWeeks: string[] = [];
+        if (parts.length >= 2) {
+          const rulePart = parts[1]!;
+          if (legacyOffMap[rulePart]) {
+            offWeeks = legacyOffMap[rulePart]!;
+          } else if (rulePart === 'off' && parts[2]) {
+            offWeeks = parts[2]
+              .split(',')
+              .map((p) => p.trim())
+              .filter(Boolean);
+          } else if (rulePart.startsWith('custom_off_')) {
+            offWeeks = rulePart
+              .slice('custom_off_'.length)
+              .split('_')
+              .map((p) => p.trim())
+              .filter(Boolean);
+          }
+        }
+        map.set(idx, offWeeks);
       }
     }
-    return set.size > 0 ? set : null;
+    return map.size > 0 ? map : null;
   }, [workingDays]);
 
   const holidayMap = useMemo(() => {
@@ -491,9 +518,19 @@ export function AttendanceMonthlyCalendar({
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const isToday = dateStr === todayStr;
       const isFuture = dateStr > todayStr;
-      const isWeekend = workingDaySet
-        ? !workingDaySet.has(dayOfWeek)
-        : dayOfWeek === 0 || dayOfWeek === 6;
+      let isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      if (workingDayOffWeeks) {
+        const offWeeks = workingDayOffWeeks.get(dayOfWeek);
+        if (offWeeks === undefined) {
+          isWeekend = true;
+        } else if (offWeeks.length === 0) {
+          isWeekend = false;
+        } else {
+          const nth = Math.floor((day - 1) / 7) + 1;
+          const isLast = day + 7 > totalDays;
+          isWeekend = offWeeks.includes(String(nth)) || (isLast && offWeeks.includes('last'));
+        }
+      }
       const record = recordsMap.get(dateStr);
       const holidayName = holidayMap.get(dateStr);
 
@@ -553,7 +590,7 @@ export function AttendanceMonthlyCalendar({
     }
 
     return cells;
-  }, [currentDate, todayStr, recordsMap, workingDaySet, holidayMap]);
+  }, [currentDate, todayStr, recordsMap, workingDayOffWeeks, holidayMap]);
 
   // Selected date record details
   const selectedRecord = useMemo(() => {

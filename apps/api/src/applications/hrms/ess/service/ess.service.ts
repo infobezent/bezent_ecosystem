@@ -82,10 +82,12 @@ export class EssService {
         nextApprovedLeaveLabel = `${dayStr} ${monStr} · ${nextApproved.leaveTypeName}`;
       }
     }
-    const upcomingHolidays = balances.holidays
-      .filter((h) => h.date >= todayStr)
-      .slice(0, 6)
-      .map(({ name, date, dayOfWeek }) => ({ name, date, dayOfWeek }));
+    const allHolidays = balances.holidays.map(({ name, date, dayOfWeek }) => ({
+      name,
+      date,
+      dayOfWeek,
+    }));
+    const upcomingHolidays = allHolidays.filter((h) => h.date >= todayStr).slice(0, 6);
 
     // Monthly attendance calculations
     const presentCount = attWorkspace.summary.presentDays;
@@ -334,6 +336,7 @@ export class EssService {
       profileCompleteness,
       recentNotifications: notifications.slice(0, 5),
       upcomingHolidays,
+      holidays: allHolidays,
     };
   }
 
