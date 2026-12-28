@@ -15,7 +15,11 @@ import {
 import type { CompanyShiftTemplate } from '../../attendance/types/attendance.types';
 import { WorkingDaysEditor } from '../../shifts/components/WorkingDaysEditor';
 import { WeeklyOffConfigSection } from '../../shifts/components/WeeklyOffConfigSection';
-import { type WeeklyOffConfig } from '../../shifts/utils/weeklyOff';
+import {
+  parseWeeklyOffConfigFromWorkingDays,
+  syncWorkingDaysWithWeeklyOff,
+  type WeeklyOffConfig,
+} from '../../shifts/utils/weeklyOff';
 
 /**
  * Configures the company-wide default working days and weekly off rules
@@ -48,15 +52,14 @@ export function WorkingDaysTab() {
       const loadedShifts = data.shifts ?? [];
       setShifts(loadedShifts);
       const defaultShift = loadedShifts[0];
-      if (defaultShift?.workingDays?.length) {
-        setWorkingDays(defaultShift.workingDays);
-      }
+      const resolvedDays = defaultShift?.workingDays?.length
+        ? defaultShift.workingDays
+        : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+      setWorkingDays(resolvedDays);
       const cfg = (
         defaultShift as (CompanyShiftTemplate & { weeklyOffConfig?: WeeklyOffConfig }) | undefined
       )?.weeklyOffConfig;
-      if (cfg) {
-        setWeeklyOffConfig(cfg);
-      }
+      setWeeklyOffConfig(parseWeeklyOffConfigFromWorkingDays(resolvedDays, cfg ?? null));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load working days settings');
     } finally {
@@ -67,6 +70,16 @@ export function WorkingDaysTab() {
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  const handleWorkingDaysChange = (nextDays: string[]) => {
+    setWorkingDays(nextDays);
+    setWeeklyOffConfig(parseWeeklyOffConfigFromWorkingDays(nextDays));
+  };
+
+  const handleWeeklyOffConfigChange = (nextConfig: WeeklyOffConfig) => {
+    setWeeklyOffConfig(nextConfig);
+    setWorkingDays((prev) => syncWorkingDaysWithWeeklyOff(prev, nextConfig));
+  };
 
   const handleSave = async () => {
     if (workingDays.length === 0) {
@@ -114,11 +127,11 @@ export function WorkingDaysTab() {
           </Alert>
         )}
 
-        <WorkingDaysEditor value={workingDays} onChange={setWorkingDays} />
+        <WorkingDaysEditor value={workingDays} onChange={handleWorkingDaysChange} />
 
         <WeeklyOffConfigSection
           value={weeklyOffConfig}
-          onChange={setWeeklyOffConfig}
+          onChange={handleWeeklyOffConfigChange}
           saturdayExcluded={saturdayExcluded}
         />
 
