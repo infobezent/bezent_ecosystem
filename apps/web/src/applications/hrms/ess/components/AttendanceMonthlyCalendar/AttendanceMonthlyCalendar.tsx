@@ -426,7 +426,8 @@ export function AttendanceMonthlyCalendar({
     };
     const set = new Set<number>();
     for (const d of workingDays) {
-      const idx = typeof d === 'number' ? d : dayNameMap[String(d).trim().toLowerCase()];
+      const dayKey = String(d).split(':')[0]?.trim().toLowerCase() ?? '';
+      const idx = typeof d === 'number' ? d : dayNameMap[dayKey];
       if (idx !== undefined && idx >= 0 && idx <= 6) {
         set.add(idx);
       }
@@ -552,7 +553,7 @@ export function AttendanceMonthlyCalendar({
     }
 
     return cells;
-  }, [currentDate, todayStr, recordsMap]);
+  }, [currentDate, todayStr, recordsMap, workingDaySet, holidayMap]);
 
   // Selected date record details
   const selectedRecord = useMemo(() => {

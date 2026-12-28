@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Inline,
@@ -14,19 +13,12 @@ import {
   updateShiftRosterSettings,
 } from '../../attendance/api/attendanceApi';
 import type { CompanyShiftTemplate } from '../../attendance/types/attendance.types';
-
-const WEEKDAYS = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-] as const;
+import { WorkingDaysEditor } from '../../shifts/components/WorkingDaysEditor';
+import { WeeklyOffConfigSection } from '../../shifts/components/WeeklyOffConfigSection';
+import { type WeeklyOffConfig } from '../../shifts/utils/weeklyOff';
 
 /**
- * Configures the company-wide default working days and weekly offs
+ * Configures the company-wide default working days and weekly off rules
  * consumed by Leave, Attendance, and ESS calendars.
  */
 export function WorkingDaysTab() {
@@ -42,6 +34,11 @@ export function WorkingDaysTab() {
     'Thursday',
     'Friday',
   ]);
+  const [weeklyOffConfig, setWeeklyOffConfig] = useState<WeeklyOffConfig>({
+    saturdayRule: 'all_off',
+    customSaturdayOffWeeks: [],
+    sundayRule: 'every_off',
+  });
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -54,6 +51,12 @@ export function WorkingDaysTab() {
       if (defaultShift?.workingDays?.length) {
         setWorkingDays(defaultShift.workingDays);
       }
+      const cfg = (
+        defaultShift as (CompanyShiftTemplate & { weeklyOffConfig?: WeeklyOffConfig }) | undefined
+      )?.weeklyOffConfig;
+      if (cfg) {
+        setWeeklyOffConfig(cfg);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load working days settings');
     } finally {
@@ -65,10 +68,6 @@ export function WorkingDaysTab() {
     loadSettings();
   }, [loadSettings]);
 
-  const toggleDay = (day: string) => {
-    setWorkingDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
-  };
-
   const handleSave = async () => {
     if (workingDays.length === 0) {
       setError('Select at least one working day.');
@@ -77,15 +76,14 @@ export function WorkingDaysTab() {
     setSaving(true);
     setError(null);
     try {
-      const orderedDays = WEEKDAYS.filter((d) => workingDays.includes(d));
       const updatedShifts =
         shifts.length > 0
-          ? shifts.map((s, idx) => (idx === 0 ? { ...s, workingDays: orderedDays } : s))
+          ? shifts.map((s, idx) => (idx === 0 ? { ...s, workingDays, weeklyOffConfig } : s))
           : undefined;
       await updateShiftRosterSettings({
         ...(updatedShifts ? { shifts: updatedShifts } : {}),
       });
-      toast.success('Company working days and week offs updated.');
+      toast.success('Company working days and weekly off rules updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update working days');
     } finally {
@@ -97,7 +95,7 @@ export function WorkingDaysTab() {
     return <LoadingState label="Loading working days..." />;
   }
 
-  const weekOffDays = WEEKDAYS.filter((d) => !workingDays.includes(d));
+  const saturdayExcluded = !workingDays.some((d) => d.split(':')[0] === 'Saturday');
 
   return (
     <Card variant="default" padding="lg">
@@ -105,8 +103,8 @@ export function WorkingDaysTab() {
         <div>
           <h3>Company Working Days &amp; Week Offs</h3>
           <p>
-            Select the active working days for your organization. Unselected days are marked as Week
-            Off across Attendance, Leave, and ESS calendars.
+            Configure active working days and weekly off rules across Attendance, Leave, and ESS
+            calendars.
           </p>
         </div>
 
@@ -116,36 +114,13 @@ export function WorkingDaysTab() {
           </Alert>
         )}
 
-        <Inline gap="sm" wrap>
-          {WEEKDAYS.map((day) => {
-            const isSelected = workingDays.includes(day);
-            return (
-              <Button
-                key={day}
-                type="button"
-                variant={isSelected ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => toggleDay(day)}
-                aria-pressed={isSelected}
-              >
-                {day.slice(0, 3)}
-              </Button>
-            );
-          })}
-        </Inline>
+        <WorkingDaysEditor value={workingDays} onChange={setWorkingDays} />
 
-        <Inline gap="sm" align="center" wrap>
-          <span>Week Off:</span>
-          {weekOffDays.length === 0 ? (
-            <Badge variant="neutral">None</Badge>
-          ) : (
-            weekOffDays.map((day) => (
-              <Badge key={day} variant="neutral">
-                {day}
-              </Badge>
-            ))
-          )}
-        </Inline>
+        <WeeklyOffConfigSection
+          value={weeklyOffConfig}
+          onChange={setWeeklyOffConfig}
+          saturdayExcluded={saturdayExcluded}
+        />
 
         <Inline justify="end">
           <Button variant="primary" onClick={handleSave} loading={saving}>
