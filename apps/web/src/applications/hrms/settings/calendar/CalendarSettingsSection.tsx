@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Alert, Stack, Tabs, type TabItem } from '../../../../design-system/components';
 import { HolidaysTab } from '../leave/HolidaysTab';
-import { ShiftsTab } from '../attendance/tabs/ShiftsTab';
+import { WorkingDaysTab } from './WorkingDaysTab';
 
 type CalendarSettingsTabId = 'holidays' | 'working-days';
 
 const CALENDAR_SETTINGS_TABS: Array<TabItem & { id: CalendarSettingsTabId }> = [
   { id: 'holidays', label: 'Public Holidays' },
-  { id: 'working-days', label: 'Working Days & Shifts' },
+  { id: 'working-days', label: 'Working Days & Week Offs' },
 ];
 
 /**
@@ -33,7 +33,7 @@ export function CalendarSettingsSection() {
       />
 
       {activeTab === 'holidays' && <HolidaysTab />}
-      {activeTab === 'working-days' && <ShiftsTab />}
+      {activeTab === 'working-days' && <WorkingDaysTab />}
     </Stack>
   );
 }
