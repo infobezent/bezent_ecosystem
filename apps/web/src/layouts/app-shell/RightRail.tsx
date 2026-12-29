@@ -15,9 +15,6 @@ export interface RightRailProps {
   onItemSelect?: (id: string) => void;
   onCompose?: () => void;
   onAddon?: () => void;
-  onAI?: () => void;
-  /** True while the BEZENT AI drawer is open (pressed state of the hero button). */
-  aiActive?: boolean;
   onQuickCreate?: () => void;
   notificationCount?: number;
   notificationsOpen?: boolean;
@@ -28,7 +25,7 @@ export interface RightRailProps {
 
 /**
  * Right utility rail: matches Google Workspace right companion sidebar.
- * Houses AI companion, Quick Create, productivity utilities, notifications, and settings.
+ * Houses Quick Create, productivity utilities, notifications, and settings.
  */
 export function RightRail({
   open,
@@ -40,13 +37,10 @@ export function RightRail({
   onItemSelect,
   onCompose,
   onAddon,
-  onAI,
-  aiActive = false,
   onQuickCreate,
   onAccountSettings,
   isSettingsActive,
 }: RightRailProps) {
-  const [aiHovered, setAiHovered] = useState(false);
   const [createHovered, setCreateHovered] = useState(false);
   const [settingsHovered, setSettingsHovered] = useState(false);
   const [addonHovered, setAddonHovered] = useState(false);
@@ -73,23 +67,6 @@ export function RightRail({
         {open && (
           <>
             <div className="right-rail__top">
-              {/* BEZENT AI Hero Button */}
-              <div className="right-rail__anchor">
-                <button
-                  type="button"
-                  className="right-rail__ai-btn"
-                  aria-label="BEZENT AI"
-                  title="BEZENT AI"
-                  aria-pressed={aiActive}
-                  onClick={onAI}
-                  onMouseEnter={() => setAiHovered(true)}
-                  onMouseLeave={() => setAiHovered(false)}
-                >
-                  <BezentIcon name="sparkles" size={20} color="currentColor" />
-                </button>
-                {aiHovered && <Tooltip label="BEZENT AI" direction="left" />}
-              </div>
-
               {/* Quick Create Action */}
               <div className="right-rail__anchor">
                 <button
