@@ -138,4 +138,9 @@ export interface EssDashboardData {
     date: string;
     dayOfWeek: string;
   }>;
+  holidays?: Array<{
+    name: string;
+    date: string;
+    dayOfWeek: string;
+  }>;
 }

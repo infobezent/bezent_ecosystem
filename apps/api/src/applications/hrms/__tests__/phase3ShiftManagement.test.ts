@@ -115,6 +115,7 @@ describe('BEZENT HRMS — Phase 3.4: Database-backed Shift Management & Attendan
         }
         return Promise.resolve(null);
       }),
+      ensureCompanyShiftsPersisted: vi.fn().mockResolvedValue(new Map()),
       getShiftByCode: vi.fn().mockImplementation((t, c, code) => {
         if (t === tenantId && c === companyId && code === sampleGeneralShift.code) {
           return Promise.resolve({ ...sampleGeneralShift });

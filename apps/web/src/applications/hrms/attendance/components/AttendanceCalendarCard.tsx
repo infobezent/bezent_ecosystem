@@ -1,8 +1,76 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, Button } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
+import { fetchShiftRosterSettings } from '../api/attendanceApi';
 import type { AttendanceOverviewKpis } from '../types/attendance.types';
+
+function buildWorkingDayOffMap(workingDays?: string[] | null): Map<number, string[]> | null {
+  if (!workingDays || workingDays.length === 0) return null;
+  const dayMap: Record<string, number> = {
+    sunday: 0,
+    sun: 0,
+    monday: 1,
+    mon: 1,
+    tuesday: 2,
+    tue: 2,
+    wednesday: 3,
+    wed: 3,
+    thursday: 4,
+    thu: 4,
+    friday: 5,
+    fri: 5,
+    saturday: 6,
+    sat: 6,
+  };
+  const legacyOff: Record<string, string[]> = {
+    '2nd_4th_off': ['2', '4'],
+    '1st_3rd_off': ['1', '3'],
+    '1st_last_off': ['1', 'last'],
+    '2nd_last_off': ['2', 'last'],
+    last_off: ['last'],
+  };
+  const map = new Map<number, string[]>();
+  for (const token of workingDays) {
+    const parts = token.trim().toLowerCase().split(':');
+    const idx = dayMap[parts[0] ?? ''];
+    if (idx === undefined) continue;
+    let offWeeks: string[] = [];
+    if (parts.length >= 2) {
+      const rule = parts[1]!;
+      if (legacyOff[rule]) offWeeks = legacyOff[rule]!;
+      else if (rule === 'off' && parts[2]) {
+        offWeeks = parts[2]
+          .split(',')
+          .map((p) => p.trim())
+          .filter(Boolean);
+      } else if (rule.startsWith('custom_off_')) {
+        offWeeks = rule
+          .slice('custom_off_'.length)
+          .split('_')
+          .map((p) => p.trim())
+          .filter(Boolean);
+      }
+    }
+    map.set(idx, offWeeks);
+  }
+  return map.size > 0 ? map : null;
+}
+
+function isDateWeekOff(
+  dayNum: number,
+  dayOfWeek: number,
+  daysInMonth: number,
+  offMap: Map<number, string[]> | null,
+): boolean {
+  if (!offMap) return dayOfWeek === 0 || dayOfWeek === 6;
+  const offWeeks = offMap.get(dayOfWeek);
+  if (offWeeks === undefined) return true;
+  if (offWeeks.length === 0) return false;
+  const nth = Math.floor((dayNum - 1) / 7) + 1;
+  const isLast = dayNum + 7 > daysInMonth;
+  return offWeeks.includes(String(nth)) || (isLast && offWeeks.includes('last'));
+}
 
 export interface AttendanceCalendarCardProps {
   overviewData?: AttendanceOverviewKpis | null;
@@ -35,6 +103,30 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
   // Active month state
   const [viewDate, setViewDate] = useState<Date>(() => new Date());
   const [selectedDay, setSelectedDay] = useState<number>(() => new Date().getDate());
+  const [companyWorkingDays, setCompanyWorkingDays] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchShiftRosterSettings()
+      .then((res) => {
+        if (!active) return;
+        const days = res?.shifts?.[0]?.workingDays;
+        if (Array.isArray(days) && days.length > 0) {
+          setCompanyWorkingDays(days);
+        }
+      })
+      .catch(() => {
+        // Fallback to Sat/Sun when settings unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const workingDayOffMap = useMemo(
+    () => buildWorkingDayOffMap(companyWorkingDays),
+    [companyWorkingDays],
+  );
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -73,18 +165,23 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
     let weekend = 0;
     for (let d = 1; d <= daysInMonth; d++) {
       const dayOfWeek = (firstDayIndex + d - 1) % 7;
-      if (dayOfWeek === 0 || dayOfWeek === 6) {
+      if (isDateWeekOff(d, dayOfWeek, daysInMonth, workingDayOffMap)) {
         weekend++;
       } else {
         work++;
       }
     }
     return { workingDays: work, weekendDays: weekend };
-  }, [daysInMonth, firstDayIndex]);
+  }, [daysInMonth, firstDayIndex, workingDayOffMap]);
 
   // Selected date details
   const selectedDayOfWeek = (firstDayIndex + selectedDay - 1) % 7;
-  const isSelectedWeekend = selectedDayOfWeek === 0 || selectedDayOfWeek === 6;
+  const isSelectedWeekend = isDateWeekOff(
+    selectedDay,
+    selectedDayOfWeek,
+    daysInMonth,
+    workingDayOffMap,
+  );
 
   // Precompute attendance metrics for each calendar date box
   const daysData = useMemo<CalendarDayAttendance[]>(() => {
@@ -95,7 +192,7 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
 
     for (let i = 1; i <= daysInMonth; i++) {
       const dayOfWeek = (firstDayIndex + i - 1) % 7;
-      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      const isWeekend = isDateWeekOff(i, dayOfWeek, daysInMonth, workingDayOffMap);
       const dateObj = new Date(year, month, i);
       const isToday = isCurrentMonth && i === todayDateNum;
       const isFuture = dateObj.getTime() > todayZero;
@@ -206,7 +303,16 @@ export const AttendanceCalendarCard: React.FC<AttendanceCalendarCardProps> = ({
     }
 
     return list;
-  }, [daysInMonth, firstDayIndex, year, month, isCurrentMonth, todayDateNum, overviewData]);
+  }, [
+    daysInMonth,
+    firstDayIndex,
+    year,
+    month,
+    isCurrentMonth,
+    todayDateNum,
+    overviewData,
+    workingDayOffMap,
+  ]);
 
   // Selected date presence and absence rates
   const selectedDayData = useMemo<CalendarDayAttendance>(() => {

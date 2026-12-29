@@ -1259,7 +1259,8 @@ export class AttendanceRepository {
       db
         .select()
         .from(hrmsShifts)
-        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
     ]);
 
     const attMap = new Map<string, EmployeeAttendance>();
@@ -3334,7 +3335,7 @@ export class AttendanceRepository {
     const conditions = [
       eq(employees.tenantId, tenantId),
       eq(employees.companyId, companyId),
-      eq(employees.employmentStatus, 'active'),
+      inArray(employees.employmentStatus, ['active', 'probation', 'notice']),
     ];
 
     if (departmentId) {

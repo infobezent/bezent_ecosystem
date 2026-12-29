@@ -70,6 +70,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        holidays: [],
       }),
       getSummaryByEmployeeMonth: async (_t, _c, empId, m) => {
         return summariesMap.get(`${empId}_${m}`) ?? null;
@@ -216,7 +217,10 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
             status: 'approved',
             createdAt: new Date(),
             updatedAt: new Date(),
-          } as unknown as EmployeeLeaveRequest & { leaveTypeCode: string },
+          } as unknown as EmployeeLeaveRequest & {
+            leaveTypeCode: string;
+            payrollImpact: 'paid';
+          },
         ],
         regularizations: [],
         exceptions: [],
@@ -239,6 +243,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        holidays: [],
       });
 
       const result = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
@@ -310,6 +315,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        holidays: [],
       });
 
       const result = await engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month);
@@ -391,6 +397,7 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
         periods: [],
         overtimeRequests: [],
         overtimePolicies: [],
+        holidays: [],
       });
 
       // Step 4: Recalculate
@@ -403,6 +410,85 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
       expect(recalc.summaryData.reopenReason).toContain(
         'Summary invalidated due to daily attendance source updates',
       );
+    });
+
+    it('respects Saturday:off:2,4 working days and mandatory holidays in December 2026', async () => {
+      mockRepo.getDailySourcesForEmployeeMonth = async () => ({
+        dailyRecords: [],
+        odWorkdays: [],
+        leaveRequests: [],
+        regularizations: [],
+        exceptions: [],
+        punches: [],
+        schedule: {
+          employeeId,
+          tenantId,
+          companyId,
+          workingCalendar: 'General Shift',
+          shiftId: 'shift-gen',
+          workSchedule: 'General Shift',
+          workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday:off:2,4'],
+          startTime: '09:00',
+          endTime: '18:00',
+          breakMinutes: 60,
+          lunchMinutes: 30,
+          timeZone: 'UTC',
+          updatedAt: new Date(),
+        },
+        periods: [],
+        overtimeRequests: [],
+        overtimePolicies: [],
+        holidays: [
+          {
+            id: 'hol_xmas',
+            tenantId,
+            companyId,
+            calendarId: 'cal_1',
+            date: '2026-12-25',
+            name: 'Christmas Day',
+            type: 'mandatory' as const,
+            description: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          {
+            id: 'hol_opt',
+            tenantId,
+            companyId,
+            calendarId: 'cal_1',
+            date: '2026-12-24',
+            name: 'Christmas Eve',
+            type: 'optional' as const,
+            description: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+      });
+
+      const engine = new AttendanceMonthlySummaryEngineService(
+        mockRepo as AttendanceMonthlySummaryRepository,
+      );
+      const result = await engine.calculateEmployeeMonth(
+        tenantId,
+        companyId,
+        employeeId,
+        '2026-12',
+      );
+      const byDate = new Map(result.dailyRecords.map((r) => [r.date, r]));
+
+      // Dec 2026: 1st Sat = Dec 5 (working), 2nd Sat = Dec 12 (WO), 3rd Sat = Dec 19 (working), 4th Sat = Dec 26 (WO)
+      expect(byDate.get('2026-12-05')?.classification).toBe('absent');
+      expect(byDate.get('2026-12-12')?.classification).toBe('weekly_off');
+      expect(byDate.get('2026-12-19')?.classification).toBe('absent');
+      expect(byDate.get('2026-12-26')?.classification).toBe('weekly_off');
+      // Mandatory holiday Dec 25 -> holiday; optional holiday Dec 24 -> absent
+      expect(byDate.get('2026-12-25')?.classification).toBe('holiday');
+      expect(byDate.get('2026-12-25')?.notes).toBe('Christmas Day');
+      expect(byDate.get('2026-12-24')?.classification).toBe('absent');
+      // 4 Sundays + 2 off Saturdays = 6 weekly offs, 1 holiday
+      expect(result.summaryData.weeklyOffDays).toBe(6);
+      expect(result.summaryData.holidayDays).toBe(1);
     });
   });
 

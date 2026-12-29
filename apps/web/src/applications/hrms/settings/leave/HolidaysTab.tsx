@@ -491,9 +491,9 @@ function CalendarDrawer({
       description={`Leave year ${calendar.cycleStart} to ${calendar.cycleEnd}`}
       footer={
         <Inline justify="between" align="center">
-          <IconButton variant="ghost" tooltipDirection="up" label="Close" onClick={onClose}>
-            <BezentIcon name="close" size={18} />
-          </IconButton>
+          <Button variant="secondary" type="button" onClick={onClose}>
+            Close
+          </Button>
           {canManage && (
             <Inline gap="sm">
               {calendar.status === 'draft' && (
@@ -512,14 +512,14 @@ function CalendarDrawer({
                   <BezentIcon name="delete" size={18} />
                 </IconButton>
               )}
-              <IconButton
-                variant="ghost"
-                tooltipDirection="up"
-                label="Edit Details"
+              <Button
+                variant="secondary"
+                type="button"
+                leftIcon={<BezentIcon name="edit" size={14} />}
                 onClick={() => setEditOpen(true)}
               >
-                <BezentIcon name="edit" size={18} />
-              </IconButton>
+                Edit Details
+              </Button>
               {calendar.status === 'draft' && (
                 <IconButton
                   variant="solid"
