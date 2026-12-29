@@ -161,6 +161,9 @@ viewport, drawer list scrolls internally, footer stays visible.
   answer. `catalog/aiGlossary.ts` holds general meanings of HR terms, never
   company rules. Each person may ask 20 questions and upload 5 policies a
   minute. Policy upload is shown only to people the API would accept it from.
+  The file is read on the BEZENT server and never sent to Gemini. Workforce and
+  Hiring suggestions show the old and new value and are saved only when ticked;
+  Leave and Attendance suggestions link to their settings page (ADR-032).
   Also available from the companion rail of `StandaloneUtilityLayout`.
 
 Filter panels are **presentational**, exactly as in the old UI (chips

@@ -14,7 +14,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   Inline,
   Input,
   Spinner,
@@ -31,7 +30,6 @@ import {
   type AiChatHistoryMessage,
   type AiChatReply,
   type PolicyParseResult,
-  type PolicyTargetModule,
 } from './aiAssistantApi';
 import {
   aiConversationReducer,
@@ -41,6 +39,7 @@ import {
   type AiConversationMessage,
 } from './bezentAiConversation';
 import { AiReplyContent } from './AiReplyContent';
+import { PolicyProposalCard, type PolicySettingsHost } from './PolicyProposalCard';
 import './BezentAiDrawerPanel.css';
 
 export const BEZENT_AI_QUICK_PROMPTS = [
@@ -67,13 +66,10 @@ export interface BezentAiDrawerPanelProps {
   /** The chat transport; defaults to `POST /platform/ai/chat`. */
   sendMessage?: (message: string, history: readonly AiChatHistoryMessage[]) => Promise<AiChatReply>;
   /**
-   * Applies extracted policy settings to the target module; provided by the app
-   * host only for people who may upload a policy. Without it, uploading is hidden.
+   * Reads and saves settings found in a policy; provided by the app host only for
+   * people who may upload a policy. Without it, uploading is hidden.
    */
-  onApplyPolicySettings?: (
-    module: PolicyTargetModule,
-    patch: Record<string, unknown>,
-  ) => Promise<void>;
+  policySettings?: PolicySettingsHost;
 }
 
 /**
@@ -86,12 +82,11 @@ export function BezentAiDrawerPanel({
   onClose,
   onNavigate,
   sendMessage = sendAiChatMessage,
-  onApplyPolicySettings,
+  policySettings,
 }: BezentAiDrawerPanelProps) {
   const [state, dispatch] = useReducer(aiConversationReducer, initialAiConversation);
   const [input, setInput] = useState('');
   const [policyParsing, setPolicyParsing] = useState(false);
-  const [policyApplying, setPolicyApplying] = useState(false);
   const [policyProposal, setPolicyProposal] = useState<PolicyParseResult | null>(null);
   const [policyStatus, setPolicyStatus] = useState<{
     type: 'success' | 'error';
@@ -162,15 +157,7 @@ export function BezentAiDrawerPanel({
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [
-    state.messages,
-    state.pending,
-    state.failure,
-    policyParsing,
-    policyApplying,
-    policyProposal,
-    policyStatus,
-  ]);
+  }, [state.messages, state.pending, state.failure, policyParsing, policyProposal, policyStatus]);
 
   const request = useCallback(
     async (question: string, epoch: number, history: AiChatHistoryMessage[]) => {
@@ -309,7 +296,6 @@ export function BezentAiDrawerPanel({
         const fileBase64 = btoa(binary);
         parsed = await parseAiPolicy({
           fileBase64,
-          fileName: file.name,
         });
       } else {
         const rawText = await file.text();
@@ -325,7 +311,6 @@ export function BezentAiDrawerPanel({
         }
         parsed = await parseAiPolicy({
           policyText: cleaned,
-          fileName: file.name,
         });
       }
       if (mounted.current) {
@@ -343,52 +328,9 @@ export function BezentAiDrawerPanel({
     }
   };
 
-  const handleApplyPolicy = async () => {
-    if (!policyProposal || !onApplyPolicySettings || policyApplying) return;
-    setPolicyApplying(true);
-    setPolicyStatus(null);
-    try {
-      const moduleList =
-        policyProposal.modules && policyProposal.modules.length > 0
-          ? policyProposal.modules
-          : [
-              {
-                module: policyProposal.module,
-                moduleLabel: policyProposal.moduleLabel,
-                summary: policyProposal.summary,
-                changes: policyProposal.changes,
-              },
-            ];
-      let totalApplied = 0;
-      for (const mod of moduleList) {
-        if (mod.changes.length === 0) continue;
-        const patch: Record<string, unknown> = {};
-        for (const ch of mod.changes) {
-          patch[ch.key] = ch.value;
-        }
-        await onApplyPolicySettings(mod.module, patch);
-        totalApplied += mod.changes.length;
-      }
-      if (mounted.current) {
-        setPolicyStatus({
-          type: 'success',
-          message:
-            moduleList.length > 1
-              ? `Applied ${totalApplied} setting(s) across ${moduleList.length} module(s).`
-              : `Applied ${totalApplied} setting(s) to ${moduleList[0]?.moduleLabel ?? policyProposal.moduleLabel}.`,
-        });
-        setPolicyProposal(null);
-      }
-    } catch (err) {
-      if (mounted.current) {
-        setPolicyStatus({
-          type: 'error',
-          message: err instanceof Error ? err.message : 'Failed to apply settings.',
-        });
-      }
-    } finally {
-      if (mounted.current) setPolicyApplying(false);
-    }
+  const handlePolicySaved = (message: string) => {
+    setPolicyProposal(null);
+    setPolicyStatus({ type: 'success', message });
   };
 
   return (
@@ -398,17 +340,16 @@ export function BezentAiDrawerPanel({
       failure={state.failure}
       input={input}
       policyParsing={policyParsing}
-      policyApplying={policyApplying}
       policyProposal={policyProposal}
       policyStatus={policyStatus}
-      canApplyPolicy={Boolean(onApplyPolicySettings)}
+      policySettings={policySettings}
       copiedMessageId={copiedMessageId}
       fileInputRef={fileInputRef}
       drawerRef={drawerRef}
       heroBadgeRef={heroBadgeRef}
       onPolicyFileChange={handlePolicyFileChange}
       onCopyMessage={handleCopyMessage}
-      onApplyPolicy={handleApplyPolicy}
+      onPolicySaved={handlePolicySaved}
       onDismissPolicy={() => setPolicyProposal(null)}
       onInputChange={setInput}
       onAsk={ask}
@@ -427,17 +368,16 @@ export interface BezentAiConversationViewProps {
   failure: AiConversationFailure | null;
   input: string;
   policyParsing?: boolean;
-  policyApplying?: boolean;
   policyProposal?: PolicyParseResult | null;
   policyStatus?: { type: 'success' | 'error'; message: string } | null;
-  canApplyPolicy?: boolean;
+  policySettings?: PolicySettingsHost;
   copiedMessageId?: number | null;
   fileInputRef?: Ref<HTMLInputElement>;
   drawerRef?: Ref<HTMLDivElement>;
   heroBadgeRef?: Ref<HTMLDivElement>;
   onPolicyFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onCopyMessage?: (message: AiConversationMessage) => void;
-  onApplyPolicy?: () => void;
+  onPolicySaved?: (message: string) => void;
   onDismissPolicy?: () => void;
   onInputChange: (value: string) => void;
   onAsk: (question: string) => void;
@@ -455,17 +395,16 @@ export function BezentAiConversationView({
   failure,
   input,
   policyParsing,
-  policyApplying,
   policyProposal,
   policyStatus,
-  canApplyPolicy,
+  policySettings,
   copiedMessageId,
   fileInputRef,
   drawerRef,
   heroBadgeRef,
   onPolicyFileChange,
   onCopyMessage,
-  onApplyPolicy,
+  onPolicySaved,
   onDismissPolicy,
   onInputChange,
   onAsk,
@@ -541,7 +480,7 @@ export function BezentAiConversationView({
                     <BezentIcon name="chevronRight" size={16} color="currentColor" />
                   </button>
                 ))}
-                {canApplyPolicy && (
+                {policySettings && (
                   <button
                     type="button"
                     className="bezent-ai-drawer__suggestion bezent-ai-drawer__suggestion--policy"
@@ -676,90 +615,22 @@ export function BezentAiConversationView({
             </Alert>
           )}
 
-          {policyProposal &&
-            (() => {
-              const modules =
-                policyProposal.modules && policyProposal.modules.length > 0
-                  ? policyProposal.modules
-                  : policyProposal.changes.length > 0
-                    ? [
-                        {
-                          module: policyProposal.module,
-                          moduleLabel: policyProposal.moduleLabel,
-                          summary: policyProposal.summary,
-                          changes: policyProposal.changes,
-                        },
-                      ]
-                    : [];
-              const totalChanges = modules.reduce((acc, m) => acc + m.changes.length, 0);
-              return (
-                <Card padding="sm" variant="tint-blue" aria-label="Proposed policy settings">
-                  <Stack gap="sm">
-                    <Inline justify="between" align="center" gap="xs">
-                      <strong>
-                        {modules.length > 1
-                          ? `HR Policy (${modules.length} Modules)`
-                          : policyProposal.moduleLabel}
-                      </strong>
-                      <Badge
-                        size="sm"
-                        variant={policyProposal.source === 'gemini' ? 'info' : 'neutral'}
-                      >
-                        {policyProposal.source === 'gemini' ? 'Gemini' : 'Local'}
-                      </Badge>
-                    </Inline>
-                    <p className="bezent-ai-drawer__text">{policyProposal.summary}</p>
-                    {modules.map((mod) => (
-                      <Stack key={mod.module} gap="xs">
-                        {modules.length > 1 && (
-                          <span className="bezent-ai-drawer__eyebrow">{mod.moduleLabel}</span>
-                        )}
-                        {mod.changes.map((ch) => (
-                          <Inline
-                            key={`${mod.module}-${ch.key}`}
-                            justify="between"
-                            align="center"
-                            gap="xs"
-                          >
-                            <span className="bezent-ai-drawer__text">{ch.label}</span>
-                            <Badge size="sm" variant="success">
-                              {String(ch.value)}
-                            </Badge>
-                          </Inline>
-                        ))}
-                      </Stack>
-                    ))}
-                    <Inline gap="xs" justify="end">
-                      <Button type="button" size="sm" variant="ghost" onClick={onDismissPolicy}>
-                        Dismiss
-                      </Button>
-                      {canApplyPolicy && totalChanges > 0 && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="primary"
-                          disabled={policyApplying}
-                          onClick={onApplyPolicy}
-                        >
-                          {policyApplying
-                            ? 'Applying…'
-                            : modules.length > 1
-                              ? `Apply All (${totalChanges})`
-                              : 'Apply Settings'}
-                        </Button>
-                      )}
-                    </Inline>
-                  </Stack>
-                </Card>
-              );
-            })()}
+          {policyProposal && policySettings && (
+            <PolicyProposalCard
+              proposal={policyProposal}
+              settings={policySettings}
+              onNavigate={onNavigate}
+              onSaved={(message) => onPolicySaved?.(message)}
+              onDismiss={() => onDismissPolicy?.()}
+            />
+          )}
 
           <div ref={endRef} />
         </Stack>
       </div>
 
       <form className="bezent-ai-drawer__composer" onSubmit={handleSubmit}>
-        {canApplyPolicy && (
+        {policySettings && (
           <input
             ref={fileInputRef}
             type="file"
@@ -769,7 +640,7 @@ export function BezentAiConversationView({
             aria-label="Upload policy file"
           />
         )}
-        {canApplyPolicy && (
+        {policySettings && (
           <UtilityIconAction
             icon="add"
             label="Upload policy to configure settings"

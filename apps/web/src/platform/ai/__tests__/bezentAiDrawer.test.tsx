@@ -21,6 +21,7 @@ import {
 import { AppShell, type AppShellProps } from '../../../layouts/app-shell';
 import { AiAssistantButton } from '../../../layouts/app-shell/AiAssistantButton';
 import { sendAiChatMessage } from '../aiAssistantApi';
+import type { PolicySettingsHost } from '../PolicyProposalCard';
 import { appConfig } from '../../../app/config/env';
 
 // Hoisted above the imports: the chat client uses this stubbed transport.
@@ -213,7 +214,9 @@ describe('BEZENT AI drawer — interactions', () => {
   it('opens the file picker from the policy suggestion', () => {
     const click = vi.fn();
     const fileInputRef = { current: { click } as unknown as HTMLInputElement };
-    const tree = BezentAiConversationView(viewProps({ fileInputRef, canApplyPolicy: true }));
+    const tree = BezentAiConversationView(
+      viewProps({ fileInputRef, policySettings: {} as PolicySettingsHost }),
+    );
 
     clickByText(tree, 'Upload a policyGet suggested settings to review');
 

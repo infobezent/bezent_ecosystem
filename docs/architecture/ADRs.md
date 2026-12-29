@@ -805,6 +805,55 @@ Masking catches emails and digit runs, not names a person types.
 
 **Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
 
+<a id="adr-032"></a>
+
+### ADR-032 — Company settings are set up from questions, and a person reviews every change
+
+**Status:** Approved (2026-12-29). Step 3 needs a separate approval.
+
+**Context:** BEZENT AI reads an uploaded policy and offers to apply what it
+finds. When strict local-only mode is off, the whole file goes to Gemini, but the
+separate company setting that ADR-024 requires does not exist. Applying is also
+unreliable: Leave rules belong to leave types, not to the general settings they
+were sent to; Attendance reuses the start date of the published policy, which
+the server refuses, and could publish a draft someone else left unfinished. Old
+values are not shown and nothing can be left out.
+
+**Decision:**
+
+1. Settings are set up mainly by asking an administrator a short list of
+   questions. Settings that differ for every company (shift times, holidays,
+   approvers, publishing a policy) stay on their own pages, on a checklist. Setup
+   is not shown as complete until the required ones are done.
+2. Nothing is saved until a person reviews it and clicks Save. The old and new
+   values are both shown, and any change can be left out.
+3. Leave and Attendance policies are saved as drafts only. Publishing is a
+   separate action with a start date of today or later. A draft that already
+   exists is never touched.
+4. Settings that take effect at once say so.
+5. Only the existing services, permissions, validation and audit are used.
+6. If one part fails, the result says what was saved, what was not and why.
+7. An uploaded file is never sent to an external model unless the company has
+   turned that on and the administrator confirms it for that file. The default is
+   off. The file is never stored.
+8. A model never saves a value. It may only fill in answers for review.
+9. Answers are shown as examples before saving, and answers that contradict each
+   other are refused.
+
+**Steps:** (1) Make policy upload safe: no external model, old and new values,
+and links instead of saving for Leave and Attendance. (2) The questions, review
+and checklist. (3) Optional reading of a file by Gemini, under rule 7.
+
+**Alternatives considered:**
+
+- _Let the model apply settings:_ a misread leave quota or notice period changes
+  balances and pay without anyone noticing.
+- _Repair Leave and Attendance saving in the upload card:_ it would need leave
+  types and dated drafts, which step 2 builds properly.
+
+**Consequences:** Until step 3, policy upload finds less, and scanned PDFs cannot
+be read.
+
 Adding ADR-017 and beyond follows the process defined in
 [AGENTS.md, Article 4](../../AGENTS.md#article-4--changing-this-stack):
 justification → ADR entry here → explicit approval → implementation, in
