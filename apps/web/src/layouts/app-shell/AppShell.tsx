@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { TopNav } from './TopNav';
 import { LeftSidebar } from './LeftSidebar';
 import { RightRail } from './RightRail';
+import { AiAssistantButton } from './AiAssistantButton';
 import { BottomBar } from './BottomBar';
 import { MoreLauncher } from './MoreLauncher';
 import { EssMobileShellChrome } from './EssMobileShellChrome';
@@ -45,7 +46,7 @@ export interface AppShellProps {
   railItems: ShellRailItem[];
   activeRailItemId?: string;
   onRailItemSelect?: (id: string) => void;
-  /** Right-rail BEZENT AI hero button: click callback and whether its drawer is open. */
+  /** Floating BEZENT AI button (rendered when set): click callback and whether its drawer is open. */
   onAI?: () => void;
   aiActive?: boolean;
   /** Docked utility drawer (rendered next to the rail; the workspace narrows while present). */
@@ -142,6 +143,7 @@ export function AppShell({
         'app-shell',
         railOpen && 'app-shell--rail-open',
         utilityDrawer && 'app-shell--drawer-open',
+        onAI && 'app-shell--ai-button',
         mobileEssMode && 'app-shell--mobile-ess',
       ]
         .filter(Boolean)
@@ -227,6 +229,7 @@ export function AppShell({
       >
         {children}
       </main>
+      {onAI && <AiAssistantButton onClick={onAI} active={aiActive} />}
       {utilityDrawer && <div className="app-shell__drawer">{utilityDrawer}</div>}
       <RightRail
         open={railOpen}
@@ -236,8 +239,6 @@ export function AppShell({
         items={railItems}
         activeItemId={activeRailItemId}
         onItemSelect={onRailItemSelect}
-        onAI={onAI}
-        aiActive={aiActive}
         notificationCount={notificationCount}
         notificationsOpen={notificationsOpen}
         onNotificationsToggle={onNotificationsToggle}

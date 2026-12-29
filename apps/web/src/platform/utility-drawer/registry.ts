@@ -11,18 +11,18 @@ import type { BezentIconName } from '../../design-system/icons';
  * the Notes drawer (corrected to "Notes" in Phase 0B.8). Notifications was
  * never a rail item — it is the panel under the top-nav bell. See docs/architecture/GLOBAL-UTILITIES.md.
  *
- * `ai` is the BEZENT AI Assistant: opened by the rail's dedicated sparkle
- * button (placement `rail-hero`), not by a regular rail item.
+ * `ai` is the BEZENT AI Assistant: opened by the shell's floating
+ * button (placement `floating`), not by a regular rail item.
  */
 export type UtilityCapabilityId =
   'notifications' | 'approvals' | 'tasks' | 'calendar' | 'notes' | 'ai';
 
 /**
  * - `rail`: a regular right-rail utility button (derived from this list).
- * - `rail-hero`: the right rail's dedicated hero button above the utilities.
+ * - `floating`: the shell's floating button at the bottom-right of the workspace.
  * - `topnav`: a top-nav control (the bell).
  */
-export type UtilityPlacement = 'rail' | 'rail-hero' | 'topnav';
+export type UtilityPlacement = 'rail' | 'floating' | 'topnav';
 
 export interface UtilityCapabilityDefinition {
   id: UtilityCapabilityId;
@@ -58,7 +58,7 @@ export const UTILITY_CAPABILITIES: readonly UtilityCapabilityDefinition[] = [
     label: 'BEZENT AI',
     title: 'BEZENT AI',
     icon: 'sparkles',
-    placement: 'rail-hero',
+    placement: 'floating',
   },
 ];
 

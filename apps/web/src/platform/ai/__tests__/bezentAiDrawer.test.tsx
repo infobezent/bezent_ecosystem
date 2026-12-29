@@ -18,6 +18,7 @@ import {
   getUtilityCapability,
 } from '../../utility-drawer';
 import { AppShell, type AppShellProps } from '../../../layouts/app-shell';
+import { AiAssistantButton } from '../../../layouts/app-shell/AiAssistantButton';
 import { sendAiChatMessage } from '../aiAssistantApi';
 import { appConfig } from '../../../app/config/env';
 
@@ -280,9 +281,9 @@ describe('BEZENT AI chat client', () => {
 });
 
 describe('BEZENT AI utility registration', () => {
-  it('registers `ai` as the rail hero capability, not a regular rail item', () => {
+  it('registers `ai` as the floating capability, not a regular rail item', () => {
     const ai = getUtilityCapability('ai');
-    expect(ai).toMatchObject({ label: 'BEZENT AI', icon: 'sparkles', placement: 'rail-hero' });
+    expect(ai).toMatchObject({ label: 'BEZENT AI', icon: 'sparkles', placement: 'floating' });
     expect(UTILITY_CAPABILITIES.filter((c) => c.placement === 'rail').map((c) => c.id)).toEqual([
       'calendar',
       'notes',
@@ -291,7 +292,7 @@ describe('BEZENT AI utility registration', () => {
     ]);
   });
 
-  it('passes onAI/aiActive through AppShell to the RightRail BEZENT AI button', () => {
+  it('passes onAI/aiActive through AppShell to the floating BEZENT AI button', () => {
     const onAI = vi.fn();
     const props: AppShellProps = {
       navItems: [],
@@ -317,8 +318,8 @@ describe('BEZENT AI utility registration', () => {
 
     expect(html).toMatch(/aria-label="BEZENT AI"[^>]*aria-pressed="true"/);
     expect(html).toContain('Conversation with BEZENT AI');
-    const rail = collect(tree).find((el) => 'onAI' in el.props)!;
-    expect(rail.props.onAI).toBe(onAI);
-    expect(rail.props.aiActive).toBe(true);
+    const button = collect(tree).find((el) => el.type === AiAssistantButton)!;
+    expect(button.props.onClick).toBe(onAI);
+    expect(button.props.active).toBe(true);
   });
 });

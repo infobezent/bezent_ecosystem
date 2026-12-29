@@ -32,12 +32,12 @@ capability. Each capability owns its UI under `platform/<name>/`.
 
 One typed list — `UtilityCapabilityId` = notifications | approvals | tasks |
 calendar | notes | ai — with label, drawer title, icon and `placement`
-(`rail` | `rail-hero` | `topnav`). Metadata only: no records, no renderers. The rail items
+(`rail` | `floating` | `topnav`). Metadata only: no records, no renderers. The rail items
 are derived from it; nothing lists rail buttons by hand.
 
-**Update (BEZENT AI Assistant):** `ai` has placement `rail-hero`: it is opened
-by the right rail's dedicated sparkle button (`RightRail` `onAI` / `aiActive`,
-passed through `AppShell`), not by a derived rail item. It shares
+**Update (BEZENT AI Assistant):** `ai` has placement `floating`: it is opened
+by the shell's floating robot button (`AiAssistantButton`, driven by the `AppShell`
+props `onAI` / `aiActive`), not by a derived rail item. It shares
 `useActiveUtility()` with every other utility, so opening it closes any other
 drawer and vice versa.
 
