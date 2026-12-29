@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { TemplateEditingTarget } from './templateEditing';
 import { insertAtCursor } from './templateEditing';
 import { TemplateFormattingToolbar } from './TemplateFormattingToolbar';
@@ -33,11 +33,30 @@ export function TemplateBodyEditor({
   placeholder,
 }: TemplateBodyEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [isFileDragging, setIsFileDragging] = useState(false);
 
   const target: TemplateEditingTarget = {
     value,
     onChange,
     getTextarea: () => textareaRef.current,
+  };
+
+  const handleTextareaDrop = (e: React.DragEvent<HTMLTextAreaElement>) => {
+    setIsFileDragging(false);
+    const files = e.dataTransfer.files;
+    if (!files || files.length === 0) return;
+    const textFile = Array.from(files).find(
+      (f) => f.type.startsWith('text/') || /\.(txt|md)$/i.test(f.name),
+    );
+    if (!textFile || textFile.size > 512 * 1024) return;
+    e.preventDefault();
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.trim()) {
+        insertAtCursor(target, reader.result.trim());
+      }
+    };
+    reader.readAsText(textFile);
   };
 
   return (
@@ -65,9 +84,17 @@ export function TemplateBodyEditor({
       <textarea
         ref={textareaRef}
         id={id}
-        className="bezent-zoho-editor-textarea"
+        className={`bezent-zoho-editor-textarea ${isFileDragging ? 'is-file-dragover' : ''}`.trim()}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault();
+            setIsFileDragging(true);
+          }
+        }}
+        onDragLeave={() => setIsFileDragging(false)}
+        onDrop={handleTextareaDrop}
         rows={rows}
         placeholder={placeholder}
       />

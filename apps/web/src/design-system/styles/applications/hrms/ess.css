@@ -47,9 +47,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  min-height: 134px;
+  min-height: 172px;
   margin: -20px -28px 0;
-  padding: 28px 28px 30px;
+  padding: 32px 28px 34px;
   border-radius: var(--radius-card, 8px) var(--radius-card, 8px) 0 0;
   overflow: hidden;
   background: linear-gradient(
@@ -86,13 +86,13 @@
   right: 0;
   top: 0;
   bottom: 0;
-  width: min(50%, 360px);
+  width: min(60%, 480px);
   height: 100%;
   pointer-events: none;
   z-index: 0;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.72) 18%, #000 38%);
-  mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.72) 18%, #000 38%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.78) 16%, #000 34%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.78) 16%, #000 34%);
 }
 
 .ess-city-svg {
@@ -455,14 +455,9 @@
 
 @media (max-width: 639px) {
   .ess-city-scene {
-    width: 44%;
-    -webkit-mask-image: linear-gradient(
-      to right,
-      transparent 0%,
-      rgba(0, 0, 0, 0.45) 30%,
-      #000 60%
-    );
-    mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.45) 30%, #000 60%);
+    width: 54%;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.5) 26%, #000 54%);
+    mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.5) 26%, #000 54%);
   }
 }
 

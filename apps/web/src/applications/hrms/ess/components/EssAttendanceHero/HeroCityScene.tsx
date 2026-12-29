@@ -40,7 +40,7 @@ export const HeroCityScene: React.FC<HeroCitySceneProps> = ({ period, className 
     <div className={rootClassName} aria-hidden="true">
       <svg
         className="ess-city-svg"
-        viewBox="0 0 365 194"
+        viewBox="108 16 257 166"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         preserveAspectRatio="xMaxYMax meet"
