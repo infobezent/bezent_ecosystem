@@ -10,15 +10,21 @@
   transition: right 0.2s var(--motion-ease-standard);
 }
 
-/* An open utility drawer overlays the corner, so the button moves beside it. */
-.app-shell--drawer-open .ai-assistant-button-anchor {
+/* An open non-AI utility drawer overlays the corner, so the button moves beside it. */
+.app-shell--drawer-open .ai-assistant-button-anchor:not(:has(.ai-assistant-button.is-active)) {
   right: calc(
     var(--app-shell-rail-width) + var(--shell-utility-drawer-width) +
       var(--shell-ai-button-inset-inline)
   );
 }
 
+/* Keep the AI launch button in its corner when the AI drawer is open (it hands off cleanly). */
+.ai-assistant-button-anchor:has(.ai-assistant-button.is-active) {
+  pointer-events: none;
+}
+
 .ai-assistant-button {
+  position: relative;
   width: var(--shell-ai-button-size);
   height: var(--shell-ai-button-size);
   display: flex;
@@ -30,9 +36,12 @@
   background: var(--bezent-logo-surface);
   box-shadow: var(--shadow-popup);
   cursor: pointer;
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
   transition:
-    transform var(--motion-duration-icon) var(--motion-ease-standard),
-    border-color var(--motion-duration-icon) var(--motion-ease-standard);
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color var(--motion-duration-icon) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-icon) var(--motion-ease-standard);
 }
 
 .ai-assistant-button__image {
@@ -40,19 +49,64 @@
   height: auto;
   display: block;
   pointer-events: none;
+  transform-origin: center bottom;
 }
 
-.ai-assistant-button:hover {
-  transform: translateY(-2px);
+.ai-assistant-button:not(.is-active):hover {
+  transform: translate3d(0, -2px, 0) scale(1.04);
   border-color: var(--border-focus);
+  box-shadow:
+    var(--shadow-popup),
+    0 0 0 4px var(--accent-subtle);
 }
 
-.ai-assistant-button:active {
-  transform: translateY(0);
+.ai-assistant-button:not(.is-active):hover .ai-assistant-button__image {
+  animation: aiRobotTilt 0.55s var(--motion-ease-standard);
 }
 
+/* Instant zero-ghost handoff on open: the drawer's hero badge starts from this exact rect. */
 .ai-assistant-button.is-active {
-  border-color: var(--border-focus);
+  transform: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+.ai-assistant-button.is-launching .ai-assistant-button__image {
+  animation: aiRobotLaunchWave 0.28s var(--motion-ease-standard);
+}
+
+@keyframes aiRobotTilt {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  30% {
+    transform: rotate(-8deg) scale(1.06);
+  }
+  65% {
+    transform: rotate(5deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes aiRobotLaunchWave {
+  0% {
+    transform: scale(0.86) rotate(0deg);
+  }
+  32% {
+    transform: scale(1.14) translateY(-3px) rotate(-10deg);
+  }
+  62% {
+    transform: scale(1.06) translateY(-1px) rotate(8deg);
+  }
+  82% {
+    transform: scale(0.98) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
 }
 
 .ai-assistant-button:focus-visible {
@@ -68,7 +122,7 @@
 
 /* Too narrow for the button and a drawer side by side; the drawer has its own close button. */
 @media (max-width: 639px) {
-  .app-shell--drawer-open .ai-assistant-button-anchor {
+  .app-shell--drawer-open .ai-assistant-button-anchor:not(:has(.ai-assistant-button.is-active)) {
     display: none;
   }
 
@@ -88,11 +142,24 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ai-assistant-button-anchor,
-  .ai-assistant-button {
+  .ai-assistant-button,
+  .ai-assistant-button.is-active,
+  .ai-assistant-button__image {
     transition: none;
+    animation: none;
   }
 
-  .ai-assistant-button:hover {
+  .ai-assistant-button.is-active {
     transform: none;
+    opacity: 0;
+  }
+
+  .ai-assistant-button:hover,
+  .ai-assistant-button:active,
+  .ai-assistant-button:hover .ai-assistant-button__image,
+  .ai-assistant-button.is-launching,
+  .ai-assistant-button.is-launching .ai-assistant-button__image {
+    transform: none;
+    animation: none;
   }
 }
