@@ -1,4 +1,11 @@
-import type { AiAnswerSource, AiChatReply, AiSuggestedAction } from './aiAssistantApi';
+import {
+  AI_CHAT_MAX_HISTORY,
+  AI_CHAT_MAX_MESSAGE_LENGTH,
+  type AiAnswerSource,
+  type AiChatHistoryMessage,
+  type AiChatReply,
+  type AiSuggestedAction,
+} from './aiAssistantApi';
 
 export type AiConversationMessage =
   | { id: number; role: 'user'; text: string }
@@ -39,6 +46,13 @@ export const initialAiConversation: AiConversationState = {
   epoch: 0,
   nextId: 1,
 };
+
+/** The end of the conversation, in the form and size the API accepts. */
+export function recentHistory(messages: readonly AiConversationMessage[]): AiChatHistoryMessage[] {
+  return messages
+    .slice(-AI_CHAT_MAX_HISTORY)
+    .map(({ role, text }) => ({ role, text: text.slice(0, AI_CHAT_MAX_MESSAGE_LENGTH) }));
+}
 
 /** Pure state machine for the BEZENT AI drawer conversation (in memory only). */
 export function aiConversationReducer(

@@ -4,8 +4,30 @@ import {
   requireAnyPermission,
   requireCompanyContext,
 } from '../../access/middleware/access.middleware.js';
+import {
+  createSlidingWindowRateLimiter,
+  getSafeClientIp,
+} from '../../auth/middleware/rateLimiter.middleware.js';
 import { aiSettingsController } from '../controller/aiSettings.controller.js';
 import { aiAssistantController } from '../controller/aiAssistant.controller.js';
+
+/** Each question may be a paid provider call, so one person cannot run up the company's bill. */
+export const aiChatRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 20,
+  message: 'You are asking very quickly. Please wait a minute and try again.',
+  code: 'AI_CHAT_RATE_LIMIT_EXCEEDED',
+  keyGenerator: (req) => `ai_chat:${req.user?.id || getSafeClientIp(req)}`,
+});
+
+/** A policy upload sends a whole document, so it gets a lower limit. */
+export const aiPolicyRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 5,
+  message: 'Too many policy uploads. Please wait a minute and try again.',
+  code: 'AI_POLICY_RATE_LIMIT_EXCEEDED',
+  keyGenerator: (req) => `ai_policy:${req.user?.id || getSafeClientIp(req)}`,
+});
 
 /** The platform AI router, mounted at `/api/v1/platform/ai`. */
 export const aiSettingsRouter = Router();
@@ -34,7 +56,7 @@ aiSettingsRouter.put(
  * company: answers and suggested actions are scoped to the caller's own
  * permissions and workspaces inside the service (ADR-022).
  */
-aiSettingsRouter.post('/chat', aiAssistantController.chat);
+aiSettingsRouter.post('/chat', aiChatRateLimiter, aiAssistantController.chat);
 
 aiSettingsRouter.post(
   '/parse-policy',
@@ -44,5 +66,6 @@ aiSettingsRouter.post(
     'hrms.workforce.manage',
     'hrms.recruitment.requisitions_manage',
   ),
+  aiPolicyRateLimiter,
   aiAssistantController.parsePolicy,
 );

@@ -41,9 +41,17 @@ export interface HeaderMappingInferenceResult {
 
 export type AiAnswerSource = 'local' | 'gemini';
 
+/** An earlier message of the same conversation, as the browser remembers it (ADR-028). */
+export interface AiChatHistoryMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
 export interface AiChatRequest {
   /** The caller's question, trimmed (1–1000 characters). */
   message: string;
+  /** Oldest first. Client-supplied and untrusted: context for the model only. */
+  history?: AiChatHistoryMessage[];
 }
 
 /** A navigation shortcut the caller's own permissions allow them to open. */

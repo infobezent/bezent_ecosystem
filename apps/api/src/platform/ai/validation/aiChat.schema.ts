@@ -1,9 +1,32 @@
 import { ValidationError } from '../../../app/errors/AppError.js';
-import type { AiChatRequest } from '../types/ai.types.js';
+import type { AiChatHistoryMessage, AiChatRequest } from '../types/ai.types.js';
 
 export const AI_CHAT_MAX_MESSAGE_LENGTH = 1000;
 
-/** Validates `POST /platform/ai/chat`: `{ message: string }`, 1–1000 chars after trimming. */
+/** Three questions and their answers (ADR-028). */
+export const AI_CHAT_MAX_HISTORY = 6;
+
+function parseHistory(value: unknown): AiChatHistoryMessage[] {
+  if (value === undefined) return [];
+  const invalid = () =>
+    new ValidationError('Validation failed', {
+      history: `History must be at most ${AI_CHAT_MAX_HISTORY} messages of at most ${AI_CHAT_MAX_MESSAGE_LENGTH} characters`,
+    });
+  if (!Array.isArray(value) || value.length > AI_CHAT_MAX_HISTORY) throw invalid();
+  return value.map((item: unknown) => {
+    const { role, text } = (item ?? {}) as Record<string, unknown>;
+    if (role !== 'user' && role !== 'assistant') throw invalid();
+    if (typeof text !== 'string' || !text.trim() || text.length > AI_CHAT_MAX_MESSAGE_LENGTH) {
+      throw invalid();
+    }
+    return { role, text: text.trim() };
+  });
+}
+
+/**
+ * Validates `POST /platform/ai/chat`: `{ message, history? }`; the message is
+ * 1–1000 chars after trimming.
+ */
 export function parseAiChatRequest(body: unknown): AiChatRequest {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     throw new ValidationError('Invalid request body');
@@ -18,7 +41,8 @@ export function parseAiChatRequest(body: unknown): AiChatRequest {
       message: `Message must be at most ${AI_CHAT_MAX_MESSAGE_LENGTH} characters`,
     });
   }
-  return { message: trimmed };
+  const history = parseHistory((body as Record<string, unknown>).history);
+  return history.length > 0 ? { message: trimmed, history } : { message: trimmed };
 }
 
 export const AI_POLICY_MAX_TEXT_LENGTH = 200000;
