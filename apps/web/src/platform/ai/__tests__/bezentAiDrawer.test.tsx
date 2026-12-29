@@ -169,6 +169,16 @@ describe('BEZENT AI drawer — interactions', () => {
     expect(props.onAsk).toHaveBeenCalledWith('How do I import employees?');
   });
 
+  it('opens the file picker from the policy suggestion', () => {
+    const click = vi.fn();
+    const fileInputRef = { current: { click } as unknown as HTMLInputElement };
+    const tree = BezentAiConversationView(viewProps({ fileInputRef }));
+
+    clickByText(tree, 'Upload a policyGet suggested settings to review');
+
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
   it('navigates to the path of the suggested action that was clicked', () => {
     const props = viewProps({ messages: CONVERSATION });
     const tree = BezentAiConversationView(props);
