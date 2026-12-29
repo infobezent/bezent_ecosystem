@@ -47,11 +47,21 @@ export const initialAiConversation: AiConversationState = {
   nextId: 1,
 };
 
-/** The end of the conversation, in the form and size the API accepts. */
+/** Stands in for an answer read from the person's records, whose text never leaves BEZENT. */
+const RECORD_ANSWER_PLACEHOLDER = '[Answered from the person’s own records; not shared]';
+
+/**
+ * The end of the conversation, in the form and size the API accepts. History
+ * may reach an external model, so answers from records are left out (ADR-029).
+ */
 export function recentHistory(messages: readonly AiConversationMessage[]): AiChatHistoryMessage[] {
-  return messages
-    .slice(-AI_CHAT_MAX_HISTORY)
-    .map(({ role, text }) => ({ role, text: text.slice(0, AI_CHAT_MAX_MESSAGE_LENGTH) }));
+  return messages.slice(-AI_CHAT_MAX_HISTORY).map((message) => ({
+    role: message.role,
+    text:
+      message.role === 'assistant' && message.source === 'records'
+        ? RECORD_ANSWER_PLACEHOLDER
+        : message.text.slice(0, AI_CHAT_MAX_MESSAGE_LENGTH),
+  }));
 }
 
 /** Pure state machine for the BEZENT AI drawer conversation (in memory only). */

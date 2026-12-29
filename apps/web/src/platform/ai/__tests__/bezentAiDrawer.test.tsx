@@ -112,7 +112,7 @@ describe('BEZENT AI drawer — rendering', () => {
     }
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
     expect(html).not.toContain('New conversation');
-    expect(html).toContain('never sees employee records');
+    expect(html).toContain('Employee records are never sent to Gemini');
     expect(html).not.toContain('style=');
   });
 
@@ -318,6 +318,16 @@ describe('recent conversation for follow-ups', () => {
     expect(history).toHaveLength(6);
     expect(history[0]).toEqual({ role: 'user', text: 'q2' });
     expect(history[5]!.text).toHaveLength(1000);
+  });
+
+  it('never sends an answer that came from the person’s records', () => {
+    const history = recentHistory([
+      { id: 1, role: 'user', text: 'my leave balance' },
+      { id: 2, role: 'assistant', text: 'Casual: 7 days left', source: 'records', actions: [] },
+    ]);
+
+    expect(history).toHaveLength(2);
+    expect(JSON.stringify(history)).not.toContain('7 days');
   });
 
   it('sends only the role and text of a message', () => {
