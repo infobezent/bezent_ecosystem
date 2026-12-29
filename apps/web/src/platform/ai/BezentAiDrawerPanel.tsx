@@ -17,7 +17,8 @@ import {
   Spinner,
   Stack,
 } from '../../design-system/components';
-import { BezentIcon } from '../../design-system/icons';
+import { BezentIcon, type BezentIconName } from '../../design-system/icons';
+import aiRobot from '../../assets/bezent-ai-robot.png';
 import { UtilityDrawerHeader, UtilityIconAction } from '../utility-drawer';
 import {
   AI_CHAT_MAX_MESSAGE_LENGTH,
@@ -41,6 +42,12 @@ export const BEZENT_AI_QUICK_PROMPTS = [
   'How do I apply for leave?',
   'Fix a missing attendance punch',
 ] as const;
+
+const QUICK_PROMPT_ICONS: Record<(typeof BEZENT_AI_QUICK_PROMPTS)[number], BezentIconName> = {
+  'How do I import employees?': 'people',
+  'How do I apply for leave?': 'leave',
+  'Fix a missing attendance punch': 'attendance',
+};
 
 const SOURCE_LABEL: Record<AiAnswerSource, string> = {
   local: 'Answered by BEZENT',
@@ -320,6 +327,10 @@ export function BezentAiConversationView({
 }: BezentAiConversationViewProps) {
   const isEmpty = messages.length === 0;
 
+  const openPolicyPicker = () => {
+    (fileInputRef as { current: HTMLInputElement | null } | undefined)?.current?.click();
+  };
+
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     onAsk(input);
@@ -329,7 +340,7 @@ export function BezentAiConversationView({
     <div className="bezent-ai-drawer">
       <UtilityDrawerHeader
         title="BEZENT AI"
-        icon="sparkles"
+        imageSrc={aiRobot}
         onClose={onClose}
         actions={
           isEmpty ? undefined : (
@@ -344,54 +355,58 @@ export function BezentAiConversationView({
         aria-live="polite"
         aria-label="Conversation with BEZENT AI"
       >
-        <Stack gap="md" className="bezent-ai-drawer__empty">
+        <Stack gap="md" className="bezent-ai-drawer__content">
           {isEmpty && (
             <div className="bezent-ai-drawer__empty">
               <div className="bezent-ai-drawer__hero">
                 <div className="bezent-ai-drawer__hero-badge" aria-hidden="true">
-                  <BezentIcon name="sparkles" size={20} color="currentColor" />
+                  <img src={aiRobot} alt="" draggable={false} />
                 </div>
                 <h3 className="bezent-ai-drawer__hero-title">Hi, I’m BEZENT AI</h3>
+                <p className="bezent-ai-drawer__hero-text">
+                  Ask how to do something, or let me take you to the right page.
+                </p>
               </div>
-              <div className="bezent-ai-drawer__pills" aria-label="Suggested questions">
+              <div
+                className="bezent-ai-drawer__suggestions"
+                role="group"
+                aria-label="Suggested questions"
+              >
+                {BEZENT_AI_QUICK_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    className="bezent-ai-drawer__suggestion"
+                    disabled={pending}
+                    onClick={() => onAsk(prompt)}
+                  >
+                    <span className="bezent-ai-drawer__suggestion-icon" aria-hidden="true">
+                      <BezentIcon
+                        name={QUICK_PROMPT_ICONS[prompt]}
+                        size={18}
+                        color="currentColor"
+                      />
+                    </span>
+                    <span className="bezent-ai-drawer__suggestion-label">{prompt}</span>
+                    <BezentIcon name="chevronRight" size={16} color="currentColor" />
+                  </button>
+                ))}
                 <button
                   type="button"
-                  className="bezent-ai-drawer__pill bezent-ai-drawer__pill--policy"
+                  className="bezent-ai-drawer__suggestion bezent-ai-drawer__suggestion--policy"
                   disabled={policyParsing}
-                  onClick={() => {
-                    const el = (fileInputRef as { current: HTMLInputElement | null })?.current;
-                    el?.click();
-                  }}
+                  onClick={openPolicyPicker}
                 >
-                  <BezentIcon name="upload" size={14} color="currentColor" />
-                  <span>Upload Policy · Auto-config</span>
-                </button>
-                <button
-                  type="button"
-                  className="bezent-ai-drawer__pill"
-                  disabled={pending}
-                  onClick={() => onAsk('How do I import employees?')}
-                >
-                  <BezentIcon name="sparkles" size={14} color="currentColor" />
-                  <span>How do I import employees?</span>
-                </button>
-                <button
-                  type="button"
-                  className="bezent-ai-drawer__pill"
-                  disabled={pending}
-                  onClick={() => onAsk('How do I apply for leave?')}
-                >
-                  <BezentIcon name="sparkles" size={14} color="currentColor" />
-                  <span>How do I apply for leave?</span>
-                </button>
-                <button
-                  type="button"
-                  className="bezent-ai-drawer__pill"
-                  disabled={pending}
-                  onClick={() => onAsk('Fix a missing attendance punch')}
-                >
-                  <BezentIcon name="sparkles" size={14} color="currentColor" />
-                  <span>Fix a missing attendance punch</span>
+                  <span className="bezent-ai-drawer__suggestion-icon" aria-hidden="true">
+                    <BezentIcon name="upload" size={18} color="currentColor" />
+                  </span>
+                  <span className="bezent-ai-drawer__suggestion-label">
+                    Upload a policy
+                    <span className="bezent-ai-drawer__suggestion-hint">
+                      Get suggested settings to review
+                    </span>
+                  </span>
+                  <BezentIcon name="chevronRight" size={16} color="currentColor" />
                 </button>
               </div>
             </div>
@@ -399,21 +414,19 @@ export function BezentAiConversationView({
 
           {messages.map((message) =>
             message.role === 'user' ? (
-              <Inline key={message.id} justify="end">
-                <Card
-                  variant="tint-blue"
-                  padding="sm"
-                  className="bezent-ai-drawer__bubble"
-                  aria-label="You asked"
-                >
-                  <p className="bezent-ai-drawer__text">{message.text}</p>
-                </Card>
-              </Inline>
-            ) : (
-              <Card
+              <div
                 key={message.id}
-                padding="sm"
-                className="bezent-ai-drawer__bubble"
+                className="bezent-ai-drawer__bubble bezent-ai-drawer__bubble--user"
+                role="group"
+                aria-label="You asked"
+              >
+                <p className="bezent-ai-drawer__text">{message.text}</p>
+              </div>
+            ) : (
+              <div
+                key={message.id}
+                className="bezent-ai-drawer__bubble bezent-ai-drawer__bubble--assistant"
+                role="group"
                 aria-label="BEZENT AI replied"
               >
                 <Stack gap="sm">
@@ -442,7 +455,7 @@ export function BezentAiConversationView({
                     </Badge>
                   </Inline>
                 </Stack>
-              </Card>
+              </div>
             ),
           )}
 
@@ -572,10 +585,7 @@ export function BezentAiConversationView({
         <UtilityIconAction
           icon="add"
           label="Upload policy to configure settings"
-          onClick={() => {
-            const el = (fileInputRef as { current: HTMLInputElement | null })?.current;
-            el?.click();
-          }}
+          onClick={openPolicyPicker}
         />
         <Input
           aria-label="Ask BEZENT AI"
@@ -592,7 +602,7 @@ export function BezentAiConversationView({
           title="Send"
           className="bezent-ai-drawer__send"
           disabled={pending || !input.trim()}
-          leftIcon={<BezentIcon name="send" size={15} color="currentColor" />}
+          leftIcon={<BezentIcon name="send" size={18} color="currentColor" />}
         />
       </form>
       <p className="bezent-ai-drawer__footnote">
