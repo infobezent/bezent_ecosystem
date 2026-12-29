@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { LeaveService } from '../service/leave.service.js';
 import type { LeaveRepository } from '../repository/leave.repository.js';
+import type { LeaveTypesRepository } from '../repository/leaveTypes.repository.js';
 import type { LeaveGeneralSettingsRepository } from '../repository/leaveGeneralSettings.repository.js';
 import { localDateInTimezone } from '../rules/leaveValidation.js';
 import { addDays } from '../rules/leaveCalendar.js';
@@ -23,8 +24,8 @@ const SATURDAY = addDays(MONDAY, 5);
 describe('LeaveService — request pipeline', () => {
   let repo: Record<string, ReturnType<typeof vi.fn>>;
   let typesRepo: {
-    findById: ReturnType<typeof vi.fn>;
-    findAllForCompany: ReturnType<typeof vi.fn>;
+    findById: Mock<LeaveTypesRepository['findById']>;
+    findAllForCompany: Mock<LeaveTypesRepository['findAllForCompany']>;
   };
   let holidays: { resolveForEmployee: ReturnType<typeof vi.fn> };
   let approvals: Record<string, ReturnType<typeof vi.fn>>;
@@ -107,8 +108,10 @@ describe('LeaveService — request pipeline', () => {
         .mockImplementation((input) => Promise.resolve({ id: 'lvrq_1', ...input.request })),
     };
     typesRepo = {
-      findById: vi.fn().mockResolvedValue(leaveType()),
-      findAllForCompany: vi.fn().mockResolvedValue([leaveType()]),
+      findById: vi.fn<LeaveTypesRepository['findById']>().mockResolvedValue(leaveType()),
+      findAllForCompany: vi
+        .fn<LeaveTypesRepository['findAllForCompany']>()
+        .mockResolvedValue([leaveType()]),
     };
     holidays = {
       resolveForEmployee: vi.fn().mockResolvedValue({
@@ -156,11 +159,11 @@ describe('LeaveService — request pipeline', () => {
       repo as unknown as LeaveRepository,
       typesRepo,
       settingsRepo as unknown as LeaveGeneralSettingsRepository,
-      policies,
-      { ensureDefaultLeaveSetup: vi.fn().mockResolvedValue(undefined) },
-      holidays,
+      policies as never,
+      { ensureDefaultLeaveSetup: vi.fn().mockResolvedValue(undefined) } as never,
+      holidays as never,
       approvals as never,
-      restrictions,
+      restrictions as never,
       accrual as never,
     );
   });

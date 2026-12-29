@@ -1,16 +1,20 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { LeaveTypesService } from '../service/leaveTypes.service.js';
 import type { LeaveTypesRepository } from '../repository/leaveTypes.repository.js';
+import type { LeavePoliciesRepository } from '../repository/leavePolicies.repository.js';
+import type { AuditService } from '../../../../platform/audit/service/audit.service.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import type { LeaveTypeRecord } from '../../../../db/schema.js';
 
 describe('LeaveTypesService — Unit Tests', () => {
   let mockRepo: Partial<LeaveTypesRepository>;
   let policiesRepo: {
-    findInForcePoliciesLinkingLeaveType: ReturnType<typeof vi.fn>;
-    getCompanyTimezone: ReturnType<typeof vi.fn>;
+    findInForcePoliciesLinkingLeaveType: Mock<
+      LeavePoliciesRepository['findInForcePoliciesLinkingLeaveType']
+    >;
+    getCompanyTimezone: Mock<LeavePoliciesRepository['getCompanyTimezone']>;
   };
-  let audit: { logEvent: ReturnType<typeof vi.fn> };
+  let audit: { logEvent: Mock<AuditService['logEvent']> };
   let service: LeaveTypesService;
 
   const sampleLeaveType: LeaveTypeRecord = {
@@ -90,10 +94,14 @@ describe('LeaveTypesService — Unit Tests', () => {
       checkUsage: vi.fn().mockResolvedValue(noUsage),
     };
     policiesRepo = {
-      findInForcePoliciesLinkingLeaveType: vi.fn().mockResolvedValue([]),
-      getCompanyTimezone: vi.fn().mockResolvedValue('Asia/Kolkata'),
+      findInForcePoliciesLinkingLeaveType: vi
+        .fn<LeavePoliciesRepository['findInForcePoliciesLinkingLeaveType']>()
+        .mockResolvedValue([]),
+      getCompanyTimezone: vi
+        .fn<LeavePoliciesRepository['getCompanyTimezone']>()
+        .mockResolvedValue('Asia/Kolkata'),
     };
-    audit = { logEvent: vi.fn().mockResolvedValue(undefined) };
+    audit = { logEvent: vi.fn<AuditService['logEvent']>() };
     service = new LeaveTypesService(mockRepo as LeaveTypesRepository, policiesRepo, audit);
   });
 

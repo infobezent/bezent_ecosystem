@@ -1,13 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { LeavePoliciesService, selectPolicyForEmployee } from '../service/leavePolicies.service.js';
 import type { LeavePoliciesRepository } from '../repository/leavePolicies.repository.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/errors/AppError.js';
 import type { LeavePolicyRecord, LeaveTypeRecord } from '../../../../db/schema.js';
+import type { AuditService } from '../../../../platform/audit/service/audit.service.js';
 import type { LeavePolicyView } from '../types/leavePolicies.types.js';
 
 describe('LeavePoliciesService — Unit Test Suite', () => {
   let mockRepo: Partial<Record<keyof LeavePoliciesRepository, ReturnType<typeof vi.fn>>>;
-  let audit: { logEvent: ReturnType<typeof vi.fn> };
+  let audit: { logEvent: Mock<AuditService['logEvent']> };
   let service: LeavePoliciesService;
 
   const tenantId = 'tenant_demo_01';
@@ -85,7 +86,7 @@ describe('LeavePoliciesService — Unit Test Suite', () => {
         .fn()
         .mockImplementation((_t, _c, _id, s) => Promise.resolve({ ...baseRecord, status: s })),
     };
-    audit = { logEvent: vi.fn().mockResolvedValue(undefined) };
+    audit = { logEvent: vi.fn<AuditService['logEvent']>() };
     service = new LeavePoliciesService(mockRepo as unknown as LeavePoliciesRepository, audit);
   });
 
