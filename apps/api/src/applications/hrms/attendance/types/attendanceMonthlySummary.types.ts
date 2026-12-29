@@ -131,6 +131,8 @@ export interface MonthlySummaryDailyRecord {
   onDutyStatus?: string;
   leaveType?: string;
   leaveMinutes?: number;
+  /** How the day splits (adds up to 1). Set for scheduled days that are past or on leave. */
+  portions?: { present: number; onDuty: number; leave: number; absent: number };
   checkInTime?: string | null;
   checkOutTime?: string | null;
   source?: string | null;

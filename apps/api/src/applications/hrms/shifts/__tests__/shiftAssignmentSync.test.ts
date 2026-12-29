@@ -119,6 +119,7 @@ function makeRepo(state: FakeState) {
       const found = shifts.find((s) => s.id === id);
       return found ? { ...found } : null;
     }),
+    ensureCompanyShiftsPersisted: vi.fn(async () => new Map<string, string>()),
     getShiftByCode: vi.fn(async () => null),
     updateShift: vi.fn(
       async (_t: string, _c: string, id: string, patch: Partial<HrmsShift>) =>

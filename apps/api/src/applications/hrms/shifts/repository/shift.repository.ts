@@ -42,7 +42,10 @@ import type {
 } from '../types/shift.types.js';
 import { timeToMinutes } from '../validation/shift.schema.js';
 import { parseWeeklyOffConfigFromWorkingDays } from '../utils/weeklyOff.js';
-import { DEFAULT_COMPANY_SHIFTS } from '../../attendance/repository/attendanceSettings.repository.js';
+import {
+  attendanceSettingsRepository,
+  DEFAULT_COMPANY_SHIFTS,
+} from '../../attendance/repository/attendanceSettings.repository.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -69,6 +72,14 @@ export class ShiftRepository {
   // ---------------------------------------------------------------------------
   // Shift Definitions
   // ---------------------------------------------------------------------------
+
+  /** Stores the company's default shifts as rows before the first change; see the settings repository. */
+  async ensureCompanyShiftsPersisted(
+    tenantId: string,
+    companyId: string,
+  ): Promise<Map<string, string>> {
+    return attendanceSettingsRepository.ensureCompanyShiftsPersisted(tenantId, companyId);
+  }
 
   async createShift(
     data: Omit<NewHrmsShift, 'id'> & { id?: string },

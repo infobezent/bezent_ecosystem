@@ -217,7 +217,10 @@ describe('BEZENT HRMS — Attendance → Monthly Summary V1.0 Test Suite', () =>
             status: 'approved',
             createdAt: new Date(),
             updatedAt: new Date(),
-          } as unknown as EmployeeLeaveRequest & { leaveTypeCode: string },
+          } as unknown as EmployeeLeaveRequest & {
+            leaveTypeCode: string;
+            payrollImpact: 'paid';
+          },
         ],
         regularizations: [],
         exceptions: [],

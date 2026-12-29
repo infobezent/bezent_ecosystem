@@ -37,7 +37,6 @@ import {
   validateReassignAssignment,
 } from '../validation/shift.schema.js';
 import { addDays, localDateInTimeZone } from '../utils/shiftDates.js';
-import { DEFAULT_COMPANY_SHIFTS } from '../../attendance/repository/attendanceSettings.repository.js';
 
 /** Shift fields that change how attendance is calculated for employees on the shift. */
 function shiftTimingsChanged(before: HrmsShift, after: HrmsShift): boolean {
@@ -73,6 +72,7 @@ export class ShiftService {
     userId?: string,
   ): Promise<HrmsShift> {
     const validated = validateCreateShift(input);
+    await this.repo.ensureCompanyShiftsPersisted(tenantId, companyId);
 
     const existingCode = await this.repo.getShiftByCode(tenantId, companyId, validated.code);
     if (existingCode) {
@@ -132,27 +132,20 @@ export class ShiftService {
     companyId: string,
     query: ShiftFilterQuery = {},
   ): Promise<{ items: HrmsShift[]; total: number }> {
-    // If company has no shifts seeded yet, seed defaults from DEFAULT_COMPANY_SHIFTS
-    let result = await this.repo.listShifts(tenantId, companyId, query);
-    if (
-      result.total === 0 &&
-      (!query.search || !query.search.trim()) &&
-      (!query.status || query.status === 'all')
-    ) {
-      await this.seedDefaultCompanyShifts(tenantId, companyId);
-      result = await this.repo.listShifts(tenantId, companyId, query);
-    }
-    return result;
+    await this.repo.ensureCompanyShiftsPersisted(tenantId, companyId);
+    return this.repo.listShifts(tenantId, companyId, query);
   }
 
   async updateShift(
     tenantId: string,
     companyId: string,
-    id: string,
+    requestedId: string,
     input: unknown,
     userId?: string,
   ): Promise<HrmsShift> {
     const validated = validateUpdateShift(input);
+    const renamed = await this.repo.ensureCompanyShiftsPersisted(tenantId, companyId);
+    const id = renamed.get(requestedId) ?? requestedId;
     const existing = await this.getShiftById(tenantId, companyId, id);
 
     if (validated.code && validated.code !== existing.code) {
@@ -216,10 +209,12 @@ export class ShiftService {
   async setShiftStatus(
     tenantId: string,
     companyId: string,
-    id: string,
+    requestedId: string,
     isActive: boolean,
     userId?: string,
   ): Promise<HrmsShift> {
+    const renamed = await this.repo.ensureCompanyShiftsPersisted(tenantId, companyId);
+    const id = renamed.get(requestedId) ?? requestedId;
     const existing = await this.getShiftById(tenantId, companyId, id);
     const updated = await this.repo.updateShift(tenantId, companyId, id, {
       isActive,
@@ -248,9 +243,11 @@ export class ShiftService {
   async deleteShift(
     tenantId: string,
     companyId: string,
-    id: string,
+    requestedId: string,
     userId?: string,
   ): Promise<boolean> {
+    const renamed = await this.repo.ensureCompanyShiftsPersisted(tenantId, companyId);
+    const id = renamed.get(requestedId) ?? requestedId;
     const existing = await this.getShiftById(tenantId, companyId, id);
 
     // Prevent deletion if active assignments reference this shift
@@ -817,34 +814,6 @@ export class ShiftService {
       enableAutoShiftAllocation,
       shiftMatchingWindowMinutes,
     );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Seeding Helpers
-  // ---------------------------------------------------------------------------
-
-  private async seedDefaultCompanyShifts(tenantId: string, companyId: string): Promise<void> {
-    for (const s of DEFAULT_COMPANY_SHIFTS) {
-      await this.repo
-        .createShift({
-          id: s.id,
-          tenantId,
-          companyId,
-          name: s.name,
-          code: s.code,
-          description: s.description,
-          startTime: s.startTime,
-          endTime: s.endTime,
-          workingDays: s.workingDays,
-          breakMinutes: s.breakMinutes,
-          lunchMinutes: s.lunchMinutes,
-          graceMinutes: s.graceMinutes,
-          isOvernight: s.isOvernight,
-          color: s.color || '#2563EB',
-          isActive: s.isActive,
-        })
-        .catch(() => null); // Ignore if exists
-    }
   }
 }
 

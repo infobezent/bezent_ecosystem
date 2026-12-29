@@ -2081,7 +2081,7 @@ describe.skipIf(!isDatabaseConfigured)(
           expect.objectContaining({ periodCode: '2026-02', outcome: 'locked' }),
         ]);
         expect((await periodStatus('2026-02')).status).toBe('locked');
-        expect(await periodStatus('2026-03')).toBeUndefined();
+        expect((await periodStatus('2026-03'))?.status).toBe('open');
 
         const again = await sweep('2026-03-06T10:00:00Z');
         expect(again[0]).toMatchObject({ periodCode: '2026-02', outcome: 'already_locked' });

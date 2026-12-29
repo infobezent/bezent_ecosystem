@@ -1,4 +1,18 @@
-import { eq, and, desc, sql, gte, lte, or, like, inArray } from 'drizzle-orm';
+import {
+  eq,
+  ne,
+  and,
+  asc,
+  desc,
+  sql,
+  gte,
+  lte,
+  or,
+  like,
+  inArray,
+  notInArray,
+  isNull,
+} from 'drizzle-orm';
 import { matchShiftTemplateForSchedule } from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
@@ -663,6 +677,44 @@ export class AttendanceMonthlySummaryRepository {
       );
   }
 
+  /** Everyone employed at any time in the inclusive period, whatever their status is today. */
+  async getEmployeesForPayrollPeriod(
+    tenantId: string,
+    companyId: string,
+    startDate: string,
+    endDate: string,
+  ) {
+    return getDb()
+      .select({
+        id: employees.id,
+        employeeNumber: employees.employeeNumber,
+        firstName: employees.firstName,
+        lastName: employees.lastName,
+        joiningDate: employees.joiningDate,
+        lastWorkingDate: employees.lastWorkingDate,
+        employmentStatus: employees.employmentStatus,
+        departmentName: departments.name,
+      })
+      .from(employees)
+      .leftJoin(departments, eq(employees.departmentId, departments.id))
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          ne(employees.employmentStatus, 'pending_activation'),
+          lte(employees.joiningDate, endDate),
+          or(
+            gte(employees.lastWorkingDate, startDate),
+            and(
+              isNull(employees.lastWorkingDate),
+              notInArray(employees.employmentStatus, ['terminated', 'resigned']),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(employees.employeeNumber));
+  }
+
   async getDailySourcesForEmployeeMonth(
     tenantId: string,
     companyId: string,
@@ -712,7 +764,11 @@ export class AttendanceMonthlySummaryRepository {
           ),
         ),
       db
-        .select({ request: employeeLeaveRequests, leaveTypeCode: leaveTypes.code })
+        .select({
+          request: employeeLeaveRequests,
+          leaveTypeCode: leaveTypes.code,
+          payrollImpact: leaveTypes.payrollImpact,
+        })
         .from(employeeLeaveRequests)
         .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveRequests.leaveTypeId))
         .where(
@@ -725,7 +781,13 @@ export class AttendanceMonthlySummaryRepository {
             gte(employeeLeaveRequests.endDate, startDate),
           ),
         )
-        .then((rows) => rows.map((r) => ({ ...r.request, leaveTypeCode: r.leaveTypeCode }))),
+        .then((rows) =>
+          rows.map((r) => ({
+            ...r.request,
+            leaveTypeCode: r.leaveTypeCode,
+            payrollImpact: r.payrollImpact,
+          })),
+        ),
       db
         .select()
         .from(attendanceRegularizations)
@@ -818,7 +880,8 @@ export class AttendanceMonthlySummaryRepository {
       db
         .select()
         .from(hrmsShifts)
-        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
       db
         .select({ alertPreferences: attendanceGeneralSettings.alertPreferences })
         .from(attendanceGeneralSettings)
@@ -927,7 +990,11 @@ export class AttendanceMonthlySummaryRepository {
           ),
         ),
       db
-        .select({ request: employeeLeaveRequests, leaveTypeCode: leaveTypes.code })
+        .select({
+          request: employeeLeaveRequests,
+          leaveTypeCode: leaveTypes.code,
+          payrollImpact: leaveTypes.payrollImpact,
+        })
         .from(employeeLeaveRequests)
         .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveRequests.leaveTypeId))
         .where(
@@ -940,7 +1007,13 @@ export class AttendanceMonthlySummaryRepository {
             gte(employeeLeaveRequests.endDate, startDate),
           ),
         )
-        .then((rows) => rows.map((r) => ({ ...r.request, leaveTypeCode: r.leaveTypeCode }))),
+        .then((rows) =>
+          rows.map((r) => ({
+            ...r.request,
+            leaveTypeCode: r.leaveTypeCode,
+            payrollImpact: r.payrollImpact,
+          })),
+        ),
       db
         .select()
         .from(attendanceRegularizations)
@@ -1032,7 +1105,8 @@ export class AttendanceMonthlySummaryRepository {
       db
         .select()
         .from(hrmsShifts)
-        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
       db
         .select({ alertPreferences: attendanceGeneralSettings.alertPreferences })
         .from(attendanceGeneralSettings)
@@ -1254,7 +1328,8 @@ export class AttendanceMonthlySummaryRepository {
         db
           .select({ id: hrmsShifts.id, name: hrmsShifts.name })
           .from(hrmsShifts)
-          .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+          .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+          .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
         db
           .select({
             shiftId: hrmsShiftAssignments.shiftId,

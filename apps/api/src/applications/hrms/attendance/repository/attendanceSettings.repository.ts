@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
 import {
   attendancePolicies,
@@ -1616,15 +1616,19 @@ export class AttendanceSettingsRepository {
     if (existing) return existing;
 
     const id = generateSurrogateId('att_prd');
-    await db.insert(attendancePeriods).values({
-      id,
-      tenantId,
-      companyId,
-      periodCode: data.periodCode,
-      startDate: data.startDate,
-      endDate: data.endDate,
-      status: 'open',
-    });
+    await db
+      .insert(attendancePeriods)
+      .values({
+        id,
+        tenantId,
+        companyId,
+        periodCode: data.periodCode,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        status: 'open',
+      })
+      // Two screens opening together may both create the period; the first one wins.
+      .onDuplicateKeyUpdate({ set: { periodCode: data.periodCode } });
     return (await this.getPeriodByCode(tenantId, companyId, data.periodCode))!;
   }
 
@@ -1875,6 +1879,7 @@ export class AttendanceSettingsRepository {
         .select()
         .from(hrmsShifts)
         .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id))
         .catch(() => []),
     ]);
 
@@ -1924,6 +1929,7 @@ export class AttendanceSettingsRepository {
       .select()
       .from(hrmsShifts)
       .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+      .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id))
       .catch(() => []);
 
     let baseShifts: CompanyShiftTemplate[];
@@ -2096,11 +2102,101 @@ export class AttendanceSettingsRepository {
     return this.getShiftRosterSettings(tenantId, companyId);
   }
 
+  /**
+   * Stores the company's shifts as rows the first time any of them changes. Until then the
+   * company works from the built-in defaults (or its saved roster); once a single row exists only
+   * rows are read, so all of them must be stored together or the others would disappear.
+   *
+   * Returns old id -> stored id for shifts whose id changed: ids are unique across companies, so
+   * only one company can keep a built-in id. Empty when the company already has rows.
+   */
+  async ensureCompanyShiftsPersisted(
+    tenantId: string,
+    companyId: string,
+  ): Promise<Map<string, string>> {
+    const db = getDb();
+    const inCompany = and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId));
+    const [existing] = await db
+      .select({ id: hrmsShifts.id })
+      .from(hrmsShifts)
+      .where(inCompany)
+      .limit(1);
+    if (existing) return new Map();
+
+    const { shifts } = await this.getShiftRosterSettings(tenantId, companyId);
+    if (shifts.length === 0) return new Map();
+
+    const taken = new Set(
+      (
+        await db
+          .select({ id: hrmsShifts.id })
+          .from(hrmsShifts)
+          .where(
+            inArray(
+              hrmsShifts.id,
+              shifts.map((s) => s.id),
+            ),
+          )
+      ).map((r) => r.id),
+    );
+    const usedCodes = new Set<string>();
+    // The first shift is the default for people without one, and rows are read oldest first,
+    // so the stored rows must keep the roster's order and stay older than any shift added next.
+    const firstCreatedAt = Date.now() - 60_000 - shifts.length * 1000;
+    const rows = shifts.map((s, index) => {
+      // Older rosters could hold the same code twice; rows cannot.
+      let code = s.code;
+      for (let n = 2; usedCodes.has(code.toLowerCase()); n++) code = `${s.code}-${n}`;
+      usedCodes.add(code.toLowerCase());
+      return {
+        oldId: s.id,
+        row: {
+          id: taken.has(s.id) ? generateSurrogateId('shift') : s.id,
+          tenantId,
+          companyId,
+          name: s.name,
+          code,
+          description: s.description ?? '',
+          startTime: s.startTime,
+          endTime: s.endTime,
+          workingDays: s.workingDays,
+          weeklyOffConfig: s.weeklyOffConfig ?? parseWeeklyOffConfigFromWorkingDays(s.workingDays),
+          breakMinutes: s.breakMinutes,
+          lunchMinutes: s.lunchMinutes,
+          graceMinutes: s.graceMinutes,
+          isOvernight: s.isOvernight,
+          color: s.color ?? '#2563EB',
+          isActive: s.isActive,
+          createdAt: new Date(firstCreatedAt + index * 1000),
+        },
+      };
+    });
+    await db
+      .insert(hrmsShifts)
+      .values(rows.map((r) => r.row))
+      // A parallel request may have stored them a moment earlier; keep those rows.
+      .onDuplicateKeyUpdate({ set: { id: sql`${hrmsShifts.id}` } });
+
+    const stored = await db
+      .select({ id: hrmsShifts.id, code: hrmsShifts.code })
+      .from(hrmsShifts)
+      .where(inCompany);
+    const idByCode = new Map(stored.map((r) => [r.code.toLowerCase(), r.id]));
+    const renamed = new Map<string, string>();
+    for (const { oldId, row } of rows) {
+      const id = idByCode.get(row.code.toLowerCase());
+      if (!id) throw new Error(`Shift '${row.name}' could not be stored; please try again`);
+      if (id !== oldId) renamed.set(oldId, id);
+    }
+    return renamed;
+  }
+
   async createCompanyShift(
     tenantId: string,
     companyId: string,
     shiftInput: CreateShiftInput,
   ): Promise<CompanyShiftTemplate> {
+    await this.ensureCompanyShiftsPersisted(tenantId, companyId);
     const current = await this.getShiftRosterSettings(tenantId, companyId);
     const newShift: CompanyShiftTemplate = {
       id: shiftInput.id || `shift_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -2121,31 +2217,28 @@ export class AttendanceSettingsRepository {
       assignedEmployeesCount: 0,
     };
 
-    const updatedShifts = [...current.shifts, newShift];
-    await this.updateShiftRosterSettings(tenantId, companyId, { shifts: updatedShifts });
-
     const db = getDb();
-    await db
-      .insert(hrmsShifts)
-      .values({
-        id: newShift.id,
-        tenantId,
-        companyId,
-        name: newShift.name,
-        code: newShift.code,
-        description: newShift.description,
-        startTime: newShift.startTime,
-        endTime: newShift.endTime,
-        workingDays: newShift.workingDays,
-        weeklyOffConfig: newShift.weeklyOffConfig ?? null,
-        breakMinutes: newShift.breakMinutes,
-        lunchMinutes: newShift.lunchMinutes,
-        graceMinutes: newShift.graceMinutes,
-        isOvernight: newShift.isOvernight,
-        color: newShift.color,
-        isActive: newShift.isActive,
-      })
-      .catch(() => null);
+    await db.insert(hrmsShifts).values({
+      id: newShift.id,
+      tenantId,
+      companyId,
+      name: newShift.name,
+      code: newShift.code,
+      description: newShift.description,
+      startTime: newShift.startTime,
+      endTime: newShift.endTime,
+      workingDays: newShift.workingDays,
+      weeklyOffConfig: newShift.weeklyOffConfig ?? null,
+      breakMinutes: newShift.breakMinutes,
+      lunchMinutes: newShift.lunchMinutes,
+      graceMinutes: newShift.graceMinutes,
+      isOvernight: newShift.isOvernight,
+      color: newShift.color,
+      isActive: newShift.isActive,
+    });
+    await this.updateShiftRosterSettings(tenantId, companyId, {
+      shifts: [...current.shifts, newShift],
+    });
 
     return newShift;
   }
@@ -2153,9 +2246,11 @@ export class AttendanceSettingsRepository {
   async updateCompanyShift(
     tenantId: string,
     companyId: string,
-    shiftId: string,
+    requestedId: string,
     shiftUpdate: UpdateShiftInput,
   ): Promise<CompanyShiftTemplate | null> {
+    const renamed = await this.ensureCompanyShiftsPersisted(tenantId, companyId);
+    const shiftId = renamed.get(requestedId) ?? requestedId;
     const current = await this.getShiftRosterSettings(tenantId, companyId);
     const index = current.shifts.findIndex((s) => s.id === shiftId);
     if (index === -1) return null;
@@ -2294,7 +2389,13 @@ export class AttendanceSettingsRepository {
     return updated;
   }
 
-  async deleteCompanyShift(tenantId: string, companyId: string, shiftId: string): Promise<boolean> {
+  async deleteCompanyShift(
+    tenantId: string,
+    companyId: string,
+    requestedId: string,
+  ): Promise<boolean> {
+    const renamed = await this.ensureCompanyShiftsPersisted(tenantId, companyId);
+    const shiftId = renamed.get(requestedId) ?? requestedId;
     const current = await this.getShiftRosterSettings(tenantId, companyId);
     const initialLen = current.shifts.length;
     const filtered = current.shifts.filter((s) => s.id !== shiftId);

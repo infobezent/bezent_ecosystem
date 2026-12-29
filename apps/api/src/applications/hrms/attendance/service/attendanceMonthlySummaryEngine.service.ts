@@ -17,6 +17,25 @@ export interface CalculatedEmployeeMonth {
   isStaleReview: boolean;
 }
 
+/** The parts of a leave request that decide how much of a given day it covers. */
+export interface LeaveOnDate {
+  startDate: string;
+  endDate: string;
+  session?: 'first_half' | 'second_half' | null;
+  calculationSnapshot?: {
+    scheduleBreakdown?: Array<{ date: string; chargedDays: number }>;
+  } | null;
+}
+
+/** Share (0.5 or 1) of a working day covered by an approved leave request. */
+export function leaveDaysOnDate(leave: LeaveOnDate, date: string): number {
+  if (leave.session) return 0.5;
+  const charged = leave.calculationSnapshot?.scheduleBreakdown?.find(
+    (d) => d.date === date,
+  )?.chargedDays;
+  return charged && charged > 0 ? Math.min(1, charged) : 1;
+}
+
 export class AttendanceMonthlySummaryEngineService {
   constructor(
     private readonly repo: AttendanceMonthlySummaryRepository = attendanceMonthlySummaryRepository,
@@ -235,8 +254,13 @@ export class AttendanceMonthlySummaryEngineService {
       const dayRegularizations = regularizationsByDate.get(dateStr) ?? [];
 
       // Check leave coverage
-      const leaveRequest = sources.leaveRequests.find(
+      const dayLeaveRequests = sources.leaveRequests.filter(
         (l) => l.startDate <= dateStr && l.endDate >= dateStr,
+      );
+      const leaveRequest = dayLeaveRequests[0];
+      const leavePortion = Math.min(
+        1,
+        dayLeaveRequests.reduce((sum, l) => sum + leaveDaysOnDate(l, dateStr), 0),
       );
 
       // Count open exceptions
@@ -348,7 +372,7 @@ export class AttendanceMonthlySummaryEngineService {
 
       if (isFuture) {
         if (leaveRequest && !dailyAtt?.checkInTime) {
-          leaveDays += 1.0;
+          leaveDays += leavePortion;
           dailyRecords.push({
             date: dateStr,
             dayOfWeek: dayOfWeekName,
@@ -434,14 +458,9 @@ export class AttendanceMonthlySummaryEngineService {
       }
 
       // Leave coverage
-      let dayLeavePortion = 0;
-      let dayLeaveMins = 0;
-      if (leaveRequest) {
-        // Check if half day leave or full day
-        // Default to full day (1.0) unless specified
-        dayLeavePortion = 1.0;
-        dayLeaveMins = standardDailyScheduledMinutes;
-      }
+      const dayLeavePortion = leavePortion;
+      const dayLeaveMins = Math.round(standardDailyScheduledMinutes * leavePortion);
+      const before = { presentDays, onDutyDays, leaveDays, absentDays };
 
       // Attendance classification & non-overlapping day equivalents
       let dayClassification: 'present' | 'absent' | 'half_day' | 'on_leave' | 'on_duty' = 'absent';
@@ -483,7 +502,9 @@ export class AttendanceMonthlySummaryEngineService {
           dayClassification = 'on_duty';
           onDutyDays += dayOdPortion;
           presentDays += dayOdPortion;
-          absentDays += 1.0 - dayOdPortion;
+          const leaveBesideOd = Math.min(dayLeavePortion, 1.0 - dayOdPortion);
+          leaveDays += leaveBesideOd;
+          absentDays += 1.0 - dayOdPortion - leaveBesideOd;
         } else if (dayLeavePortion > 0) {
           dayClassification = 'on_leave';
           leaveDays += dayLeavePortion;
@@ -525,6 +546,12 @@ export class AttendanceMonthlySummaryEngineService {
         onDutyStatus: odWorkday?.processingStatus,
         leaveType: leaveRequest?.leaveTypeCode ?? undefined,
         leaveMinutes: dayLeaveMins,
+        portions: {
+          present: presentDays - before.presentDays,
+          onDuty: onDutyDays - before.onDutyDays,
+          leave: leaveDays - before.leaveDays,
+          absent: absentDays - before.absentDays,
+        },
         checkInTime: dailyAtt?.checkInTime ?? null,
         checkOutTime: dailyAtt?.checkOutTime ?? null,
         source: normalizeDailySource(dateStr, dailyAtt),
