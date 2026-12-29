@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Page,
   Card,
@@ -28,6 +28,7 @@ import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import {
   essAttendanceApi,
+  type EssAttendanceMonthCalendar,
   type EssAttendanceRecord,
   type EssAttendanceView,
   type EssMonthlyAttendanceSummary,
@@ -36,7 +37,10 @@ import {
   type EssAttendanceRegularizationDto,
 } from '../api/essAttendanceApi';
 import { useEssAttendance, formatDisplayTime, formatMinutes } from '../hooks';
-import { AttendanceMonthlyCalendar } from '../components/AttendanceMonthlyCalendar';
+import {
+  AttendanceMonthlyCalendar,
+  createWeeklyOffCheck,
+} from '../components/AttendanceMonthlyCalendar';
 
 type AttendanceWorkspace = {
   today: EssTodayAttendance & { notes?: string | null };
@@ -44,6 +48,7 @@ type AttendanceWorkspace = {
     attendancePercent?: number;
     totalWorkingDays?: number;
   };
+  calendar?: EssAttendanceMonthCalendar;
   history: EssAttendanceRecord[];
   monthlySummary?: EssMonthlyAttendanceSummary[];
   view?: EssAttendanceView;
@@ -100,7 +105,11 @@ export function EssAttendancePage() {
   );
   const [mobileDayInspectorOpen, setMobileDayInspectorOpen] = useState(true);
 
+  /** Only the latest load may fill the page, so a slow month never replaces a newer one. */
+  const loadRequestRef = useRef(0);
+
   const load = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -109,37 +118,20 @@ export function EssAttendancePage() {
         essAttendanceApi.getAttendance({ month: monthStr }),
         essAttendanceApi.getAttendanceRegularizations().catch(() => []),
       ]);
+      if (requestId !== loadRequestRef.current) return;
       setWorkspace(data);
       setRegularizations(regData);
     } catch (err: unknown) {
+      if (requestId !== loadRequestRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load attendance');
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
   }, [calendarDate]);
 
   useEffect(() => {
     load();
   }, [load]);
-
-  const handleMonthChange = async (newDate: Date) => {
-    setCalendarDate(newDate);
-    const monthStr = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, '0')}`;
-    try {
-      const data = await essAttendanceApi.getAttendance({ month: monthStr });
-      setWorkspace((prev) => {
-        if (!prev) return data;
-        return {
-          ...prev,
-          summary: data.summary ?? prev.summary,
-          history: data.history,
-          monthlySummary: data.monthlySummary ?? prev.monthlySummary,
-        };
-      });
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load monthly attendance');
-    }
-  };
 
   const {
     now,
@@ -218,14 +210,14 @@ export function EssAttendancePage() {
     });
   }, [selectedDateStr]);
 
-  const selectedDayOfWeek = useMemo(() => {
-    if (!selectedDateStr) return 0;
-    const [y, m, d] = selectedDateStr.split('-').map(Number);
-    if (!y || !m || !d) return 0;
-    return new Date(y, m - 1, d).getDay();
-  }, [selectedDateStr]);
-
-  const isSelectedWeekend = selectedDayOfWeek === 0 || selectedDayOfWeek === 6;
+  const monthPrefix = `${calendarDate.getFullYear()}-${String(calendarDate.getMonth() + 1).padStart(2, '0')}`;
+  /** The displayed month's calendar; absent while that month is still loading. */
+  const monthCalendar = workspace?.calendar?.month === monthPrefix ? workspace.calendar : undefined;
+  const selectedHoliday = monthCalendar?.holidays.find((h) => h.date === selectedDateStr);
+  const isSelectedWeekend = createWeeklyOffCheck(
+    today?.shift?.workingDays,
+    monthCalendar?.weeklyOffs,
+  )(selectedDateStr);
   const isSelectedFuture = selectedDateStr > todayStr;
 
   // Active regularization for selected date
@@ -306,11 +298,12 @@ export function EssAttendancePage() {
     );
   if (!workspace) return null;
 
-  const monthPrefix = `${calendarDate.getFullYear()}-${String(calendarDate.getMonth() + 1).padStart(2, '0')}`;
   const monthHistory = (workspace.history || []).filter((r) => r.date?.startsWith(monthPrefix));
 
+  // Until the displayed month has loaded, the workspace still holds the previous month's counts
+  const monthCounts = monthCalendar ? workspace.summary : undefined;
   const baseWorkedMinutes =
-    workspace.summary?.workedMinutes ??
+    monthCounts?.workedMinutes ??
     (monthHistory.length > 0
       ? monthHistory.reduce((acc, r) => acc + (r.workedMinutes || 0), 0)
       : 0);
@@ -323,17 +316,17 @@ export function EssAttendancePage() {
         : 0;
 
   const summary = {
-    presentDays: workspace.summary?.presentDays ?? 0,
-    absentDays: workspace.summary?.absentDays ?? 0,
-    halfDays: workspace.summary?.halfDays ?? 0,
+    presentDays: monthCounts?.presentDays ?? 0,
+    absentDays: monthCounts?.absentDays ?? 0,
+    halfDays: monthCounts?.halfDays ?? 0,
     leaveDays: monthHistory.filter((r) => r.status === 'on_leave').length,
-    lateMarksCount: workspace.summary?.lateMarksCount ?? 0,
-    regularizationQuotaUsed: workspace.summary?.regularizationQuotaUsed ?? 0,
-    regularizationQuotaLimit: workspace.summary?.regularizationQuotaLimit ?? 3,
+    lateMarksCount: monthCounts?.lateMarksCount ?? 0,
+    regularizationQuotaUsed: monthCounts?.regularizationQuotaUsed ?? 0,
+    regularizationQuotaLimit: monthCounts?.regularizationQuotaLimit ?? 3,
     workedMinutes: calculatedWorkedMinutes,
-    missingPunchesCount: workspace.summary?.missingPunchesCount ?? 0,
-    attendancePercent: workspace.summary?.attendancePercent ?? 0,
-    totalWorkingDays: workspace.summary?.totalWorkingDays ?? 0,
+    missingPunchesCount: monthCounts?.missingPunchesCount ?? 0,
+    attendancePercent: monthCounts?.attendancePercent ?? 0,
+    totalWorkingDays: monthCounts?.totalWorkingDays ?? 0,
   };
 
   const ringCircumference = 2 * Math.PI * 24;
@@ -387,11 +380,13 @@ export function EssAttendancePage() {
             ? 'Late'
             : selectedRecord.status.replace(/_/g, ' ')
       }`
-    : isSelectedWeekend
-      ? `${selectedDateStr} · Weekly Off`
-      : isSelectedFuture
-        ? `${selectedDateStr} · Scheduled`
-        : `${selectedDateStr} · No Punch`;
+    : selectedHoliday
+      ? `${selectedDateStr} · Holiday (${selectedHoliday.name})`
+      : isSelectedWeekend
+        ? `${selectedDateStr} · Weekly Off`
+        : isSelectedFuture
+          ? `${selectedDateStr} · Scheduled`
+          : `${selectedDateStr} · No Punch`;
 
   return (
     <Page>
@@ -675,6 +670,8 @@ export function EssAttendancePage() {
               variant="compact"
               hasScheduledShift={isShiftAssigned}
               workingDays={today?.shift?.workingDays}
+              weeklyOffs={monthCalendar?.weeklyOffs}
+              holidays={monthCalendar?.holidays}
               initialDate={calendarDate}
               summary={{
                 presentDays: summary.presentDays,
@@ -690,7 +687,7 @@ export function EssAttendancePage() {
               history={workspace.history}
               selectedDateStr={selectedDateStr}
               onSelectDate={(newDateStr) => setSelectedDateStr(newDateStr)}
-              onMonthChange={handleMonthChange}
+              onMonthChange={setCalendarDate}
               loading={loading}
             />
           </div>
@@ -760,6 +757,10 @@ export function EssAttendancePage() {
                               .replace(/_/g, ' ')
                               .replace(/\b\w/g, (ch) => ch.toUpperCase())}
                   </Badge>
+                ) : selectedHoliday ? (
+                  <Badge variant="neutral" size="sm">
+                    Holiday
+                  </Badge>
                 ) : isSelectedWeekend ? (
                   <Badge variant="neutral" size="sm">
                     Rest Day
@@ -825,38 +826,46 @@ export function EssAttendancePage() {
                     </div>
                   </div>
 
-                  <div className="ess-att-day-footer">
-                    <span className="ess-att-day-footer-hint">
-                      Missed a punch or timing correction needed?
-                    </span>
-                    <button
-                      type="button"
-                      id="daily-detail-regularize-btn"
-                      className="ess-att-regularize-btn ess-att-regularize-btn--inline"
-                      disabled={Boolean(activeRegForSelectedDay)}
-                      onClick={() => {
-                        setRegDate(selectedDateStr);
-                        setRegCheckIn(selectedRecord.checkInTime || '09:00');
-                        setRegCheckOut(selectedRecord.checkOutTime || '18:00');
-                        setRegError(null);
-                        setRegularizeOpen(true);
-                      }}
-                    >
-                      <BezentIcon name="regularizeAttendance" size={14} color="currentColor" />
-                      <span>
-                        {activeRegForSelectedDay ? 'Regularization Pending' : 'Regularize This Day'}
+                  {!isSelectedFuture && (
+                    <div className="ess-att-day-footer">
+                      <span className="ess-att-day-footer-hint">
+                        Missed a punch or timing correction needed?
                       </span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        id="daily-detail-regularize-btn"
+                        className="ess-att-regularize-btn ess-att-regularize-btn--inline"
+                        disabled={Boolean(activeRegForSelectedDay)}
+                        onClick={() => {
+                          setRegDate(selectedDateStr);
+                          setRegCheckIn(selectedRecord.checkInTime || '09:00');
+                          setRegCheckOut(selectedRecord.checkOutTime || '18:00');
+                          setRegError(null);
+                          setRegularizeOpen(true);
+                        }}
+                      >
+                        <BezentIcon name="regularizeAttendance" size={14} color="currentColor" />
+                        <span>
+                          {activeRegForSelectedDay
+                            ? 'Regularization Pending'
+                            : 'Regularize This Day'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="ess-att-day-empty">
                   <p className="ess-att-day-empty-text">
-                    {isSelectedWeekend
-                      ? 'Scheduled rest day — no shift attendance required.'
-                      : isSelectedFuture
-                        ? 'Upcoming workday — punches will become active on this date.'
-                        : 'No attendance punch was recorded for this past workday.'}
+                    {selectedHoliday
+                      ? selectedHoliday.type === 'optional'
+                        ? `${selectedHoliday.name} — optional holiday.`
+                        : `${selectedHoliday.name} — company holiday, no shift attendance required.`
+                      : isSelectedWeekend
+                        ? 'Scheduled rest day — no shift attendance required.'
+                        : isSelectedFuture
+                          ? 'Upcoming workday — punches will become active on this date.'
+                          : 'No attendance punch was recorded for this past workday.'}
                   </p>
                   {!isSelectedWeekend && !isSelectedFuture && (
                     <button

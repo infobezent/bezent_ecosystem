@@ -6,6 +6,9 @@ import { isDatabaseConfigured, getDb } from '../../../../db/connection.js';
 import {
   attendanceRegularizations,
   attendanceRegularizationSettings,
+  employeeAttendance,
+  holidayCalendars,
+  holidays,
 } from '../../../../db/schema.js';
 import { essFixture, seedEssApiFixture } from '../../ess/__tests__/support/essApiFixture.js';
 
@@ -151,6 +154,92 @@ describe('ESS Attendance API (Phase 3)', () => {
         });
 
       expect(res.status).toBe(400);
+    });
+  });
+
+  describe('Attendance workspace of a future month', () => {
+    // January of next year is in another leave year, so its holidays sit in another calendar
+    const nextYear = new Date().getUTCFullYear() + 1;
+    const month = `${nextYear}-01`;
+    const calendarId = `hcal_ess_test_${nextYear}`;
+    const getMonth = (value: string) =>
+      request(app)
+        .get('/api/v1/ess/attendance')
+        .query({ month: value })
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .set('X-Company-Id', companyId);
+
+    beforeAll(async () => {
+      if (!isDatabaseConfigured) return;
+      const db = getDb();
+      const [calendar] = await db
+        .select({ id: holidayCalendars.id })
+        .from(holidayCalendars)
+        .where(eq(holidayCalendars.id, calendarId));
+      expect(calendar).toBeDefined();
+      await db.delete(holidays).where(eq(holidays.calendarId, calendarId));
+      await db.insert(holidays).values({
+        id: 'hol_ess_future_01',
+        tenantId,
+        companyId,
+        calendarId,
+        date: `${month}-26`,
+        name: 'Republic Day',
+      });
+      await db.insert(employeeAttendance).values([
+        {
+          id: 'att_ess_future_absent',
+          tenantId,
+          companyId,
+          employeeId,
+          date: `${month}-12`,
+          status: 'absent',
+        },
+        {
+          id: 'att_ess_future_missing',
+          tenantId,
+          companyId,
+          employeeId,
+          date: `${month}-13`,
+          status: 'present',
+          isLate: true,
+          isMissingPunch: true,
+        },
+      ]);
+    });
+
+    it('returns the holidays and weekly offs of that month', async () => {
+      const res = await getMonth(month);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.calendar.month).toBe(month);
+      expect(res.body.data.calendar.holidays).toEqual([
+        { date: `${month}-26`, name: 'Republic Day', type: 'mandatory' },
+      ]);
+      const weekends = Array.from(
+        { length: 31 },
+        (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`,
+      ).filter((d) => [0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()));
+      expect(res.body.data.calendar.weeklyOffs).toEqual(weekends);
+    });
+
+    it('never counts or lists a day still to come as absent, late or missing a punch', async () => {
+      const res = await getMonth(month);
+
+      expect(res.body.data.summary).toMatchObject({
+        presentDays: 0,
+        absentDays: 0,
+        lateMarksCount: 0,
+        missingPunchesCount: 0,
+        attendancePercent: 0,
+        totalWorkingDays: 0,
+      });
+      const listed = (res.body.data.history as Array<{ date: string }>).map((r) => r.date);
+      expect(listed.filter((d) => d.startsWith(month))).toEqual([]);
+    });
+
+    it('rejects a malformed month with 400', async () => {
+      expect((await getMonth(`${nextYear}-13`)).status).toBe(400);
     });
   });
 });

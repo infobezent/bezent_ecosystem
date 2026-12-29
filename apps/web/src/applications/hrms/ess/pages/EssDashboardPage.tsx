@@ -1,5 +1,5 @@
 import { formatBalance } from '../../leave/components/leaveDisplay';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Page,
@@ -21,7 +21,11 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import { essApi, type EssDashboardData, type EssFeedPost } from '../api/essApi';
-import { essAttendanceApi, type EssAttendanceRecord } from '../api/essAttendanceApi';
+import {
+  essAttendanceApi,
+  type EssAttendanceMonthCalendar,
+  type EssAttendanceRecord,
+} from '../api/essAttendanceApi';
 import { essLeaveApi } from '../api/essLeaveApi';
 import { useEssAttendance } from '../hooks';
 
@@ -44,6 +48,14 @@ function getFeedInitials(item: EssFeedPost): string {
   return (first?.charAt(0) || item.badge?.charAt(0) || 'F').toUpperCase();
 }
 
+const EMPTY_MONTH_SUMMARY: AttendanceSummaryMetrics = {
+  presentDays: 0,
+  lateDays: 0,
+  absentDays: 0,
+  attendancePercent: 0,
+  totalWorkingDays: 0,
+};
+
 export function EssDashboardPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -64,14 +76,11 @@ export function EssDashboardPage() {
 
   // Monthly Attendance Snapshot Month state
   const [selectedMonthDate, setSelectedMonthDate] = useState<Date>(new Date());
-  const [monthSummary, setMonthSummary] = useState<AttendanceSummaryMetrics>({
-    presentDays: 0,
-    lateDays: 0,
-    absentDays: 0,
-    attendancePercent: 0,
-    totalWorkingDays: 0,
-  });
+  const [monthSummary, setMonthSummary] = useState<AttendanceSummaryMetrics>(EMPTY_MONTH_SUMMARY);
   const [monthHistory, setMonthHistory] = useState<EssAttendanceRecord[]>([]);
+  const [monthCalendar, setMonthCalendar] = useState<EssAttendanceMonthCalendar>();
+  /** Only the latest month asked for may fill the calendar. */
+  const monthRequestRef = useRef(0);
   const [monthLoading, setMonthLoading] = useState(false);
 
   const fetchDashboard = useCallback(async () => {
@@ -162,9 +171,13 @@ export function EssDashboardPage() {
     setShowWelcomeModal(false);
   }, [employeeId, welcomeTimezone]);
 
-  // Sync initial monthly attendance from dashboard data
+  // The dashboard payload always carries the current month, so the calendar returns to it
   useEffect(() => {
     if (data?.monthlyAttendance) {
+      monthRequestRef.current += 1;
+      setMonthLoading(false);
+      setSelectedMonthDate(new Date());
+      setMonthCalendar(data.monthlyAttendance.calendar);
       setMonthSummary({
         presentDays: data.monthlyAttendance.presentDays,
         lateDays: data.monthlyAttendance.lateDays,
@@ -179,11 +192,16 @@ export function EssDashboardPage() {
   }, [data]);
 
   const handleMonthChange = async (newDate: Date) => {
+    const requestId = ++monthRequestRef.current;
     setSelectedMonthDate(newDate);
+    setMonthSummary(EMPTY_MONTH_SUMMARY);
+    setMonthHistory([]);
+    setMonthCalendar(undefined);
     setMonthLoading(true);
     try {
       const monthStr = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, '0')}`;
       const att = await essAttendanceApi.getAttendance({ month: monthStr });
+      if (requestId !== monthRequestRef.current) return;
       if (att.summary) {
         setMonthSummary({
           presentDays: att.summary.presentDays,
@@ -194,10 +212,15 @@ export function EssDashboardPage() {
         });
       }
       setMonthHistory(att.history || []);
-    } catch {
-      // safe fallback on error
+      setMonthCalendar(att.calendar);
+    } catch (err: unknown) {
+      if (requestId !== monthRequestRef.current) return;
+      toast.danger(
+        err instanceof Error ? err.message : 'Failed to load monthly attendance',
+        'Attendance Calendar',
+      );
     } finally {
-      setMonthLoading(false);
+      if (requestId === monthRequestRef.current) setMonthLoading(false);
     }
   };
 
@@ -535,7 +558,8 @@ export function EssDashboardPage() {
             variant="compact"
             hasScheduledShift={Boolean(today.shift?.isAssigned)}
             workingDays={today.shift?.workingDays}
-            holidays={data.holidays ?? data.upcomingHolidays}
+            weeklyOffs={monthCalendar?.weeklyOffs}
+            holidays={monthCalendar?.holidays ?? data.holidays ?? data.upcomingHolidays}
             initialDate={selectedMonthDate}
             summary={monthSummary}
             history={monthHistory}

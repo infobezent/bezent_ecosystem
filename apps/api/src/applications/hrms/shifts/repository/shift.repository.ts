@@ -614,6 +614,29 @@ export class ShiftRepository {
     locationId?: string | null,
     executor: DbExecutor = getDb(),
   ): Promise<Array<HrmsShiftAssignment & { shift: HrmsShift }>> {
+    return this.getActiveAssignmentsForRange(
+      tenantId,
+      companyId,
+      date,
+      date,
+      employeeId,
+      departmentId,
+      locationId,
+      executor,
+    );
+  }
+
+  /** Active assignments in effect on at least one day of the range, latest start first. */
+  async getActiveAssignmentsForRange(
+    tenantId: string,
+    companyId: string,
+    from: string,
+    to: string,
+    employeeId: string,
+    departmentId?: string | null,
+    locationId?: string | null,
+    executor: DbExecutor = getDb(),
+  ): Promise<Array<HrmsShiftAssignment & { shift: HrmsShift }>> {
     const scopeConditions: SQL[] = [
       and(
         eq(hrmsShiftAssignments.assignmentScope, 'employee'),
@@ -643,8 +666,8 @@ export class ShiftRepository {
       eq(hrmsShiftAssignments.tenantId, tenantId),
       eq(hrmsShiftAssignments.companyId, companyId),
       eq(hrmsShiftAssignments.isActive, true),
-      sql`${hrmsShiftAssignments.effectiveStartDate} <= ${date}`,
-      sql`(${hrmsShiftAssignments.effectiveEndDate} IS NULL OR ${hrmsShiftAssignments.effectiveEndDate} >= ${date})`,
+      sql`${hrmsShiftAssignments.effectiveStartDate} <= ${to}`,
+      sql`(${hrmsShiftAssignments.effectiveEndDate} IS NULL OR ${hrmsShiftAssignments.effectiveEndDate} >= ${from})`,
       or(...scopeConditions)!,
     );
 

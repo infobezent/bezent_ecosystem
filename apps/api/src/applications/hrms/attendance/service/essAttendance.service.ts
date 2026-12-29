@@ -7,6 +7,8 @@ import { attendanceEmployeeViewService } from './attendanceEmployeeView.service.
 import { defaultShiftScheduleProvider } from './shiftSchedule.provider.js';
 import { attendanceRegularizationService } from './attendanceRegularization.service.js';
 import { attendanceRegularizationEligibilityService } from './attendanceRegularizationEligibility.service.js';
+import { attendanceHolidayService } from './attendanceHoliday.service.js';
+import { shiftResolutionService } from '../../shifts/service/shiftResolution.service.js';
 import { attendanceSettingsRepository } from '../repository/attendanceSettings.repository.js';
 import {
   essNotificationRepository,
@@ -26,7 +28,22 @@ import type {
   CheckOutInput,
   RegularizeAttendanceInput,
   EssAttendanceRegularizationDto,
+  EssAttendanceMonthCalendar,
 } from '../types/essAttendance.types.js';
+
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Every date (YYYY-MM-DD) of a YYYY-MM month. */
+function datesOfMonth(month: string): string[] {
+  const [year, monthNumber] = month.split('-').map(Number) as [number, number];
+  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  return Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+}
+
+/** A day that has not happened yet can only carry planned time off, never an attendance result. */
+function isPastOrPlannedOff(record: EmployeeAttendance, today: string): boolean {
+  return record.date <= today || record.status === 'on_leave' || record.status === 'holiday';
+}
 
 /**
  * Employee Self-Service for the Attendance module: the signed-in employee's
@@ -40,6 +57,9 @@ export class EssAttendanceService {
   ) {}
 
   async getAttendanceWorkspace(ctx: EmployeeContext, month?: string) {
+    if (month !== undefined && !MONTH_PATTERN.test(month)) {
+      throw new BadRequestError('month must be in YYYY-MM format.');
+    }
     const today = await attendanceWorkdayService.currentWorkday(
       ctx.tenantId,
       ctx.companyId,
@@ -102,6 +122,8 @@ export class EssAttendanceService {
       );
     }
 
+    const calendar = await this.getMonthCalendar(ctx, targetMonthPrefix);
+
     const recordsMap = new Map<string, EmployeeAttendance>();
     for (const h of history) {
       recordsMap.set(h.date, h);
@@ -116,7 +138,7 @@ export class EssAttendanceService {
       .catch(() => null);
     const syntheticLeaveRecords: EmployeeAttendance[] = [];
     if (leaveWorkspace?.requests?.length) {
-      const holidaySet = new Set((leaveWorkspace.holidays ?? []).map((h) => h.date));
+      const holidaySet = new Set(calendar.holidays.map((h) => h.date));
       for (const req of leaveWorkspace.requests) {
         if (!['approved', 'cancellation_pending'].includes(req.status?.toLowerCase() ?? ''))
           continue;
@@ -176,7 +198,9 @@ export class EssAttendanceService {
     }
 
     const combinedRecords = Array.from(recordsMap.values());
-    const currentMonthRecords = combinedRecords.filter((h) => h.date.startsWith(targetMonthPrefix));
+    const currentMonthRecords = combinedRecords.filter(
+      (h) => h.date.startsWith(targetMonthPrefix) && isPastOrPlannedOff(h, today),
+    );
 
     const presentDays = currentMonthRecords.filter((r) => r.status === 'present').length;
     const absentDays = currentMonthRecords.filter((r) => r.status === 'absent').length;
@@ -361,10 +385,30 @@ export class EssAttendanceService {
         webPunchAllowed: securitySettings?.allowWebPunch !== false,
       },
       summary,
-      history: returnedHistory,
+      calendar,
+      history: returnedHistory.filter((r) => isPastOrPlannedOff(r, today)),
       monthlySummary: employeeView?.monthlySummary,
       view: employeeView?.view,
     };
+  }
+
+  /** Holidays and weekly offs of a month, past or future, for the employee's calendar. */
+  private async getMonthCalendar(
+    ctx: EmployeeContext,
+    month: string,
+  ): Promise<EssAttendanceMonthCalendar> {
+    const dates = datesOfMonth(month);
+    const [holidays, weeklyOffs] = await Promise.all([
+      attendanceHolidayService.listHolidaysForEmployee(
+        ctx.tenantId,
+        ctx.companyId,
+        ctx.id,
+        dates[0]!,
+        dates[dates.length - 1]!,
+      ),
+      shiftResolutionService.listWeeklyOffs(ctx.tenantId, ctx.companyId, ctx.id, dates),
+    ]);
+    return { month, holidays, weeklyOffs };
   }
 
   async startBreak(ctx: EmployeeContext, input: BreakPunchInput) {

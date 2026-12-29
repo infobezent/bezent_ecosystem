@@ -109,6 +109,7 @@ export class EssService {
       attendancePercent: attWorkspace.summary.attendancePercent ?? attendancePercent ?? 0,
       totalWorkingDays,
       history: attWorkspace.history,
+      calendar: attWorkspace.calendar,
     };
 
     // Action center tasks derived from real assigned tasks

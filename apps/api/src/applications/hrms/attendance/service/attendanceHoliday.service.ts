@@ -13,6 +13,12 @@ export interface HolidayResolutionResult {
   calendarId: string | null;
 }
 
+export interface EmployeeHoliday {
+  date: string;
+  name: string;
+  type: string;
+}
+
 export class AttendanceHolidayService {
   constructor(private readonly holidaysService: LeaveHolidaysService = leaveHolidaysService) {}
 
@@ -22,20 +28,7 @@ export class AttendanceHolidayService {
     employeeId: string,
     date: string,
   ): Promise<HolidayResolutionResult> {
-    const db = getDb();
-    const [emp] = await db
-      .select({ locationId: employees.locationId })
-      .from(employees)
-      .where(
-        and(
-          eq(employees.tenantId, tenantId),
-          eq(employees.companyId, companyId),
-          eq(employees.id, employeeId),
-        ),
-      )
-      .limit(1);
-
-    const locationId = emp?.locationId ?? null;
+    const locationId = await this.getEmployeeLocationId(tenantId, companyId, employeeId);
 
     try {
       const resolvedCalendar = await this.holidaysService.resolveForEmployee(
@@ -63,6 +56,51 @@ export class AttendanceHolidayService {
     }
 
     return { isHoliday: false, holidayName: null, holidayType: null, calendarId: null };
+  }
+
+  /**
+   * The employee's holidays between two dates. The range may touch two leave years (each has its
+   * own holiday calendar), so the calendars at both ends are read.
+   */
+  async listHolidaysForEmployee(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    from: string,
+    to: string,
+  ): Promise<EmployeeHoliday[]> {
+    const locationId = await this.getEmployeeLocationId(tenantId, companyId, employeeId);
+    const calendars = await Promise.all(
+      [from, to].map((date) =>
+        this.holidaysService.resolveForEmployee(tenantId, companyId, locationId, date),
+      ),
+    );
+
+    const byDate = new Map<string, EmployeeHoliday>();
+    for (const holiday of calendars.flatMap((c) => c?.holidays ?? [])) {
+      if (holiday.date < from || holiday.date > to) continue;
+      byDate.set(holiday.date, { date: holiday.date, name: holiday.name, type: holiday.type });
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  private async getEmployeeLocationId(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+  ): Promise<string | null> {
+    const [emp] = await getDb()
+      .select({ locationId: employees.locationId })
+      .from(employees)
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          eq(employees.id, employeeId),
+        ),
+      )
+      .limit(1);
+    return emp?.locationId ?? null;
   }
 }
 

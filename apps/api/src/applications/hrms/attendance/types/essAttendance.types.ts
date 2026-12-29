@@ -22,6 +22,13 @@ export interface EssShiftDetails {
   workingDays?: (string | number)[];
 }
 
+/** The non-working days of one month (YYYY-MM), past or future, for the employee's calendar. */
+export interface EssAttendanceMonthCalendar {
+  month: string;
+  holidays: Array<{ date: string; name: string; type: string }>;
+  weeklyOffs: string[];
+}
+
 export interface EssAttendanceSummaryCounters {
   presentDays: number;
   absentDays: number;

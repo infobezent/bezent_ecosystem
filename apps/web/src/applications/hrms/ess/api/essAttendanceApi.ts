@@ -104,6 +104,13 @@ export interface EssMonthlyAttendanceSummary {
   workedMinutes: number;
 }
 
+/** The non-working days of one month (YYYY-MM), past or future. */
+export interface EssAttendanceMonthCalendar {
+  month: string;
+  holidays: Array<{ date: string; name: string; type: string }>;
+  weeklyOffs: string[];
+}
+
 /** How the company's attendance settings shape the employee's own history view. */
 export interface EssAttendanceView {
   visibility: string;
@@ -198,6 +205,7 @@ export const essAttendanceApi = {
         attendancePercent?: number;
         totalWorkingDays?: number;
       };
+      calendar?: EssAttendanceMonthCalendar;
       history: EssAttendanceRecord[];
       monthlySummary?: EssMonthlyAttendanceSummary[];
       view?: EssAttendanceView;

@@ -9,6 +9,7 @@ import {
 } from '../../../../../design-system/components';
 import { BezentIcon } from '../../../../../design-system/icons';
 import type { EssAttendanceRecord } from '../../api/essAttendanceApi';
+import { createWeeklyOffCheck } from './weeklyOff';
 
 export interface AttendanceSummaryMetrics {
   presentDays: number;
@@ -34,6 +35,8 @@ export interface AttendanceMonthlyCalendarProps {
   variant?: 'default' | 'compact';
   hasScheduledShift?: boolean;
   workingDays?: (string | number)[];
+  /** The displayed month's weekly offs as the server resolved them; wins over `workingDays`. */
+  weeklyOffs?: string[];
   holidays?: Array<{ date: string; name?: string }>;
   extraHeaderActions?: ReactNode;
   hideHeaderTitle?: boolean;
@@ -86,6 +89,8 @@ function getDayTileContent(
     dayNum: number | null;
     statusType: string;
     isToday: boolean;
+    isFuture: boolean;
+    holidayName?: string;
     record?: EssAttendanceRecord;
   },
   monthName: string,
@@ -156,7 +161,7 @@ function getDayTileContent(
       if (record?.notes && record.notes.trim()) {
         subLabel = record.notes.trim();
       } else {
-        subLabel = 'Public Holiday';
+        subLabel = cell.holidayName ?? 'Public Holiday';
       }
       break;
 
@@ -170,7 +175,7 @@ function getDayTileContent(
       break;
 
     default:
-      if (cell.dateStr && cell.dateStr > new Date().toISOString().slice(0, 10)) {
+      if (cell.isFuture) {
         statusLabel = 'Scheduled';
       }
       break;
@@ -303,6 +308,7 @@ export function AttendanceMonthlyCalendar({
   variant = 'default',
   hasScheduledShift = true,
   workingDays,
+  weeklyOffs,
   holidays,
   extraHeaderActions,
   hideHeaderTitle = false,
@@ -344,14 +350,6 @@ export function AttendanceMonthlyCalendar({
 
   const activeSelectedDateStr = propSelectedDateStr ?? internalSelectedDateStr;
 
-  // Check if current view is the current or a future month
-  const isCurrentOrFutureMonth = useMemo(() => {
-    const now = new Date();
-    const nowYearMonth = now.getFullYear() * 12 + now.getMonth();
-    const currentYearMonth = currentDate.getFullYear() * 12 + currentDate.getMonth();
-    return currentYearMonth >= nowYearMonth;
-  }, [currentDate]);
-
   const handlePrevMonth = () => {
     const prev = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
     setCurrentDate(prev);
@@ -362,7 +360,6 @@ export function AttendanceMonthlyCalendar({
   };
 
   const handleNextMonth = () => {
-    if (isCurrentOrFutureMonth) return;
     const next = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
     setCurrentDate(next);
     const now = new Date();
@@ -388,79 +385,21 @@ export function AttendanceMonthlyCalendar({
     onSelectDate?.(dateStr);
   };
 
-  // Map history records by date
+  // Map history records by date. A day still to come can only carry planned time off.
   const recordsMap = useMemo(() => {
     const map = new Map<string, EssAttendanceRecord>();
     for (const rec of history) {
-      if (rec.date) {
-        map.set(rec.date, rec);
-      }
+      if (!rec.date) continue;
+      if (rec.date > todayStr && rec.status !== 'on_leave' && rec.status !== 'holiday') continue;
+      map.set(rec.date, rec);
     }
     return map;
-  }, [history]);
+  }, [history, todayStr]);
 
-  const workingDayOffWeeks = useMemo(() => {
-    if (!workingDays || workingDays.length === 0) return null;
-    const dayNameMap: Record<string, number> = {
-      '0': 0,
-      sun: 0,
-      sunday: 0,
-      '1': 1,
-      mon: 1,
-      monday: 1,
-      '2': 2,
-      tue: 2,
-      tuesday: 2,
-      '3': 3,
-      wed: 3,
-      wednesday: 3,
-      '4': 4,
-      thu: 4,
-      thursday: 4,
-      '5': 5,
-      fri: 5,
-      friday: 5,
-      '6': 6,
-      sat: 6,
-      saturday: 6,
-    };
-    const legacyOffMap: Record<string, string[]> = {
-      '2nd_4th_off': ['2', '4'],
-      '1st_3rd_off': ['1', '3'],
-      '1st_last_off': ['1', 'last'],
-      '2nd_last_off': ['2', 'last'],
-      last_off: ['last'],
-    };
-    const map = new Map<number, string[]>();
-    for (const d of workingDays) {
-      const raw = String(d).trim().toLowerCase();
-      const parts = raw.split(':');
-      const dayKey = parts[0]?.trim() ?? '';
-      const idx = typeof d === 'number' ? d : dayNameMap[dayKey];
-      if (idx !== undefined && idx >= 0 && idx <= 6) {
-        let offWeeks: string[] = [];
-        if (parts.length >= 2) {
-          const rulePart = parts[1]!;
-          if (legacyOffMap[rulePart]) {
-            offWeeks = legacyOffMap[rulePart]!;
-          } else if (rulePart === 'off' && parts[2]) {
-            offWeeks = parts[2]
-              .split(',')
-              .map((p) => p.trim())
-              .filter(Boolean);
-          } else if (rulePart.startsWith('custom_off_')) {
-            offWeeks = rulePart
-              .slice('custom_off_'.length)
-              .split('_')
-              .map((p) => p.trim())
-              .filter(Boolean);
-          }
-        }
-        map.set(idx, offWeeks);
-      }
-    }
-    return map.size > 0 ? map : null;
-  }, [workingDays]);
+  const isWeeklyOff = useMemo(
+    () => createWeeklyOffCheck(workingDays, weeklyOffs),
+    [workingDays, weeklyOffs],
+  );
 
   const holidayMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -498,6 +437,8 @@ export function AttendanceMonthlyCalendar({
         | 'unclassified'
         | 'empty';
       isToday: boolean;
+      isFuture: boolean;
+      holidayName?: string;
       record?: EssAttendanceRecord;
     }> = [];
 
@@ -508,29 +449,16 @@ export function AttendanceMonthlyCalendar({
         dayNum: null,
         statusType: 'empty',
         isToday: false,
+        isFuture: false,
       });
     }
 
     // Days 1 to totalDays
     for (let day = 1; day <= totalDays; day++) {
-      const dayDate = new Date(year, month, day);
-      const dayOfWeek = dayDate.getDay();
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const isToday = dateStr === todayStr;
       const isFuture = dateStr > todayStr;
-      let isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-      if (workingDayOffWeeks) {
-        const offWeeks = workingDayOffWeeks.get(dayOfWeek);
-        if (offWeeks === undefined) {
-          isWeekend = true;
-        } else if (offWeeks.length === 0) {
-          isWeekend = false;
-        } else {
-          const nth = Math.floor((day - 1) / 7) + 1;
-          const isLast = day + 7 > totalDays;
-          isWeekend = offWeeks.includes(String(nth)) || (isLast && offWeeks.includes('last'));
-        }
-      }
+      const isWeekend = isWeeklyOff(dateStr);
       const record = recordsMap.get(dateStr);
       const holidayName = holidayMap.get(dateStr);
 
@@ -585,12 +513,14 @@ export function AttendanceMonthlyCalendar({
         dayNum: day,
         statusType,
         isToday,
+        isFuture,
+        holidayName,
         record,
       });
     }
 
     return cells;
-  }, [currentDate, todayStr, recordsMap, workingDayOffWeeks, holidayMap]);
+  }, [currentDate, todayStr, recordsMap, isWeeklyOff, holidayMap]);
 
   // Selected date record details
   const selectedRecord = useMemo(() => {
@@ -609,14 +539,8 @@ export function AttendanceMonthlyCalendar({
     });
   }, [activeSelectedDateStr]);
 
-  const selectedDayOfWeek = useMemo(() => {
-    if (!activeSelectedDateStr) return 0;
-    const [y, m, d] = activeSelectedDateStr.split('-').map(Number);
-    if (!y || !m || !d) return 0;
-    return new Date(y, m - 1, d).getDay();
-  }, [activeSelectedDateStr]);
-
-  const isSelectedWeekend = selectedDayOfWeek === 0 || selectedDayOfWeek === 6;
+  const selectedHolidayName = holidayMap.get(activeSelectedDateStr);
+  const isSelectedWeekend = isWeeklyOff(activeSelectedDateStr);
   const isSelectedFuture = activeSelectedDateStr > todayStr;
 
   const monthName = useMemo(() => {
@@ -714,12 +638,14 @@ export function AttendanceMonthlyCalendar({
       return `${prefix} · ${selectedRecord.status}`;
     }
 
+    if (selectedHolidayName) return `${prefix} · Holiday (${selectedHolidayName})`;
     if (isSelectedWeekend) return `${prefix} · Weekly Off`;
     if (isSelectedFuture) return `${prefix} · Scheduled`;
     return `${prefix} · No punch recorded`;
   }, [
     activeSelectedDateStr,
     selectedRecord,
+    selectedHolidayName,
     isSelectedWeekend,
     isSelectedFuture,
     hasScheduledShift,
@@ -738,9 +664,11 @@ export function AttendanceMonthlyCalendar({
         return 'late';
       }
       if (selectedRecord.status === 'present') return 'present';
+    } else if (selectedHolidayName) {
+      return 'leave';
     }
     return 'neutral';
-  }, [selectedRecord]);
+  }, [selectedRecord, selectedHolidayName]);
 
   if (variant === 'compact') {
     const shortMonthYear = currentDate.toLocaleDateString([], {
@@ -772,7 +700,7 @@ export function AttendanceMonthlyCalendar({
               type="button"
               className="ess-compact-cal__nav-btn"
               onClick={handleNextMonth}
-              disabled={isCurrentOrFutureMonth || loading}
+              disabled={loading}
               aria-label="Next Month"
             >
               <BezentIcon name="chevronRight" size={15} color="currentColor" />
@@ -906,11 +834,7 @@ export function AttendanceMonthlyCalendar({
                 {currentDate.toLocaleDateString([], { month: 'long', year: 'numeric' })}
               </span>
 
-              <IconButton
-                label="Next Month"
-                onClick={handleNextMonth}
-                disabled={isCurrentOrFutureMonth || loading}
-              >
+              <IconButton label="Next Month" onClick={handleNextMonth} disabled={loading}>
                 <BezentIcon name="chevronRight" size={18} />
               </IconButton>
 
@@ -1091,6 +1015,10 @@ export function AttendanceMonthlyCalendar({
                         )}
                       </Inline>
                     </Stack>
+                  ) : selectedHolidayName ? (
+                    <span>
+                      Attendance: <strong>Holiday ({selectedHolidayName})</strong>
+                    </span>
                   ) : isSelectedWeekend ? (
                     <span>
                       Attendance: <strong>Weekly Off</strong>

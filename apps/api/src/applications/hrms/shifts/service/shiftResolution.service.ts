@@ -8,6 +8,7 @@ import type { ResolvedShiftDetail, ShiftResolutionSource } from '../types/shift.
 import type { ShiftSchedule } from '../../attendance/types/attendance.types.js';
 import {
   DEFAULT_WORK_SCHEDULE,
+  isScheduledWorkingDay,
   timeToMinutes,
 } from '../../attendance/service/attendanceCalculation.service.js';
 
@@ -163,6 +164,48 @@ export class ShiftResolutionService {
         isOvernight: false,
       },
     };
+  }
+
+  /**
+   * The employee's weekly offs among `dates` (YYYY-MM-DD, ascending), each judged by the shift
+   * in effect on that day, so a change of shift inside the range is respected. An employee with
+   * no shift of their own rests on Saturday and Sunday.
+   */
+  async listWeeklyOffs(
+    tenantId: string,
+    companyId: string,
+    employeeId: string,
+    dates: string[],
+  ): Promise<string[]> {
+    const from = dates[0];
+    const to = dates[dates.length - 1];
+    if (!from || !to) return [];
+
+    const org = await this.repo.getEmployeeWithOrg(tenantId, companyId, employeeId);
+    const departmentId = org?.employee?.departmentId ?? null;
+    const locationId = org?.employee?.locationId ?? null;
+    const [assignments, legacySchedule] = await Promise.all([
+      this.repo.getActiveAssignmentsForRange(
+        tenantId,
+        companyId,
+        from,
+        to,
+        employeeId,
+        departmentId,
+        locationId,
+      ),
+      this.getLegacySchedule(tenantId, companyId, employeeId),
+    ]);
+
+    return dates.filter((date) => {
+      const onDate = assignments.filter(
+        (a) => a.effectiveStartDate <= date && (!a.effectiveEndDate || a.effectiveEndDate >= date),
+      );
+      const shift = selectEffectiveAssignment(onDate, departmentId, locationId)?.assignment.shift;
+      const configured = shift ? shift.workingDays : legacySchedule?.workingDays;
+      const workingDays = configured?.length ? configured : DEFAULT_WORK_SCHEDULE.workingDays;
+      return !isScheduledWorkingDay(workingDays, date);
+    });
   }
 
   /**

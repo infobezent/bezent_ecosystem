@@ -1,7 +1,11 @@
 import type { BalancePrecision } from '../../settings/leave/types/settings.types';
 import { appConfig } from '../../../../app/config/env';
 import { authorizedFetch } from '../../../../platform/auth';
-import type { EssAttendanceRecord, EssTodayAttendance } from './essAttendanceApi';
+import type {
+  EssAttendanceMonthCalendar,
+  EssAttendanceRecord,
+  EssTodayAttendance,
+} from './essAttendanceApi';
 import type { EssLeaveBalanceItem } from './essLeaveApi';
 import type { EssEmployeeSummary } from './essProfileApi';
 
@@ -34,6 +38,7 @@ export interface EssMonthlyAttendanceSnapshot {
   attendancePercent: number;
   totalWorkingDays: number;
   history?: EssAttendanceRecord[];
+  calendar?: EssAttendanceMonthCalendar;
 }
 
 export interface EssActionCenterItem {

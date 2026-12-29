@@ -654,3 +654,40 @@ describe('POST /api/v1/hrms/shift-assignments/:id/reassign', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe('listWeeklyOffs', () => {
+  const january = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => `2027-01-${String(from + i).padStart(2, '0')}`);
+  const weeklyOffs = (assignments: Active[], legacyDays?: string[], dates = january(1, 17)) => {
+    const repo = {
+      getEmployeeWithOrg: async () => ({
+        employee: { departmentId: 'dept_ops', locationId: 'loc_hq' },
+      }),
+      getActiveAssignmentsForRange: async () => assignments,
+      getLegacySchedule: async () => (legacyDays ? { workingDays: legacyDays } : null),
+    } as unknown as ShiftRepository;
+    return new ShiftResolutionService(repo).listWeeklyOffs(tenantId, companyId, 'emp_1', dates);
+  };
+  const sixDays = makeShift({
+    id: 'shf_six',
+    workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  });
+  const fiveDays = makeShift({
+    workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+  });
+
+  it('judges each day by the shift in effect on that day', async () => {
+    const result = await weeklyOffs([
+      active(sixDays, { id: 'b', effectiveStartDate: '2027-01-11' }),
+      active(fiveDays, { id: 'a', effectiveEndDate: '2027-01-10' }),
+    ]);
+    // Saturdays 2 and 9 are off; Saturday 16 is worked on the six-day shift
+    expect(result).toEqual(['2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10', '2027-01-17']);
+  });
+
+  it('uses the registration schedule, then Saturday and Sunday, without an assignment', async () => {
+    const gulfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+    expect(await weeklyOffs([], gulfWeek, january(1, 7))).toEqual(['2027-01-01', '2027-01-02']);
+    expect(await weeklyOffs([], undefined, january(1, 7))).toEqual(['2027-01-02', '2027-01-03']);
+  });
+});

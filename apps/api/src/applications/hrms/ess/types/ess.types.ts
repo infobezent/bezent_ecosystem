@@ -1,5 +1,8 @@
 import type { EmployeeAttendance } from '../../attendance/types/attendance.types.js';
-import type { EssTodayAttendance } from '../../attendance/types/essAttendance.types.js';
+import type {
+  EssAttendanceMonthCalendar,
+  EssTodayAttendance,
+} from '../../attendance/types/essAttendance.types.js';
 import type { EssLeaveBalanceItem } from '../../leave/types/essLeave.types.js';
 import type { EssEmployeeSummary } from '../../employees/types/essProfile.types.js';
 
@@ -16,6 +19,7 @@ export interface EssMonthlyAttendanceSnapshot {
   attendancePercent: number;
   totalWorkingDays: number;
   history?: EmployeeAttendance[];
+  calendar?: EssAttendanceMonthCalendar;
 }
 
 export interface EssActionCenterItem {
