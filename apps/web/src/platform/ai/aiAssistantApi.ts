@@ -18,12 +18,26 @@ export interface AiChatReply {
 /** Max question length accepted by `POST /platform/ai/chat`. */
 export const AI_CHAT_MAX_MESSAGE_LENGTH = 1000;
 
-/** Sends one question to the BEZENT AI Assistant for the active company. */
-export async function sendAiChatMessage(message: string): Promise<AiChatReply> {
+/** Most earlier messages the API accepts with a question (ADR-028). */
+export const AI_CHAT_MAX_HISTORY = 6;
+
+export interface AiChatHistoryMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+/**
+ * Sends one question to the BEZENT AI Assistant for the active company, with
+ * the recent conversation so it can understand a follow-up.
+ */
+export async function sendAiChatMessage(
+  message: string,
+  history: readonly AiChatHistoryMessage[] = [],
+): Promise<AiChatReply> {
   const res = await authorizedFetch(`${appConfig.apiBaseUrl}/platform/ai/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify(history.length > 0 ? { message, history } : { message }),
   });
   const body = (await res.json().catch(() => null)) as {
     data?: AiChatReply;

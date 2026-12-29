@@ -39,7 +39,8 @@ export function parseLeaveDraft(message: string, today: string): LeaveDraft | nu
     }
     found.push(iso);
   }
-  if (/\btomorrow\b/.test(text)) found.push(addDays(today, 1));
+  if (/\bday after tomorrow\b/.test(text)) found.push(addDays(today, 2));
+  else if (/\btomorrow\b/.test(text)) found.push(addDays(today, 1));
   else if (/\btoday\b/.test(text)) found.push(today);
 
   const dates = found.filter((d) => valid(d) && d >= today).sort();

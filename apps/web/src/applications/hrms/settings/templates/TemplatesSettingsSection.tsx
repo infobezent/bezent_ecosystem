@@ -433,7 +433,7 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
         target={studioTarget}
         onClose={() => setStudioTarget(null)}
         onSaveEmail={(updated) => {
-          void updateEmailTemplateApi(updated.id, {
+          return updateEmailTemplateApi(updated.id, {
             subject: updated.subject,
             body: updated.body,
             htmlBody: updated.htmlBody,
@@ -448,6 +448,7 @@ function TemplatesSettingsSectionInner({ onBack, navigate }: TemplatesSettingsSe
             })
             .catch((err) => {
               toast.error(err instanceof Error ? err.message : 'Failed to save email template');
+              throw err;
             });
         }}
         onSaveLetter={(updated) => {

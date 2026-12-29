@@ -23,6 +23,18 @@ import {
 } from '../../applications/hrms/settings/workforce/api/workforceSettingsApi';
 
 /**
+ * Who may upload a policy to BEZENT AI: the same permissions the API requires
+ * on `POST /platform/ai/parse-policy`, so the option is never shown to
+ * someone whose upload would be refused.
+ */
+export const POLICY_UPLOAD_PERMISSIONS = [
+  'company.profile.edit',
+  'hrms.settings.manage',
+  'hrms.workforce.manage',
+  'hrms.recruitment.requisitions_manage',
+] as const;
+
+/**
  * Composition-root dispatcher for BEZENT AI policy-to-settings proposals.
  * Merges AI-extracted fields onto each module's current settings before saving.
  */

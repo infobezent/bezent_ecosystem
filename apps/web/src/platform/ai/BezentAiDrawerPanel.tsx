@@ -25,6 +25,7 @@ import {
   parseAiPolicy,
   sendAiChatMessage,
   type AiAnswerSource,
+  type AiChatHistoryMessage,
   type AiChatReply,
   type PolicyParseResult,
   type PolicyTargetModule,
@@ -32,6 +33,7 @@ import {
 import {
   aiConversationReducer,
   initialAiConversation,
+  recentHistory,
   type AiConversationFailure,
   type AiConversationMessage,
 } from './bezentAiConversation';
@@ -59,8 +61,11 @@ export interface BezentAiDrawerPanelProps {
   /** Opens a suggested destination; the host owns routing. */
   onNavigate: (path: string) => void;
   /** The chat transport; defaults to `POST /platform/ai/chat`. */
-  sendMessage?: (message: string) => Promise<AiChatReply>;
-  /** Applies extracted policy settings to the target module; provided by app host. */
+  sendMessage?: (message: string, history: readonly AiChatHistoryMessage[]) => Promise<AiChatReply>;
+  /**
+   * Applies extracted policy settings to the target module; provided by the app
+   * host only for people who may upload a policy. Without it, uploading is hidden.
+   */
   onApplyPolicySettings?: (
     module: PolicyTargetModule,
     patch: Record<string, unknown>,
@@ -112,9 +117,9 @@ export function BezentAiDrawerPanel({
   ]);
 
   const request = useCallback(
-    async (question: string, epoch: number) => {
+    async (question: string, epoch: number, history: AiChatHistoryMessage[]) => {
       try {
-        const reply = await sendMessage(question);
+        const reply = await sendMessage(question, history);
         if (mounted.current) dispatch({ type: 'answered', epoch, reply });
       } catch (err) {
         if (!mounted.current) return;
@@ -134,13 +139,14 @@ export function BezentAiDrawerPanel({
     if (!question || state.pending) return;
     dispatch({ type: 'asked', question });
     setInput('');
-    void request(question, state.epoch);
+    void request(question, state.epoch, recentHistory(state.messages));
   };
 
   const retry = () => {
     if (!state.failure || state.pending) return;
     dispatch({ type: 'retried' });
-    void request(state.failure.question, state.epoch);
+    // The failed question is already the last message; it is not its own history.
+    void request(state.failure.question, state.epoch, recentHistory(state.messages.slice(0, -1)));
   };
 
   const startOver = () => {
@@ -391,23 +397,25 @@ export function BezentAiConversationView({
                     <BezentIcon name="chevronRight" size={16} color="currentColor" />
                   </button>
                 ))}
-                <button
-                  type="button"
-                  className="bezent-ai-drawer__suggestion bezent-ai-drawer__suggestion--policy"
-                  disabled={policyParsing}
-                  onClick={openPolicyPicker}
-                >
-                  <span className="bezent-ai-drawer__suggestion-icon" aria-hidden="true">
-                    <BezentIcon name="upload" size={18} color="currentColor" />
-                  </span>
-                  <span className="bezent-ai-drawer__suggestion-label">
-                    Upload a policy
-                    <span className="bezent-ai-drawer__suggestion-hint">
-                      Get suggested settings to review
+                {canApplyPolicy && (
+                  <button
+                    type="button"
+                    className="bezent-ai-drawer__suggestion bezent-ai-drawer__suggestion--policy"
+                    disabled={policyParsing}
+                    onClick={openPolicyPicker}
+                  >
+                    <span className="bezent-ai-drawer__suggestion-icon" aria-hidden="true">
+                      <BezentIcon name="upload" size={18} color="currentColor" />
                     </span>
-                  </span>
-                  <BezentIcon name="chevronRight" size={16} color="currentColor" />
-                </button>
+                    <span className="bezent-ai-drawer__suggestion-label">
+                      Upload a policy
+                      <span className="bezent-ai-drawer__suggestion-hint">
+                        Get suggested settings to review
+                      </span>
+                    </span>
+                    <BezentIcon name="chevronRight" size={16} color="currentColor" />
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -574,19 +582,23 @@ export function BezentAiConversationView({
       </div>
 
       <form className="bezent-ai-drawer__composer" onSubmit={handleSubmit}>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".txt,.md,.csv,.json,.pdf,.doc,.docx"
-          onChange={onPolicyFileChange}
-          hidden
-          aria-label="Upload policy file"
-        />
-        <UtilityIconAction
-          icon="add"
-          label="Upload policy to configure settings"
-          onClick={openPolicyPicker}
-        />
+        {canApplyPolicy && (
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.md,.csv,.json,.pdf,.doc,.docx"
+            onChange={onPolicyFileChange}
+            hidden
+            aria-label="Upload policy file"
+          />
+        )}
+        {canApplyPolicy && (
+          <UtilityIconAction
+            icon="add"
+            label="Upload policy to configure settings"
+            onClick={openPolicyPicker}
+          />
+        )}
         <Input
           aria-label="Ask BEZENT AI"
           placeholder="Ask BEZENT AI…"

@@ -153,6 +153,14 @@ viewport, drawer list scrolls internally, footer stays visible.
   `apps/web/src/app/config/aiNavigationManifest.test.ts` with `-u` and commit
   the regenerated `aiNavigation.generated.ts`. Every shortcut is filtered
   server-side to the caller's permissions and workspaces.
+  A question that goes to Gemini carries at most the last 6 messages, masked,
+  so follow-ups make sense; those answers are not cached (ADR-028).
+  Before matching, `rules/questionLanguage.ts` reads Tamil written with Latin
+  letters, common synonyms and one-letter spelling mistakes; questions that
+  needed this go to Gemini when it is available, and otherwise get the local
+  answer. `catalog/aiGlossary.ts` holds general meanings of HR terms, never
+  company rules. Each person may ask 20 questions and upload 5 policies a
+  minute. Policy upload is shown only to people the API would accept it from.
   Also available from the companion rail of `StandaloneUtilityLayout`.
 
 Filter panels are **presentational**, exactly as in the old UI (chips
