@@ -10,6 +10,7 @@ import {
 import {
   aiConversationReducer,
   initialAiConversation,
+  recentHistory,
   type AiConversationMessage,
 } from '../bezentAiConversation';
 import {
@@ -212,11 +213,18 @@ describe('BEZENT AI drawer — interactions', () => {
   it('opens the file picker from the policy suggestion', () => {
     const click = vi.fn();
     const fileInputRef = { current: { click } as unknown as HTMLInputElement };
-    const tree = BezentAiConversationView(viewProps({ fileInputRef }));
+    const tree = BezentAiConversationView(viewProps({ fileInputRef, canApplyPolicy: true }));
 
     clickByText(tree, 'Upload a policyGet suggested settings to review');
 
     expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides every way to upload a policy from people who may not', () => {
+    const html = renderToStaticMarkup(<BezentAiConversationView {...viewProps()} />);
+
+    expect(html).not.toContain('Upload');
+    expect(html).not.toContain('type="file"');
   });
 
   it('navigates to the path of the suggested action that was clicked', () => {
@@ -294,6 +302,29 @@ describe('BEZENT AI conversation state', () => {
 
     expect(s.messages).toEqual([]);
     expect(s.pending).toBe(false);
+  });
+});
+
+describe('recent conversation for follow-ups', () => {
+  it('keeps the last six messages, oldest first, within the length limit', () => {
+    const messages: AiConversationMessage[] = Array.from({ length: 8 }, (_, i) => ({
+      id: i,
+      role: 'user',
+      text: i === 7 ? 'x'.repeat(1500) : `q${i}`,
+    }));
+
+    const history = recentHistory(messages);
+
+    expect(history).toHaveLength(6);
+    expect(history[0]).toEqual({ role: 'user', text: 'q2' });
+    expect(history[5]!.text).toHaveLength(1000);
+  });
+
+  it('sends only the role and text of a message', () => {
+    expect(recentHistory(CONVERSATION)[1]).toEqual({
+      role: 'assistant',
+      text: 'To request time off, open Apply for leave.',
+    });
   });
 });
 
