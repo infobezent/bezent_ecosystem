@@ -18,15 +18,23 @@ export interface AiAssistantButtonProps {
 export function AiAssistantButton({ onClick, active = false }: AiAssistantButtonProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [launching, setLaunching] = useState(false);
+
+  const handleClick = () => {
+    setLaunching(false);
+    requestAnimationFrame(() => setLaunching(true));
+    onClick();
+  };
 
   return (
     <div className="ai-assistant-button-anchor">
       <button
         type="button"
-        className={`ai-assistant-button ${active ? 'is-active' : ''}`.trim()}
+        className={`ai-assistant-button ${active ? 'is-active' : ''} ${launching ? 'is-launching' : ''}`.trim()}
         aria-label="BEZENT AI"
         aria-pressed={active}
-        onClick={onClick}
+        onClick={handleClick}
+        onAnimationEnd={() => setLaunching(false)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onFocus={(event) => setFocused(event.currentTarget.matches(':focus-visible'))}
@@ -34,7 +42,7 @@ export function AiAssistantButton({ onClick, active = false }: AiAssistantButton
       >
         <img src={aiRobot} alt="" className="ai-assistant-button__image" draggable={false} />
       </button>
-      {(hovered || focused) && <Tooltip label="BEZENT AI" direction="left" />}
+      {(hovered || focused) && !active && <Tooltip label="BEZENT AI" direction="left" />}
     </div>
   );
 }

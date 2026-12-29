@@ -19,7 +19,14 @@
 }
 
 .utility-drawer:has(.bezent-ai-drawer) {
+  background: transparent;
+  border-color: transparent;
   box-shadow: none;
+}
+
+.utility-drawer:has(.bezent-ai-drawer--leaving),
+.utility-drawer:has(.bezent-ai-drawer--leaving-chat) {
+  pointer-events: none;
 }
 
 /* Content: directly displayed immediately without splash delay */

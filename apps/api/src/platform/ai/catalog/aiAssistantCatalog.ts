@@ -73,16 +73,18 @@ const AI_SETTINGS_ACTION: AiAssistantActionDefinition = {
   anyPermission: SETTINGS_PERMISSIONS,
 };
 
+function formatBulletSection(heading: string, items: string[]): string {
+  const first = items[0];
+  if (!first) return '';
+  return items.length === 1 ? first.replace(/^- /, '') : `### ${heading}\n${items.join('\n')}`;
+}
+
 export const WORKSPACE_LABELS: Record<WorkspaceId, string> = {
   super_admin: 'Platform administration',
   company_admin: 'Company administration',
   hrms: 'HRMS',
   ess: 'Employee Self-Service',
 };
-
-function joinSentences(parts: Array<string | false>): string {
-  return parts.filter((p): p is string => Boolean(p)).join(' ');
-}
 
 const EMPLOYEE_IMPORT_TOPIC: AiAssistantTopicDefinition = {
   id: 'employee_import',
@@ -121,13 +123,19 @@ const EMPLOYEE_IMPORT_TOPIC: AiAssistantTopicDefinition = {
     if (!allowed('open_employee_import') && !allowed('open_import_history')) {
       return 'Employee import is available to HR users who can create employees. Your current role in this company does not include that permission — ask your HR administrator if you need it.';
     }
-    return joinSentences([
-      allowed('open_employee_import') &&
-        'To bulk-import employees, open Employee import, download the template or use your own .xlsx/.csv file, and upload it.',
-      'Smart import finds the header row automatically (even below a title block), maps common headers such as "Employee Name" and "Email (login)", and converts DD-MM-YYYY dates.',
-      'Validate the file first — rows with problems are flagged before anything is saved.',
-      'Cell values never leave BEZENT: only column headers are ever shared with an AI provider, and only when strict local-only mode is off.',
-    ]);
+    const steps: string[] = [];
+    if (allowed('open_employee_import')) {
+      steps.push(
+        '1. Open ==Employee import==, download the template or use your own `.xlsx`/`.csv` file, and upload it.',
+      );
+    }
+    steps.push(
+      `${steps.length + 1}. **Smart import** finds the header row automatically (even below a title block), maps common headers such as \`Employee Name\` and \`Email (login)\`, and converts \`DD-MM-YYYY\` dates.`,
+    );
+    steps.push(
+      `${steps.length + 1}. **Validate first** — ==rows with problems are flagged before anything is saved==.`,
+    );
+    return `${steps.join('\n')}\n\n> **Privacy note:** Cell values never leave BEZENT — only column headers are ever shared with an AI provider, and only when strict local-only mode is off.`;
   },
 };
 
@@ -186,22 +194,23 @@ const LEAVE_TOPIC: AiAssistantTopicDefinition = {
     },
   ],
   answer: ({ allowed }) => {
-    const text = joinSentences([
+    const items = [
       allowed('ess_apply_leave') &&
-        'To request time off, open Apply for leave, pick the leave type and dates, and submit. You can follow its status and your remaining balance on the same page.',
+        '- ==Apply for leave== — To request time off, open Apply for leave, pick the leave type and dates, and submit. Follow its status and remaining balance on the same page.',
       !allowed('ess_apply_leave') &&
         allowed('ess_leave_calendar') &&
-        'You can see your leave and balances under My leave calendar.',
+        '- ==My leave calendar== — You can see your leave and balances under My leave calendar.',
       allowed('hrms_leave_overview') &&
-        'The Leave overview shows requests and balances across your workforce.',
+        '- **Leave overview** — Shows requests and balances across your workforce.',
       allowed('hrms_leave_requests') &&
-        'Pending requests that need your decision are under Leave → Requests.',
-      allowed('hrms_leave_settings') && 'Leave types and policies live in Settings → Leave.',
-    ]);
-    return (
-      text ||
-      'Leave is not available with your current access in this company. Ask your administrator if you think this is wrong.'
-    );
+        '- **Pending approvals** — Requests needing your decision are under Leave → Requests.',
+      allowed('hrms_leave_settings') &&
+        '- **Configuration** — Leave types and policies live in Settings → Leave.',
+    ].filter((p): p is string => Boolean(p));
+    if (items.length === 0) {
+      return 'Leave is not available with your current access in this company. Ask your administrator if you think this is wrong.';
+    }
+    return formatBulletSection('Leave & Time Off', items);
   },
 };
 
@@ -260,19 +269,20 @@ const ATTENDANCE_TOPIC: AiAssistantTopicDefinition = {
     },
   ],
   answer: ({ allowed }) => {
-    const text = joinSentences([
+    const items = [
       allowed('ess_attendance') &&
-        'Check in and out from My attendance. If a punch is missing or wrong, raise a regularization request there so it can be approved and corrected.',
+        '- ==My attendance== — Check in and out daily. If a punch is missing or wrong, raise a **regularization request** there for approval.',
       allowed('hrms_attendance_overview') &&
-        "The Attendance overview shows the day's check-ins, late arrivals and exceptions across your workforce.",
+        "- **Attendance overview** — Shows today's check-ins, late arrivals and exceptions across your workforce.",
       allowed('hrms_attendance_requests') &&
-        'Regularization, on-duty, overtime and comp-off requests are reviewed under Attendance → Requests.',
-      allowed('hrms_attendance_settings') && 'Attendance policies live in Settings → Attendance.',
-    ]);
-    return (
-      text ||
-      'Attendance is not available with your current access in this company. Ask your administrator if you think this is wrong.'
-    );
+        '- **Requests queue** — Review regularization, on-duty, overtime and comp-off requests under Attendance → Requests.',
+      allowed('hrms_attendance_settings') &&
+        '- **Configuration** — Attendance policies live in Settings → Attendance.',
+    ].filter((p): p is string => Boolean(p));
+    if (items.length === 0) {
+      return 'Attendance is not available with your current access in this company. Ask your administrator if you think this is wrong.';
+    }
+    return formatBulletSection('Attendance & Punches', items);
   },
 };
 
@@ -296,15 +306,18 @@ const AI_SETTINGS_TOPIC: AiAssistantTopicDefinition = {
   answer: ({ allowed, mode }) => {
     const status =
       mode === 'strict_local'
-        ? 'BEZENT AI is on in strict local-only mode: answers are computed on BEZENT servers from your access rights, and nothing is sent to an external AI provider.'
+        ? 'BEZENT AI is on in ==strict local-only== mode: answers are computed on BEZENT servers from your access rights, and **nothing is sent to an external AI provider**.'
         : mode === 'local_no_key'
-          ? 'BEZENT AI is on, but no Gemini API key is configured, so answers are computed locally on BEZENT servers.'
-          : 'BEZENT AI is on and may use Google Gemini for general questions. Only your question (with emails and numbers masked) and the list of areas you can open are shared — never employee records, salaries, bank details, emails or company data.';
-    return joinSentences([
+          ? 'BEZENT AI is on, but ==no Gemini API key== is configured, so answers are computed locally on BEZENT servers.'
+          : 'BEZENT AI is on and ==may use Google Gemini== for general questions.\n\n> **Privacy protection:** Only your question (with emails and numbers masked) and the list of areas you can open are shared — never employee records, salaries, bank details, emails or company data.';
+    return [
       status,
-      allowed(AI_SETTINGS_ACTION.id) &&
-        `Administrators can change this in ${AI_SETTINGS_LOCATION}.`,
-    ]);
+      allowed(AI_SETTINGS_ACTION.id)
+        ? `Administrators can change this in ${AI_SETTINGS_LOCATION}.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
   },
 };
 

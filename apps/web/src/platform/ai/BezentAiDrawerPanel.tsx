@@ -1,12 +1,15 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
   type FormEvent,
   type Ref,
 } from 'react';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import {
   Alert,
   Badge,
@@ -35,6 +38,7 @@ import {
   type AiConversationFailure,
   type AiConversationMessage,
 } from './bezentAiConversation';
+import { AiReplyContent } from './AiReplyContent';
 import './BezentAiDrawerPanel.css';
 
 export const BEZENT_AI_QUICK_PROMPTS = [
@@ -88,14 +92,66 @@ export function BezentAiDrawerPanel({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const heroBadgeRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const exitAnimationRef = useRef<Animation | null>(null);
+  const closingRef = useRef(false);
   const mounted = useRef(true);
+
+  useIsomorphicLayoutEffect(() => {
+    const drawer = drawerRef.current;
+    const badge = heroBadgeRef.current;
+    if (!drawer || !badge || typeof badge.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+    const trigger = document.querySelector<HTMLElement>('.ai-assistant-button');
+    if (!trigger) return;
+
+    const origin = trigger.getBoundingClientRect();
+    const target = badge.getBoundingClientRect();
+    if (origin.width === 0 || target.width === 0) return;
+
+    const dx = origin.left + origin.width / 2 - (target.left + target.width / 2);
+    const dy = origin.top + origin.height / 2 - (target.top + target.height / 2);
+    const scale = origin.width / target.width;
+
+    drawer.classList.add('bezent-ai-drawer--entering');
+    const animation = badge.animate(
+      [
+        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` },
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+      ],
+      {
+        duration: 420,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'backwards',
+      },
+    );
+
+    const finish = () => {
+      drawer.classList.remove('bezent-ai-drawer--entering');
+    };
+    animation.onfinish = finish;
+    animation.oncancel = finish;
+
+    return () => {
+      animation.cancel();
+      finish();
+    };
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      exitAnimationRef.current?.cancel();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
     };
   }, []);
 
@@ -143,12 +199,88 @@ export function BezentAiDrawerPanel({
     void request(state.failure.question, state.epoch);
   };
 
+  const handleRequestClose = useCallback(() => {
+    if (closingRef.current) return;
+
+    const drawer = drawerRef.current;
+    const heroBadge = heroBadgeRef.current;
+    const headerImage = drawer?.querySelector<HTMLElement>('.ud-header__image') ?? null;
+    const flyingEl = heroBadge ?? headerImage;
+    const targetButton = document.querySelector<HTMLElement>('.ai-assistant-button');
+
+    if (
+      !drawer ||
+      !flyingEl ||
+      !targetButton ||
+      typeof flyingEl.animate !== 'function' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      onClose();
+      return;
+    }
+
+    const origin = flyingEl.getBoundingClientRect();
+    const target = targetButton.getBoundingClientRect();
+    if (origin.width === 0 || target.width === 0) {
+      onClose();
+      return;
+    }
+
+    closingRef.current = true;
+    const dx = target.left + target.width / 2 - (origin.left + origin.width / 2);
+    const dy = target.top + target.height / 2 - (origin.top + origin.height / 2);
+    const scale = target.width / origin.width;
+
+    drawer.classList.remove('bezent-ai-drawer--entering');
+    drawer.classList.add(
+      heroBadge ? 'bezent-ai-drawer--leaving' : 'bezent-ai-drawer--leaving-chat',
+    );
+
+    const animation = flyingEl.animate(
+      [
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` },
+      ],
+      {
+        duration: 360,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'both',
+      },
+    );
+    exitAnimationRef.current = animation;
+
+    const complete = () => {
+      if (!mounted.current) return;
+      onClose();
+    };
+    animation.onfinish = complete;
+    animation.oncancel = complete;
+  }, [onClose]);
   const startOver = () => {
+    if (closingRef.current) return;
     setPolicyProposal(null);
     setPolicyStatus(null);
+    setCopiedMessageId(null);
     dispatch({ type: 'reset' });
     setInput('');
   };
+
+  const handleCopyMessage = useCallback((message: AiConversationMessage) => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    void navigator.clipboard.writeText(message.text).then(
+      () => {
+        if (!mounted.current) return;
+        setCopiedMessageId(message.id);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          if (mounted.current) setCopiedMessageId(null);
+        }, 1800);
+      },
+      () => {},
+    );
+  }, []);
 
   const handlePolicyFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -264,15 +396,19 @@ export function BezentAiDrawerPanel({
       policyProposal={policyProposal}
       policyStatus={policyStatus}
       canApplyPolicy={Boolean(onApplyPolicySettings)}
+      copiedMessageId={copiedMessageId}
       fileInputRef={fileInputRef}
+      drawerRef={drawerRef}
+      heroBadgeRef={heroBadgeRef}
       onPolicyFileChange={handlePolicyFileChange}
+      onCopyMessage={handleCopyMessage}
       onApplyPolicy={handleApplyPolicy}
       onDismissPolicy={() => setPolicyProposal(null)}
       onInputChange={setInput}
       onAsk={ask}
       onRetry={retry}
       onStartOver={startOver}
-      onClose={onClose}
+      onClose={handleRequestClose}
       onNavigate={onNavigate}
       endRef={endRef}
     />
@@ -289,8 +425,12 @@ export interface BezentAiConversationViewProps {
   policyProposal?: PolicyParseResult | null;
   policyStatus?: { type: 'success' | 'error'; message: string } | null;
   canApplyPolicy?: boolean;
+  copiedMessageId?: number | null;
   fileInputRef?: Ref<HTMLInputElement>;
+  drawerRef?: Ref<HTMLDivElement>;
+  heroBadgeRef?: Ref<HTMLDivElement>;
   onPolicyFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onCopyMessage?: (message: AiConversationMessage) => void;
   onApplyPolicy?: () => void;
   onDismissPolicy?: () => void;
   onInputChange: (value: string) => void;
@@ -313,8 +453,12 @@ export function BezentAiConversationView({
   policyProposal,
   policyStatus,
   canApplyPolicy,
+  copiedMessageId,
   fileInputRef,
+  drawerRef,
+  heroBadgeRef,
   onPolicyFileChange,
+  onCopyMessage,
   onApplyPolicy,
   onDismissPolicy,
   onInputChange,
@@ -337,7 +481,7 @@ export function BezentAiConversationView({
   };
 
   return (
-    <div className="bezent-ai-drawer">
+    <div ref={drawerRef} className="bezent-ai-drawer">
       <UtilityDrawerHeader
         title="BEZENT AI"
         imageSrc={aiRobot}
@@ -359,7 +503,7 @@ export function BezentAiConversationView({
           {isEmpty && (
             <div className="bezent-ai-drawer__empty">
               <div className="bezent-ai-drawer__hero">
-                <div className="bezent-ai-drawer__hero-badge" aria-hidden="true">
+                <div ref={heroBadgeRef} className="bezent-ai-drawer__hero-badge" aria-hidden="true">
                   <img src={aiRobot} alt="" draggable={false} />
                 </div>
                 <h3 className="bezent-ai-drawer__hero-title">Hi, I’m BEZENT AI</h3>
@@ -420,18 +564,47 @@ export function BezentAiConversationView({
                 role="group"
                 aria-label="You asked"
               >
-                <p className="bezent-ai-drawer__text">{message.text}</p>
+                <p className="bezent-ai-drawer__user-text">{message.text}</p>
               </div>
             ) : (
-              <div
+              <article
                 key={message.id}
-                className="bezent-ai-drawer__bubble bezent-ai-drawer__bubble--assistant"
-                role="group"
+                className={`bezent-ai-drawer__reply ${
+                  message.source === 'gemini' ? 'bezent-ai-drawer__reply--gemini' : ''
+                }`.trim()}
                 aria-label="BEZENT AI replied"
               >
-                <Stack gap="sm">
-                  <p className="bezent-ai-drawer__text">{message.text}</p>
-                  {message.actions.length > 0 && (
+                <div className="bezent-ai-drawer__reply-header">
+                  <div className="bezent-ai-drawer__reply-identity">
+                    <span className="bezent-ai-drawer__reply-avatar" aria-hidden="true">
+                      <img src={aiRobot} alt="" draggable={false} />
+                    </span>
+                    <span className="bezent-ai-drawer__reply-author">BEZENT AI</span>
+                    <Badge size="sm" variant={message.source === 'gemini' ? 'info' : 'neutral'}>
+                      {SOURCE_LABEL[message.source]}
+                    </Badge>
+                  </div>
+                  {onCopyMessage && (
+                    <button
+                      type="button"
+                      className="bezent-ai-drawer__copy-btn"
+                      aria-label={copiedMessageId === message.id ? 'Copied reply' : 'Copy reply'}
+                      title={copiedMessageId === message.id ? 'Copied' : 'Copy reply'}
+                      onClick={() => onCopyMessage(message)}
+                    >
+                      <BezentIcon
+                        name={copiedMessageId === message.id ? 'check' : 'copy'}
+                        size={14}
+                        color="currentColor"
+                      />
+                    </button>
+                  )}
+                </div>
+
+                <AiReplyContent text={message.text} />
+
+                {message.actions.length > 0 && (
+                  <div className="bezent-ai-drawer__reply-actions">
                     <Inline gap="xs" wrap aria-label="Suggested pages">
                       {message.actions.map((action) => (
                         <Button
@@ -448,22 +621,26 @@ export function BezentAiConversationView({
                         </Button>
                       ))}
                     </Inline>
-                  )}
-                  <Inline>
-                    <Badge size="sm" variant={message.source === 'gemini' ? 'info' : 'neutral'}>
-                      {SOURCE_LABEL[message.source]}
-                    </Badge>
-                  </Inline>
-                </Stack>
-              </div>
+                  </div>
+                )}
+              </article>
             ),
           )}
 
           {pending && (
-            <Inline gap="sm" align="center">
-              <Spinner size="sm" label="BEZENT AI is thinking…" />
-              <span className="bezent-ai-drawer__muted">Thinking…</span>
-            </Inline>
+            <div className="bezent-ai-drawer__thinking" role="status">
+              <div className="bezent-ai-drawer__thinking-head">
+                <span className="bezent-ai-drawer__thinking-spark" aria-hidden="true">
+                  <BezentIcon name="sparkles" size={15} color="currentColor" />
+                </span>
+                <Spinner size="sm" label="BEZENT AI is thinking…" />
+                <span className="bezent-ai-drawer__muted">Thinking…</span>
+              </div>
+              <div className="bezent-ai-drawer__thinking-bars" aria-hidden="true">
+                <span className="bezent-ai-drawer__thinking-bar bezent-ai-drawer__thinking-bar--lg" />
+                <span className="bezent-ai-drawer__thinking-bar bezent-ai-drawer__thinking-bar--md" />
+              </div>
+            </div>
           )}
 
           {failure && (

@@ -50,6 +50,8 @@
 
 .app-shell__drawer:has(.bezent-ai-drawer) {
   box-shadow: none;
+  /* BezentAiDrawerPanel animates its own GPU surface and FLIP hero icon at 1:1 viewport scale. */
+  animation: none;
 }
 
 /* A flush workspace has no gap, so the drawer meets the bars too. */
@@ -155,7 +157,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .app-shell,
-  .app-shell__drawer {
+  .app-shell__drawer,
+  .app-shell__drawer:has(.bezent-ai-drawer) {
     transition: none;
     animation: none;
   }

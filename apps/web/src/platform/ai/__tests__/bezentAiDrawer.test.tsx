@@ -157,6 +157,46 @@ describe('BEZENT AI drawer — rendering', () => {
     expect(html).toContain('Network is unreachable');
     expect(html).toContain('Try again');
   });
+
+  it('renders Gemini-style structured replies with headings, highlights, lists, code and callouts', () => {
+    const html = renderToStaticMarkup(
+      <BezentAiConversationView
+        {...viewProps({
+          copiedMessageId: 10,
+          onCopyMessage: vi.fn(),
+          messages: [
+            { id: 9, role: 'user', text: 'How does import work?' },
+            {
+              id: 10,
+              role: 'assistant',
+              source: 'gemini',
+              actions: [],
+              text: [
+                '### Bulk Employee Import',
+                '1. Open ==Employee import== and upload a `.xlsx` file.',
+                '2. Review **Smart import** column matches under Settings → Workforce → AI & Import.',
+                '- Rows with errors are skipped safely.',
+                '> **Privacy:** Cell values stay inside BEZENT.',
+              ].join('\n'),
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(html).toContain('<h4 class="bezent-ai-reply__heading">Bulk Employee Import</h4>');
+    expect(html).toContain('<mark class="bezent-ai-reply__highlight">Employee import</mark>');
+    expect(html).toContain('<code class="bezent-ai-reply__code">.xlsx</code>');
+    expect(html).toContain('<strong class="bezent-ai-reply__strong">Smart import</strong>');
+    expect(html).toContain(
+      '<span class="bezent-ai-reply__path">Settings → Workforce → AI &amp; Import</span>',
+    );
+    expect(html).toContain('<ol class="bezent-ai-reply__list bezent-ai-reply__list--ordered">');
+    expect(html).toContain('<ul class="bezent-ai-reply__list bezent-ai-reply__list--bullet">');
+    expect(html).toContain('<aside class="bezent-ai-reply__callout">');
+    expect(html).toContain('aria-label="Copied reply"');
+    expect(html).not.toContain('style=');
+  });
 });
 
 describe('BEZENT AI drawer — interactions', () => {

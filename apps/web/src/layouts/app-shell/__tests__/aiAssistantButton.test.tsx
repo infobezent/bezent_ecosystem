@@ -48,16 +48,33 @@ describe('Floating BEZENT AI button', () => {
     expect(rail.querySelector('button[aria-label="Calendar"]')).not.toBeNull();
   });
 
-  it('calls onAI on click and reflects the open drawer as pressed', () => {
-    const onAI = vi.fn();
-    render({ onAI });
-    expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('false');
+  it('calls onAI on click, triggers the click launch animation, and reflects pressed state', () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        cb(0);
+        return 1;
+      });
+      const onAI = vi.fn();
+      render({ onAI });
+      expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('false');
+      expect(aiButtons()[0].classList.contains('is-launching')).toBe(false);
 
-    act(() => aiButtons()[0].click());
-    expect(onAI).toHaveBeenCalledTimes(1);
+      act(() => aiButtons()[0].click());
+      expect(onAI).toHaveBeenCalledTimes(1);
+      expect(aiButtons()[0].classList.contains('is-launching')).toBe(true);
 
-    render({ onAI, aiActive: true });
-    expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('true');
+      act(() => {
+        aiButtons()[0].dispatchEvent(new Event('animationend', { bubbles: true }));
+      });
+      expect(aiButtons()[0].classList.contains('is-launching')).toBe(false);
+
+      render({ onAI, aiActive: true });
+      expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('true');
+      expect(aiButtons()[0].classList.contains('is-active')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stays available when the right rail is collapsed', () => {

@@ -10,7 +10,72 @@
   inset: 0;
   display: flex;
   flex-direction: column;
+  background: transparent;
+}
+
+/* GPU-only panel surface layer behind the flying FLIP icon so the badge stays opaque from frame 0. */
+.bezent-ai-drawer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid var(--drawer-border);
   background: var(--drawer-bg);
+  transform-origin: bottom right;
+  will-change: transform, opacity;
+  animation: bezentAiSurfaceOpen 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+
+.bezent-ai-drawer > * {
+  position: relative;
+  z-index: 1;
+}
+
+.bezent-ai-drawer > .ud-header,
+.bezent-ai-drawer__composer,
+.bezent-ai-drawer__footnote {
+  animation: bezentAiFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+/* Temporarily unclip the scroll body while the FLIP icon travels above the composer. */
+.bezent-ai-drawer--entering .bezent-ai-drawer__body,
+.bezent-ai-drawer--leaving .bezent-ai-drawer__body {
+  overflow: visible;
+  z-index: 2;
+}
+
+/* Smooth close choreography mirroring entrance: surface & chrome collapse while FLIP badge flies back. */
+.bezent-ai-drawer--leaving::before,
+.bezent-ai-drawer--leaving-chat::before {
+  animation: bezentAiSurfaceClose 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.bezent-ai-drawer--leaving > .ud-header,
+.bezent-ai-drawer--leaving .bezent-ai-drawer__hero-title,
+.bezent-ai-drawer--leaving .bezent-ai-drawer__hero-text,
+.bezent-ai-drawer--leaving .bezent-ai-drawer__suggestions,
+.bezent-ai-drawer--leaving .bezent-ai-drawer__composer,
+.bezent-ai-drawer--leaving .bezent-ai-drawer__footnote,
+.bezent-ai-drawer--leaving-chat .ud-header__heading,
+.bezent-ai-drawer--leaving-chat .ud-header__desc,
+.bezent-ai-drawer--leaving-chat .ud-header__actions,
+.bezent-ai-drawer--leaving-chat .bezent-ai-drawer__body,
+.bezent-ai-drawer--leaving-chat .bezent-ai-drawer__composer,
+.bezent-ai-drawer--leaving-chat .bezent-ai-drawer__footnote {
+  animation: bezentAiFadeOut 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+.bezent-ai-drawer--leaving-chat > .ud-header {
+  z-index: 3;
+  border-bottom-color: transparent;
+  background: transparent;
+  animation: none;
+}
+
+.bezent-ai-drawer--leaving-chat .ud-header__image {
+  will-change: transform;
 }
 
 .bezent-ai-drawer__body {
@@ -52,6 +117,8 @@
   border-radius: var(--radius-full);
   background: var(--bezent-logo-surface);
   box-shadow: 0 0 0 12px var(--accent-subtle);
+  transform-origin: center;
+  will-change: transform;
 }
 
 .bezent-ai-drawer__hero-badge img {
@@ -67,6 +134,7 @@
   line-height: var(--line-height-tight);
   letter-spacing: var(--letter-spacing-tight);
   color: var(--text-primary);
+  animation: bezentAiFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
 }
 
 .bezent-ai-drawer__hero-text {
@@ -76,12 +144,58 @@
   line-height: var(--line-height-normal);
   color: var(--text-secondary);
   text-wrap: balance;
+  animation: bezentAiFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
 }
 
 .bezent-ai-drawer__suggestions {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  animation: bezentAiFadeUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+@keyframes bezentAiSurfaceOpen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes bezentAiSurfaceClose {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+}
+
+@keyframes bezentAiFadeUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bezentAiFadeOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
 }
 
 .bezent-ai-drawer__suggestion {
@@ -150,22 +264,335 @@
 }
 
 .bezent-ai-drawer__bubble {
-  max-width: 88%;
-  padding: var(--space-3);
-  border-radius: var(--radius-xl);
+  max-width: 84%;
+  padding: 10px 14px;
+  border-radius: 18px;
 }
 
 .bezent-ai-drawer__bubble--user {
   align-self: flex-end;
-  border-bottom-right-radius: var(--radius-xs);
+  border-bottom-right-radius: 4px;
   background: var(--bezent-logo-surface);
+  color: var(--bezent-logo-text);
+  box-shadow: var(--shadow-card);
 }
 
-.bezent-ai-drawer__bubble--assistant {
-  align-self: flex-start;
-  border: 1px solid var(--drawer-border);
-  border-bottom-left-radius: var(--radius-xs);
-  background: var(--drawer-card-bg);
+.bezent-ai-drawer__user-text {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-normal);
+  letter-spacing: -0.006em;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Gemini-inspired open editorial assistant reply */
+.bezent-ai-drawer__reply {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  animation: bezentAiFadeUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bezent-ai-drawer__reply:last-of-type {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+
+.bezent-ai-drawer__reply-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bezent-ai-drawer__reply-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.bezent-ai-drawer__reply-avatar {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--bezent-logo-surface);
+  border: 1px solid var(--border-default);
+}
+
+.bezent-ai-drawer__reply--gemini .bezent-ai-drawer__reply-avatar {
+  box-shadow: 0 0 0 2px var(--accent-subtle);
+}
+
+.bezent-ai-drawer__reply-avatar img {
+  width: 78%;
+  height: auto;
+  display: block;
+}
+
+.bezent-ai-drawer__reply-author {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
+  color: var(--text-primary);
+}
+
+.bezent-ai-drawer__copy-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-icon) var(--motion-ease-standard),
+    color var(--motion-duration-icon) var(--motion-ease-standard);
+}
+
+.bezent-ai-drawer__copy-btn:hover {
+  background: var(--bg-surface-secondary);
+  color: var(--text-primary);
+}
+
+.bezent-ai-drawer__copy-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.bezent-ai-drawer__reply-actions {
+  margin-top: 2px;
+  padding-top: 4px;
+}
+
+/* Gemini-style rich typography, highlights, lists, code pills and callouts */
+.bezent-ai-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
+  letter-spacing: -0.008em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.bezent-ai-reply__p {
+  margin: 0;
+}
+
+.bezent-ai-reply__heading {
+  margin: 6px 0 -2px;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  letter-spacing: var(--letter-spacing-tight);
+  color: var(--text-primary);
+}
+
+.bezent-ai-reply__heading:first-child {
+  margin-top: 0;
+}
+
+.bezent-ai-reply__strong {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.bezent-ai-reply__em {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+/* Key takeaway / high-importance highlight marker (==...==) */
+.bezent-ai-reply__highlight {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--pastel-blue);
+  color: var(--pastel-sky-text);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Navigation route highlight pill (Settings -> Workforce -> ...) */
+.bezent-ai-reply__path {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--accent-subtle);
+  border: 1px solid var(--border-default);
+  color: var(--brand-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-snug);
+}
+
+.bezent-ai-reply__code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-surface-secondary);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.bezent-ai-reply__pre {
+  margin: 2px 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface-secondary);
+  border: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  color: var(--text-primary);
+}
+
+.bezent-ai-reply__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bezent-ai-reply__list-item {
+  position: relative;
+  padding-left: 24px;
+}
+
+.bezent-ai-reply__list--bullet > .bezent-ai-reply__list-item::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0.62em;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--action-blue);
+}
+
+.bezent-ai-reply__list--ordered {
+  counter-reset: bezent-ai-step;
+}
+
+.bezent-ai-reply__list--ordered > .bezent-ai-reply__list-item {
+  counter-increment: bezent-ai-step;
+  padding-left: 28px;
+}
+
+.bezent-ai-reply__list--ordered > .bezent-ai-reply__list-item::before {
+  content: counter(bezent-ai-step);
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--accent-subtle);
+  color: var(--action-blue);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.bezent-ai-reply__callout {
+  margin: 2px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--action-blue);
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  background: var(--accent-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bezent-ai-reply__callout-line {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  color: var(--text-primary);
+}
+
+.bezent-ai-drawer__thinking {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 2px;
+}
+
+.bezent-ai-drawer__thinking-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.bezent-ai-drawer__thinking-spark {
+  color: var(--action-blue);
+  display: inline-grid;
+  place-items: center;
+}
+
+.bezent-ai-drawer__thinking-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bezent-ai-drawer__thinking-bar {
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface-secondary) 0%,
+    var(--accent-subtle) 50%,
+    var(--bg-surface-secondary) 100%
+  );
+  background-size: 200% 100%;
+  animation: bezentAiThinkingShimmer 1.4s ease-in-out infinite;
+}
+
+.bezent-ai-drawer__thinking-bar--lg {
+  width: 88%;
+}
+
+.bezent-ai-drawer__thinking-bar--md {
+  width: 62%;
+}
+
+@keyframes bezentAiThinkingShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+[data-theme='dark'] .bezent-ai-reply__highlight {
+  background: rgba(56, 189, 248, 0.18);
+  color: #e0f2fe;
+}
+
+[data-theme='dark'] .bezent-ai-reply__path {
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
 }
 
 .bezent-ai-drawer__text {
@@ -253,7 +680,34 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bezent-ai-drawer__suggestion {
+  .bezent-ai-drawer__suggestion,
+  .bezent-ai-drawer__copy-btn {
     transition: none;
+  }
+
+  .bezent-ai-drawer::before,
+  .bezent-ai-drawer--leaving::before,
+  .bezent-ai-drawer--leaving-chat::before,
+  .bezent-ai-drawer > .ud-header,
+  .bezent-ai-drawer__hero-title,
+  .bezent-ai-drawer__hero-text,
+  .bezent-ai-drawer__suggestions,
+  .bezent-ai-drawer__composer,
+  .bezent-ai-drawer__footnote,
+  .bezent-ai-drawer__reply,
+  .bezent-ai-drawer__thinking-bar,
+  .bezent-ai-drawer--leaving > .ud-header,
+  .bezent-ai-drawer--leaving .bezent-ai-drawer__hero-title,
+  .bezent-ai-drawer--leaving .bezent-ai-drawer__hero-text,
+  .bezent-ai-drawer--leaving .bezent-ai-drawer__suggestions,
+  .bezent-ai-drawer--leaving .bezent-ai-drawer__composer,
+  .bezent-ai-drawer--leaving .bezent-ai-drawer__footnote,
+  .bezent-ai-drawer--leaving-chat .ud-header__heading,
+  .bezent-ai-drawer--leaving-chat .ud-header__desc,
+  .bezent-ai-drawer--leaving-chat .ud-header__actions,
+  .bezent-ai-drawer--leaving-chat .bezent-ai-drawer__body,
+  .bezent-ai-drawer--leaving-chat .bezent-ai-drawer__composer,
+  .bezent-ai-drawer--leaving-chat .bezent-ai-drawer__footnote {
+    animation: none;
   }
 }
