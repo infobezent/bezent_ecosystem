@@ -72,9 +72,17 @@
     display: none;
   }
 
-  /* The ESS mobile shell hides the right rail and its utilities, the assistant included. */
+  /* ESS mobile shell: no right rail, and the button clears the fixed bottom nav. */
   .app-shell--mobile-ess .ai-assistant-button-anchor {
-    display: none;
+    right: 16px;
+    bottom: calc(var(--shell-mobile-nav-height) + 16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-shell--mobile-ess.app-shell--ai-button .app-shell__workspace {
+    padding-bottom: calc(
+      var(--shell-mobile-nav-height) + var(--shell-ai-button-size) + 32px +
+        env(safe-area-inset-bottom, 0px)
+    );
   }
 }
 

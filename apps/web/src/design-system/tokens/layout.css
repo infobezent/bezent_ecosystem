@@ -25,6 +25,8 @@
   --shell-ai-button-size: 56px;
   --shell-ai-button-inset-inline: 24px;
   --shell-ai-button-inset-block: 28px;
+  /* ESS mobile bottom nav, without the device safe area. */
+  --shell-mobile-nav-height: 72px;
 
   /* Left-nav item geometry — old `SIDEBAR_NAV_TOKENS` (Phase 0B.5). */
   --shell-nav-item-width: 86px;
