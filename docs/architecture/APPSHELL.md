@@ -21,6 +21,7 @@ layouts/app-shell/
 ├── LeftSidebar.tsx / .css     nav rail + NavItem (private)
 ├── SubNavFlyout.tsx / .css    generic hover flyout
 ├── RightRail.tsx / .css       utility buttons, theme control, collapse
+├── AiAssistantButton.tsx / .css  floating BEZENT AI button over the workspace
 ├── BottomBar.tsx / .css       footer text + footer buttons
 ├── types.ts                   ShellNavItem, ShellSubNavItem
 └── index.ts                   public API: AppShell + types

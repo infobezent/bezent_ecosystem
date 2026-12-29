@@ -1,0 +1,90 @@
+/*
+ * BEZENT AI floating button — bottom-right corner of the workspace card.
+ */
+
+.ai-assistant-button-anchor {
+  position: absolute;
+  right: calc(var(--app-shell-rail-width) + var(--shell-ai-button-inset-inline));
+  bottom: calc(var(--shell-bottom-bar-height) + var(--shell-ai-button-inset-block));
+  z-index: var(--z-ai-button);
+  transition: right 0.2s var(--motion-ease-standard);
+}
+
+/* An open utility drawer overlays the corner, so the button moves beside it. */
+.app-shell--drawer-open .ai-assistant-button-anchor {
+  right: calc(
+    var(--app-shell-rail-width) + var(--shell-utility-drawer-width) +
+      var(--shell-ai-button-inset-inline)
+  );
+}
+
+.ai-assistant-button {
+  width: var(--shell-ai-button-size);
+  height: var(--shell-ai-button-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bezent-logo-surface);
+  box-shadow: var(--shadow-popup);
+  cursor: pointer;
+  transition:
+    transform var(--motion-duration-icon) var(--motion-ease-standard),
+    border-color var(--motion-duration-icon) var(--motion-ease-standard);
+}
+
+.ai-assistant-button__image {
+  width: 76%;
+  height: auto;
+  display: block;
+  pointer-events: none;
+}
+
+.ai-assistant-button:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-focus);
+}
+
+.ai-assistant-button:active {
+  transform: translateY(0);
+}
+
+.ai-assistant-button.is-active {
+  border-color: var(--border-focus);
+}
+
+.ai-assistant-button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* Lets the end of a page (pagination, action bars) scroll clear of the button. */
+.app-shell--ai-button .app-shell__workspace--default {
+  padding-bottom: var(--shell-ai-button-size);
+  scroll-padding-bottom: calc(var(--shell-ai-button-size) + var(--shell-ai-button-inset-block));
+}
+
+/* Too narrow for the button and a drawer side by side; the drawer has its own close button. */
+@media (max-width: 639px) {
+  .app-shell--drawer-open .ai-assistant-button-anchor {
+    display: none;
+  }
+
+  /* The ESS mobile shell hides the right rail and its utilities, the assistant included. */
+  .app-shell--mobile-ess .ai-assistant-button-anchor {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-assistant-button-anchor,
+  .ai-assistant-button {
+    transition: none;
+  }
+
+  .ai-assistant-button:hover {
+    transform: none;
+  }
+}
