@@ -189,8 +189,7 @@
 }
 
 .bezent-ai-drawer__composer {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: var(--space-1);
   margin: 0 var(--space-4) var(--space-2);
@@ -230,6 +229,7 @@
   width: 36px;
   min-width: 36px;
   height: 36px;
+  flex-shrink: 0;
   padding: 0;
   border-radius: var(--radius-full);
 }

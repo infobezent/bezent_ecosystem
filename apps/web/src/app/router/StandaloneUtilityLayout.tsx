@@ -3,7 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BezentIcon, CompanionIcon } from '../../design-system/icons';
 import { Avatar } from '../../design-system/components';
 import { BezentAiDrawerPanel } from '../../platform/ai';
-import { applyPolicySettings } from './applyPolicySettings';
+import { applyPolicySettings, POLICY_UPLOAD_PERMISSIONS } from './applyPolicySettings';
 import { ApprovalsDrawer } from '../../platform/approvals';
 import { CalendarDrawer } from '../../platform/calendar';
 import { NotesDrawer } from '../../platform/notes';
@@ -211,7 +211,9 @@ export function StandaloneUtilityLayout() {
           <BezentAiDrawerPanel
             onClose={() => setActiveDrawerId(null)}
             onNavigate={(path) => navigate(path)}
-            onApplyPolicySettings={applyPolicySettings}
+            onApplyPolicySettings={
+              auth?.canAny(POLICY_UPLOAD_PERMISSIONS) ? applyPolicySettings : undefined
+            }
           />
         );
       default:

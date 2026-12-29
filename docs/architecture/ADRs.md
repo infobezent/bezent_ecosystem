@@ -761,6 +761,50 @@ a browser check.
 
 ## Recording a new ADR
 
+<a id="adr-028"></a>
+
+### ADR-028 — BEZENT AI sends recent messages so it can answer follow-up questions (amends ADR-022)
+
+**Status:** Approved (2026-12-29).
+
+**Context:** `POST /platform/ai/chat` takes one question. After "How do I
+apply for leave?", the question "and how do I cancel it?" reaches Gemini
+alone, so "it" means nothing and the person gets a generic answer. ADR-022
+allows only the current question to leave BEZENT as free text. Sending earlier
+messages widens that, so Article 4 requires it to be recorded here first.
+
+**Decision:**
+
+1. The request gains an optional `history`: at most the last 6 messages (3
+   questions and their answers), each with a role and at most 1000
+   characters. The server rejects anything longer. Clients that send no
+   history keep working.
+2. Every history message is masked with `maskForExternalModel`, like the
+   question. No other data is added: no names, records, tenant or company ids.
+3. History is sent only when Gemini would be called anyway. Strict local-only
+   mode, a missing API key and confident local answers ignore it.
+4. The browser holds the conversation in memory, as today. The server neither
+   stores nor logs it. "New conversation" clears it.
+5. History comes from the client, so it is untrusted. It gives the model
+   context only; suggested pages are still filtered by the caller's own
+   permissions on the server.
+6. An answer that used history is not cached, because it depends on more than
+   the question.
+
+**Alternatives considered:**
+
+- _Store conversations on the server:_ needs a table, retention rules and
+  access rules for personal text, for no gain over sending 6 messages.
+- _Resolve follow-ups locally:_ no new data leaves BEZENT, but matching "it"
+  to an earlier topic with keywords fails on most real questions.
+- _Do nothing:_ no extra data or cost, and follow-up questions stay broken.
+
+**Consequences:** Up to 6 earlier masked messages go to Google with a
+follow-up question, and those calls use more input tokens and skip the cache.
+Masking catches emails and digit runs, not names a person types.
+
+**Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
+
 Adding ADR-017 and beyond follows the process defined in
 [AGENTS.md, Article 4](../../AGENTS.md#article-4--changing-this-stack):
 justification → ADR entry here → explicit approval → implementation, in

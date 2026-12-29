@@ -299,7 +299,7 @@ const AI_SETTINGS_TOPIC: AiAssistantTopicDefinition = {
         ? 'BEZENT AI is on in strict local-only mode: answers are computed on BEZENT servers from your access rights, and nothing is sent to an external AI provider.'
         : mode === 'local_no_key'
           ? 'BEZENT AI is on, but no Gemini API key is configured, so answers are computed locally on BEZENT servers.'
-          : 'BEZENT AI is on and may use Google Gemini for general questions. Only your question (with emails and numbers masked) and the list of areas you can open are shared — never employee records, salaries, bank details, emails or company data.';
+          : 'BEZENT AI is on and may use Google Gemini for general questions. Only your question, the last few messages of the conversation (emails and numbers masked) and the list of areas you can open are shared — never employee records, salaries, bank details, emails or company data.';
     return joinSentences([
       status,
       allowed(AI_SETTINGS_ACTION.id) &&
