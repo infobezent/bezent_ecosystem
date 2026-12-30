@@ -8,6 +8,7 @@ import {
   validateUpdateCustomRole,
 } from '../validation/access.schema.js';
 import { PERMISSION_CATALOG, PERMISSION_GROUP_LABELS } from '../catalog/accessCatalog.js';
+import { assertSessionFresh, sessionTierForOverview } from '../../auth/sessionPolicy.js';
 import { AppError, UnauthorizedError } from '../../../app/errors/AppError.js';
 import type {
   AccessActor,
@@ -42,7 +43,9 @@ export class AccessController {
   getOverview = async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.user) throw new UnauthorizedError('Authentication required');
-      res.json({ data: await this.resolver.resolveOverview(req.user) });
+      const overview = await this.resolver.resolveOverview(req.user);
+      assertSessionFresh(req.sessionStartedAt, sessionTierForOverview(overview));
+      res.json({ data: overview });
     } catch (err) {
       next(err);
     }

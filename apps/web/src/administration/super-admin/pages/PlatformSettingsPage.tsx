@@ -112,8 +112,11 @@ export function PlatformSettingsPage() {
               <Grid columns={3} gap="md">
                 <Stack gap="xs">
                   <span className="bezent-caption">Platform Session Duration</span>
-                  <strong>{summary.session.ttlHours} hours</strong>
-                  <span className="bezent-caption">Rolling session timeout</span>
+                  <strong>{summary.session.ttlHours / 24} days for employees and managers</strong>
+                  <span className="bezent-caption">
+                    {summary.session.elevatedTtlHours / 24} days for HR and payroll,{' '}
+                    {summary.session.adminTtlHours} hours for administrators
+                  </span>
                 </Stack>
 
                 <Stack gap="xs">

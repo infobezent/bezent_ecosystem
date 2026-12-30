@@ -7,7 +7,7 @@ import {
   OTP_MAX_ATTEMPTS,
   OTP_RESEND_COOLDOWN_SECONDS,
 } from '../auth/service/otpAuth.service.js';
-import { SESSION_TTL_HOURS } from '../auth/service/auth.service.js';
+import { SESSION_TTL_HOURS } from '../auth/sessionPolicy.js';
 
 describe('Governance Subsystem', () => {
   it('derives canonical operational facts from backend invariants without hardcoding', () => {
@@ -21,7 +21,9 @@ describe('Governance Subsystem', () => {
     expect(summary.authentication.resendCooldownSeconds).toBe(OTP_RESEND_COOLDOWN_SECONDS);
 
     // Session
-    expect(summary.session.ttlHours).toBe(SESSION_TTL_HOURS);
+    expect(summary.session.ttlHours).toBe(SESSION_TTL_HOURS.standard);
+    expect(summary.session.elevatedTtlHours).toBe(SESSION_TTL_HOURS.elevated);
+    expect(summary.session.adminTtlHours).toBe(SESSION_TTL_HOURS.admin);
     expect(summary.session.platformAuthorization).toBe(true);
 
     // Isolation

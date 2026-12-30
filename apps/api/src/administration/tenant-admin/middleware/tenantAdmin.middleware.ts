@@ -9,6 +9,7 @@ import { tenantAdminRepository } from '../repository/tenantAdmin.repository.js';
 import { tenantRepository } from '../../../platform/tenants/repository/tenant.repository.js';
 import { companyRepository } from '../../../platform/companies/repository/company.repository.js';
 import { accessResolverService } from '../../../platform/access/service/accessResolver.service.js';
+import { assertSessionFresh } from '../../../platform/auth/sessionPolicy.js';
 import type { TenantRecord } from '../../../platform/tenants/types/tenant.types.js';
 import type { CompanyRecord } from '../../../platform/companies/types/company.types.js';
 import type { TenantAdminRecord } from '../types/tenantAdmin.types.js';
@@ -54,6 +55,8 @@ export async function requireTenantAdmin(
         'TENANT_ADMIN_AUTHORITY_REQUIRED',
       );
     }
+
+    assertSessionFresh(req.sessionStartedAt, 'admin');
 
     // Check optional selection claim
     const rawClaim = req.headers['x-tenant-id'] || req.query.tenantId;

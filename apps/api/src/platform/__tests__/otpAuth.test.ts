@@ -24,6 +24,7 @@ import { OTP_MAX_ATTEMPTS, OtpAuthService } from '../auth/service/otpAuth.servic
 import { otpRepository } from '../auth/repository/otp.repository.js';
 import { authRepository } from '../auth/repository/auth.repository.js';
 import { authService } from '../auth/service/auth.service.js';
+import { SESSION_TTL_HOURS } from '../auth/sessionPolicy.js';
 import { auditService } from '../audit/service/audit.service.js';
 import type { EmailService } from '../email/service/email.service.js';
 
@@ -230,6 +231,66 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
     });
   });
 
+  describe('Session length follows access (ADR-034)', () => {
+    const HOUR_MS = 60 * 60 * 1000;
+    const access = (token: string) =>
+      request(app).get('/api/v1/platform/access').set('Authorization', `Bearer ${token}`);
+    const companyContext = (token: string) =>
+      request(app)
+        .get('/api/v1/platform/access/context')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Company-Id', companyId);
+    const userByName = async (name: string) => (await authRepository.findUserByEmail(email(name)))!;
+
+    it.each([
+      ['Employee', USERS.employee, SESSION_TTL_HOURS.standard],
+      ['Manager', USERS.manager, SESSION_TTL_HOURS.standard],
+      ['HR', USERS.hr, SESSION_TTL_HOURS.elevated],
+      ['custom role beyond a manager', USERS.custom, SESSION_TTL_HOURS.elevated],
+      ['Company Admin', USERS.companyAdmin, SESSION_TTL_HOURS.admin],
+      ['Super Admin', USERS.superAdmin, SESSION_TTL_HOURS.admin],
+    ])('%s', async (_label, name, hours) => {
+      const { expiresAt } = await authService.issueSession(await userByName(name));
+      expect((new Date(expiresAt).getTime() - Date.now()) / HOUR_MS).toBeCloseTo(hours, 1);
+    });
+
+    it('keeps password sessions at 24 hours for everyone', async () => {
+      const user = await userByName(USERS.employee);
+      const { expiresAt } = await authService.issueSession(user, 'password');
+      expect((new Date(expiresAt).getTime() - Date.now()) / HOUR_MS).toBeCloseTo(24, 1);
+    });
+
+    it('asks for a new code when a user gains access their session is too old for', async () => {
+      const { token } = await authService.issueSession(await userByName(USERS.manager));
+      await getDb()
+        .update(sessions)
+        .set({ createdAt: new Date(Date.now() - 8 * 24 * HOUR_MS) })
+        .where(eq(sessions.token, hashSessionToken(token)));
+      expect((await access(token)).status).toBe(200);
+      expect((await companyContext(token)).status).toBe(200);
+
+      const grantId = 'ra_otp_manager_promoted';
+      await getDb()
+        .insert(roleAssignments)
+        .values({
+          id: grantId,
+          userId: `usr_otp_${USERS.manager}`,
+          roleId: 'role_sys_hr_manager',
+          tenantId,
+          companyId,
+          status: 'active',
+        });
+      try {
+        for (const res of [await access(token), await companyContext(token)]) {
+          expect(res.status).toBe(401);
+          expect(res.body.error.code).toBe('SESSION_REVERIFICATION_REQUIRED');
+        }
+      } finally {
+        await getDb().delete(roleAssignments).where(eq(roleAssignments.id, grantId));
+      }
+    });
+  });
+
   describe('Session cookie (HttpOnly, cookie-hardening fix)', () => {
     function sessionSetCookie(res: request.Response): string | undefined {
       const header = res.headers['set-cookie'];
@@ -257,6 +318,10 @@ describe.skipIf(!isDatabaseConfigured)('Email OTP authentication (ADR-018)', () 
       // SameSite=None; Secure instead — see auth/cookies.ts.
       expect(sessionCookie).toMatch(/SameSite=Lax/i);
       expect(sessionCookie).not.toMatch(/Secure/i);
+
+      // ADR-034: a manager's browser keeps the cookie for 30 days, so no daily code.
+      const expires = new Date(sessionCookie!.match(/Expires=([^;]+)/i)![1]!).getTime();
+      expect((expires - Date.now()) / (24 * 60 * 60 * 1000)).toBeCloseTo(30, 2);
 
       // The cookie alone (no Authorization header at all) authenticates.
       const me = await agent.get('/api/v1/platform/access');

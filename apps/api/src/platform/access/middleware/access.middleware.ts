@@ -10,6 +10,7 @@ import {
   FORBIDDEN_COMPANY_ACCESS,
 } from '../service/accessResolver.service.js';
 import { findPermission, type WorkspaceId } from '../catalog/accessCatalog.js';
+import { assertSessionFresh, sessionTierForCompany } from '../../auth/sessionPolicy.js';
 import type { ModuleCode } from '../../modules/types/module.types.js';
 import type { CompanyAccess } from '../types/access.types.js';
 
@@ -49,6 +50,7 @@ export async function requireCompanyContext(req: Request, _res: Response, next: 
     }
 
     const access = await accessResolverService.resolveCompanyAccess(req.user, companyId);
+    assertSessionFresh(req.sessionStartedAt, sessionTierForCompany(access));
     req.access = access;
     req.companyContext = { tenantId: access.tenantId, companyId: access.companyId };
     next();

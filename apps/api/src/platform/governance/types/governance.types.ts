@@ -7,7 +7,12 @@ export interface GovernanceSummary {
     resendCooldownSeconds: number;
   };
   session: {
+    /** Employees and managers. */
     ttlHours: number;
+    /** HR, payroll and other company-wide access. */
+    elevatedTtlHours: number;
+    /** Super, tenant and company administrators. */
+    adminTtlHours: number;
     platformAuthorization: boolean;
   };
   isolation: {
