@@ -20,7 +20,7 @@ import {
   fetchOrganizationMasters,
   type OrganizationMasters,
 } from '../../api/organizationMastersApi';
-import { employeeProfilePath } from '../../employees/model/employeeModel';
+import { employeeEditPath, employeeProfilePath } from '../../employees/model/employeeModel';
 import { CATEGORY_LABELS, STATUS_LABELS } from '../../documents/model/documentModel';
 import { DocumentDetailModal } from '../../documents/components/DocumentDetail';
 import { WorkforceInfoPopover } from '../../components/WorkforceInfoPopover';
@@ -89,7 +89,9 @@ export function RecordsPage({
 
   // Modals
   const [openDocumentId, setOpenDocumentId] = useState<string | null>(null);
+  const [openDocumentMode, setOpenDocumentMode] = useState<'view' | 'edit'>('view');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [uploadDefaultEmployeeId, setUploadDefaultEmployeeId] = useState<string | null>(null);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -120,7 +122,7 @@ export function RecordsPage({
         departmentId: filters.departmentId || undefined,
       };
 
-      const load = async () => {
+      const loadAllDocuments = async () => {
         const first = await fetchDocuments({ ...query, page: 1, pageSize: FOLDER_FETCH_PAGE_SIZE });
         let documents = first.data;
         const lastPage = Math.min(first.pagination.totalPages, FOLDER_FETCH_MAX_PAGES);
@@ -135,14 +137,14 @@ export function RecordsPage({
         return { ...first, data: documents };
       };
 
-      load()
-        .then((res) => {
+      loadAllDocuments()
+        .then((docRes) => {
           if (!active) return;
           setListState({
             status: 'ready',
-            documents: res.data || [],
-            pagination: res.pagination || null,
-            counts: res.counts || null,
+            documents: docRes.data || [],
+            pagination: docRes.pagination || null,
+            counts: docRes.counts || null,
             error: null,
           });
         })
@@ -302,7 +304,10 @@ export function RecordsPage({
               label="Upload Record"
               variant="solid"
               tooltipDirection="down"
-              onClick={() => setIsUploadModalOpen(true)}
+              onClick={() => {
+                setUploadDefaultEmployeeId(openFolderId);
+                setIsUploadModalOpen(true);
+              }}
               aria-label="Upload Record"
             >
               <BezentIcon name="add" size={18} />
@@ -407,14 +412,28 @@ export function RecordsPage({
         openFolderId={openFolderId}
         onOpenFolder={setOpenFolderId}
         onRetry={reload}
-        onView={(docId) => setOpenDocumentId(docId)}
+        onView={(docId) => {
+          setOpenDocumentMode('view');
+          setOpenDocumentId(docId);
+        }}
+        onEdit={(docId) => {
+          setOpenDocumentMode('edit');
+          setOpenDocumentId(docId);
+        }}
+        onAddForEmployee={(empId) => {
+          setUploadDefaultEmployeeId(empId);
+          setIsUploadModalOpen(true);
+        }}
         onOpenEmployee={(empId) => navigate(employeeProfilePath(empId))}
+        onEditEmployee={(empId) => navigate(employeeEditPath(empId))}
       />
 
       {/* Document Detail Modal */}
       {openDocumentId && (
         <DocumentDetailModal
           documentId={openDocumentId}
+          initialMode={openDocumentMode}
+          onUpdated={reload}
           onClose={() => {
             setOpenDocumentId(null);
             reload();
@@ -425,6 +444,7 @@ export function RecordsPage({
       {/* New Record Modal */}
       <NewRecordModal
         isOpen={isUploadModalOpen}
+        defaultEmployeeId={uploadDefaultEmployeeId}
         onClose={() => setIsUploadModalOpen(false)}
         onSuccess={() => {
           setIsUploadModalOpen(false);

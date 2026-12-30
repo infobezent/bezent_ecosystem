@@ -45,7 +45,7 @@ describe('HRMS Notifications & Reminders V1 API & Service', () => {
 
       expect(data.eventCounts.total).toBe(10);
       expect(data.reminderCounts.total).toBe(7);
-      expect(data.templateCounts.total).toBe(8);
+      expect(data.templateCounts.total).toBe(9);
       expect(typeof data.historyCounts.total).toBe('number');
     });
   });

@@ -378,6 +378,45 @@
   padding-right: 12px;
 }
 
+.bezent-input-icon--right:has(.bezent-icon-btn) {
+  padding-right: 6px;
+}
+
+.bezent-input-icon .bezent-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--icon-muted, #64748b);
+  transition:
+    color 0.16s ease,
+    filter 0.16s ease,
+    transform 0.12s ease;
+}
+
+.bezent-input-icon .bezent-icon-btn:hover:not(:disabled),
+.bezent-input-icon .bezent-icon-btn:focus-visible:not(:disabled),
+.bezent-input-icon .bezent-icon-btn.is-active:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--action-blue, #3978f6);
+  filter: drop-shadow(0 0 6px rgba(57, 120, 246, 0.55));
+}
+
+.bezent-input-icon .bezent-icon-btn:active:not(:disabled) {
+  background: transparent;
+  transform: scale(0.92);
+}
+
+[data-theme='dark'] .bezent-input-icon .bezent-icon-btn:hover:not(:disabled),
+[data-theme='dark'] .bezent-input-icon .bezent-icon-btn:focus-visible:not(:disabled),
+[data-theme='dark'] .bezent-input-icon .bezent-icon-btn.is-active:not(:disabled) {
+  background: transparent;
+  color: var(--nav-icon-active, #38bdf8);
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.65));
+}
+
 .bezent-input-icon--left + .bezent-input-field {
   padding-left: 8px;
 }

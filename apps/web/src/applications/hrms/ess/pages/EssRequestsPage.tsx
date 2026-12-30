@@ -328,7 +328,9 @@ export function EssRequestsPage() {
   const totalCount = requests.length;
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
   const approvedCount = requests.filter((r) => r.status === 'approved').length;
-  const rejectedCount = requests.filter((r) => r.status === 'rejected').length;
+  const rejectedCount = requests.filter(
+    (r) => r.status === 'rejected' || r.status === 'cancelled',
+  ).length;
 
   // Filtered List
   const filteredRequests = useMemo(() => {
@@ -461,7 +463,7 @@ export function EssRequestsPage() {
         <Stack gap="md">
           <Toolbar
             left={
-              <Inline gap="sm" align="center">
+              <Inline gap="sm" align="center" wrap={false} className="ess-requests-filter-row">
                 <Select
                   size="sm"
                   value={statusFilter}
@@ -870,9 +872,37 @@ export function EssRequestsPage() {
             )}
 
             <Divider />
-            <Stack gap="xs">
-              <span>Request Payload / Details</span>
-              <pre>{JSON.stringify(selectedRequest.details, null, 2)}</pre>
+            <Stack gap="sm">
+              <span className="ess-detail-section-label">Request Details</span>
+              {selectedRequest.details && Object.keys(selectedRequest.details).length > 0 ? (
+                <Grid columns={2} gap="sm">
+                  {Object.entries(selectedRequest.details).map(([key, value]) => {
+                    const label = key
+                      .replace(/([A-Z])/g, ' $1')
+                      .replace(/_/g, ' ')
+                      .replace(/^\w/, (c) => c.toUpperCase())
+                      .trim();
+                    const displayValue =
+                      value === null || value === undefined || value === ''
+                        ? '—'
+                        : typeof value === 'object'
+                          ? Object.entries(value as Record<string, unknown>)
+                              .map(([k, v]) => `${k}: ${String(v ?? '—')}`)
+                              .join(', ')
+                          : String(value);
+                    return (
+                      <Card key={key} variant="flat" padding="sm">
+                        <Stack gap="xs">
+                          <span className="ess-detail-field-label">{label}</span>
+                          <strong className="ess-detail-field-value">{displayValue}</strong>
+                        </Stack>
+                      </Card>
+                    );
+                  })}
+                </Grid>
+              ) : (
+                <span className="ess-section-subtitle">No additional details provided.</span>
+              )}
             </Stack>
           </Stack>
         </Modal>

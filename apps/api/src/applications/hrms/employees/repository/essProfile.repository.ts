@@ -528,6 +528,10 @@ export class EssProfileRepository {
     documentName: string;
     documentNumber?: string;
     expiryDate?: string;
+    attachmentName?: string | null;
+    attachmentMimeType?: string | null;
+    attachmentSizeBytes?: number | null;
+    attachmentStorageKey?: string | null;
   }): Promise<EmployeeDocument> {
     const db = getDb();
     const id = generateSurrogateId('doc');
@@ -540,6 +544,10 @@ export class EssProfileRepository {
       documentName: data.documentName,
       documentNumber: data.documentNumber ?? null,
       expiryDate: data.expiryDate ?? null,
+      attachmentName: data.attachmentName ?? null,
+      attachmentMimeType: data.attachmentMimeType ?? null,
+      attachmentSizeBytes: data.attachmentSizeBytes ?? null,
+      attachmentStorageKey: data.attachmentStorageKey ?? null,
       status: 'pending',
     });
 

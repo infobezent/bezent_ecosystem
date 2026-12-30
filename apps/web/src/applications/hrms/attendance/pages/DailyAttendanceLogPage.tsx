@@ -1421,13 +1421,19 @@ export function DailyAttendanceLogPage() {
 
                             {/* 10. Overtime */}
                             <TableCell>
-                              {item.workedMinutes > 480 ? (
-                                <span className="bezent-table-meta-title">
-                                  {formatWorkedHours(item.workedMinutes - 480)}
-                                </span>
-                              ) : (
-                                <span className="bezent-table-meta-subtitle">—</span>
-                              )}
+                              {(() => {
+                                const baseline =
+                                  item.scheduledMinutes && item.scheduledMinutes > 0
+                                    ? item.scheduledMinutes
+                                    : 480;
+                                return item.workedMinutes > baseline ? (
+                                  <span className="bezent-table-meta-title">
+                                    {formatWorkedHours(item.workedMinutes - baseline)}
+                                  </span>
+                                ) : (
+                                  <span className="bezent-table-meta-subtitle">—</span>
+                                );
+                              })()}
                             </TableCell>
 
                             {/* 11. Source */}

@@ -57,7 +57,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
     .join(' ');
 
   return (
-    <label className={wrapperClass} htmlFor={id}>
+    <label className={wrapperClass} htmlFor={id} onClick={(e) => e.stopPropagation()}>
       <span className="bezent-checkbox__track">
         <input
           ref={combinedRef}

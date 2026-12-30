@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EmployeeService } from '../service/employee.service.js';
+import { emailService } from '../../../../platform/email/service/email.service.js';
+import * as employeeUserBridge from '../service/employeeUserBridge.service.js';
 import type { EmployeeRepository } from '../repository/employee.repository.js';
 import type { OrganizationRepository } from '../../../../platform/organization/repository/organization.repository.js';
 import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
@@ -320,6 +322,53 @@ describe('EmployeeService', () => {
         service.getDistributionTrends(tenantId, companyId, { granularity: 'weekly' }),
       ).rejects.toThrow(ValidationError);
       expect(mockRepo.getDistributionTrends).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('welcome email on portal provisioning', () => {
+    it('sends a welcome email when autoProvisionUser is true', async () => {
+      vi.spyOn(employeeUserBridge, 'provisionUserForEmployee').mockResolvedValue('usr_1');
+      const sendSpy = vi.spyOn(emailService, 'send').mockResolvedValue(undefined);
+      vi.mocked(mockRepo.getByEmail!).mockResolvedValue(null);
+      vi.mocked(mockRepo.getByEmployeeNumber!).mockResolvedValue(null);
+      vi.mocked(mockRepo.create!).mockResolvedValue(sampleEmployeeRecord);
+      vi.mocked(mockRepo.getById!).mockResolvedValue(sampleEmployeeRecord as any);
+
+      await service.createEmployee(tenantId, companyId, {
+        employeeNumber: 'EMP-001',
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john.doe@example.com',
+        joiningDate: '2026-04-01',
+        autoProvisionUser: true,
+      });
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      expect(sendSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'john.doe@example.com',
+          subject: expect.stringContaining('Welcome to BEZENT'),
+        }),
+      );
+    });
+
+    it('does not send a welcome email when autoProvisionUser is false', async () => {
+      const sendSpy = vi.spyOn(emailService, 'send').mockResolvedValue(undefined);
+      vi.mocked(mockRepo.getByEmail!).mockResolvedValue(null);
+      vi.mocked(mockRepo.getByEmployeeNumber!).mockResolvedValue(null);
+      vi.mocked(mockRepo.create!).mockResolvedValue(sampleEmployeeRecord);
+      vi.mocked(mockRepo.getById!).mockResolvedValue(sampleEmployeeRecord as any);
+
+      await service.createEmployee(tenantId, companyId, {
+        employeeNumber: 'EMP-001',
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'john.doe@example.com',
+        joiningDate: '2026-04-01',
+        autoProvisionUser: false,
+      });
+
+      expect(sendSpy).not.toHaveBeenCalled();
     });
   });
 });

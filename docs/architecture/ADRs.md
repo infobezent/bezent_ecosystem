@@ -761,7 +761,292 @@ a browser check.
 
 ## Recording a new ADR
 
+<a id="adr-028"></a>
+
+### ADR-028 — BEZENT AI sends recent messages so it can answer follow-up questions (amends ADR-022)
+
+**Status:** Approved (2026-12-29).
+
+**Context:** `POST /platform/ai/chat` takes one question. After "How do I
+apply for leave?", the question "and how do I cancel it?" reaches Gemini
+alone, so "it" means nothing and the person gets a generic answer. ADR-022
+allows only the current question to leave BEZENT as free text. Sending earlier
+messages widens that, so Article 4 requires it to be recorded here first.
+
+**Decision:**
+
+1. The request gains an optional `history`: at most the last 6 messages (3
+   questions and their answers), each with a role and at most 1000
+   characters. The server rejects anything longer. Clients that send no
+   history keep working.
+2. Every history message is masked with `maskForExternalModel`, like the
+   question. No other data is added: no names, records, tenant or company ids.
+3. History is sent only when Gemini would be called anyway. Strict local-only
+   mode, a missing API key and confident local answers ignore it.
+4. The browser holds the conversation in memory, as today. The server neither
+   stores nor logs it. "New conversation" clears it.
+5. History comes from the client, so it is untrusted. It gives the model
+   context only; suggested pages are still filtered by the caller's own
+   permissions on the server.
+6. An answer that used history is not cached, because it depends on more than
+   the question.
+
+**Alternatives considered:**
+
+- _Store conversations on the server:_ needs a table, retention rules and
+  access rules for personal text, for no gain over sending 6 messages.
+- _Resolve follow-ups locally:_ no new data leaves BEZENT, but matching "it"
+  to an earlier topic with keywords fails on most real questions.
+- _Do nothing:_ no extra data or cost, and follow-up questions stay broken.
+
+**Consequences:** Up to 6 earlier masked messages go to Google with a
+follow-up question, and those calls use more input tokens and skip the cache.
+Masking catches emails and digit runs, not names a person types.
+
+**Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
+
+<a id="adr-029"></a>
+
+### ADR-029 — BEZENT AI answers from the caller's own records, starting with leave balance (amends ADR-022)
+
+**Status:** Approved (2026-12-29).
+
+**Context:** People ask "how much leave do I have left?". BEZENT AI could only
+name the page, because ADR-022 keeps every record away from the model. The
+answer already exists in the Leave module.
+
+**Decision:**
+
+1. An application registers an `AiRecordAnswer` with `platform/ai` at startup,
+   as it does with media access rules. `platform` still imports no application
+   code. The first one is `my_leave_balance`, owned by the Leave module and read
+   through the same service as the Leave page.
+2. The employee is the one the server resolved for the signed-in user. Nothing
+   in the question or the request can name another person.
+3. A clear question is recognised on the server. For any other wording Gemini
+   may return the record's id; it is told the id and a description, never the
+   data. The server then reads the record and writes the reply itself.
+4. The caller must be able to open the page that shows the same data.
+5. The reply is marked `source: 'records'`. It is never cached, and the client
+   replaces it with a fixed placeholder in the history it sends (ADR-028).
+6. Read only: a record answer changes nothing and submits nothing.
+7. With company AI off, no record is read. Strict local-only mode still answers,
+   because nothing leaves BEZENT.
+
+**Alternatives considered:**
+
+- _Give the data to the model and let it word the reply:_ more natural text, but
+  sends employee data outside and risks wrong numbers.
+- _Import the Leave service into `platform/ai`:_ less code, but breaks the
+  dependency direction in AGENTS.md Article 3.
+
+**Consequences:** Replies have fixed wording. If the model picks the record for
+a question about someone else, the reply still shows only the caller's own
+balance and says "your". Each further record needs its own registration.
+
+**Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
+
+<a id="adr-030"></a>
+
+### ADR-030 — Employees apply for leave from a card in BEZENT AI (amends ADR-022)
+
+**Status:** Approved (2026-12-29).
+
+**Context:** "I need sick leave tomorrow" already gives a link to a prefilled
+form. People expect to finish the request where they typed it.
+
+**Decision:**
+
+1. When the server reads leave dates in the question, the chat answer carries
+   a `card` with the dates and, when named, the leave type and half day. The
+   card is data only. The host app renders it with a component owned by ESS,
+   so `platform/ai` still imports no application code.
+2. The card uses the existing `/ess/leave`, `/ess/leave/preview` and
+   `/ess/leave/apply` endpoints. There is no new write path, so every leave
+   rule, permission check and duplicate check stays in the Leave module.
+3. Only a click on Submit sends the request. Typing "yes, submit it" does not.
+4. The request is always for the signed-in employee.
+5. A question that gives a card is answered without the model. The question and
+   its answer are replaced by a placeholder in the history sent later
+   (ADR-028), and the reason and result never enter the conversation.
+6. The card appears only for people who can open the Apply Leave page.
+7. Requests that need a document, or more days than the balance, go to the full
+   form.
+
+**Alternatives considered:**
+
+- _Let the model call a submit tool:_ a misread message could file a request,
+  and health details would reach the model.
+- _Keep only the link:_ no new code, but the person leaves the conversation for
+  a one-line request.
+
+**Consequences:** A leave message the server cannot read may still go to the
+model, masked, as any question does. Other request types can reuse the card
+mechanism, but each needs its own decision.
+
+**Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
+
+<a id="adr-032"></a>
+
+### ADR-032 — Company settings are set up from questions, and a person reviews every change
+
+**Status:** Approved (2026-12-29). Step 3 needs a separate approval.
+
+**Context:** BEZENT AI reads an uploaded policy and offers to apply what it
+finds. When strict local-only mode is off, the whole file goes to Gemini, but the
+separate company setting that ADR-024 requires does not exist. Applying is also
+unreliable: Leave rules belong to leave types, not to the general settings they
+were sent to; Attendance reuses the start date of the published policy, which
+the server refuses, and could publish a draft someone else left unfinished. Old
+values are not shown and nothing can be left out.
+
+**Decision:**
+
+1. Settings are set up mainly by asking an administrator a short list of
+   questions. Settings that differ for every company (shift times, holidays,
+   approvers, publishing a policy) stay on their own pages, on a checklist. Setup
+   is not shown as complete until the required ones are done.
+2. Nothing is saved until a person reviews it and clicks Save. The old and new
+   values are both shown, and any change can be left out.
+3. Leave and Attendance policies are saved as drafts only. Publishing is a
+   separate action with a start date of today or later. A draft that already
+   exists is never touched.
+4. Settings that take effect at once say so.
+5. Only the existing services, permissions, validation and audit are used.
+6. If one part fails, the result says what was saved, what was not and why.
+7. An uploaded file is never sent to an external model unless the company has
+   turned that on and the administrator confirms it for that file. The default is
+   off. The file is never stored.
+8. A model never saves a value. It may only fill in answers for review.
+9. Answers are shown as examples before saving, and answers that contradict each
+   other are refused.
+
+**Steps:** (1) Make policy upload safe: no external model, old and new values,
+and links instead of saving for Leave and Attendance. (2) The questions, review
+and checklist. (3) Optional reading of a file by Gemini, under rule 7.
+
+**Alternatives considered:**
+
+- _Let the model apply settings:_ a misread leave quota or notice period changes
+  balances and pay without anyone noticing.
+- _Repair Leave and Attendance saving in the upload card:_ it would need leave
+  types and dated drafts, which step 2 builds properly.
+
+**Consequences:** Until step 3, policy upload finds less, and scanned PDFs cannot
+be read.
+
+<a id="adr-033"></a>
+
+### ADR-033 — HR attaches policies, approves one plan, and BEZENT AI applies the settings (amends ADR-032)
+
+**Status:** Approved (2026-12-30). A language model for step C needs a separate approval.
+
+**Context:** ADR-032 sets up company settings from questions and saves
+Attendance and Leave policies as drafts, each published by hand. HR wants to
+attach the company's policy files, approve one plan and have the settings
+applied without visiting each page. Policies also leave gaps, disagree with each
+other, and contain rules BEZENT has no setting for.
+
+**Decision:**
+
+1. **Attach.** HR attaches up to 15 policy files. They are read on our server.
+   Files are not stored, and ADR-032 rule 7 still governs any external model.
+2. **Plan.** BEZENT AI builds one plan. Each line shows the setting, the old and
+   new value, and the file and sentence it came from. The plan also lists what is
+   missing, where files disagree, and rules BEZENT has no setting for. A missing
+   value becomes a question; it is never guessed.
+3. **Approve.** HR answers the questions, can untick any line, and approves once.
+   Settings that change pay (late deductions, notice buyout, loss of pay) are a
+   separate group with its own tick.
+4. **Apply.** After approval the plan is applied through the existing services,
+   as the person who approved it, with their permissions, validation and audit.
+   The target is under two minutes, with progress on screen.
+5. **Publishing (changes ADR-032 rule 3).** Attendance and Leave policies may be
+   published by the same approval, only when the plan names the policy and its
+   start date, which is today or later. An unfinished draft made by someone else
+   is never touched; that part stops and says so.
+6. **Only what was approved.** The approval covers that exact plan. If a setting
+   changed after the plan was made, that line is not applied and is shown again.
+   Repeating a request does not apply anything twice.
+7. **If a part fails,** the others continue. The result says what was saved, what
+   was not and why, and HR can retry only the failed part.
+8. **Undo.** Old values are kept with the plan. Ordinary settings can be put back.
+   A published policy is replaced by a new version, because attendance or leave
+   may already have used it.
+9. **Never automatic:** salaries, payroll locking, leave balance adjustments,
+   deleting data, choosing which person approves, and devices.
+10. **Structure.** `platform/ai` holds the plan and does not import HRMS. HRMS
+    registers which settings it can read and apply, as it does for AI records. The
+    plan, its short source quotes and its result are stored in a new table.
+
+**Steps:**
+
+- **A. Read and plan.** Several files, all supported settings, questions,
+  disagreements. Read-only. Includes the ADR-032 step 2 questions.
+- **B. Approve and apply.** Rules 3 to 8.
+- **C. Conversation.** Answers HR's questions about the plan and the policies in a
+  friendly, professional tone, quoting the policy. Known questions work without a
+  model. Free-form questions need a language model, which is a separate approval.
+
+**Alternatives considered:**
+
+- _Apply without approval:_ a misread notice period or leave quota changes pay and
+  balances unnoticed.
+- _Let a model save the settings:_ refused by ADR-032 rule 8, which stays.
+- _Keep publishing by hand:_ safest, but HR would still visit several pages.
+
+**Consequences:** One approval can now publish policies, so the plan screen has to
+be clear about start dates and pay. A new table needs a migration. Wording the
+local rules do not know becomes a question to HR instead of a setting.
+
+**Approval:** explicit, approved by the user on 2026-12-30 per Article 4.
+
 Adding ADR-017 and beyond follows the process defined in
 [AGENTS.md, Article 4](../../AGENTS.md#article-4--changing-this-stack):
 justification → ADR entry here → explicit approval → implementation, in
 that order.
+
+<a id="adr-034"></a>
+
+### ADR-034 — Session length by access after Email OTP sign-in (amends ADR-018)
+
+**Context:** Sessions lasted 24 hours. Email OTP is the only production sign-in,
+so every user had to request and enter a new code every day. One long session
+for everyone would leave administrator and HR accounts exposed for too long.
+
+**Decision:**
+
+1. An Email OTP session lasts a fixed time from sign-in; activity does not
+   extend it:
+
+   | Effective access                                                              | Session  |
+   | ----------------------------------------------------------------------------- | -------- |
+   | Self-service and what the system Manager role grants                          | 30 days  |
+   | Any other company permission (HR, payroll, compensation, reports, settings)   | 7 days   |
+   | Super Admin, Tenant Admin, or any permission to change company administration | 24 hours |
+
+2. The tier comes from effective permissions (ADR-017), never a role name, and
+   the strictest tier across the user's companies applies. A permission added
+   later is 7 days until it is granted to the Manager role.
+3. Session age is checked again against current access on the access overview,
+   company-scoped, Tenant Admin and Super Admin requests. A user promoted
+   during a longer session gets `401 SESSION_REVERIFICATION_REQUIRED` and signs
+   in again.
+4. Review/development password sessions stay at 24 hours.
+5. Signing out still revokes the session, and a new browser or device needs its
+   own code. Account status and permissions are still checked on every request.
+
+**Alternatives considered:**
+
+- _30 days for everyone:_ simplest, but leaves the most powerful accounts open
+  longest.
+- _Separate trusted-device token with daily sessions:_ needs a new table and a
+  code-free sign-in path.
+- _Rolling expiry:_ an active session might never ask for a code again.
+
+**Consequences:** A stolen token or unattended signed-in browser stays usable
+until its tier's limit unless the user signs out. There is no "sign out of all
+devices" yet; suspending the account is the way to cut off a lost device. No
+schema change; sessions issued earlier keep their original expiry.
+
+**Approval:** session lengths approved by the user on 2026-12-30 per Article 4.

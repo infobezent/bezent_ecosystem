@@ -30,7 +30,7 @@ function sources(overrides: Partial<Sources> = {}): Sources {
     periods: [],
     overtimeRequests: [],
     overtimePolicies: [],
-    locationId: 'loc_unit',
+    holidays: [],
     schedule: {
       employeeId,
       tenantId,
@@ -65,26 +65,26 @@ function dayRecord(date: string, status: string, workedMinutes: number) {
   } as unknown as Sources['dailyRecords'][number];
 }
 
-const noHolidays = async () => new Set<string>();
-
-async function calculate(src: Sources, holidays: string[] = []) {
-  const engine = new AttendanceMonthlySummaryEngineService(
-    {
-      getSummaryByEmployeeMonth: async () => null,
-    } as unknown as AttendanceMonthlySummaryRepository,
-    () => noHolidays,
-  );
+async function calculate(src: Sources) {
+  const engine = new AttendanceMonthlySummaryEngineService({
+    getSummaryByEmployeeMonth: async () => null,
+  } as unknown as AttendanceMonthlySummaryRepository);
   return engine.calculateEmployeeMonth(tenantId, companyId, employeeId, month, {
     prefetchedSources: src,
     prefetchedJoiningDate: '2024-01-01',
-    resolveHolidayDates: async (locationId) =>
-      locationId === 'loc_unit' ? new Set(holidays) : new Set<string>(),
   });
 }
 
 describe('Monthly summary built from daily statuses (ATT-10/16)', () => {
   it('counts a public holiday with no attendance row as a holiday, not an absence', async () => {
-    const result = await calculate(sources(), ['2026-10-02']);
+    const result = await calculate(
+      sources({
+        holidays: [
+          { date: '2026-10-02', name: 'Gandhi Jayanti', type: 'mandatory' },
+          { date: '2026-10-05', name: 'Optional day', type: 'optional' },
+        ] as unknown as Sources['holidays'],
+      }),
+    );
 
     expect(result.dailyRecords.find((d) => d.date === '2026-10-02')?.classification).toBe(
       'holiday',
@@ -130,9 +130,21 @@ describe('Monthly summary built from daily statuses (ATT-10/16)', () => {
 
     const day = result.dailyRecords.find((d) => d.date === '2026-10-07');
     expect(day?.classification).toBe('on_leave');
+    expect(day?.leaveType).toBe('CL');
     expect(day?.leaveMinutes).toBe(240);
     expect(Number(result.summaryData.leaveDays)).toBe(0.5);
     expect(Number(result.summaryData.absentDays)).toBe(21.5);
+  });
+
+  it('keeps a day marked on leave as leave when no request is on file', async () => {
+    const result = await calculate(
+      sources({ dailyRecords: [dayRecord('2026-10-07', 'on_leave', 0)] }),
+    );
+
+    expect(result.dailyRecords.find((d) => d.date === '2026-10-07')?.classification).toBe(
+      'on_leave',
+    );
+    expect(Number(result.summaryData.leaveDays)).toBe(1);
   });
 
   it("uses the shift's net minutes as the scheduled minutes", async () => {

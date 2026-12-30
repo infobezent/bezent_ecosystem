@@ -16,6 +16,7 @@ export const SUPPORTED_EVENT_KEYS = [
   'document_rejected',
   'document_approved',
   'conversion_completed',
+  'employee_created',
 ] as const;
 
 export type SupportedEventKey = (typeof SUPPORTED_EVENT_KEYS)[number];
@@ -63,6 +64,22 @@ export interface ReminderRule {
   updatedAt: string;
 }
 
+export interface TemplateBlockData {
+  id: string;
+  type:
+    | 'header'
+    | 'heading'
+    | 'text'
+    | 'info_card'
+    | 'button'
+    | 'image'
+    | 'divider'
+    | 'spacer'
+    | 'columns'
+    | 'footer';
+  [key: string]: unknown;
+}
+
 export interface EmailTemplate {
   id: string;
   name: string;
@@ -70,6 +87,10 @@ export interface EmailTemplate {
   relatedEvent: SupportedEventKey | string;
   subject: string;
   body: string;
+  htmlBody?: string;
+  blocks?: TemplateBlockData[];
+  showCompanyLogo?: boolean;
+  brandColor?: string;
   availableVariables: string[];
   isActive: boolean;
   isSystem: boolean;
@@ -129,6 +150,7 @@ export interface NotificationsOverviewDto {
 export interface SendTestEmailDto {
   templateId: string;
   recipientEmail: string;
+  htmlBody?: string;
   sampleVariables?: Record<string, string>;
 }
 
@@ -136,6 +158,7 @@ export interface TemplatePreviewDto {
   templateId?: string;
   subject?: string;
   body?: string;
+  htmlBody?: string;
   sampleVariables?: Record<string, string>;
 }
 

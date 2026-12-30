@@ -12,6 +12,8 @@ import { BezentIcon } from '../../../../design-system/icons';
 import {
   applyEmployeeAction,
   cancelEmployeeAction,
+  EmployeeAdministrationApiError,
+  exportEmployeeActionsXlsx,
   fetchEmployeeActions,
   fetchOrganizationMasters,
   type ActionStatusCounts,
@@ -23,12 +25,12 @@ import {
 import {
   ACTION_STATUS_LABELS,
   PROMOTION_ACTION_TYPES,
-  actionTypeLabel,
 } from '../../employee-administration/model/actionCatalog';
 import { NewEmployeeActionModal } from '../../employee-administration/components/NewEmployeeActionModal';
 import { EmployeeActionDetailModal } from '../../employee-administration/components/EmployeeActionDetailModal';
 import { employeeProfilePath } from '../../employees/model/employeeModel';
 import { WorkforceInfoPopover } from '../../components/WorkforceInfoPopover';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import {
   PromotionsFilterPanel,
   type PromotionsFilterState,
@@ -254,56 +256,50 @@ export function PromotionsPage({
     }
   };
 
-  // Authorized CSV export
-  const handleExportCsv = async () => {
+  // Authorized Excel (.xlsx) export of all matching promotion records across pages
+  const handleExport = async () => {
+    if (exporting) return;
+
+    const statusParam: EmployeeActionStatus | undefined =
+      activeStatusTab !== 'all' && activeStatusTab !== 'upcoming'
+        ? (activeStatusTab as EmployeeActionStatus)
+        : appliedFilters.status || undefined;
+
+    if (listState.status === 'ready' && totalItems === 0) {
+      toast.info('No promotion records available to export.', 'Nothing to export');
+      return;
+    }
+
     setExporting(true);
     try {
-      const records = listState.items;
-      if (records.length === 0) {
-        setExporting(false);
-        return;
-      }
-      const headers = [
-        'Employee ID',
-        'Employee Name',
-        'Promotion Type',
-        'From Designation',
-        'To Designation',
-        'Effective Date',
-        'Status',
-        'Reason',
-        'Requested By',
-      ];
+      const { blob, fileName } = await exportEmployeeActionsXlsx({
+        search: search.trim() || undefined,
+        status: statusParam,
+        actionType: appliedFilters.actionType || undefined,
+        actionTypes: appliedFilters.actionType ? undefined : PROMOTION_ACTION_TYPES,
+        departmentId: appliedFilters.departmentId || undefined,
+        effectiveDateFrom: appliedFilters.effectiveDateFrom || undefined,
+        effectiveDateTo: appliedFilters.effectiveDateTo || undefined,
+      });
 
-      const csvRows = [
-        headers.join(','),
-        ...records.map((item) => {
-          const desig = item.changes.find((c) => c.field === 'designationId');
-          return [
-            `"${item.employeeNumber || ''}"`,
-            `"${(item.employeeName || '').replace(/"/g, '""')}"`,
-            `"${actionTypeLabel(item.actionType)}"`,
-            `"${(desig?.fromLabel || '').replace(/"/g, '""')}"`,
-            `"${(desig?.toLabel || '').replace(/"/g, '""')}"`,
-            `"${item.effectiveDate || ''}"`,
-            `"${ACTION_STATUS_LABELS[item.status] || item.status}"`,
-            `"${(item.reason || '').replace(/"/g, '""')}"`,
-            `"${(item.requestedBy || '').replace(/"/g, '""')}"`,
-          ].join(',');
-        }),
-      ];
-
-      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.setAttribute('href', url);
-      link.setAttribute('download', `promotions_export_${today}.csv`);
+      link.setAttribute('download', fileName || `BEZENT_Promotions_${today}.xlsx`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      toast.success('Promotion records exported to Excel.', 'Export complete');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to export promotions');
+      if (err instanceof EmployeeAdministrationApiError && err.code === 'NO_EXPORT_RECORDS') {
+        toast.info(err.message, 'Nothing to export');
+      } else {
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to export promotion records.',
+          'Export failed',
+        );
+      }
     } finally {
       setExporting(false);
     }
@@ -337,6 +333,25 @@ export function PromotionsPage({
       <span className="sr-only" hidden>
         {subtitle}
       </span>
+
+      <RequestStatStrip
+        ariaLabel="Promotions summary"
+        stats={statusTabs.map((tab) => ({
+          label: tab.label,
+          value: tab.count ?? 0,
+          tone:
+            tab.id === 'applied'
+              ? 'success'
+              : tab.id === 'pending'
+                ? 'warning'
+                : tab.id === 'cancelled'
+                  ? 'danger'
+                  : 'neutral',
+          active: activeStatusTab === tab.id,
+          onClick: () => handleStatusTabChange(tab.id),
+          hint: `Filter by ${tab.label}`,
+        }))}
+      />
 
       {/* Search & Filter Toolbar matching Employee Directory */}
       <Toolbar
@@ -415,29 +430,6 @@ export function PromotionsPage({
                 <BezentIcon name="viewGrid" size={18} />
               </button>
             </div>
-
-            {/* Horizontal Filter Tabs */}
-            <div
-              className="bezent-filter-tabs"
-              role="tablist"
-              aria-label="Filter promotions by status"
-            >
-              {statusTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeStatusTab === tab.id}
-                  className={`bezent-filter-tab ${activeStatusTab === tab.id ? 'is-active' : ''}`}
-                  onClick={() => handleStatusTabChange(tab.id)}
-                >
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined && (
-                    <span className="bezent-filter-tab-count">{tab.count}</span>
-                  )}
-                </button>
-              ))}
-            </div>
           </Inline>
         }
         right={
@@ -446,7 +438,7 @@ export function PromotionsPage({
               label="Export"
               variant="ghost"
               tooltipDirection="down"
-              onClick={handleExportCsv}
+              onClick={handleExport}
               disabled={exporting}
             >
               <BezentIcon name="download" size={18} />

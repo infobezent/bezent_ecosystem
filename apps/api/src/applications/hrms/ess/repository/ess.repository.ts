@@ -1,6 +1,12 @@
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, inArray } from 'drizzle-orm';
 import { getDb } from '../../../../db/connection.js';
-import { employeeTasks, type EmployeeTask } from '../../../../db/schema.js';
+import {
+  departments,
+  employeePersonalDetails,
+  employees,
+  employeeTasks,
+  type EmployeeTask,
+} from '../../../../db/schema.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
 import { NotFoundError } from '../../../../app/errors/AppError.js';
 
@@ -72,5 +78,35 @@ export class EssRepository {
 
     const [created] = await db.select().from(employeeTasks).where(eq(employeeTasks.id, id));
     return created!;
+  }
+
+  async getCompanyCelebrationCandidates(tenantId: string, companyId: string) {
+    const db = getDb();
+    return db
+      .select({
+        id: employees.id,
+        firstName: employees.firstName,
+        lastName: employees.lastName,
+        joiningDate: employees.joiningDate,
+        departmentName: departments.name,
+        dateOfBirth: employeePersonalDetails.dateOfBirth,
+      })
+      .from(employees)
+      .leftJoin(
+        employeePersonalDetails,
+        and(
+          eq(employeePersonalDetails.employeeId, employees.id),
+          eq(employeePersonalDetails.tenantId, employees.tenantId),
+          eq(employeePersonalDetails.companyId, employees.companyId),
+        ),
+      )
+      .leftJoin(departments, eq(departments.id, employees.departmentId))
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          inArray(employees.employmentStatus, ['active', 'probation', 'notice']),
+        ),
+      );
   }
 }

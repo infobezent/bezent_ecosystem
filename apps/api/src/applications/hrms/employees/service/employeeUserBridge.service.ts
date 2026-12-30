@@ -1,8 +1,9 @@
-import { eq, and, sql, or, isNull } from 'drizzle-orm';
+import { eq, and, ne, sql, or, isNull } from 'drizzle-orm';
 import { getDb, isDatabaseConfigured } from '../../../../db/connection.js';
 import type { DbExecutor } from '../repository/employee.repository.js';
 import { users, memberships, employees } from '../../../../db/schema.js';
 import { hashPassword, generateSurrogateId } from '../../../../platform/auth/security.js';
+import { ConflictError } from '../../../../app/errors/AppError.js';
 
 export const DEFAULT_EMPLOYEE_PASSWORD = 'Password@1234';
 
@@ -96,6 +97,35 @@ export async function provisionUserForEmployee(
   }
 
   return userId;
+}
+
+/**
+ * Synchronizes the linked User login email when an employee's Work Email is updated by HR.
+ * Preserves existing userId and active sessions; rejects if another user already owns the email.
+ */
+export async function syncLinkedUserEmail(
+  userId: string | null | undefined,
+  newEmail: string,
+  executor?: DbExecutor,
+): Promise<void> {
+  if (!isDatabaseConfigured || !userId) return;
+
+  const db = executor ?? getDb();
+  const normalizedEmail = newEmail.trim().toLowerCase();
+
+  const [conflict] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(sql`LOWER(${users.email})`, normalizedEmail), ne(users.id, userId)));
+
+  if (conflict) {
+    throw new ConflictError(
+      `Employee with email '${newEmail.trim()}' already exists`,
+      'EMPLOYEE_EMAIL_EXISTS',
+    );
+  }
+
+  await db.update(users).set({ email: normalizedEmail }).where(eq(users.id, userId));
 }
 
 /**

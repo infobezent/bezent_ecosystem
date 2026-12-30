@@ -814,6 +814,34 @@ export const employeeNominees = mysqlTable(
   ],
 );
 
+/** Academic qualifications / education records (repeatable). */
+export const employeeEducations = mysqlTable(
+  'employee_educations',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id),
+    employeeId: varchar('employee_id', { length: 64 })
+      .notNull()
+      .references(() => employees.id),
+    qualificationLevel: varchar('qualification_level', { length: 100 }).notNull(),
+    degreeCourse: varchar('degree_course', { length: 200 }),
+    specialisation: varchar('specialisation', { length: 200 }),
+    institution: varchar('institution', { length: 255 }).notNull(),
+    yearOfPassing: varchar('year_of_passing', { length: 10 }),
+    score: varchar('score', { length: 50 }),
+    sortOrder: int('sort_order').default(0).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    index('idx_emp_edu_tenant_company').on(table.tenantId, table.companyId),
+    index('idx_emp_edu_employee').on(table.employeeId),
+  ],
+);
+
 /** Emergency contacts (primary and optional secondary). */
 export const employeeEmergencyContacts = mysqlTable(
   'employee_emergency_contacts',
@@ -930,6 +958,7 @@ export const employeeWorkSchedules = mysqlTable(
 export type EmployeePersonalDetails = typeof employeePersonalDetails.$inferSelect;
 export type EmployeeFamilyMember = typeof employeeFamilyMembers.$inferSelect;
 export type EmployeeNominee = typeof employeeNominees.$inferSelect;
+export type EmployeeEducation = typeof employeeEducations.$inferSelect;
 export type EmployeeEmergencyContact = typeof employeeEmergencyContacts.$inferSelect;
 export type EmployeeBankAccount = typeof employeeBankAccounts.$inferSelect;
 export type EmployeeSkill = typeof employeeSkills.$inferSelect;
@@ -1025,8 +1054,8 @@ export type NewEmployeeActionHistory = typeof employeeActionHistory.$inferInsert
  * HRMS Domain: Documents — Employee Documents
  * The ONE canonical store for employee documents across the employee
  * lifecycle (Administration → Documents). Onboarding-collected documents are
- * expected to feed into this table. Metadata only: binary file storage does
- * not exist yet, so no file columns are modelled.
+ * expected to feed into this table. Supports optional binary file storage via
+ * the platform storage provider (`attachment_*` columns).
  */
 export const employeeDocuments = mysqlTable(
   'employee_documents',
@@ -1049,6 +1078,10 @@ export const employeeDocuments = mysqlTable(
     ]).notNull(),
     documentName: varchar('document_name', { length: 150 }).notNull(),
     documentNumber: varchar('document_number', { length: 100 }),
+    attachmentName: varchar('attachment_name', { length: 255 }),
+    attachmentMimeType: varchar('attachment_mime_type', { length: 100 }),
+    attachmentSizeBytes: int('attachment_size_bytes'),
+    attachmentStorageKey: varchar('attachment_storage_key', { length: 500 }),
     status: mysqlEnum('status', [
       'pending',
       'under_review',
@@ -1069,6 +1102,7 @@ export const employeeDocuments = mysqlTable(
     index('idx_employee_documents_employee').on(table.employeeId),
     index('idx_employee_documents_status').on(table.status),
     index('idx_employee_documents_expiry').on(table.expiryDate),
+    index('idx_employee_documents_attachment_key').on(table.attachmentStorageKey),
   ],
 );
 
@@ -6383,6 +6417,37 @@ export const companyAiSettings = mysqlTable(
 
 export type CompanyAiSettingsRow = typeof companyAiSettings.$inferSelect;
 export type NewCompanyAiSettingsRow = typeof companyAiSettings.$inferInsert;
+
+/**
+ * Platform Capability: settings plans BEZENT AI built from a company's policies (ADR-033).
+ * Holds the plan with short quotes, never the policy files, and what applying it changed.
+ */
+export const aiSetupPlans = mysqlTable(
+  'ai_setup_plans',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    /** Only this person can approve, retry or undo the plan. */
+    createdByUserId: varchar('created_by_user_id', { length: 64 }).notNull(),
+    status: mysqlEnum('status', ['ready', 'applying', 'applied', 'undoing'])
+      .default('ready')
+      .notNull(),
+    plan: json('plan').$type<Record<string, unknown>>().notNull(),
+    /** Per group: the approved values, the values they replaced and what happened. */
+    results: json('results').$type<Record<string, unknown>[]>(),
+    approvedAt: timestamp('approved_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    index('idx_ai_setup_plans_company').on(table.tenantId, table.companyId, table.createdByUserId),
+  ],
+);
+
+export type AiSetupPlanRow = typeof aiSetupPlans.$inferSelect;
 
 /**
  * HRMS Domain: Recruitment / Hiring Settings V1.

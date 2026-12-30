@@ -21,6 +21,13 @@
   /* Gap between the workspace card and the top/bottom bars; drawers align to it. */
   --shell-workspace-gap: 4px;
 
+  /* Floating BEZENT AI button; insets are measured from the shell bars and right rail. */
+  --shell-ai-button-size: 56px;
+  --shell-ai-button-inset-inline: 24px;
+  --shell-ai-button-inset-block: 28px;
+  /* ESS mobile bottom nav, without the device safe area. */
+  --shell-mobile-nav-height: 72px;
+
   /* Left-nav item geometry — old `SIDEBAR_NAV_TOKENS` (Phase 0B.5). */
   --shell-nav-item-width: 86px;
   --shell-nav-item-height: 58px;
@@ -37,6 +44,7 @@
    * (Phase 0B.5). Order: rail < sidebar < top/bottom bars < tooltip <
    * flyout. Future drawers slot between --z-rail and --z-sidebar.
    */
+  --z-ai-button: 45;
   --z-right-rail: 50;
   --z-right-rail-tab: 60;
   --z-sidebar: 90;

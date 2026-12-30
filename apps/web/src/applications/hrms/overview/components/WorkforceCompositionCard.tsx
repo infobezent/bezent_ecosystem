@@ -645,47 +645,71 @@ export const WorkforceCompositionCard: React.FC<WorkforceCompositionCardProps> =
                 <div className="bezent-wf-comp-parity-bar-wrap">
                   <svg
                     className="bezent-wf-comp-parity-svg"
-                    viewBox="0 0 100 8"
+                    viewBox="0 0 400 8"
                     preserveAspectRatio="none"
                   >
-                    <defs>
-                      <clipPath id="bezent-wf-comp-parity-clip">
-                        <rect x="0" y="0" width="100" height="8" rx="4" ry="4" />
-                      </clipPath>
-                    </defs>
                     <rect
                       x="0"
                       y="0"
-                      width="100"
+                      width="400"
                       height="8"
                       rx="4"
                       ry="4"
                       className="bezent-wf-comp-progress-track"
                     />
-                    <g clipPath="url(#bezent-wf-comp-parity-clip)">
-                      {(() => {
-                        let curX = 0;
-                        return categoryItems.map((item) => {
-                          const segW = item.count > 0 ? Math.max(item.percentage, 2) : 0;
-                          const x = curX;
-                          curX += segW;
-                          return (
-                            <rect
-                              key={item.id}
-                              x={x}
-                              y={0}
-                              width={segW}
-                              height={8}
-                              fill={item.color}
-                              opacity={hoveredSlice && hoveredSlice !== item.name ? 0.45 : 1}
-                              className="bezent-wf-comp-parity-seg"
-                              onMouseEnter={() => setHoveredSlice(item.name)}
-                              onMouseLeave={() => setHoveredSlice(null)}
-                            />
-                          );
-                        });
-                      })()}
-                    </g>
+                    {(() => {
+                      const activeItems = categoryItems.filter((item) => item.count > 0);
+                      if (activeItems.length === 0) return null;
+
+                      const gap = activeItems.length > 1 ? 3 : 0;
+                      const usableWidth = 400 - gap * (activeItems.length - 1);
+                      const minWidth = 8;
+                      const totalCount = activeItems.reduce((sum, item) => sum + item.count, 0);
+
+                      const rawWidths = activeItems.map((item) =>
+                        totalCount > 0
+                          ? (item.count / totalCount) * usableWidth
+                          : usableWidth / activeItems.length,
+                      );
+                      // Ensure small segments still render as smooth pills while keeping total width exact
+                      const locked = rawWidths.map((w) => (w < minWidth ? minWidth : 0));
+                      const lockedSum = locked.reduce<number>((sum, w) => sum + w, 0);
+                      const flexRawSum = rawWidths.reduce(
+                        (sum, w, idx) => sum + (locked[idx] ? 0 : w),
+                        0,
+                      );
+                      const remainingWidth = Math.max(0, usableWidth - lockedSum);
+                      const finalWidths = rawWidths.map((w, idx) =>
+                        locked[idx]
+                          ? locked[idx]
+                          : flexRawSum > 0
+                            ? (w / flexRawSum) * remainingWidth
+                            : remainingWidth / activeItems.length,
+                      );
+
+                      let curX = 0;
+                      return activeItems.map((item, idx) => {
+                        const segW = finalWidths[idx]!;
+                        const x = curX;
+                        curX += segW + gap;
+                        return (
+                          <rect
+                            key={item.id}
+                            x={x}
+                            y={0}
+                            width={segW}
+                            height={8}
+                            rx={4}
+                            ry={4}
+                            fill={item.color}
+                            opacity={hoveredSlice && hoveredSlice !== item.name ? 0.45 : 1}
+                            className="bezent-wf-comp-parity-seg"
+                            onMouseEnter={() => setHoveredSlice(item.name)}
+                            onMouseLeave={() => setHoveredSlice(null)}
+                          />
+                        );
+                      });
+                    })()}
                   </svg>
                 </div>
 

@@ -76,6 +76,24 @@ export function computePeriodBounds(
   };
 }
 
+/**
+ * Period codes from the company's earliest period up to the current one, oldest first,
+ * looking back at most `maxPeriods`. Just the current one when no period exists yet.
+ */
+export function periodCodesUpTo(
+  earliestCode: string | null,
+  currentCode: string,
+  maxPeriods = 24,
+): string[] {
+  const codes = [currentCode];
+  let cursor = parsePeriodCode(currentCode);
+  while (cursor && earliestCode && codes[0]! > earliestCode && codes.length < maxPeriods) {
+    cursor = previousMonth(cursor.year, cursor.month);
+    codes.unshift(`${cursor.year}-${pad(cursor.month)}`);
+  }
+  return codes;
+}
+
 /** The period (code) a calendar date belongs to under the company's cycle. */
 export function periodCodeForDate(
   isoDate: string,

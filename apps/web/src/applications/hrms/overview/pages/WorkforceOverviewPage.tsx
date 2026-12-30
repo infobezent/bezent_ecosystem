@@ -1168,7 +1168,7 @@ export function WorkforceOverviewPage({
           count: pendingApprovals,
           priority: 'Urgent',
           priorityClass: 'urgent',
-          path: '/hrms/workforce/approvals',
+          path: '/hrms/administration/employee-administration',
           iconName: 'approvals',
           iconClass: 'rose',
         },
@@ -1510,7 +1510,7 @@ export function WorkforceOverviewPage({
             pendingApproval={transfersBreakdown.pendingApproval}
             transferTypes={transfersBreakdown.transferTypes}
             loading={loading}
-            onClick={() => navigate('/hrms/workforce/employee-administration')}
+            onClick={() => navigate('/hrms/workforce/transfers')}
           />
           {/* Card 4: Interactive Promotions KPI Card (Ascending Career Steps) */}
           <PromotionsKpiCard
@@ -1519,7 +1519,7 @@ export function WorkforceOverviewPage({
             progression={promotionsBreakdown.progression}
             promotionTypes={promotionsBreakdown.promotionTypes}
             loading={loading}
-            onClick={() => navigate('/hrms/workforce/career')}
+            onClick={() => navigate('/hrms/workforce/promotions')}
           />
           {/* Card 5: Interactive Offboarding KPI Card (Exit Pipeline Track) */}
           <OffboardingKpiCard
@@ -1527,7 +1527,7 @@ export function WorkforceOverviewPage({
             pendingClearance={offboardingBreakdown.pendingClearance}
             stages={offboardingBreakdown.stages}
             loading={loading}
-            onClick={() => navigate('/hrms/workforce/employee-administration')}
+            onClick={() => navigate('/hrms/workforce/offboarding')}
           />
           {/* Card 6: Interactive Records KPI Card (File Folders Stack) */}
           <RecordsKpiCard
@@ -2347,7 +2347,7 @@ export function WorkforceOverviewPage({
               <button
                 type="button"
                 className="bezent-wf-mega-link"
-                onClick={() => navigate('/hrms/workforce/approvals')}
+                onClick={() => navigate('/hrms/administration/employee-administration')}
               >
                 {loading ? (
                   <span className="bezent-wf-skeleton-shimmer bezent-wf-skeleton-control-btn" />
@@ -2600,7 +2600,7 @@ export function WorkforceOverviewPage({
                   label="Review All Probationers"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
-                    navigate('/hrms/employees?status=probation');
+                    navigate('/hrms/workforce/employees?status=probation');
                   }}
                 >
                   <BezentIcon name="employees" size={18} />
@@ -2626,7 +2626,7 @@ export function WorkforceOverviewPage({
                   label="Manage Openings"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
-                    navigate('/hrms/recruitment/jobs');
+                    navigate('/hrms/recruitment/job-openings');
                   }}
                 >
                   <BezentIcon name="jobOpenings" size={18} />
@@ -2639,7 +2639,7 @@ export function WorkforceOverviewPage({
                   label="View Offboarding"
                   onClick={() => {
                     setDrawerState((prev) => ({ ...prev, isOpen: false }));
-                    navigate('/hrms/offboarding');
+                    navigate('/hrms/workforce/offboarding');
                   }}
                 >
                   <BezentIcon name="userX" size={18} />

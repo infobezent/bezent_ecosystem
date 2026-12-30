@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   validateCreateEmployeeDocument,
   validateListEmployeeDocumentsQuery,
+  validateUpdateEmployeeDocument,
 } from '../validation/employeeDocument.schema.js';
 import { expiryStateOf, expiryWindow } from '../service/employeeDocument.service.js';
 import { ValidationError } from '../../../../app/errors/AppError.js';
@@ -59,18 +60,85 @@ describe('Employee document validation', () => {
     expect(details.expiryDate).toBeDefined();
   });
 
-  it('does not accept a status, remarks or file fields on creation', () => {
+  it('does not accept status or verificationRemarks on creation', () => {
     const details = detailsOf(() =>
       validateCreateEmployeeDocument({
         ...base,
         status: 'verified',
         verificationRemarks: 'ok',
-        fileName: 'pan.pdf',
       }),
     );
     expect(details.status).toContain('Pending');
     expect(details.verificationRemarks).toBeDefined();
-    expect(details.fileName).toContain('not supported');
+  });
+
+  it('validates optional file attachment payload', () => {
+    const samplePdf = Buffer.from('%PDF-1.4\nsample').toString('base64');
+    const parsed = validateCreateEmployeeDocument({
+      ...base,
+      attachment: {
+        fileName: 'dir/sub\\pan.pdf',
+        mimeType: 'application/pdf',
+        dataBase64: `data:application/pdf;base64,${samplePdf}`,
+      },
+    });
+    expect(parsed.attachment).toEqual({
+      fileName: 'dirsubpan.pdf',
+      mimeType: 'application/pdf',
+      dataBase64: samplePdf,
+    });
+
+    const badMime = detailsOf(() =>
+      validateCreateEmployeeDocument({
+        ...base,
+        attachment: {
+          fileName: 'bad.exe',
+          mimeType: 'application/x-msdownload',
+          dataBase64: 'abc',
+        },
+      }),
+    );
+    expect(badMime.attachment).toContain('PDF, PNG, JPG, or WEBP');
+
+    const tooLarge = detailsOf(() =>
+      validateCreateEmployeeDocument({
+        ...base,
+        attachment: {
+          fileName: 'huge.pdf',
+          mimeType: 'application/pdf',
+          dataBase64: Buffer.alloc(5 * 1024 * 1024 + 1, 65).toString('base64'),
+        },
+      }),
+    );
+    expect(tooLarge.attachment).toContain('5 MB');
+  });
+
+  it('validates partial updates for manual entries and verification fields', () => {
+    const sampleImg = Buffer.from('fake-png-bytes').toString('base64');
+    expect(
+      validateUpdateEmployeeDocument({
+        documentName: ' Updated PAN ',
+        documentNumber: ' NEW123 ',
+        expiryDate: '',
+        status: 'verified',
+        verificationRemarks: ' Checked ',
+        attachment: { fileName: 'pan.png', mimeType: 'image/png', dataBase64: sampleImg },
+      }),
+    ).toEqual({
+      documentName: 'Updated PAN',
+      documentNumber: 'NEW123',
+      expiryDate: null,
+      status: 'verified',
+      verificationRemarks: 'Checked',
+      attachment: { fileName: 'pan.png', mimeType: 'image/png', dataBase64: sampleImg },
+    });
+
+    const invalid = detailsOf(() =>
+      validateUpdateEmployeeDocument({ documentName: '', status: 'bogus', expiryDate: 'bad' }),
+    );
+    expect(invalid.documentName).toBeDefined();
+    expect(invalid.status).toBeDefined();
+    expect(invalid.expiryDate).toBeDefined();
   });
 
   it('sanitizes list parameters', () => {

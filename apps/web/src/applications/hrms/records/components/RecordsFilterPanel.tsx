@@ -167,10 +167,7 @@ export const RecordsFilterPanel: React.FC<RecordsFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Lifecycle View & Department */}
-        <div className="bezent-filter-form-grid">
           <div className="bezent-filter-form-group">
             <label className="bezent-filter-label" htmlFor="records-filter-view">
               Lifecycle View

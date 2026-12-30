@@ -39,11 +39,20 @@ export interface HeaderMappingInferenceResult {
 
 /* ── BEZENT AI Assistant (POST /api/v1/platform/ai/chat) ───────────── */
 
-export type AiAnswerSource = 'local' | 'gemini';
+/** `records`: read from the caller's own records; never cached or sent to a model (ADR-029). */
+export type AiAnswerSource = 'local' | 'gemini' | 'records';
+
+/** An earlier message of the same conversation, as the browser remembers it (ADR-028). */
+export interface AiChatHistoryMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
 
 export interface AiChatRequest {
   /** The caller's question, trimmed (1–1000 characters). */
   message: string;
+  /** Oldest first. Client-supplied and untrusted: context for the model only. */
+  history?: AiChatHistoryMessage[];
 }
 
 /** A navigation shortcut the caller's own permissions allow them to open. */
@@ -52,10 +61,21 @@ export interface AiSuggestedAction {
   path: string;
 }
 
+/** A leave request read from the question, for the person to check and submit (ADR-030). */
+export interface AiLeaveRequestCard {
+  type: 'leave_request';
+  from: string;
+  to: string;
+  /** A word from the leave type's name, such as "sick". */
+  leaveType?: string;
+  session?: 'first_half' | 'second_half';
+}
+
 export interface AiChatResponse {
   reply: string;
   source: AiAnswerSource;
   suggestedActions: AiSuggestedAction[];
+  card?: AiLeaveRequestCard;
 }
 
 /**

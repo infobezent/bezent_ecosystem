@@ -433,6 +433,8 @@ export interface GovernanceSummary {
   };
   session: {
     ttlHours: number;
+    elevatedTtlHours: number;
+    adminTtlHours: number;
     platformAuthorization: boolean;
   };
   isolation: {

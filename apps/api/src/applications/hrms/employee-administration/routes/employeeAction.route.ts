@@ -13,6 +13,7 @@ employeeActionRouter.use(
 
 // Employee Administration — employment actions on existing employees
 employeeActionRouter.get('/hrms/employee-actions', controller.listActions);
+employeeActionRouter.get('/hrms/employee-actions/export', controller.exportActions);
 employeeActionRouter.post('/hrms/employee-actions', controller.createAction);
 employeeActionRouter.get('/hrms/employee-actions/:actionId', controller.getAction);
 employeeActionRouter.get('/hrms/employee-actions/:actionId/clearance', controller.listClearance);

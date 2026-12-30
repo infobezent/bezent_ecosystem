@@ -99,19 +99,21 @@ describe('Onboarding Main Page Architecture & Components', () => {
     expect(html).toContain('Add New Hire');
   });
 
-  it('omits summary cards to match the streamlined employee directory layout', () => {
+  it('renders the onboarding KPI summary cards', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OnboardingPage />
       </MemoryRouter>,
     );
 
-    expect(html).not.toContain('Total New Hires');
-    expect(html).not.toContain('Joining Soon');
-    expect(html).not.toContain('Attention Required');
+    expect(html).toContain('Total New Hires');
+    expect(html).toContain('Preboarding');
+    expect(html).toContain('Documents');
+    expect(html).toContain('Completed');
+    expect(html).toContain('Withdrawn');
   });
 
-  it('renders New Hires workspace section with tabs, search, and loading state', () => {
+  it('renders New Hires workspace section with search, filter button, and loading state', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OnboardingPage />
@@ -119,11 +121,11 @@ describe('Onboarding Main Page Architecture & Components', () => {
     );
 
     expect(html).toContain('New Hires');
-    expect(html).toContain('All');
     expect(html).toContain('Preboarding');
     expect(html).toContain('Documents');
     expect(html).toContain('Completed');
     expect(html).toContain('Search by name, email, department...');
+    expect(html).toContain('aria-label="Filters"');
     expect(html).toContain('Loading new hire records');
   });
 
@@ -181,11 +183,11 @@ describe('Onboarding Main Page Architecture & Components', () => {
     expect(html).toContain('General');
     expect(html).toContain('Personal Information');
     expect(html).toContain('Onboarding');
-    expect(html).toContain('Skills');
-    expect(html).toContain('Emergency Contact');
+    expect(html).not.toContain('Skills');
+    expect(html).not.toContain('Emergency Contact');
     expect(html).toContain('Accounts');
-    expect(html).toContain('Online Access');
-    expect(html).toContain('Working Hours');
+    expect(html).not.toContain('Online Access');
+    expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');
   });

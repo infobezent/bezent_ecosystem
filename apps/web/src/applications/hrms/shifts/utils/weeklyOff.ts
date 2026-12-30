@@ -75,14 +75,19 @@ export function parseWeeklyOffConfigFromWorkingDays(
     const lower = satToken.trim().toLowerCase();
     if (lower === 'saturday') {
       derivedSatRule = 'all_working';
-    } else if (lower === 'saturday:1st_3rd_off') {
+    } else if (lower === 'saturday:1st_3rd_off' || lower === 'saturday:off:1,3') {
       derivedSatRule = '1st_3rd_off';
-    } else if (lower === 'saturday:2nd_4th_off') {
+    } else if (lower === 'saturday:2nd_4th_off' || lower === 'saturday:off:2,4') {
       derivedSatRule = '2nd_4th_off';
     } else if (lower.startsWith('saturday:custom_off_')) {
       derivedSatRule = 'custom';
       derivedCustomWeeks = normalizeCustomSaturdayOffWeeks(
         lower.slice('saturday:custom_off_'.length).split('_').map(Number),
+      );
+    } else if (lower.startsWith('saturday:off:')) {
+      derivedSatRule = 'custom';
+      derivedCustomWeeks = normalizeCustomSaturdayOffWeeks(
+        lower.slice('saturday:off:'.length).split(',').map(Number),
       );
     }
   }

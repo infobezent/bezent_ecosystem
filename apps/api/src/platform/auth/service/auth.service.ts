@@ -11,10 +11,14 @@ import {
   ForbiddenError,
   SessionCreationError,
 } from '../../../app/errors/AppError.js';
+import {
+  assertSessionFresh,
+  PASSWORD_SESSION_TTL_HOURS,
+  SESSION_TTL_HOURS,
+  sessionTierForOverview,
+} from '../sessionPolicy.js';
 import type { AuthenticatedUser, LoginResult } from '../types/auth.types.js';
 import type { User } from '../../../db/schema.js';
-
-export const SESSION_TTL_HOURS = 24;
 
 const DUMMY_SALT = '00000000000000000000000000000000';
 const DUMMY_HASH = '0'.repeat(128);
@@ -70,23 +74,9 @@ export class AuthService {
       throw new UnauthorizedError('Account is inactive.');
     }
 
-    const token = generateSessionToken();
-    const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 60 * 60 * 1000);
-
-    await this.repo.createSession(user.id, token, expiresAt);
-    await this.repo.updateLastLogin(user.id);
-
     const authenticatedUser = await this.toAuthenticatedUser(user);
 
-    await this.audit.logEvent({
-      actorUserId: user.id,
-      actorEmail: user.email,
-      action: 'user_logged_in',
-      targetType: 'user',
-      targetId: user.id,
-      metadata: { method },
-    });
-
+    // Resolved before the session is stored: access decides how long it lasts.
     let access;
     try {
       access = await this.access.resolveOverview(authenticatedUser);
@@ -96,6 +86,24 @@ export class AuthService {
         'Unable to initialize user workspace session. Please try again shortly or contact your administrator.',
       );
     }
+
+    const token = generateSessionToken();
+    const tierTtlHours = SESSION_TTL_HOURS[sessionTierForOverview(access)];
+    const ttlHours =
+      method === 'password' ? Math.min(PASSWORD_SESSION_TTL_HOURS, tierTtlHours) : tierTtlHours;
+    const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
+
+    await this.repo.createSession(user.id, token, expiresAt);
+    await this.repo.updateLastLogin(user.id);
+
+    await this.audit.logEvent({
+      actorUserId: user.id,
+      actorEmail: user.email,
+      action: 'user_logged_in',
+      targetType: 'user',
+      targetId: user.id,
+      metadata: { method },
+    });
 
     // Landing destination follows the workspaces the user's effective
     // permissions actually grant, never a role name.
@@ -139,6 +147,11 @@ export class AuthService {
   }
 
   async validateToken(token: string): Promise<AuthenticatedUser> {
+    return (await this.authenticate(token)).user;
+  }
+
+  /** Validates a token and also reports when its session began (ADR-034 age checks). */
+  async authenticate(token: string): Promise<{ user: AuthenticatedUser; sessionStartedAt: Date }> {
     // Only raw tokens as issued are accepted; a stored digest is never a credential.
     if (!isWellFormedSessionToken(token)) {
       throw new UnauthorizedError('Session expired or invalid');
@@ -152,8 +165,9 @@ export class AuthService {
     if (user.status !== 'active') {
       throw new ForbiddenError('Account is not active');
     }
+    if (user.isSuperAdmin) assertSessionFresh(session.createdAt, 'admin');
 
-    return this.toAuthenticatedUser(user);
+    return { user: await this.toAuthenticatedUser(user), sessionStartedAt: session.createdAt };
   }
 
   private async toAuthenticatedUser(user: User): Promise<AuthenticatedUser> {

@@ -11,10 +11,10 @@ export interface PayableDayCounts {
 }
 
 /**
- * Days payable from attendance, the one definition shared by ESS and the
- * payroll handover (audit ATT-27): present days, half days counted as half,
- * approved leave and public holidays. Absent days and weekly offs are not
- * counted; approved on-duty days are reported to payroll separately.
+ * Days earned from attendance, as ESS shows them (audit ATT-27): present days,
+ * half days counted as half, approved leave and public holidays. Absent days
+ * and weekly offs are not counted. The payroll handover's day counts, which add
+ * paid weekly offs, come from AttendancePayrollDaysService.
  */
 export function payableDays(counts: PayableDayCounts): number {
   const total = counts.presentDays + counts.halfDays * 0.5 + counts.leaveDays + counts.holidayDays;

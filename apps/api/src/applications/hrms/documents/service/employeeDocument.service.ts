@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   EmployeeDocumentRepository,
   type EmployeeDocumentRow,
@@ -7,14 +8,25 @@ import { EmployeeRepository } from '../../employees/repository/employee.reposito
 import {
   validateCreateEmployeeDocument,
   validateListEmployeeDocumentsQuery,
+  validateUpdateEmployeeDocument,
 } from '../validation/employeeDocument.schema.js';
 import {
+  DOCUMENT_ATTACHMENT_EXT_BY_MIME,
   EXPIRY_WARNING_DAYS,
+  MAX_DOCUMENT_ATTACHMENT_BYTES,
+  type EmployeeDocumentAttachmentInput,
   type EmployeeDocumentListItem,
   type ExpiryState,
   type PaginatedEmployeeDocumentsResult,
+  type PersistedEmployeeDocumentAttachment,
 } from '../types/employeeDocument.types.js';
-import { NotFoundError } from '../../../../app/errors/AppError.js';
+import { NotFoundError, ValidationError } from '../../../../app/errors/AppError.js';
+import { getStorageProvider } from '../../../../platform/data/files/fileStorage.js';
+
+/** Where a stored employee document file is served from. */
+export function documentAttachmentUrl(storageKey: string | null): string | null {
+  return storageKey ? `/api/v1/platform/media/${storageKey}` : null;
+}
 
 /** Server-local calendar date as YYYY-MM-DD. */
 export function todayIsoDate(): string {
@@ -44,8 +56,7 @@ export function expiryStateOf(expiryDate: string | null, window: ExpiryWindow): 
 
 /**
  * Documents domain service — the canonical employee-document lifecycle.
- * Verification transitions (Review / Verify / Reject / Request Resubmission)
- * are not exposed yet: they arrive together with real file storage.
+ * Stores optional binary attachments via the platform file storage provider.
  */
 export class EmployeeDocumentService {
   constructor(
@@ -55,6 +66,7 @@ export class EmployeeDocumentService {
   ) {}
 
   private toItem(row: EmployeeDocumentRow, window: ExpiryWindow): EmployeeDocumentListItem {
+    const attachmentStorageKey = row.attachmentStorageKey ?? null;
     return {
       id: row.id,
       employeeId: row.employeeId,
@@ -71,7 +83,11 @@ export class EmployeeDocumentService {
       expiryDate: row.expiryDate,
       expiryState: expiryStateOf(row.expiryDate, window),
       verificationRemarks: row.verificationRemarks,
-      fileAvailable: false,
+      attachmentName: row.attachmentName ?? null,
+      attachmentMimeType: row.attachmentMimeType ?? null,
+      attachmentSizeBytes: row.attachmentSizeBytes ?? null,
+      attachmentUrl: documentAttachmentUrl(attachmentStorageKey),
+      fileAvailable: Boolean(attachmentStorageKey),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -110,7 +126,32 @@ export class EmployeeDocumentService {
     return this.toItem(row, expiryWindow(this.today()));
   }
 
-  /** Records document metadata for an employee of the active company (status Pending). */
+  private async uploadAttachment(
+    tenantId: string,
+    attachment: EmployeeDocumentAttachmentInput,
+  ): Promise<PersistedEmployeeDocumentAttachment> {
+    const ext = DOCUMENT_ATTACHMENT_EXT_BY_MIME[attachment.mimeType];
+    const buffer = Buffer.from(attachment.dataBase64, 'base64');
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_DOCUMENT_ATTACHMENT_BYTES) {
+      throw new ValidationError('Validation failed for employee document', {
+        attachment: 'Attachment size must be between 1 byte and 5 MB',
+      });
+    }
+    const storageKey = `tenants/${tenantId}/hrms/documents/${randomUUID()}${ext}`;
+    const stored = await getStorageProvider().put({
+      path: storageKey,
+      data: buffer,
+      contentType: attachment.mimeType,
+    });
+    return {
+      attachmentName: attachment.fileName,
+      attachmentMimeType: attachment.mimeType,
+      attachmentSizeBytes: buffer.byteLength,
+      attachmentStorageKey: stored.key,
+    };
+  }
+
+  /** Records document metadata and optional file attachment for an employee of the active company (status Pending). */
   async createDocument(
     tenantId: string,
     companyId: string,
@@ -122,7 +163,68 @@ export class EmployeeDocumentService {
       throw new NotFoundError(`Employee not found for ID: ${dto.employeeId}`);
     }
 
-    const id = await this.repo.create(tenantId, companyId, dto);
+    let attachmentMeta: PersistedEmployeeDocumentAttachment | null = null;
+    if (dto.attachment) {
+      attachmentMeta = await this.uploadAttachment(tenantId, dto.attachment);
+    }
+
+    try {
+      const id = await this.repo.create(tenantId, companyId, dto, attachmentMeta);
+      return await this.getDocument(tenantId, companyId, id);
+    } catch (err) {
+      if (attachmentMeta?.attachmentStorageKey) {
+        await getStorageProvider()
+          .delete(attachmentMeta.attachmentStorageKey)
+          .catch(() => {});
+      }
+      throw err;
+    }
+  }
+
+  /** Updates metadata, verification fields, or stored file on an existing document/manual record. */
+  async updateDocument(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    input: unknown,
+  ): Promise<EmployeeDocumentListItem> {
+    const existing = await this.repo.getById(tenantId, companyId, id);
+    if (!existing) {
+      throw new NotFoundError(`Employee document not found for ID: ${id}`);
+    }
+
+    const dto = validateUpdateEmployeeDocument(input);
+    let attachmentUpdate: PersistedEmployeeDocumentAttachment | null | undefined;
+
+    if (dto.attachment) {
+      attachmentUpdate = await this.uploadAttachment(tenantId, dto.attachment);
+    } else if (dto.removeAttachment) {
+      attachmentUpdate = null;
+    }
+
+    try {
+      await this.repo.update(tenantId, companyId, id, dto, attachmentUpdate);
+    } catch (err) {
+      if (attachmentUpdate && attachmentUpdate.attachmentStorageKey) {
+        await getStorageProvider()
+          .delete(attachmentUpdate.attachmentStorageKey)
+          .catch(() => {});
+      }
+      throw err;
+    }
+
+    // Delete replaced/removed binary only after DB update commits safely.
+    const previousKey = existing.attachmentStorageKey;
+    if (
+      previousKey &&
+      attachmentUpdate !== undefined &&
+      previousKey !== attachmentUpdate?.attachmentStorageKey
+    ) {
+      await getStorageProvider()
+        .delete(previousKey)
+        .catch(() => {});
+    }
+
     return this.getDocument(tenantId, companyId, id);
   }
 }

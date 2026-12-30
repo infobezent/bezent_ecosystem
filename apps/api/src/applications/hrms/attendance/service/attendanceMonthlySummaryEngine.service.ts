@@ -10,10 +10,6 @@ import type {
 } from '../types/attendanceMonthlySummary.types.js';
 import type { NewAttendanceMonthlySummary } from '../../../../db/schema.js';
 import { isScheduledWorkingDay } from './attendanceCalculation.service.js';
-import { attendanceHolidayService } from './attendanceHoliday.service.js';
-
-/** Holiday dates for one location in a date range; see AttendanceHolidayService. */
-export type HolidayDatesResolver = (locationId: string | null) => Promise<ReadonlySet<string>>;
 
 const DEFAULT_SCHEDULED_MINUTES = 480;
 
@@ -40,35 +36,34 @@ export function scheduledNetMinutes(
   return net > 0 ? net : DEFAULT_SCHEDULED_MINUTES;
 }
 
-/** Share of a day covered by leave: a one-day request with a session is half a day. */
-export function leavePortionForDay(
-  leaves: ReadonlyArray<{ startDate: string; endDate: string; session?: string | null }>,
-  date: string,
-): number {
-  let portion = 0;
-  for (const l of leaves) {
-    if (l.startDate > date || l.endDate < date) continue;
-    portion += l.session && l.startDate === l.endDate ? 0.5 : 1;
-  }
-  return Math.min(1, portion);
-}
-
 export interface CalculatedEmployeeMonth {
   summaryData: NewAttendanceMonthlySummary;
   dailyRecords: MonthlySummaryDailyRecord[];
   isStaleReview: boolean;
 }
 
+/** The parts of a leave request that decide how much of a given day it covers. */
+export interface LeaveOnDate {
+  startDate: string;
+  endDate: string;
+  session?: 'first_half' | 'second_half' | null;
+  calculationSnapshot?: {
+    scheduleBreakdown?: Array<{ date: string; chargedDays: number }>;
+  } | null;
+}
+
+/** Share (0.5 or 1) of a working day covered by an approved leave request. */
+export function leaveDaysOnDate(leave: LeaveOnDate, date: string): number {
+  if (leave.session) return 0.5;
+  const charged = leave.calculationSnapshot?.scheduleBreakdown?.find(
+    (d) => d.date === date,
+  )?.chargedDays;
+  return charged && charged > 0 ? Math.min(1, charged) : 1;
+}
+
 export class AttendanceMonthlySummaryEngineService {
   constructor(
     private readonly repo: AttendanceMonthlySummaryRepository = attendanceMonthlySummaryRepository,
-    private readonly holidayResolverFor: (
-      tenantId: string,
-      companyId: string,
-      startDate: string,
-      endDate: string,
-    ) => HolidayDatesResolver = (tenantId, companyId, startDate, endDate) =>
-      attendanceHolidayService.holidayDatesResolver(tenantId, companyId, startDate, endDate),
   ) {}
 
   /**
@@ -82,12 +77,15 @@ export class AttendanceMonthlySummaryEngineService {
     options?: {
       timezone?: string;
       actorUserId?: string;
-      prefetchedSources?: Awaited<
-        ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
-      >;
+      prefetchedSources?: Omit<
+        Awaited<ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>>,
+        'holidays'
+      > & {
+        holidays?: Awaited<
+          ReturnType<AttendanceMonthlySummaryRepository['getDailySourcesForEmployeeMonth']>
+        >['holidays'];
+      };
       prefetchedJoiningDate?: string;
-      /** Share one resolver across a batch so each location's calendar loads once. */
-      resolveHolidayDates?: HolidayDatesResolver;
     },
   ): Promise<CalculatedEmployeeMonth> {
     const tz = options?.timezone ?? 'UTC';
@@ -109,13 +107,6 @@ export class AttendanceMonthlySummaryEngineService {
         startDate,
         endDate,
       ));
-
-    // Public holidays of the employee's location, so a holiday with no
-    // attendance row is not counted as an absence (audit ATT-10/16).
-    const resolveHolidayDates =
-      options?.resolveHolidayDates ??
-      this.holidayResolverFor(tenantId, companyId, startDate, endDate);
-    const holidayDates = await resolveHolidayDates(sources.locationId ?? null);
 
     // Get employee details to check joining/exit date
     let joiningDate = options?.prefetchedJoiningDate;
@@ -261,6 +252,12 @@ export class AttendanceMonthlySummaryEngineService {
     const approvedOtByDate = new Map(
       (otSources.overtimeRequests ?? []).map((ot) => [ot.workDate, ot]),
     );
+    const holidaySources = (
+      sources as { holidays?: Array<{ date: string; name: string; type?: string }> }
+    ).holidays;
+    const mandatoryHolidayByDate = new Map(
+      (holidaySources ?? []).filter((h) => h.type !== 'optional').map((h) => [h.date, h]),
+    );
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${month}-${String(day).padStart(2, '0')}`;
@@ -275,6 +272,7 @@ export class AttendanceMonthlySummaryEngineService {
 
       const isFuture = dateStr > todayStr;
       const isWeeklyOff = !isScheduledWorkingDay(workingDaysConfig, dateStr);
+      const calendarHoliday = mandatoryHolidayByDate.get(dateStr);
 
       // Sources for this day
       const dailyAtt = dailyByDate.get(dateStr);
@@ -282,14 +280,19 @@ export class AttendanceMonthlySummaryEngineService {
       const dayExceptions = exceptionsByDate.get(dateStr) ?? [];
       const dayRegularizations = regularizationsByDate.get(dateStr) ?? [];
 
-      // Check leave coverage; a half-day session counts 0.5 (audit ATT-10)
-      const leaveRequest = sources.leaveRequests.find(
+      // Check leave coverage
+      const dayLeaveRequests = sources.leaveRequests.filter(
         (l) => l.startDate <= dateStr && l.endDate >= dateStr,
       );
-      const leavePortion = Math.max(
-        leavePortionForDay(sources.leaveRequests, dateStr),
-        dailyAtt?.status === 'on_leave' ? 1 : 0,
-      );
+      // A day marked on leave without a request on file still counts as leave.
+      const leavePortion = dayLeaveRequests.length
+        ? Math.min(
+            1,
+            dayLeaveRequests.reduce((sum, l) => sum + leaveDaysOnDate(l, dateStr), 0),
+          )
+        : dailyAtt?.status === 'on_leave'
+          ? 1
+          : 0;
 
       // Count open exceptions
       const openExceptions = dayExceptions.filter(
@@ -311,7 +314,10 @@ export class AttendanceMonthlySummaryEngineService {
         processingIssues++;
       }
 
-      if (dailyAtt?.status === 'holiday' || (!dailyAtt && holidayDates.has(dateStr))) {
+      if (
+        dailyAtt?.status === 'holiday' ||
+        (calendarHoliday && !isWeeklyOff && (!dailyAtt || dailyAtt.status === 'absent'))
+      ) {
         holidayDays++;
         dailyRecords.push({
           date: dateStr,
@@ -336,7 +342,7 @@ export class AttendanceMonthlySummaryEngineService {
               (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
             ),
           ),
-          notes: dailyAtt?.notes ?? null,
+          notes: dailyAtt?.notes ?? calendarHoliday?.name ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -376,7 +382,7 @@ export class AttendanceMonthlySummaryEngineService {
               (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
             ),
           ),
-          notes: dailyAtt?.notes ?? null,
+          notes: dailyAtt?.notes ?? calendarHoliday?.name ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -452,7 +458,7 @@ export class AttendanceMonthlySummaryEngineService {
               (e) => e.exceptionType === 'missing_in' || e.exceptionType === 'missing_out',
             ),
           ),
-          notes: dailyAtt?.notes ?? null,
+          notes: dailyAtt?.notes ?? calendarHoliday?.name ?? null,
           isLate: false,
           lateMinutes: 0,
           isEarlyExit: false,
@@ -483,12 +489,9 @@ export class AttendanceMonthlySummaryEngineService {
       }
 
       // Leave coverage
-      let dayLeavePortion = 0;
-      let dayLeaveMins = 0;
-      if (leavePortion > 0) {
-        dayLeavePortion = leavePortion;
-        dayLeaveMins = Math.round(standardDailyScheduledMinutes * leavePortion);
-      }
+      const dayLeavePortion = leavePortion;
+      const dayLeaveMins = Math.round(standardDailyScheduledMinutes * leavePortion);
+      const before = { presentDays, onDutyDays, leaveDays, absentDays };
 
       // The stored daily status already applies the effective policy (grace,
       // thresholds, below-minimum action), so it decides the day. Minutes are
@@ -541,7 +544,9 @@ export class AttendanceMonthlySummaryEngineService {
           dayClassification = 'on_duty';
           onDutyDays += dayOdPortion;
           presentDays += dayOdPortion;
-          absentDays += 1.0 - dayOdPortion;
+          const leaveBesideOd = Math.min(dayLeavePortion, 1.0 - dayOdPortion);
+          leaveDays += leaveBesideOd;
+          absentDays += 1.0 - dayOdPortion - leaveBesideOd;
         } else if (dayLeavePortion > 0) {
           dayClassification = 'on_leave';
           leaveDays += dayLeavePortion;
@@ -581,8 +586,14 @@ export class AttendanceMonthlySummaryEngineService {
         policyCreditedMinutes: dayCreditedMins,
         onDutyMinutes: dayOdMins,
         onDutyStatus: odWorkday?.processingStatus,
-        leaveType: leaveRequest?.leaveTypeCode ?? undefined,
+        leaveType: dayLeaveRequests[0]?.leaveTypeCode ?? undefined,
         leaveMinutes: dayLeaveMins,
+        portions: {
+          present: presentDays - before.presentDays,
+          onDuty: onDutyDays - before.onDutyDays,
+          leave: leaveDays - before.leaveDays,
+          absent: absentDays - before.absentDays,
+        },
         checkInTime: dailyAtt?.checkInTime ?? null,
         checkOutTime: dailyAtt?.checkOutTime ?? null,
         source: normalizeDailySource(dateStr, dailyAtt),

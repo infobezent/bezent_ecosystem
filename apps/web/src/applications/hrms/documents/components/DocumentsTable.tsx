@@ -14,7 +14,7 @@ import {
   TableRow,
   TableSkeleton,
 } from '../../../../design-system/components';
-import type { EmployeeDocument } from '../api/documentsApi';
+import { resolveDocumentAttachmentHref, type EmployeeDocument } from '../api/documentsApi';
 import { formatDate } from '../../employees/model/employeeModel';
 import {
   CATEGORY_LABELS,
@@ -146,14 +146,27 @@ export function DocumentsTable({
             </TableCell>
             <TableCell>{formatDate(document.updatedAt)}</TableCell>
             <TableCell>
-              <Button
-                variant="text"
-                size="sm"
-                onClick={() => onView(document.id)}
-                aria-label={`View ${document.documentName} for ${document.employeeName}`}
-              >
-                View
-              </Button>
+              <Inline gap="xs" align="center">
+                <Button
+                  variant="text"
+                  size="sm"
+                  onClick={() => onView(document.id)}
+                  aria-label={`View ${document.documentName} for ${document.employeeName}`}
+                >
+                  View
+                </Button>
+                {document.fileAvailable &&
+                  resolveDocumentAttachmentHref(document.attachmentUrl) && (
+                    <a
+                      href={resolveDocumentAttachmentHref(document.attachmentUrl)!}
+                      download={document.attachmentName ?? document.documentName}
+                      className="bezent-rec-attachment__link"
+                      aria-label={`Download ${document.attachmentName ?? document.documentName}`}
+                    >
+                      Download
+                    </a>
+                  )}
+              </Inline>
             </TableCell>
           </TableRow>
         ))}

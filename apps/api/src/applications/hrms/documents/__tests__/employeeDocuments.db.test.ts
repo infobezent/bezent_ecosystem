@@ -1,5 +1,12 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import {
+  LocalStorageProvider,
+  setStorageProvider,
+} from '../../../../platform/data/files/fileStorage.js';
 import {
   hrmsTestHeaders,
   removeHrmsTestAccess,
@@ -37,6 +44,7 @@ describe('HRMS Employee Documents API (MySQL)', () => {
   let alice: { id: string };
   let bob: { id: string };
   let foreign: { id: string };
+  let tempStorageDir: string;
 
   async function createEmployee(
     firstName: string,
@@ -75,6 +83,8 @@ describe('HRMS Employee Documents API (MySQL)', () => {
   }
 
   beforeAll(async () => {
+    tempStorageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bezent-doc-test-'));
+    setStorageProvider(new LocalStorageProvider({ rootDir: tempStorageDir }));
     hrms = request.agent(app).set(await hrmsTestHeaders());
     const connected = await pingDatabase();
     if (!connected) {
@@ -135,6 +145,8 @@ describe('HRMS Employee Documents API (MySQL)', () => {
   });
 
   afterAll(async () => {
+    setStorageProvider(null);
+    await fs.rm(tempStorageDir, { recursive: true, force: true });
     const db = getDb();
     await db.delete(employeeDocuments).where(inArray(employeeDocuments.employeeId, employeeIds));
     await db.delete(employees).where(inArray(employees.id, employeeIds));
@@ -163,6 +175,56 @@ describe('HRMS Employee Documents API (MySQL)', () => {
     const detail = await hrms.get(`/api/v1/hrms/employee-documents/${res.body.data.id}`);
     expect(detail.status).toBe(200);
     expect(detail.body.data.documentName).toBe('Form 16');
+    await getDb().delete(employeeDocuments).where(eq(employeeDocuments.id, res.body.data.id));
+  });
+
+  it('stores an uploaded document file and serves it via authenticated media route', async () => {
+    const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
+    const res = await createDocument({
+      employeeId: alice.id,
+      category: 'tax_other',
+      documentName: 'Signed Form 16',
+      attachment: {
+        fileName: 'signed-form-16.pdf',
+        mimeType: 'application/pdf',
+        dataBase64: pdfBytes.toString('base64'),
+      },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({
+      documentName: 'Signed Form 16',
+      attachmentName: 'signed-form-16.pdf',
+      attachmentMimeType: 'application/pdf',
+      attachmentSizeBytes: pdfBytes.byteLength,
+      fileAvailable: true,
+    });
+    expect(res.body.data.attachmentUrl).toMatch(
+      new RegExp(`^/api/v1/platform/media/tenants/${tenantId}/hrms/documents/`),
+    );
+
+    const mediaRes = await hrms.get(res.body.data.attachmentUrl);
+    expect(mediaRes.status).toBe(200);
+    expect(mediaRes.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.from(mediaRes.body).equals(pdfBytes)).toBe(true);
+
+    const unauthRes = await request(app).get(res.body.data.attachmentUrl);
+    expect(unauthRes.status).toBe(401);
+
+    const updated = await hrms.patch(`/api/v1/hrms/employee-documents/${res.body.data.id}`).send({
+      documentName: 'Revised Form 16',
+      documentNumber: 'F16-2026',
+      status: 'verified',
+      verificationRemarks: 'Verified by HR',
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      documentName: 'Revised Form 16',
+      documentNumber: 'F16-2026',
+      status: 'verified',
+      verificationRemarks: 'Verified by HR',
+      fileAvailable: true,
+    });
+
     await getDb().delete(employeeDocuments).where(eq(employeeDocuments.id, res.body.data.id));
   });
 

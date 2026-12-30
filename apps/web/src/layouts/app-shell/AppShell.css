@@ -50,6 +50,8 @@
 
 .app-shell__drawer:has(.bezent-ai-drawer) {
   box-shadow: none;
+  /* BezentAiDrawerPanel animates its own GPU surface and FLIP hero icon at 1:1 viewport scale. */
+  animation: none;
 }
 
 /* A flush workspace has no gap, so the drawer meets the bars too. */
@@ -155,7 +157,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .app-shell,
-  .app-shell__drawer {
+  .app-shell__drawer,
+  .app-shell__drawer:has(.bezent-ai-drawer) {
     transition: none;
     animation: none;
   }
@@ -203,6 +206,15 @@
     overflow-y: auto;
     overflow-x: hidden;
     padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Phones have no room for a docked drawer, so it takes the whole screen. */
+  .app-shell--mobile-ess .app-shell__drawer {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
   }
 
   .app-shell--mobile-ess .ess-mobile-topbar {
@@ -422,7 +434,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(72px + env(safe-area-inset-bottom, 0px));
+    height: calc(var(--shell-mobile-nav-height) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--bg-surface, #ffffff);
     border-top: 1px solid var(--border-subtle, #e5e7eb);

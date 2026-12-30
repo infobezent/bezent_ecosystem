@@ -17,6 +17,7 @@ import {
 } from '../../../shared/globalization';
 import { CountryFlag } from '../CountryFlag';
 import { BezentIcon } from '../../icons';
+import { renderFloatingPortal, useFloatingPopup } from '../../utils/useFloatingPopup';
 import './InternationalPhoneInput.css';
 
 export interface InternationalPhoneInputProps {
@@ -85,9 +86,24 @@ export const InternationalPhoneInput = forwardRef<HTMLInputElement, Internationa
     );
 
     // Close dropdown on click outside
+    const dropdownRef = useRef<HTMLDivElement>(null);
+    const boxRef = useRef<HTMLDivElement>(null);
+
+    useFloatingPopup({
+      isOpen: isDropdownOpen,
+      triggerRef: boxRef,
+      popupRef: dropdownRef,
+      maxHeight: 320,
+      estimatedHeight: 280,
+      widthMode: 'min-trigger',
+    });
+
     useEffect(() => {
       function handleClickOutside(e: MouseEvent) {
-        if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        const target = e.target as Node;
+        const inContainer = containerRef.current?.contains(target) ?? false;
+        const inDropdown = dropdownRef.current?.contains(target) ?? false;
+        if (!inContainer && !inDropdown) {
           setIsDropdownOpen(false);
         }
       }
@@ -141,6 +157,7 @@ export const InternationalPhoneInput = forwardRef<HTMLInputElement, Internationa
         {name && <input type="hidden" name={name} value={value} />}
 
         <div
+          ref={boxRef}
           className={`bezent-intl-phone-box ${isFocused ? 'is-focused' : ''} ${disabled ? 'is-disabled' : ''} ${error ? 'has-error' : ''}`}
         >
           <button
@@ -173,41 +190,42 @@ export const InternationalPhoneInput = forwardRef<HTMLInputElement, Internationa
             onBlur={() => setIsFocused(false)}
           />
 
-          {isDropdownOpen && (
-            <div className="bezent-intl-phone-dropdown" role="presentation">
-              <div className="bezent-intl-phone-search">
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  placeholder="Search country or code..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Filter countries for phone code"
-                />
-              </div>
+          {isDropdownOpen &&
+            renderFloatingPortal(
+              <div ref={dropdownRef} className="bezent-intl-phone-dropdown" role="presentation">
+                <div className="bezent-intl-phone-search">
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    placeholder="Search country or code..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Filter countries for phone code"
+                  />
+                </div>
 
-              <ul className="bezent-intl-phone-list" role="listbox">
-                {filteredCountries.map((c) => {
-                  const isSelected = c.code === country.code;
-                  return (
-                    <li
-                      key={c.code}
-                      className={`bezent-intl-phone-option ${isSelected ? 'is-selected' : ''}`}
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => handleCountrySelect(c)}
-                    >
-                      <div className="bezent-intl-phone-option__main">
-                        <CountryFlag countryCode={c.code} size="sm" />
-                        <span>{c.name}</span>
-                      </div>
-                      <span className="bezent-intl-phone-option__code">{c.callingCode}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
+                <ul className="bezent-intl-phone-list" role="listbox">
+                  {filteredCountries.map((c) => {
+                    const isSelected = c.code === country.code;
+                    return (
+                      <li
+                        key={c.code}
+                        className={`bezent-intl-phone-option ${isSelected ? 'is-selected' : ''}`}
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => handleCountrySelect(c)}
+                      >
+                        <div className="bezent-intl-phone-option__main">
+                          <CountryFlag countryCode={c.code} size="sm" />
+                          <span>{c.name}</span>
+                        </div>
+                        <span className="bezent-intl-phone-option__code">{c.callingCode}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>,
+            )}
         </div>
 
         {error ? (

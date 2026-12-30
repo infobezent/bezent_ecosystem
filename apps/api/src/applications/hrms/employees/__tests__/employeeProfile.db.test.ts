@@ -12,6 +12,7 @@ import {
   employeeActionHistory,
   employeeActions,
   employeeBankAccounts,
+  employeeEducations,
   employeeEmergencyContacts,
   employeeFamilyMembers,
   employeeNominees,
@@ -19,6 +20,7 @@ import {
   employees,
   employeeSkills,
   employeeWorkSchedules,
+  formCustomizations,
 } from '../../../../db/schema.js';
 import { EmployeeProfileRepository } from '../repository/employeeProfile.repository.js';
 
@@ -191,6 +193,7 @@ describe('HRMS Employee Profile & record details (MySQL)', () => {
         employeePersonalDetails,
         employeeFamilyMembers,
         employeeNominees,
+        employeeEducations,
         employeeEmergencyContacts,
         employeeBankAccounts,
         employeeWorkSchedules,
@@ -212,6 +215,7 @@ describe('HRMS Employee Profile & record details (MySQL)', () => {
       await db.delete(employees).where(inArray(employees.id, createdIds));
     }
     await db.delete(employees).where(eq(employees.companyId, otherCompanyId));
+    await db.delete(formCustomizations).where(eq(formCustomizations.companyId, otherCompanyId));
     await removeHrmsTestAccess([otherCompanyId]);
     await db.delete(companies).where(eq(companies.id, otherCompanyId));
   });

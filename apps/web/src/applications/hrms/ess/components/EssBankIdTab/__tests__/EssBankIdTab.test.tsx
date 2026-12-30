@@ -155,7 +155,7 @@ describe('EssBankIdTab — Four-Section UI & Security', () => {
       expect(html).toContain('HDFC0001234');
       expect(html).toContain('Anna Salai Main Branch');
       expect(html).toContain('Chennai, Tamil Nadu');
-      expect(html).toContain('Request Account Update');
+      expect(html).toMatch(/Request Account.*Update/);
     });
 
     it('displays compact neutral empty state when no bank record exists', () => {
@@ -168,7 +168,7 @@ describe('EssBankIdTab — Four-Section UI & Security', () => {
 
       expect(html).toContain('No bank account registered');
       expect(html).toContain('salary disbursement account details will appear here');
-      expect(html).toContain('Request Account Update');
+      expect(html).toMatch(/Request Account.*Update/);
     });
 
     it('does not invent unverified bank status', () => {
@@ -312,7 +312,7 @@ describe('EssBankIdTab — Four-Section UI & Security', () => {
     it('provides controlled informational workflow instead of arbitrary unencrypted bank updates', () => {
       const html = renderToStaticMarkup(<EssBankIdTab profile={fullProfile} documents={[]} />);
 
-      expect(html).toContain('Request Account Update');
+      expect(html).toMatch(/Request Account.*Update/);
       expect(html).not.toContain('name="newAccountNumber"');
     });
   });

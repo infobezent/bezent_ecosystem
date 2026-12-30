@@ -49,6 +49,12 @@
   color: var(--drawer-icon-container-color);
 }
 
+.ud-header__image {
+  width: 34px;
+  flex-shrink: 0;
+  display: block;
+}
+
 .ud-header__count {
   padding: 1px 6px;
   border-radius: 99px;

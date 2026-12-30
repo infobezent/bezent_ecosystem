@@ -144,6 +144,9 @@ export interface EssLeavePreview {
   warnings: string[];
 }
 
+/** Sent on `window` when leave was requested outside the Leave page, so an open page reloads. */
+export const ESS_LEAVE_CHANGED_EVENT = 'bezent:ess-leave-changed';
+
 export const essLeaveApi = {
   /** Who is out across the signed-in manager's reporting line, for a date range. */
   getTeamCalendar: (from: string, to: string) =>
@@ -203,10 +206,13 @@ export const essLeaveApi = {
     session?: EssHalfDaySession | null;
     attachment?: EssLeaveAttachmentInput | null;
   }) =>
-    essRequest<{ id: string; totalDays: string }>('/leave/apply', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    essRequest<{ id: string; totalDays: string; status?: EssLeaveRequest['status'] }>(
+      '/leave/apply',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
   cancelLeave: (id: string) =>
     essRequest<{ id: string; status: string }>(`/leave/${id}/cancel`, { method: 'POST' }),
   getLeaveTransactions: (params?: {

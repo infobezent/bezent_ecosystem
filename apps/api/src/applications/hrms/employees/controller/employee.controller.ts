@@ -33,6 +33,27 @@ export class EmployeeController {
     }
   };
 
+  exportEmployees = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyContext = req.companyContext;
+      if (!companyContext) {
+        throw new AppError('Context not resolved', 400, 'CONTEXT_MISSING');
+      }
+
+      const items = await this.service.exportEmployees(
+        companyContext.tenantId,
+        companyContext.companyId,
+        req.query as Record<string, unknown>,
+      );
+
+      res.json({
+        data: items,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getNextEmployeeNumber = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const companyContext = req.companyContext;
@@ -217,6 +238,39 @@ export class EmployeeController {
         companyContext.tenantId,
         companyContext.companyId,
         requireEmployeeId(req),
+      );
+
+      res.json({
+        data: profile,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateEmployeeWorkspace = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyContext = req.companyContext;
+      if (!companyContext) {
+        throw new AppError('Context not resolved', 400, 'CONTEXT_MISSING');
+      }
+
+      const employeeId = requireEmployeeId(req);
+      await this.service.updateEmployeeWorkspace(
+        companyContext.tenantId,
+        companyContext.companyId,
+        employeeId,
+        req.body,
+        {
+          userId: req.user?.id,
+          email: req.user?.email,
+        },
+      );
+
+      const profile = await this.profileService.getProfile(
+        companyContext.tenantId,
+        companyContext.companyId,
+        employeeId,
       );
 
       res.json({

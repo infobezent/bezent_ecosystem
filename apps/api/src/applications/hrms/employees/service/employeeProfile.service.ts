@@ -121,6 +121,15 @@ export class EmployeeProfileService {
         relationship: row.relationship,
         sharePercentage: row.sharePercentage,
       })),
+      educations: rows.educations.map((row) => ({
+        id: row.id,
+        qualificationLevel: row.qualificationLevel,
+        degreeCourse: row.degreeCourse,
+        specialisation: row.specialisation,
+        institution: row.institution,
+        yearOfPassing: row.yearOfPassing,
+        score: row.score,
+      })),
       emergencyContacts: rows.emergencyContacts.map((row) => ({
         id: row.id,
         priority: row.priority,
@@ -247,6 +256,7 @@ export class EmployeeProfileService {
       await this.repo.replaceFamilyMembers(tx, owner, details.familyMembers);
     }
     if (details.nominees) await this.repo.replaceNominees(tx, owner, details.nominees);
+    if (details.educations) await this.repo.replaceEducations(tx, owner, details.educations);
     if (details.emergencyContacts) {
       await this.repo.replaceEmergencyContacts(tx, owner, details.emergencyContacts);
     }

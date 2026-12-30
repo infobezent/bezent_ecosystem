@@ -6,7 +6,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--space-3, 12px);
   width: 100%;
 }
@@ -32,10 +32,16 @@
 .bezent-toolbar__left {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  flex: 1;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
   min-width: 0;
   gap: var(--space-2, 8px);
+}
+
+.bezent-toolbar__left > .bezent-inline {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bezent-toolbar__right {
@@ -73,6 +79,13 @@
   border: 1px solid #e9eaf4;
   box-shadow: none;
   margin-left: 14px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bezent-filter-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 /* Lets the tabs stretch to fill a toolbar row that would otherwise leave
@@ -93,6 +106,8 @@
   line-height: var(--font-tab-line-height, var(--line-height-snug, 1.375));
   color: var(--text-secondary, #64748b);
   cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);

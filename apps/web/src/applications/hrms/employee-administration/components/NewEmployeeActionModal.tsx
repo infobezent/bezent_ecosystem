@@ -168,7 +168,8 @@ export function NewEmployeeActionModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      size="lg"
+      variant="drawer"
+      size="drawer"
       title="New Employee Action"
       description="Request an employment change for an existing employee. The employee record changes only when the action is applied."
       footer={

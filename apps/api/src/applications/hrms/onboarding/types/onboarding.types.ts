@@ -57,10 +57,21 @@ export interface SubmitCaseDto {
   version?: number;
 }
 
+export interface OnboardingProgressSummary {
+  completedCount: number;
+  totalCount: number;
+  percentage: number;
+  pendingDocumentsCount: number;
+  overdueTasksCount: number;
+  pendingApprovalsCount: number;
+  mandatoryIncompleteCount: number;
+}
+
 export interface OnboardingCaseListItem {
   id: string;
   tenantId: string;
   companyId: string;
+  candidateCode?: string | null;
   firstName: string | null;
   lastName?: string | null;
   fullName: string;
@@ -72,6 +83,9 @@ export interface OnboardingCaseListItem {
   status: OnboardingStatus;
   version: number;
   draftPayload?: Record<string, unknown> | null;
+  assignedHrId?: string | null;
+  assignedHrName?: string | null;
+  progress?: OnboardingProgressSummary;
   withdrawalReason?: string | null;
   withdrawnAt?: Date | null;
   completedAt?: Date | null;
@@ -119,8 +133,10 @@ export interface StageCounts {
   all: number;
   preboarding: number;
   documents: number;
+  induction?: number;
   completed: number;
-  [stageKey: string]: number;
+  withdrawn?: number;
+  [stageKey: string]: number | undefined;
 }
 
 export interface PaginatedNewHiresResult {
@@ -142,4 +158,21 @@ export interface ListNewHiresParams {
   status?: string;
   joiningDateFrom?: string;
   joiningDateTo?: string;
+  assignedHr?: string;
+}
+
+export type OnboardingColumnDataType = 'text' | 'number' | 'date' | 'dropdown' | 'checkbox';
+
+export interface OnboardingTableColumnConfig {
+  key: string;
+  label: string;
+  kind: 'default' | 'custom';
+  fixed?: boolean;
+  visible: boolean;
+  order: number;
+  width?: number;
+  dataType?: OnboardingColumnDataType;
+  options?: string[];
+  defaultValue?: string | number | boolean | null;
+  required?: boolean;
 }

@@ -247,6 +247,37 @@ export async function fetchEmployeeActions(
   return request<EmployeeActionListResponse>(`/hrms/employee-actions${toQueryString(query)}`);
 }
 
+export async function exportEmployeeActionsXlsx(
+  query: ListEmployeeActionsQuery = {},
+): Promise<{ blob: Blob; fileName: string }> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/employee-actions/export${toQueryString(query)}`,
+  );
+
+  if (!res.ok) {
+    let body: ErrorBody | null = null;
+    try {
+      body = (await res.json()) as ErrorBody;
+    } catch {
+      body = null;
+    }
+    const error = body?.error;
+    throw new EmployeeAdministrationApiError(
+      error?.message ?? `Failed to export records (${res.status})`,
+      res.status,
+      error?.code ?? 'EXPORT_FAILED',
+      error?.details,
+    );
+  }
+
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const today = new Date().toISOString().slice(0, 10);
+  const fileName = match?.[1] ?? `BEZENT_Promotions_${today}.xlsx`;
+  const blob = await res.blob();
+  return { blob, fileName };
+}
+
 export async function fetchEmployeeAction(id: string): Promise<EmployeeActionDetail> {
   const body = await request<{ data: EmployeeActionDetail }>(
     `/hrms/employee-actions/${encodeURIComponent(id)}`,

@@ -3,7 +3,8 @@ import {
   INITIAL_REGISTRATION_DATA,
   type RegistrationFormData,
 } from '../../onboarding/types/registration.types';
-import { updateEmployee, updateEmployeeSection } from '../api/employeesApi';
+import { saveEmployeeProfileWorkspace } from '../api/employeesApi';
+import { syncRegistrationDocuments } from '../../onboarding/api/syncEmployeeDocuments';
 
 /**
  * Transforms a loaded canonical EmployeeProfile into full RegistrationFormData
@@ -128,6 +129,19 @@ export function profileToRegistrationData(profile: EmployeeProfile): Registratio
     }));
   }
 
+  // Educations
+  if (profile.educations && profile.educations.length > 0) {
+    base.personal.educationDetails = profile.educations.map((edu) => ({
+      id: edu.id,
+      qualificationLevel: edu.qualificationLevel,
+      degreeCourse: edu.degreeCourse || '',
+      specialisation: edu.specialisation || '',
+      institution: edu.institution,
+      yearOfPassing: edu.yearOfPassing || '',
+      score: edu.score || '',
+    }));
+  }
+
   // 4. Skills Chapter
   if (skills && skills.length > 0) {
     base.skills.skills = skills.map((s) => ({
@@ -222,6 +236,10 @@ export async function saveEmployeeEdits(
   if (formData.personal.lastName.trim() !== (currentProfile.employee.lastName || '')) {
     corePayload.lastName = formData.personal.lastName.trim();
   }
+  const officialEmail = formData.onlineAccess.officialEmail.trim();
+  if (officialEmail && officialEmail !== (currentProfile.employee.email || '')) {
+    corePayload.email = officialEmail;
+  }
   if (
     formData.personal.mobilePhone.trim() &&
     formData.personal.mobilePhone.trim() !== (currentProfile.employee.phone || '')
@@ -236,12 +254,10 @@ export async function saveEmployeeEdits(
     corePayload.noticePeriodDays = noticeDays;
   }
 
-  if (Object.keys(corePayload).length > 0) {
-    await updateEmployee(employeeId, corePayload);
-  }
+  const detailsPayload: Record<string, unknown> = {};
 
   // 2. Personal Details Section
-  const personalPayload = {
+  detailsPayload.personal = {
     middleName: formData.personal.middleName || null,
     preferredName: formData.personal.preferredName || null,
     gender: formData.personal.gender || null,
@@ -268,33 +284,36 @@ export async function saveEmployeeEdits(
     permanentAddressPostalCode: formData.personal.permanentPin || null,
     permanentAddressCountry: formData.personal.permanentCountry || null,
   };
-  await updateEmployeeSection(employeeId, 'personal', personalPayload);
 
   // 3. Family Members
   if (formData.personal.familyMembers) {
-    await updateEmployeeSection(
-      employeeId,
-      'family-members',
-      formData.personal.familyMembers.map((fm) => ({
-        name: fm.name,
-        relationship: fm.relationship,
-        dateOfBirth: fm.dob || null,
-        phone: fm.phone || null,
-      })),
-    );
+    detailsPayload.familyMembers = formData.personal.familyMembers.map((fm) => ({
+      name: fm.name,
+      relationship: fm.relationship,
+      dateOfBirth: fm.dob || null,
+      phone: fm.phone || null,
+    }));
   }
 
   // 4. Nominees
   if (formData.personal.nominationDetails) {
-    await updateEmployeeSection(
-      employeeId,
-      'nominees',
-      formData.personal.nominationDetails.map((n) => ({
-        name: n.nomineeName,
-        relationship: n.relationship,
-        sharePercentage: n.percentage,
-      })),
-    );
+    detailsPayload.nominees = formData.personal.nominationDetails.map((n) => ({
+      name: n.nomineeName,
+      relationship: n.relationship,
+      sharePercentage: n.percentage,
+    }));
+  }
+
+  // 4b. Educations
+  if (formData.personal.educationDetails) {
+    detailsPayload.educations = formData.personal.educationDetails.map((edu) => ({
+      qualificationLevel: edu.qualificationLevel,
+      degreeCourse: edu.degreeCourse || null,
+      specialisation: edu.specialisation || null,
+      institution: edu.institution,
+      yearOfPassing: edu.yearOfPassing || null,
+      score: edu.score || null,
+    }));
   }
 
   // 5. Emergency Contacts
@@ -322,7 +341,7 @@ export async function saveEmployeeEdits(
     });
   }
   if (emergencyList.length > 0) {
-    await updateEmployeeSection(employeeId, 'emergency-contacts', emergencyList);
+    detailsPayload.emergencyContacts = emergencyList;
   }
 
   // 6. Bank Account
@@ -331,47 +350,54 @@ export async function saveEmployeeEdits(
     const rawAccNum = formData.accounts.bankAccount.accountNumber;
     const isMaskedOrEmpty = !rawAccNum || rawAccNum.includes('*');
     if (!isMaskedOrEmpty) {
-      await updateEmployeeSection(employeeId, 'bank-account', {
+      detailsPayload.bankAccount = {
         accountHolderName: formData.accounts.bankAccount.accountHolderName,
         accountNumber: rawAccNum,
         ifscCode: formData.accounts.bankAccount.ifscCode,
         bankName: formData.accounts.bankAccount.bankName,
         branchName: formData.accounts.bankAccount.branchName || null,
         bankLocation: formData.accounts.bankAccount.bankLocation || null,
-      });
+      };
     }
   }
 
   // 7. Skills
   if (formData.skills.skills) {
-    await updateEmployeeSection(
-      employeeId,
-      'skills',
-      formData.skills.skills.map((s) => ({
-        skillName: s.skillName,
-        skillType: s.skillType,
-        proficiency: s.proficiency,
-        level: s.level || null,
-        assessedOn: s.assessedOn || null,
-        yearsOfExperience: s.yearsOfExperience || null,
-        examinerEmployeeId: s.examinerEmployeeId || null,
-        verifiedByEmployeeId: s.verifiedByEmployeeId || null,
-        mentorEmployeeId: s.mentorEmployeeId || null,
-      })),
-    );
+    detailsPayload.skills = formData.skills.skills.map((s) => ({
+      skillName: s.skillName,
+      skillType: s.skillType,
+      proficiency: s.proficiency,
+      level: s.level || null,
+      assessedOn: s.assessedOn || null,
+      yearsOfExperience: s.yearsOfExperience || null,
+      examinerEmployeeId: s.examinerEmployeeId || null,
+      verifiedByEmployeeId: s.verifiedByEmployeeId || null,
+      mentorEmployeeId: s.mentorEmployeeId || null,
+    }));
   }
 
-  // 8. Work Schedule
-  if (formData.workingHours) {
-    await updateEmployeeSection(employeeId, 'work-schedule', {
-      workingCalendar: formData.workingHours.workingCalendar || null,
-      workSchedule: formData.workingHours.workSchedule || null,
-      workingDays: formData.workingHours.workingDays || [],
-      startTime: formData.workingHours.startTime,
-      endTime: formData.workingHours.endTime,
-      breakMinutes: formData.workingHours.breakMinutes,
-      lunchMinutes: formData.workingHours.lunchMinutes,
-      timeZone: formData.workingHours.timeZone || null,
-    });
+  // 8. Work Schedule / Assigned Shift Pattern
+  const selectedShiftId = formData.general.shiftId || formData.workingHours?.shiftId || undefined;
+  if (formData.workingHours || selectedShiftId) {
+    detailsPayload.workSchedule = {
+      workingCalendar: formData.workingHours?.workingCalendar || null,
+      workSchedule:
+        formData.general.shiftPatternName || formData.workingHours?.workSchedule || null,
+      shiftId: selectedShiftId,
+      workingDays: formData.workingHours?.workingDays || [],
+      startTime: formData.workingHours?.startTime || '09:00',
+      endTime: formData.workingHours?.endTime || '18:00',
+      breakMinutes: formData.workingHours?.breakMinutes ?? 0,
+      lunchMinutes: formData.workingHours?.lunchMinutes ?? 0,
+      timeZone: formData.workingHours?.timeZone || null,
+    };
   }
+
+  await saveEmployeeProfileWorkspace(employeeId, {
+    core: corePayload,
+    details: detailsPayload,
+  });
+
+  // 9. Uploaded Documents (Chapter 09) — persist any newly attached document files
+  await syncRegistrationDocuments(employeeId, formData);
 }

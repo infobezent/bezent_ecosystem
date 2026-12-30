@@ -510,6 +510,7 @@ export function validateListNewHiresQuery(query: Record<string, unknown>): {
   status?: string;
   joiningDateFrom?: string;
   joiningDateTo?: string;
+  assignedHr?: string;
 } {
   let page = 1;
   if (query.page !== undefined && query.page !== null && query.page !== '') {
@@ -608,6 +609,11 @@ export function validateListNewHiresQuery(query: Record<string, unknown>): {
     joiningDateTo = query.joiningDateTo.trim();
   }
 
+  let assignedHr: string | undefined;
+  if (typeof query.assignedHr === 'string' && query.assignedHr.trim()) {
+    assignedHr = query.assignedHr.trim();
+  }
+
   return {
     page,
     pageSize,
@@ -621,5 +627,6 @@ export function validateListNewHiresQuery(query: Record<string, unknown>): {
     status,
     joiningDateFrom,
     joiningDateTo,
+    assignedHr,
   };
 }

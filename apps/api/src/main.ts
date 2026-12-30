@@ -21,6 +21,7 @@ import { candidateRetentionService } from './applications/hrms/recruitment/servi
 import { backfillLegacyCandidates } from './applications/hrms/recruitment/service/backfillLegacyCandidates.js';
 import { backfillCompanySlugs } from './applications/hrms/recruitment/service/backfillCompanySlugs.js';
 import { hiringRemindersService } from './applications/hrms/recruitment/service/hiringReminders.service.js';
+import { LocalStorageProvider, setStorageProvider } from './platform/data/files/fileStorage.js';
 
 assertProductionAuthConfig();
 assertProductionMalwareScannerConfigured();
@@ -28,6 +29,10 @@ assertProductionCaptchaConfigured();
 warnIfMemoryRateLimiterInProduction();
 
 async function startServer(): Promise<void> {
+  if (!process.env.STORAGE_PROVIDER && env.nodeEnv === 'development') {
+    setStorageProvider(new LocalStorageProvider());
+    console.log('[storage] Using local storage provider (./uploads) for development');
+  }
   if (isDatabaseConfigured) {
     const { ok, diagnostic } = await ensureDatabaseConnected();
     if (!ok) {

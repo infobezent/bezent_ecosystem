@@ -71,6 +71,11 @@ export interface EssDocument {
     'pending' | 'under_review' | 'verified' | 'rejected' | 'resubmission_required' | 'expired';
   expiryDate?: string | null;
   verificationRemarks?: string | null;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSizeBytes?: number | null;
+  attachmentUrl?: string | null;
+  fileAvailable?: boolean;
   createdAt: string;
 }
 
@@ -237,6 +242,11 @@ export const essProfileApi = {
     documentName: string;
     documentNumber?: string;
     expiryDate?: string;
+    attachment?: {
+      fileName: string;
+      mimeType: string;
+      dataBase64: string;
+    };
   }) =>
     essRequest<EssDocument>('/documents/upload', { method: 'POST', body: JSON.stringify(payload) }),
 

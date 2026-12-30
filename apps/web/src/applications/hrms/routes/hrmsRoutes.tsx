@@ -197,6 +197,10 @@ export const hrmsRoutes: RouteObject[] = [
       // — see RecruitmentSectionTabs), but their routes and page components
       // are unchanged.
       {
+        path: 'recruitment/jobs',
+        element: <Navigate to="/hrms/recruitment/job-openings" replace />,
+      },
+      {
         path: 'recruitment/pipeline',
         element: lazyRoute(
           () => import('../recruitment/pages/HiringPipelinePage'),
@@ -276,6 +280,11 @@ export const hrmsRoutes: RouteObject[] = [
         path: 'workforce/employees/import/history',
         element: lazyRoute(() => import('../employees'), 'EmployeeImportHistoryPage'),
       },
+      // Employee Registration alias (redirects to canonical Workforce / Onboarding / Registration)
+      {
+        path: 'workforce/employees/register',
+        element: <Navigate to="/hrms/workforce/onboarding/registration" replace />,
+      },
       // Canonical Employee Profile (under Workforce and legacy Administration)
       {
         path: 'workforce/employees/:employeeId',
@@ -286,6 +295,18 @@ export const hrmsRoutes: RouteObject[] = [
         element: lazyRoute(() => import('../employees'), 'EmployeeProfilePage'),
       },
 
+      {
+        path: 'workforce/approvals',
+        element: <Navigate to="/hrms/administration/employee-administration" replace />,
+      },
+      {
+        path: 'workforce/employee-administration',
+        element: <Navigate to="/hrms/administration/employee-administration" replace />,
+      },
+      {
+        path: 'workforce/career',
+        element: <Navigate to="/hrms/workforce/promotions" replace />,
+      },
       // Legacy top-level Employees URL (redirects to canonical Workforce / Employees)
       {
         path: 'employees',

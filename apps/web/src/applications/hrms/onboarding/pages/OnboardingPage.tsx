@@ -5,6 +5,7 @@ import {
   Actions,
   Alert,
   Avatar,
+  Badge,
   Button,
   Card,
   CardBody,
@@ -17,6 +18,7 @@ import {
   Modal,
   Page,
   PageHeader,
+  ProgressBar,
   Select,
   Stack,
   Table,
@@ -31,13 +33,18 @@ import {
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
 import { WorkforceInfoPopover } from '../../components/WorkforceInfoPopover';
+import { RequestStatStrip } from '../../attendance/components/RequestStatStrip';
 import { employmentTypeLabel, getAvatarColor } from '../../employees/model/employeeModel';
 import {
+  DEFAULT_ONBOARDING_COLUMNS,
+  exportNewHiresExcel,
+  fetchOnboardingColumns,
   fetchOrganizationMasters,
   fetchNewHiresPaginated,
   transitionCaseStage,
   type OrganizationMasters,
   type OnboardingCaseItem,
+  type OnboardingTableColumnConfig,
   type StageCounts,
   type OnboardingStage,
 } from '../api/onboardingApi';
@@ -47,8 +54,35 @@ import {
   EMPTY_ONBOARDING_FILTER_STATE,
   countActiveOnboardingFilters,
 } from '../components/OnboardingFilterPanel';
+import { OnboardingDetailsModal, OnboardingEditModal } from '../components/OnboardingModals';
 import { fetchStageConfigs } from '../../settings/api/onboardingSettingsApi';
 import type { OnboardingStageConfig } from '../../settings/types/settings';
+
+const ONBOARDING_COLUMNS_STORAGE_KEY = 'bezent_onboarding_table_columns';
+
+function loadCachedColumns(): OnboardingTableColumnConfig[] {
+  try {
+    const raw = localStorage.getItem(ONBOARDING_COLUMNS_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_ONBOARDING_COLUMNS];
+    const parsed = JSON.parse(raw) as OnboardingTableColumnConfig[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_ONBOARDING_COLUMNS];
+    const byKey = new Map(parsed.map((c) => [c.key, c]));
+    const merged: OnboardingTableColumnConfig[] = DEFAULT_ONBOARDING_COLUMNS.map((def) => {
+      const saved = byKey.get(def.key);
+      return saved
+        ? { ...def, visible: saved.visible, order: saved.order, width: saved.width }
+        : def;
+    });
+    for (const saved of parsed) {
+      if (saved.kind === 'custom' && !merged.some((m) => m.key === saved.key)) {
+        merged.push(saved);
+      }
+    }
+    return merged.sort((a, b) => a.order - b.order);
+  } catch {
+    return [...DEFAULT_ONBOARDING_COLUMNS];
+  }
+}
 
 interface OnboardingPageProps {
   title?: string;
@@ -74,6 +108,18 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
   // View mode switcher: list vs grid (matching Employee Directory)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
+
+  // Table columns (default)
+  const [tableColumns, setTableColumns] =
+    useState<OnboardingTableColumnConfig[]>(loadCachedColumns);
+  const visibleColumns = useMemo(
+    () => [...tableColumns].filter((c) => c.visible).sort((a, b) => a.order - b.order),
+    [tableColumns],
+  );
+
+  // Modals: Details, Edit
+  const [detailsCase, setDetailsCase] = useState<OnboardingCaseItem | null>(null);
+  const [editingCase, setEditingCase] = useState<OnboardingCaseItem | null>(null);
 
   // Sorting
   const [sortColumn, setSortColumn] = useState<string>('newHire');
@@ -131,7 +177,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
         fetchNewHiresPaginated({
           page,
           pageSize,
-          stage: activeTab,
+          stage: activeTab === 'withdrawn' ? 'all' : activeTab,
           search: searchQuery,
           departmentId: appliedFilters.departmentId || undefined,
           departmentIds:
@@ -140,9 +186,10 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           locationIds:
             appliedFilters.locationIds.length > 0 ? appliedFilters.locationIds : undefined,
           employmentType: appliedFilters.employmentType || undefined,
-          status: appliedFilters.status || undefined,
+          status: activeTab === 'withdrawn' ? 'withdrawn' : appliedFilters.status || undefined,
           joiningDateFrom: appliedFilters.joiningDateFrom || undefined,
           joiningDateTo: appliedFilters.joiningDateTo || undefined,
+          assignedHr: appliedFilters.assignedHr || undefined,
         }),
         fetchStageConfigs().catch(() => []),
       ]);
@@ -171,6 +218,26 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchOnboardingColumns()
+      .then((cols) => {
+        if (cancelled || !Array.isArray(cols) || cols.length === 0) return;
+        setTableColumns(cols);
+        try {
+          localStorage.setItem(ONBOARDING_COLUMNS_STORAGE_KEY, JSON.stringify(cols));
+        } catch {
+          // ignore storage quota errors
+        }
+      })
+      .catch(() => {
+        // fallback to cached/default columns
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleTabChange = (newTabId: string) => {
     setActiveTab(newTabId);
     setPage(1);
@@ -197,13 +264,13 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     if (onAddNewHire) {
       onAddNewHire();
     } else {
-      navigate('/hrms/workforce/onboarding/registration');
+      navigate('/hrms/workforce/onboarding/registration?from=onboarding');
     }
   };
 
   const handleRowAction = (item: OnboardingCaseItem) => {
-    navigate(`/hrms/workforce/onboarding/registration/${item.id}`, {
-      state: { caseId: item.id, newHire: item },
+    navigate(`/hrms/workforce/onboarding/registration/${item.id}?from=onboarding`, {
+      state: { caseId: item.id, newHire: item, from: 'onboarding' },
     });
   };
 
@@ -291,71 +358,74 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
       } else if (sortColumn === 'location') {
         valA = a.locationName || '';
         valB = b.locationName || '';
-      } else if (sortColumn === 'employment') {
+      } else if (sortColumn === 'workLocation') {
+        valA = a.locationName || '';
+        valB = b.locationName || '';
+      } else if (sortColumn === 'employment' || sortColumn === 'employmentType') {
         valA = a.employmentType || '';
         valB = b.employmentType || '';
       } else if (sortColumn === 'joiningDate') {
         valA = a.joiningDate || '';
         valB = b.joiningDate || '';
+      } else if (sortColumn === 'assignedHr') {
+        valA = a.assignedHrName || '';
+        valB = b.assignedHrName || '';
+      } else if (sortColumn === 'progress') {
+        return sortDirection === 'asc'
+          ? (a.progress?.percentage ?? 0) - (b.progress?.percentage ?? 0)
+          : (b.progress?.percentage ?? 0) - (a.progress?.percentage ?? 0);
       } else if (sortColumn === 'status' || sortColumn === 'stage') {
         valA = a.stage || '';
         valB = b.stage || '';
+      } else if (sortColumn.startsWith('custom_')) {
+        const customA =
+          a.draftPayload &&
+          typeof a.draftPayload.customColumns === 'object' &&
+          a.draftPayload.customColumns !== null
+            ? (a.draftPayload.customColumns as Record<string, unknown>)[sortColumn]
+            : '';
+        const customB =
+          b.draftPayload &&
+          typeof b.draftPayload.customColumns === 'object' &&
+          b.draftPayload.customColumns !== null
+            ? (b.draftPayload.customColumns as Record<string, unknown>)[sortColumn]
+            : '';
+        valA = String(customA ?? '');
+        valB = String(customB ?? '');
       }
       const cmp = valA.localeCompare(valB);
       return sortDirection === 'asc' ? cmp : -cmp;
     });
   }, [cases, sortColumn, sortDirection]);
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
     try {
-      const records = sortedCases;
-      if (records.length === 0) {
-        alert('No new hire records to export.');
-        return;
-      }
-      const headers = [
-        'Candidate Name',
-        'Email',
-        'Phone',
-        'Department',
-        'Designation',
-        'Location',
-        'Employment Type',
-        'Stage',
-        'Status',
-        'Joining Date',
-      ];
-      const csvRows = [
-        headers.join(','),
-        ...records.map((item) =>
-          [
-            `"${(item.fullName || '').replace(/"/g, '""')}"`,
-            `"${(item.email || '').replace(/"/g, '""')}"`,
-            `"${(item.phone || '').replace(/"/g, '""')}"`,
-            `"${(item.departmentName || '').replace(/"/g, '""')}"`,
-            `"${(item.designationName || '').replace(/"/g, '""')}"`,
-            `"${(item.locationName || '').replace(/"/g, '""')}"`,
-            `"${employmentTypeLabel(item.employmentType) || ''}"`,
-            `"${item.stage || ''}"`,
-            `"${item.status || ''}"`,
-            `"${item.joiningDate || ''}"`,
-          ].join(','),
-        ),
-      ];
-      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const { blob, fileName } = await exportNewHiresExcel({
+        stage: activeTab === 'withdrawn' ? 'all' : activeTab,
+        search: searchQuery,
+        departmentId: appliedFilters.departmentId || undefined,
+        departmentIds:
+          appliedFilters.departmentIds.length > 0 ? appliedFilters.departmentIds : undefined,
+        locationId: appliedFilters.locationId || undefined,
+        locationIds: appliedFilters.locationIds.length > 0 ? appliedFilters.locationIds : undefined,
+        employmentType: appliedFilters.employmentType || undefined,
+        status: activeTab === 'withdrawn' ? 'withdrawn' : appliedFilters.status || undefined,
+        joiningDateFrom: appliedFilters.joiningDateFrom || undefined,
+        joiningDateTo: appliedFilters.joiningDateTo || undefined,
+        assignedHr: appliedFilters.assignedHr || undefined,
+      });
+
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute(
-        'download',
-        `onboarding_new_hires_${new Date().toISOString().slice(0, 10)}.csv`,
-      );
+      link.setAttribute('download', fileName);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      toast.success('Onboarding Excel report downloaded.');
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Failed to export new hires');
+      toast.error(err instanceof Error ? err.message : 'Failed to export onboarding report');
     }
   };
 
@@ -365,7 +435,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
     const ariaSort = isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none';
 
     return (
-      <TableHeaderCell aria-sort={ariaSort}>
+      <TableHeaderCell key={column} aria-sort={ariaSort}>
         <button
           type="button"
           className={`bezent-table-th-sortable ${isActive ? 'bezent-table-th-sortable--active' : ''}`}
@@ -406,6 +476,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
   };
 
   const tabItems = useMemo(() => {
+    const withdrawnTab = { id: 'withdrawn', label: 'Withdrawn', count: counts.withdrawn ?? 0 };
     if (stageConfigs.length > 0) {
       const activeConfigs = stageConfigs
         .filter((s) => s.isActive)
@@ -417,13 +488,16 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           label: s.name,
           count: counts[s.stageKey] ?? 0,
         })),
+        withdrawnTab,
       ];
     }
     return [
       { id: 'all', label: 'All', count: counts.all },
       { id: 'preboarding', label: 'Preboarding', count: counts.preboarding },
       { id: 'documents', label: 'Documents', count: counts.documents },
+      { id: 'induction', label: 'Induction & Orientation', count: counts.induction ?? 0 },
       { id: 'completed', label: 'Completed', count: counts.completed },
+      withdrawnTab,
     ];
   }, [stageConfigs, counts]);
 
@@ -460,7 +534,7 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
   return (
     <Page maxWidth="full" gap="lg">
       <div className="employees-directory-page onboarding-directory-page">
-        <Stack gap="lg">
+        <Stack gap="md">
           {/* 1. Page Header */}
           <PageHeader
             title={
@@ -476,6 +550,31 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           <span className="sr-only" hidden>
             Manage new hires from pre-joining through employee creation.
           </span>
+
+          {/* 2. Onboarding KPI Summary Strip (clickable stage quick-filters matching Employee Directory) */}
+          <RequestStatStrip
+            ariaLabel="Onboarding key metrics"
+            stats={tabItems.map((tab) => {
+              const tone =
+                tab.id === 'completed'
+                  ? 'success'
+                  : tab.id === 'withdrawn'
+                    ? 'danger'
+                    : tab.id === 'documents'
+                      ? 'warning'
+                      : tab.id === 'all'
+                        ? 'neutral'
+                        : 'info';
+              return {
+                label: tab.id === 'all' ? 'Total New Hires' : tab.label,
+                value: tab.count ?? 0,
+                tone,
+                active: activeTab === tab.id,
+                onClick: () => handleTabChange(tab.id),
+                hint: `Filter by ${tab.id === 'all' ? 'all new hires' : tab.label}`,
+              };
+            })}
+          />
 
           {error && (
             <Alert variant="danger" dismissible onDismiss={() => setError(null)}>
@@ -507,7 +606,10 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                     variant={appliedCount > 0 || isFilterPanelOpen ? 'solid' : 'ghost'}
                     active={isFilterPanelOpen || appliedCount > 0}
                     tooltipDirection="down"
-                    onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsFilterPanelOpen((prev) => !prev);
+                    }}
                     aria-expanded={isFilterPanelOpen}
                     aria-label={appliedCount > 0 ? `Filters (${appliedCount} active)` : 'Filters'}
                     className={appliedCount > 0 ? 'bezent-btn--filters-active' : ''}
@@ -560,32 +662,6 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                     <BezentIcon name="viewGrid" size={18} />
                   </button>
                 </div>
-
-                {/* Horizontal Status Filter Tabs */}
-                <div
-                  className="bezent-filter-tabs"
-                  role="tablist"
-                  aria-label="Filter new hires by stage"
-                >
-                  {tabItems.map((tab) => {
-                    const isActive = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        className={`bezent-filter-tab ${isActive ? 'is-active' : ''}`}
-                        onClick={() => handleTabChange(tab.id)}
-                      >
-                        <span>{tab.label}</span>
-                        {tab.count !== undefined && (
-                          <span className="bezent-filter-tab-count">{tab.count}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
               </Inline>
             }
             right={
@@ -597,19 +673,11 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                   label="Export"
                   variant="ghost"
                   tooltipDirection="down"
-                  onClick={handleExportCsv}
-                >
-                  <BezentIcon name="export" size={18} />
-                </IconButton>
-                <IconButton
-                  label="Import"
-                  variant="ghost"
-                  tooltipDirection="down"
                   onClick={() => {
-                    alert('Import new hires via CSV is available in Settings > Import.');
+                    void handleExportCsv();
                   }}
                 >
-                  <BezentIcon name="upload" size={18} />
+                  <BezentIcon name="export" size={18} />
                 </IconButton>
                 <IconButton
                   label="Add New Hire"
@@ -734,6 +802,23 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                 </span>
               )}
 
+              {appliedFilters.assignedHr && (
+                <span className="bezent-active-filter-chip">
+                  <span>{`Assigned HR: ${appliedFilters.assignedHr}`}</span>
+                  <button
+                    type="button"
+                    className="bezent-active-filter-chip__remove"
+                    aria-label="Remove assigned HR filter"
+                    onClick={() => {
+                      setAppliedFilters((prev) => ({ ...prev, assignedHr: '' }));
+                      setPage(1);
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              )}
+
               <button
                 type="button"
                 className="bezent-active-chips__clear-all"
@@ -750,19 +835,24 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           {/* 4. Table / Content States */}
           {loading ? (
             <div className="bezent-table-card">
-              <Table hoverable aria-label="New Hires">
+              <Table compact hoverable className="bezent-wf-directory-table" aria-label="New Hires">
                 <TableHead>
                   <TableRow>
-                    <TableHeaderCell>New Hire</TableHeaderCell>
-                    <TableHeaderCell>Department</TableHeaderCell>
-                    <TableHeaderCell>Work Location</TableHeaderCell>
-                    <TableHeaderCell>Employment</TableHeaderCell>
-                    <TableHeaderCell>Joined Date</TableHeaderCell>
-                    <TableHeaderCell>Status</TableHeaderCell>
-                    <TableHeaderCell className="bezent-table-col--actions">Actions</TableHeaderCell>
+                    {visibleColumns.map((col) => (
+                      <TableHeaderCell
+                        key={col.key}
+                        className={col.key === 'actions' ? 'bezent-table-col--actions' : undefined}
+                      >
+                        {col.label}
+                      </TableHeaderCell>
+                    ))}
                   </TableRow>
                 </TableHead>
-                <TableSkeleton rows={8} columns={7} label="Loading new hire records…" />
+                <TableSkeleton
+                  rows={8}
+                  columns={visibleColumns.length}
+                  label="Loading new hire records…"
+                />
               </Table>
             </div>
           ) : cases.length === 0 ? (
@@ -819,9 +909,15 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                                   <span className="bezent-table-meta-title">{item.fullName}</span>
                                   <span
                                     className="bezent-table-meta-subtitle"
-                                    title={item.email || undefined}
+                                    title={
+                                      item.email && !/^stage\.test\./i.test(item.email)
+                                        ? item.email
+                                        : undefined
+                                    }
                                   >
-                                    {item.email || '—'}
+                                    {item.email && !/^stage\.test\./i.test(item.email)
+                                      ? item.email
+                                      : '—'}
                                   </span>
                                 </Stack>
                               </Inline>
@@ -875,14 +971,16 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                               </span>
                             </Stack>
 
-                            {/* Location & Employment Type */}
+                            {/* Location & Progress */}
                             <Inline justify="between" align="center">
                               <span className="bezent-table-meta-subtitle">
-                                {item.locationName || 'Main Campus'}
+                                {item.assignedHrName
+                                  ? `HR: ${item.assignedHrName}`
+                                  : 'HR: Unassigned'}
                               </span>
-                              <span className="bezent-table-meta-title">
-                                {employmentTypeLabel(item.employmentType)}
-                              </span>
+                              <Badge variant="neutral" size="sm">
+                                {`${item.progress?.percentage ?? 0}%`}
+                              </Badge>
                             </Inline>
 
                             {/* Footer: Stage Badge + Joined Date */}
@@ -905,131 +1003,260 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
                 </Grid>
               ) : (
                 <div className="bezent-table-card">
-                  <Table hoverable aria-label="New Hires">
+                  <Table
+                    compact
+                    hoverable
+                    className="bezent-wf-directory-table"
+                    aria-label="New Hires"
+                  >
+                    <colgroup>
+                      {visibleColumns.map((col) => (
+                        <col key={col.key} width={col.width ? `${col.width}px` : undefined} />
+                      ))}
+                    </colgroup>
                     <TableHead>
                       <TableRow>
-                        {renderSortHeader(
-                          'newHire',
-                          totalItems !== undefined ? `New Hire (${totalItems})` : 'New Hire',
+                        {visibleColumns.map((col) =>
+                          col.key === 'actions' ? (
+                            <TableHeaderCell key="actions" className="bezent-table-col--actions">
+                              {col.label}
+                            </TableHeaderCell>
+                          ) : (
+                            renderSortHeader(
+                              col.key,
+                              col.key === 'newHire' && totalItems !== undefined
+                                ? `${col.label} (${totalItems})`
+                                : col.label,
+                            )
+                          ),
                         )}
-                        {renderSortHeader('department', 'Department')}
-                        {renderSortHeader('location', 'Work Location')}
-                        {renderSortHeader('employment', 'Employment')}
-                        {renderSortHeader('joiningDate', 'Joined Date')}
-                        {renderSortHeader('status', 'Status')}
-                        <TableHeaderCell className="bezent-table-col--actions">
-                          Actions
-                        </TableHeaderCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {sortedCases.map((item, _index) => {
+                      {sortedCases.map((item) => {
                         const isMenuOpen = activeActionMenuId === item.id;
                         const avatarColor = getAvatarColor(item.id || item.fullName);
                         const initials = getInitials(item.fullName);
                         const badgeInfo = getStageBadgeProps(item.stage, item.status);
                         const isCompleted = item.stage === 'completed';
-                        const isNearBottom =
-                          _index >= sortedCases.length - 2 && sortedCases.length > 2;
+                        const pct = item.progress?.percentage ?? 0;
+                        const pendingAlerts =
+                          (item.progress?.pendingDocumentsCount ?? 0) +
+                          (item.progress?.overdueTasksCount ?? 0);
 
                         return (
                           <TableRow key={item.id} className={isMenuOpen ? 'is-menu-open' : ''}>
-                            {/* New Hire Avatar + Name + Subtitle (Email • Designation) */}
-                            <TableCell>
-                              <div className="bezent-table-cell--avatar-meta">
-                                <Avatar
-                                  initials={initials}
-                                  color={avatarColor}
-                                  size="md"
-                                  alt={item.fullName}
-                                />
-                                <div className="bezent-table-meta-group">
-                                  <button
-                                    type="button"
-                                    className="bezent-table-meta-title"
-                                    onClick={() => handleRowAction(item)}
-                                    aria-label={`Open registration for ${item.fullName}`}
-                                  >
-                                    {item.fullName}
-                                  </button>
-                                  <span
-                                    className="bezent-table-meta-subtitle"
-                                    title={
-                                      item.email
-                                        ? `${item.email}${item.designationName ? ` • ${item.designationName}` : ''}`
-                                        : undefined
-                                    }
-                                  >
-                                    {item.email || '—'}
-                                    {item.designationName ? ` • ${item.designationName}` : ''}
-                                  </span>
-                                </div>
-                              </div>
-                            </TableCell>
+                            {visibleColumns.map((col) => {
+                              if (col.key === 'newHire') {
+                                return (
+                                  <TableCell key={col.key} className="bezent-wf-col--employee">
+                                    <div className="bezent-table-cell--avatar-meta">
+                                      <Avatar
+                                        initials={initials}
+                                        color={avatarColor}
+                                        size="md"
+                                        alt={item.fullName}
+                                      />
+                                      <div className="bezent-table-meta-group">
+                                        <button
+                                          type="button"
+                                          className="bezent-table-meta-title"
+                                          onClick={() => setDetailsCase(item)}
+                                          aria-label={`View onboarding details for ${item.fullName}`}
+                                        >
+                                          {item.fullName}
+                                        </button>
+                                        <span
+                                          className="bezent-table-meta-subtitle"
+                                          title={
+                                            item.email && !/^stage\.test\./i.test(item.email)
+                                              ? item.email
+                                              : undefined
+                                          }
+                                        >
+                                          {[
+                                            item.candidateCode,
+                                            item.designationName ||
+                                              (item.email && !/^stage\.test\./i.test(item.email)
+                                                ? item.email
+                                                : ''),
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' • ') || '—'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </TableCell>
+                                );
+                              }
+                              if (col.key === 'department') {
+                                return (
+                                  <TableCell key={col.key}>{item.departmentName || '—'}</TableCell>
+                                );
+                              }
+                              if (col.key === 'location' || col.key === 'workLocation') {
+                                return (
+                                  <TableCell key={col.key}>{item.locationName || '—'}</TableCell>
+                                );
+                              }
+                              if (col.key === 'employment' || col.key === 'employmentType') {
+                                return (
+                                  <TableCell key={col.key}>
+                                    {employmentTypeLabel(item.employmentType) || '—'}
+                                  </TableCell>
+                                );
+                              }
+                              if (col.key === 'joiningDate') {
+                                return (
+                                  <TableCell key={col.key}>
+                                    {formatDate(item.joiningDate)}
+                                  </TableCell>
+                                );
+                              }
+                              if (col.key === 'stage') {
+                                return (
+                                  <TableCell key={col.key}>
+                                    <span
+                                      className={`bezent-status-pill bezent-status-pill--${badgeInfo.variant} bezent-status-pill--sm`}
+                                    >
+                                      <span
+                                        className="bezent-status-pill__dot"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="bezent-status-pill__label">
+                                        {badgeInfo.label}
+                                      </span>
+                                    </span>
+                                  </TableCell>
+                                );
+                              }
+                              if (col.key === 'progress') {
+                                return (
+                                  <TableCell key={col.key}>
+                                    <div
+                                      className="onb-progress-wrap"
+                                      title={
+                                        pendingAlerts > 0
+                                          ? `${item.progress?.pendingDocumentsCount ?? 0} pending doc(s), ${item.progress?.overdueTasksCount ?? 0} overdue task(s)`
+                                          : `${pct}% complete`
+                                      }
+                                    >
+                                      <div className="onb-progress-top">
+                                        <span>{`${pct}%`}</span>
+                                        {pendingAlerts > 0 && (
+                                          <Badge variant="warning" size="sm">
+                                            {`${pendingAlerts} due`}
+                                          </Badge>
+                                        )}
+                                      </div>
+                                      <ProgressBar
+                                        value={pct}
+                                        size="sm"
+                                        variant={pct === 100 ? 'success' : 'primary'}
+                                      />
+                                    </div>
+                                  </TableCell>
+                                );
+                              }
+                              if (col.key === 'assignedHr') {
+                                return (
+                                  <TableCell key={col.key}>
+                                    {item.assignedHrName || 'Unassigned'}
+                                  </TableCell>
+                                );
+                              }
+                              if (col.key === 'actions') {
+                                return (
+                                  <TableCell key={col.key} className="bezent-table-col--actions">
+                                    <div className="bezent-table-row-actions">
+                                      <IconButton
+                                        label={isCompleted ? 'View Details' : 'View / Continue'}
+                                        variant="ghost"
+                                        tooltipDirection="left"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setDetailsCase(item);
+                                        }}
+                                        aria-label={`View or continue onboarding for ${item.fullName}`}
+                                      >
+                                        <BezentIcon name="eye" size={16} />
+                                      </IconButton>
+                                      <IconButton
+                                        label="Edit Details"
+                                        variant="ghost"
+                                        tooltipDirection="left"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setEditingCase(item);
+                                        }}
+                                        aria-label={`Edit onboarding details for ${item.fullName}`}
+                                      >
+                                        <BezentIcon name="edit" size={16} />
+                                      </IconButton>
+                                      {!isCompleted && item.status === 'active' && (
+                                        <IconButton
+                                          label="Transition Stage"
+                                          variant="ghost"
+                                          tooltipDirection="left"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openTransitionModal(item);
+                                          }}
+                                          aria-label={`Transition stage for ${item.fullName}`}
+                                        >
+                                          <BezentIcon name="arrowRight" size={16} />
+                                        </IconButton>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                );
+                              }
 
-                            {/* Department */}
-                            <TableCell>{item.departmentName || '—'}</TableCell>
-
-                            {/* Work Location */}
-                            <TableCell>{item.locationName || '—'}</TableCell>
-
-                            {/* Employment */}
-                            <TableCell>{employmentTypeLabel(item.employmentType) || '—'}</TableCell>
-
-                            {/* Joined Date */}
-                            <TableCell>{formatDate(item.joiningDate)}</TableCell>
-
-                            {/* Status / Stage Pill with dot */}
-                            <TableCell>
-                              <span
-                                className={`bezent-status-pill bezent-status-pill--${badgeInfo.variant} bezent-status-pill--sm`}
-                              >
-                                <span className="bezent-status-pill__dot" aria-hidden="true" />
-                                <span className="bezent-status-pill__label">{badgeInfo.label}</span>
-                              </span>
-                            </TableCell>
-
-                            {/* Actions */}
-                            <TableCell className="bezent-table-col--actions">
-                              <div className="bezent-table-row-actions">
-                                <IconButton
-                                  label={
-                                    isCompleted
-                                      ? 'View Profile'
-                                      : item.stage === 'preboarding'
-                                        ? 'Start Registration'
-                                        : 'Continue Registration'
-                                  }
-                                  variant="ghost"
-                                  tooltipDirection="left"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleRowAction(item);
-                                  }}
-                                  aria-label={
-                                    isCompleted
-                                      ? `View profile of ${item.fullName}`
-                                      : `${item.stage === 'preboarding' ? 'Start' : 'Continue'} registration for ${item.fullName}`
-                                  }
-                                >
-                                  <BezentIcon name={isCompleted ? 'eye' : 'edit'} size={16} />
-                                </IconButton>
-                                {!isCompleted && item.status === 'active' && (
-                                  <IconButton
-                                    label="Transition Stage"
-                                    variant="ghost"
-                                    tooltipDirection="left"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openTransitionModal(item);
-                                    }}
-                                    aria-label={`Transition stage for ${item.fullName}`}
-                                  >
-                                    <BezentIcon name="arrowRight" size={16} />
-                                  </IconButton>
-                                )}
-                              </div>
-                            </TableCell>
+                              const customMap =
+                                item.draftPayload &&
+                                typeof item.draftPayload.customColumns === 'object' &&
+                                item.draftPayload.customColumns !== null
+                                  ? (item.draftPayload.customColumns as Record<string, unknown>)
+                                  : {};
+                              const rawVal = customMap[col.key];
+                              const defaultStr =
+                                col.defaultValue !== undefined && col.defaultValue !== null
+                                  ? String(col.defaultValue)
+                                  : '';
+                              let displayVal = '—';
+                              if (col.dataType === 'checkbox') {
+                                if (
+                                  rawVal === true ||
+                                  (rawVal === undefined &&
+                                    (col.defaultValue === true || col.defaultValue === 'true'))
+                                ) {
+                                  displayVal = 'Yes';
+                                } else if (
+                                  rawVal === false ||
+                                  col.defaultValue === false ||
+                                  col.defaultValue === 'false'
+                                ) {
+                                  displayVal = 'No';
+                                }
+                              } else if (col.dataType === 'date') {
+                                const dateStr =
+                                  rawVal !== undefined &&
+                                  rawVal !== null &&
+                                  String(rawVal).trim() !== ''
+                                    ? String(rawVal)
+                                    : defaultStr;
+                                displayVal = dateStr ? formatDate(dateStr) : '—';
+                              } else {
+                                const strVal =
+                                  rawVal !== undefined &&
+                                  rawVal !== null &&
+                                  String(rawVal).trim() !== ''
+                                    ? String(rawVal)
+                                    : defaultStr;
+                                displayVal = strVal || '—';
+                              }
+                              return <TableCell key={col.key}>{displayVal}</TableCell>;
+                            })}
                           </TableRow>
                         );
                       })}
@@ -1166,6 +1393,25 @@ export function OnboardingPage({ title = 'Onboarding', onAddNewHire }: Onboardin
           </Stack>
         </Modal>
       )}
+      {/* Onboarding Details & Edit Modals */}
+      <OnboardingDetailsModal
+        item={detailsCase}
+        onClose={() => setDetailsCase(null)}
+        onContinueRegistration={handleRowAction}
+        onTransitionStage={openTransitionModal}
+      />
+
+      <OnboardingEditModal
+        item={editingCase}
+        masters={masters}
+        columns={tableColumns}
+        onClose={() => setEditingCase(null)}
+        onSaved={() => {
+          toast.success('Onboarding details updated.');
+          setEditingCase(null);
+          void loadData();
+        }}
+      />
     </Page>
   );
 }

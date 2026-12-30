@@ -13,6 +13,7 @@ import { BezentIcon, type BezentIconName } from '../../../../design-system/icons
 import { resolveProfileIdentity, useAuth } from '../../../../platform/auth';
 import { SETTINGS_MODULE_CARDS, type SettingsModuleId } from '../types/settingsCenter';
 import { DashboardSettingsSection } from '../general';
+import { CalendarSettingsSection } from '../calendar/CalendarSettingsSection';
 import {
   WorkforceSettingsSection,
   WORKFORCE_SETTINGS_GROUPS,
@@ -181,6 +182,7 @@ export function SettingsPageInner({ initialModule = 'overview' }: SettingsPageIn
 
           <div>
             {activeModule === 'dashboard' && <DashboardSettingsSection />}
+            {activeModule === 'calendar' && <CalendarSettingsSection />}
             {(activeModule === 'workforce' ||
               activeModule === 'onboarding' ||
               activeModule === 'employees' ||

@@ -157,6 +157,7 @@ export interface DailyAttendanceItem {
   isPayrollReady?: boolean;
   shiftScheduleRef: string | null;
   shiftName?: string | null;
+  scheduledMinutes?: number;
   locationId?: string | null;
   locationName?: string | null;
   punchSource?: string | null;
@@ -1244,7 +1245,19 @@ export interface AttendancePayrollHandoverSummary {
   approvedLeaveDays: number;
   approvedOdDays: number;
   verifiedWorkedMinutes: number;
+  /** Working days earned: present + paid leave + holidays. */
   eligibleWorkDays: number;
+  /** Days of the period on which the person was employed. */
+  employedDays: number;
+  paidLeaveDays: number;
+  /** Loss of pay. */
+  unpaidLeaveDays: number;
+  holidayDays: number;
+  weeklyOffDays: number;
+  /** Scheduled days of the period that have not happened yet. */
+  pendingDays: number;
+  /** eligibleWorkDays + weeklyOffDays */
+  payableDays: number;
 }
 
 export interface AttendancePenaltyRecommendation {

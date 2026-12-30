@@ -14,9 +14,12 @@ import type {
   DistributionTrendsResult,
 } from '../types/employee.types.js';
 import { NotFoundError, ConflictError, BadRequestError } from '../../../../app/errors/AppError.js';
-import { provisionUserForEmployee } from './employeeUserBridge.service.js';
+import { provisionUserForEmployee, syncLinkedUserEmail } from './employeeUserBridge.service.js';
 import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
 import { auditService, AuditService } from '../../../../platform/audit/service/audit.service.js';
+import { emailService, EmailService } from '../../../../platform/email/service/email.service.js';
+import { NotificationSettingsRepository } from '../../settings/onboarding/repository/notificationSettings.repository.js';
+import { DEFAULT_EMAIL_TEMPLATES } from '../../settings/onboarding/service/notificationSettings.defaults.js';
 
 export interface EmployeeUpdateActor {
   userId?: string | null;
@@ -39,6 +42,8 @@ export class EmployeeService {
     private readonly orgRepo = new OrganizationRepository(),
     private readonly profileService = new EmployeeProfileService(),
     private readonly audit: AuditService = auditService,
+    private readonly email: EmailService = emailService,
+    private readonly notificationSettingsRepo = new NotificationSettingsRepository(),
   ) {}
 
   private async validateOrgAssignments(
@@ -413,6 +418,72 @@ export class EmployeeService {
         await (tx
           ? provisionUserForEmployee(tenantId, companyId, bridgeEmp, tx as DbExecutor)
           : provisionUserForEmployee(tenantId, companyId, bridgeEmp));
+        try {
+          const defaultWelcomeTpl = DEFAULT_EMAIL_TEMPLATES.find(
+            (t) => t.id === 'tpl_employee_welcome',
+          );
+          let welcomeTpl = defaultWelcomeTpl;
+          try {
+            const templates = await this.notificationSettingsRepo.getEmailTemplates(
+              tenantId,
+              companyId,
+            );
+            const matched = templates.find(
+              (t) => t.id === 'tpl_employee_welcome' || t.relatedEvent === 'employee_created',
+            );
+            if (matched) welcomeTpl = matched;
+          } catch {
+            // Fall back to default template when settings lookup is unavailable
+          }
+
+          if (!welcomeTpl || welcomeTpl.isActive) {
+            const fullName = [validatedDto.firstName, validatedDto.lastName]
+              .filter(Boolean)
+              .join(' ');
+            const vars: Record<string, string> = {
+              first_name: validatedDto.firstName,
+              employee_name: fullName || validatedDto.firstName,
+              employee_number: created.employeeNumber,
+              work_email: validatedDto.email,
+              company_name: 'BEZENT',
+              joining_date: validatedDto.joiningDate,
+            };
+            const render = (tplText: string) =>
+              tplText.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) => vars[k] ?? '');
+            const escapeHtml = (s: string) =>
+              s
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            const renderHtml = (tplHtml: string) =>
+              tplHtml.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) =>
+                escapeHtml(vars[k] ?? ''),
+              );
+
+            const subject = render(
+              welcomeTpl?.subject ||
+                'Welcome to {{company_name}} — Your Employee Self-Service Account is Ready',
+            );
+            const text = render(
+              welcomeTpl?.body ||
+                `Hi {{first_name}},\n\nWelcome to {{company_name}}! Your Employee Self-Service (ESS) portal account has been created.\n\nEmployee ID: {{employee_number}}\nWork Email: {{work_email}}\n\nYou can sign in anytime using your Work Email and a one-time sign-in code on the BEZENT portal.\n`,
+            );
+            const html = welcomeTpl?.htmlBody ? renderHtml(welcomeTpl.htmlBody) : undefined;
+
+            await this.email.send({
+              to: validatedDto.email,
+              subject,
+              text,
+              ...(html ? { html } : {}),
+            });
+          }
+        } catch (emailErr) {
+          console.warn(
+            `[email:welcome] Failed to send welcome email to ${validatedDto.email}:`,
+            emailErr,
+          );
+        }
       } catch (err) {
         console.warn(
           `[auth:bridge] Failed to auto-provision user for employee ${validatedDto.email}:`,
@@ -546,6 +617,15 @@ export class EmployeeService {
     return this.repo.listPaginated(tenantId, companyId, validatedParams);
   }
 
+  async exportEmployees(
+    tenantId: string,
+    companyId: string,
+    params: Record<string, unknown> = {},
+  ): Promise<EmployeeDetails[]> {
+    const validatedParams = validateListEmployeesParams(params);
+    return this.repo.listForExport(tenantId, companyId, validatedParams);
+  }
+
   async updateEmployee(
     tenantId: string,
     companyId: string,
@@ -616,6 +696,10 @@ export class EmployeeService {
         throw new NotFoundError(`Employee with ID '${id}' not found`);
       }
 
+      if (validatedDto.email && validatedDto.email !== existing.email && existing.userId) {
+        await syncLinkedUserEmail(existing.userId, validatedDto.email, tx as any);
+      }
+
       if (changedFields.length > 0) {
         await this.audit.logEvent(
           {
@@ -645,6 +729,95 @@ export class EmployeeService {
     }
 
     return performUpdate();
+  }
+
+  /**
+   * Atomically updates core employee fields and employee-owned detail sections
+   * in a single database transaction so partial saves never occur.
+   */
+  async updateEmployeeWorkspace(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    input: unknown,
+    actor?: EmployeeUpdateActor | string,
+  ): Promise<EmployeeDetails> {
+    const body = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+    const coreInput = body.core && typeof body.core === 'object' ? body.core : {};
+    const detailsInput = body.details;
+
+    const existing = await this.repo.getById(tenantId, companyId, id);
+    if (!existing) {
+      throw new NotFoundError(`Employee with ID '${id}' not found`);
+    }
+
+    const validatedDto = validateUpdateEmployee(coreInput);
+    if (
+      validatedDto.employmentStatus &&
+      validatedDto.employmentStatus !== existing.employmentStatus
+    ) {
+      this.validateStatusTransition(existing.employmentStatus, validatedDto.employmentStatus);
+    }
+    if (validatedDto.email && validatedDto.email !== existing.email) {
+      const emailTaken = await this.repo.getByEmail(tenantId, companyId, validatedDto.email);
+      if (emailTaken && emailTaken.id !== id) {
+        throw new ConflictError(
+          `Employee with email '${validatedDto.email}' already exists`,
+          'EMPLOYEE_EMAIL_EXISTS',
+        );
+      }
+    }
+    await this.validateOrgAssignments(tenantId, companyId, validatedDto);
+    if (validatedDto.reportingManagerId === id) {
+      throw new BadRequestError(
+        'An employee cannot report to themselves',
+        'INVALID_REPORTING_MANAGER',
+      );
+    }
+    await this.validateReportingManager(tenantId, companyId, validatedDto.reportingManagerId);
+
+    const preparedDetails = detailsInput
+      ? await this.profileService.prepareDetails(tenantId, companyId, detailsInput)
+      : {};
+
+    const actorUserId = typeof actor === 'string' ? actor : (actor?.userId ?? null);
+    const actorEmail = typeof actor === 'object' && actor !== null ? (actor.email ?? null) : null;
+
+    return this.profileService.runInTransaction(async (tx) => {
+      if (Object.keys(validatedDto).length > 0) {
+        await this.repo.update(tenantId, companyId, id, validatedDto, tx as DbExecutor);
+        await this.audit.logEvent(
+          {
+            actorUserId,
+            actorEmail,
+            action: 'employee_updated',
+            targetType: 'employee',
+            targetId: id,
+            tenantId,
+            companyId,
+            metadata: {
+              employeeNumber: existing.employeeNumber,
+              changedFields: Object.keys(validatedDto),
+            },
+          },
+          tx,
+        );
+      }
+
+      if (Object.keys(preparedDetails).length > 0) {
+        await this.profileService.writeDetails(
+          tx as DbExecutor,
+          { tenantId, companyId, employeeId: id },
+          preparedDetails,
+        );
+      }
+
+      const updated = await this.repo.getById(tenantId, companyId, id, tx as DbExecutor);
+      if (!updated) {
+        throw new NotFoundError(`Employee with ID '${id}' not found`);
+      }
+      return updated;
+    });
   }
 
   /**

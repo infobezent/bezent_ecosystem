@@ -32,14 +32,16 @@ capability. Each capability owns its UI under `platform/<name>/`.
 
 One typed list — `UtilityCapabilityId` = notifications | approvals | tasks |
 calendar | notes | ai — with label, drawer title, icon and `placement`
-(`rail` | `rail-hero` | `topnav`). Metadata only: no records, no renderers. The rail items
+(`rail` | `floating` | `topnav`). Metadata only: no records, no renderers. The rail items
 are derived from it; nothing lists rail buttons by hand.
 
-**Update (BEZENT AI Assistant):** `ai` has placement `rail-hero`: it is opened
-by the right rail's dedicated sparkle button (`RightRail` `onAI` / `aiActive`,
-passed through `AppShell`), not by a derived rail item. It shares
+**Update (BEZENT AI Assistant):** `ai` has placement `floating`: it is opened
+by the shell's floating robot button (`AiAssistantButton`, driven by the `AppShell`
+props `onAI` / `aiActive`), not by a derived rail item. It shares
 `useActiveUtility()` with every other utility, so opening it closes any other
-drawer and vice versa.
+drawer and vice versa. The robot is the Design System's `AiCompanion`; the
+drawer shows it again, driven by the real chat state (`companionActivity()`).
+Pulling the button never opens the chat, a click or Enter/Space does.
 
 **Update (Phase 0B.8):** the rail item is now labelled **Notes** with the
 `notes` icon; "Documents" is a separate HRMS destination
@@ -153,6 +155,23 @@ viewport, drawer list scrolls internally, footer stays visible.
   `apps/web/src/app/config/aiNavigationManifest.test.ts` with `-u` and commit
   the regenerated `aiNavigation.generated.ts`. Every shortcut is filtered
   server-side to the caller's permissions and workspaces.
+  A question that goes to Gemini carries at most the last 6 messages, masked,
+  so follow-ups make sense; those answers are not cached (ADR-028).
+  Questions about the person's own leave balance are answered from the Leave
+  module (ADR-029): the server reads and words the balance, and it is never
+  cached or sent to Gemini.
+  A question that names leave dates returns a leave request card (ADR-030). The
+  host renders it through `renderCard`; only a click on Submit sends it, through
+  the normal ESS leave endpoints.
+  Before matching, `rules/questionLanguage.ts` reads Tamil written with Latin
+  letters, common synonyms and one-letter spelling mistakes; questions that
+  needed this go to Gemini when it is available, and otherwise get the local
+  answer. `catalog/aiGlossary.ts` holds general meanings of HR terms, never
+  company rules. Each person may ask 20 questions and upload 5 policies a
+  minute. Policy upload is shown only to people the API would accept it from.
+  The file is read on the BEZENT server and never sent to Gemini. Workforce and
+  Hiring suggestions show the old and new value and are saved only when ticked;
+  Leave and Attendance suggestions link to their settings page (ADR-032).
   Also available from the companion rail of `StandaloneUtilityLayout`.
 
 Filter panels are **presentational**, exactly as in the old UI (chips

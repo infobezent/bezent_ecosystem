@@ -534,11 +534,12 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
           ? 'evening'
           : 'night');
 
+  const cleanShiftName = shiftName.replace(/\s*\([^)]*\d{1,2}:\d{2}[^)]*\)\s*$/, '').trim();
   const ringCircumference = 2 * Math.PI * 24;
   const ringOffset = ringCircumference * (1 - shiftProgress / 100);
   const bannerShiftLabel =
     isShiftAssigned && attendance.shift?.startTime && attendance.shift?.endTime
-      ? `Shift: ${shiftName} • ${formatDisplayTime(attendance.shift.startTime)} - ${formatDisplayTime(attendance.shift.endTime)}`
+      ? `Shift: ${cleanShiftName} • ${formatDisplayTime(attendance.shift.startTime)} - ${formatDisplayTime(attendance.shift.endTime)}`
       : 'Shift: Unassigned';
 
   return (
@@ -885,7 +886,7 @@ export const EssAttendanceHero: React.FC<EssAttendanceHeroProps> = ({
                     <div className="ess-mobile-shift-summary-text">
                       <span className="ess-mobile-shift-summary-title">
                         {isShiftAssigned && shiftStart && shiftEnd
-                          ? `${shiftName} · ${shiftStart} – ${shiftEnd}`
+                          ? `${cleanShiftName} · ${shiftStart} – ${shiftEnd}`
                           : 'Unassigned · No scheduled shift'}
                       </span>
                       <span className="ess-mobile-shift-summary-break">

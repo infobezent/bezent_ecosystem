@@ -27,6 +27,7 @@ import {
   formatDate,
   getAvatarColor,
   getInitials,
+  resolveCountryCode,
 } from '../model/employeeModel';
 
 export type SortColumn =
@@ -82,13 +83,13 @@ export function EmployeeDirectoryTable({
     onToggleMenu?.(id);
   };
 
-  const renderSortHeader = (column: SortColumn, label: string) => {
+  const renderSortHeader = (column: SortColumn, label: string, className?: string) => {
     const isActive = sortColumn === column;
     const arrow = isActive ? (sortDirection === 'asc' ? '↑' : '↓') : '↑';
     const ariaSort = isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none';
 
     return (
-      <TableHeaderCell aria-sort={ariaSort}>
+      <TableHeaderCell aria-sort={ariaSort} className={className}>
         {onSort ? (
           <button
             type="button"
@@ -115,19 +116,21 @@ export function EmployeeDirectoryTable({
 
   if (status === 'loading') {
     return (
-      <Table hoverable aria-label="Employees">
+      <Table compact hoverable className="bezent-wf-directory-table" aria-label="Employees">
         <TableHead>
           <TableRow>
-            <TableHeaderCell>Employee</TableHeaderCell>
+            <TableHeaderCell className="bezent-wf-col--employee">Employee</TableHeaderCell>
             <TableHeaderCell>Department</TableHeaderCell>
-            <TableHeaderCell>Work Location</TableHeaderCell>
-            <TableHeaderCell>Employment</TableHeaderCell>
-            <TableHeaderCell>Joined Date</TableHeaderCell>
+            <TableHeaderCell>Manager</TableHeaderCell>
+            <TableHeaderCell>Location</TableHeaderCell>
+            <TableHeaderCell>Phone</TableHeaderCell>
+            <TableHeaderCell>Type</TableHeaderCell>
+            <TableHeaderCell>Joined</TableHeaderCell>
             <TableHeaderCell>Status</TableHeaderCell>
             <TableHeaderCell className="bezent-table-col--actions">Actions</TableHeaderCell>
           </TableRow>
         </TableHead>
-        <TableSkeleton rows={8} columns={7} label="Loading employees…" />
+        <TableSkeleton rows={8} columns={9} label="Loading employees…" />
       </Table>
     );
   }
@@ -226,6 +229,20 @@ export function EmployeeDirectoryTable({
                       >
                         <BezentIcon name="eye" size={16} />
                       </IconButton>
+                      {onEditEmployee && (
+                        <IconButton
+                          label="Edit Employee"
+                          variant="ghost"
+                          tooltipDirection="left"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditEmployee(employee.id);
+                          }}
+                          aria-label={`Edit ${employee.fullName}`}
+                        >
+                          <BezentIcon name="edit" size={16} />
+                        </IconButton>
+                      )}
                     </div>
                   </Inline>
 
@@ -242,9 +259,14 @@ export function EmployeeDirectoryTable({
                   {/* Location & Employment Type */}
                   <Inline justify="between" align="center">
                     <Inline align="center" gap="xs">
-                      <CountryFlag countryCode="IN" size="sm" />
+                      {resolveCountryCode(employee.locationCountry) && (
+                        <CountryFlag
+                          countryCode={resolveCountryCode(employee.locationCountry)!}
+                          size="sm"
+                        />
+                      )}
                       <span className="bezent-table-meta-subtitle">
-                        {employee.locationName || 'Main Campus'}
+                        {employee.locationName || '—'}
                       </span>
                     </Inline>
                     <span className="bezent-table-meta-title">
@@ -269,18 +291,21 @@ export function EmployeeDirectoryTable({
   }
 
   return (
-    <Table hoverable aria-label="Employees">
+    <Table compact hoverable className="bezent-wf-directory-table" aria-label="Employees">
       <TableHead>
         <TableRow>
           {renderSortHeader(
             'employee',
             totalCount !== undefined ? `Employee (${totalCount})` : 'Employee',
+            'bezent-wf-col--employee',
           )}
-          <TableHeaderCell>Department</TableHeaderCell>
-          <TableHeaderCell>Work Location</TableHeaderCell>
-          <TableHeaderCell>Employment</TableHeaderCell>
-          <TableHeaderCell>Joined Date</TableHeaderCell>
-          <TableHeaderCell>Status</TableHeaderCell>
+          {renderSortHeader('department', 'Department')}
+          <TableHeaderCell>Manager</TableHeaderCell>
+          {renderSortHeader('location', 'Location')}
+          <TableHeaderCell>Phone</TableHeaderCell>
+          {renderSortHeader('employment', 'Type')}
+          {renderSortHeader('joinedDate', 'Joined')}
+          {renderSortHeader('status', 'Status')}
           <TableHeaderCell className="bezent-table-col--actions">Actions</TableHeaderCell>
         </TableRow>
       </TableHead>
@@ -293,12 +318,12 @@ export function EmployeeDirectoryTable({
           return (
             <TableRow key={employee.id} className={isMenuOpen ? 'is-menu-open' : ''}>
               {/* Employee avatar + name + ID & designation */}
-              <TableCell>
+              <TableCell className="bezent-wf-col--employee">
                 <div className="bezent-table-cell--avatar-meta">
                   <Avatar
                     initials={getInitials(employee.fullName)}
                     color={avatarColor}
-                    size="md"
+                    size="sm"
                     alt={employee.fullName}
                   />
                   <div className="bezent-table-meta-group">
@@ -313,7 +338,7 @@ export function EmployeeDirectoryTable({
                     <span className="bezent-table-meta-subtitle">
                       <button
                         type="button"
-                        className="bezent-table-meta-subtitle"
+                        className="bezent-wf-inline-id-btn"
                         onClick={() => onOpenEmployee(employee.id)}
                         aria-label={`Open profile of employee ${employee.employeeNumber}`}
                       >
@@ -328,8 +353,34 @@ export function EmployeeDirectoryTable({
               {/* Department */}
               <TableCell>{employee.departmentName ?? '—'}</TableCell>
 
+              {/* Reporting Manager */}
+              <TableCell>
+                {employee.reportingManagerName ? (
+                  employee.reportingManagerId ? (
+                    <button
+                      type="button"
+                      className="bezent-wf-inline-link"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenEmployee(employee.reportingManagerId!);
+                      }}
+                      aria-label={`Open profile of manager ${employee.reportingManagerName}`}
+                    >
+                      {employee.reportingManagerName}
+                    </button>
+                  ) : (
+                    employee.reportingManagerName
+                  )
+                ) : (
+                  '—'
+                )}
+              </TableCell>
+
               {/* Work Location */}
               <TableCell>{employee.locationName ?? '—'}</TableCell>
+
+              {/* Phone */}
+              <TableCell className="bezent-table-cell--nowrap">{employee.phone || '—'}</TableCell>
 
               {/* Employment Type */}
               <TableCell>{employmentTypeLabel(employee.employmentType)}</TableCell>
@@ -344,7 +395,7 @@ export function EmployeeDirectoryTable({
 
               {/* Actions */}
               <TableCell className="bezent-table-col--actions">
-                <div className="bezent-table-row-actions">
+                <div className="bezent-table-row-actions bezent-wf-row-actions">
                   <IconButton
                     label="View Profile"
                     variant="ghost"
@@ -357,6 +408,20 @@ export function EmployeeDirectoryTable({
                   >
                     <BezentIcon name="eye" size={16} />
                   </IconButton>
+                  {onEditEmployee && (
+                    <IconButton
+                      label="Edit Employee"
+                      variant="ghost"
+                      tooltipDirection="left"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditEmployee(employee.id);
+                      }}
+                      aria-label={`Edit ${employee.fullName}`}
+                    >
+                      <BezentIcon name="edit" size={16} />
+                    </IconButton>
+                  )}
                 </div>
               </TableCell>
             </TableRow>

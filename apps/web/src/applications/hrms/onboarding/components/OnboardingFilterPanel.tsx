@@ -12,6 +12,7 @@ export interface OnboardingFilterState {
   status: string;
   joiningDateFrom: string;
   joiningDateTo: string;
+  assignedHr: string;
 }
 
 export const EMPTY_ONBOARDING_FILTER_STATE: OnboardingFilterState = {
@@ -23,6 +24,7 @@ export const EMPTY_ONBOARDING_FILTER_STATE: OnboardingFilterState = {
   status: '',
   joiningDateFrom: '',
   joiningDateTo: '',
+  assignedHr: '',
 };
 
 export function countActiveOnboardingFilters(filters: OnboardingFilterState): number {
@@ -32,6 +34,7 @@ export function countActiveOnboardingFilters(filters: OnboardingFilterState): nu
   if (filters.employmentType) count += 1;
   if (filters.status) count += 1;
   if (filters.joiningDateFrom || filters.joiningDateTo) count += 1;
+  if (filters.assignedHr) count += 1;
   return count;
 }
 
@@ -184,10 +187,7 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Employment Type | Status */}
-        <div className="bezent-filter-form-grid">
           <div className="bezent-filter-form-group">
             <label className="bezent-filter-label" htmlFor="filter-employment-type">
               Employment Type
@@ -243,23 +243,37 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Row 3: Joining Date Range */}
-        <div className="bezent-filter-form-group--full">
-          <label className="bezent-filter-label">Joining Date</label>
-          <div className="bezent-filter-dates-grid">
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Joining Date From</label>
             <LocaleDatePicker
-              ariaLabel="From date"
+              ariaLabel="Joining Date From"
               placeholder="From date"
               value={draft.joiningDateFrom}
               onChange={(val) => setDraft((prev) => ({ ...prev, joiningDateFrom: val }))}
             />
+          </div>
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label">Joining Date To</label>
             <LocaleDatePicker
-              ariaLabel="To date"
+              ariaLabel="Joining Date To"
               placeholder="To date"
               value={draft.joiningDateTo}
               onChange={(val) => setDraft((prev) => ({ ...prev, joiningDateTo: val }))}
+            />
+          </div>
+
+          <div className="bezent-filter-form-group">
+            <label className="bezent-filter-label" htmlFor="filter-assigned-hr">
+              Assigned HR
+            </label>
+            <input
+              id="filter-assigned-hr"
+              type="text"
+              className="bezent-filter-select-control"
+              placeholder="Filter by HR representative name..."
+              value={draft.assignedHr}
+              onChange={(e) => setDraft((prev) => ({ ...prev, assignedHr: e.target.value }))}
             />
           </div>
         </div>
@@ -268,7 +282,7 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
       {/* 3. Footer Actions */}
       <div className="bezent-filter-panel__footer-compact">
         <button type="button" className="bezent-filter-panel__clear-btn" onClick={handleClearDraft}>
-          Clear all
+          Reset
         </button>
         <div className="bezent-filter-panel__footer-actions">
           <button
@@ -276,7 +290,7 @@ export const OnboardingFilterPanel: React.FC<OnboardingFilterPanelProps> = ({
             className="bezent-btn bezent-btn--outline bezent-btn--pill bezent-btn--md"
             onClick={onClose}
           >
-            Cancel
+            Close
           </button>
           <button
             type="button"

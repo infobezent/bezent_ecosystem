@@ -265,7 +265,8 @@ describe('TransfersFilterPanel', () => {
     expect(html).toContain('Transfer Status');
     expect(html).toContain('Transfer Type');
     expect(html).toContain('Department');
-    expect(html).toContain('Effective Date Range');
+    expect(html).toContain('Effective From');
+    expect(html).toContain('Effective To');
     expect(html).toContain('Engineering');
     expect(html).toContain('Product');
     expect(html).toContain('Apply Filters');

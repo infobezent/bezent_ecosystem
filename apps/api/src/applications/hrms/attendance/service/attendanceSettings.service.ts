@@ -12,8 +12,14 @@ import {
   computePeriodBounds,
   daysBetweenInclusive,
   periodCodeForDate,
+  periodCodesUpTo,
 } from './attendancePeriodCalendar.js';
+import {
+  attendancePayrollDaysService,
+  type AttendancePayrollDaysService,
+} from './attendancePayrollDays.service.js';
 import { attendanceMonthlySummaryService } from './attendanceMonthlySummary.service.js';
+import { attendanceMonthlySummaryRepository } from '../repository/attendanceMonthlySummary.repository.js';
 import type {
   AttendancePolicy,
   AttendanceGeneralSettingsWithV1,
@@ -33,7 +39,6 @@ import type {
   SecuritySettingsInput,
   PayrollSettingsInput,
   SettingsAuditFilter,
-  MonthlySummaryEmployeeRow,
   PenaltyRulesConfig,
   OnDutyRulesConfig,
   ClassificationRulesConfig,
@@ -49,10 +54,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../../../app/e
 import { normalizeWorkingDaysWithWeeklyOff } from '../../shifts/utils/weeklyOff.js';
 import { isDuplicateKeyError } from '../../leave/rules/leaveValidation.js';
 import { isValidAllowlistEntry } from './attendanceSecurity.service.js';
-import { attendanceHolidayService } from './attendanceHoliday.service.js';
-import { attendanceWorkdayService, formatDateInTimezone } from './attendanceWorkday.service.js';
 import { listLockedPeriodsFrom } from '../repository/attendanceLockedPeriods.repository.js';
-import { payableDays } from './attendancePayableDays.js';
 
 /** Policy fields a department or employee override can set or inherit (audit ATT-09). */
 export const INHERITABLE_POLICY_FIELDS = [
@@ -235,10 +237,17 @@ function validateSecurityInput(
   return out;
 }
 
+/** 2.0: day counts come from the monthly summary engine; payable days include paid weekly offs. */
+const PAYROLL_CALCULATION_VERSION = '2.0';
+
 export class AttendanceSettingsService {
   constructor(
     private readonly repo: AttendanceSettingsRepository = attendanceSettingsRepository,
     private readonly attRepo: AttendanceRepository = attendanceRepository,
+    private readonly payrollDays: Pick<
+      AttendancePayrollDaysService,
+      'calculatePeriod'
+    > = attendancePayrollDaysService,
   ) {}
 
   /**
@@ -1365,16 +1374,23 @@ export class AttendanceSettingsService {
       settings.cycleType,
       settings.cutoffDay,
     );
-    if (periods.length === 0) {
-      return [await this.ensurePeriod(tenantId, companyId, currentCode)];
-    }
+    const earliestCode = periods.reduce<string | null>(
+      (min, p) => (min === null || p.periodCode < min ? p.periodCode : min),
+      null,
+    );
+    // Every month up to the current one needs a period, or HR could never lock and export it.
+    const existingCodes = new Set(periods.map((p) => p.periodCode));
+    const missingCodes = periodCodesUpTo(earliestCode, currentCode).filter(
+      (code) => !existingCodes.has(code),
+    );
     // Open periods follow the current cycle settings; locked ones are left as locked.
-    const aligned = await Promise.all(
-      periods.map((p) =>
+    const aligned = await Promise.all([
+      ...periods.map((p) =>
         p.status === 'open' ? this.ensurePeriod(tenantId, companyId, p.periodCode) : p,
       ),
-    );
-    return aligned;
+      ...missingCodes.map((code) => this.ensurePeriod(tenantId, companyId, code)),
+    ]);
+    return aligned.sort((a, b) => b.startDate.localeCompare(a.startDate));
   }
 
   async checkPeriodLockReadiness(
@@ -1534,9 +1550,7 @@ export class AttendanceSettingsService {
     userId?: string,
     clientIp?: string,
   ): Promise<{ batch: AttendancePayrollHandoverBatch; exportData: string }> {
-    let periods = await this.repo.listPeriods(tenantId, companyId);
-    if (periods.length === 0) periods = await this.listPeriods(tenantId, companyId);
-    const period = periods.find((p) => p.periodCode === periodCode);
+    const period = await this.repo.getPeriodByCode(tenantId, companyId, periodCode);
     if (!period) throw new NotFoundError(`Period ${periodCode} not found`);
     // Payroll must receive figures that can no longer change (audit ATT-05).
     if (period.status !== 'locked' && period.status !== 'finalized') {
@@ -1546,23 +1560,11 @@ export class AttendanceSettingsService {
       );
     }
 
-    const timezone = await attendanceWorkdayService.resolveTimezone(tenantId, companyId);
-    const rows = await this.attRepo.getPeriodMatrix(
+    const rows = await this.payrollDays.calculatePeriod(
       tenantId,
       companyId,
       period.startDate,
       period.endDate,
-      undefined,
-      undefined,
-      {
-        today: formatDateInTimezone(new Date(), timezone),
-        resolveHolidayDates: attendanceHolidayService.holidayDatesResolver(
-          tenantId,
-          companyId,
-          period.startDate,
-          period.endDate,
-        ),
-      },
     );
     const daysInMonth = daysBetweenInclusive(period.startDate, period.endDate);
 
@@ -1593,18 +1595,15 @@ export class AttendanceSettingsService {
     }
 
     let totalEligibleDays = 0;
+    let totalPayableDays = 0;
     let totalRecommendedPenaltyUnits = 0;
-    const records = rows.map((r: MonthlySummaryEmployeeRow) => {
+    const records = rows.map((r) => {
       const employeePolicy = employeePolicies.get(r.employeeId) ?? effectivePolicy;
       const penaltyRules = employeePolicy.policy
         .penaltyRules as unknown as PenaltyRulesConfig | null;
       // 1. Attendance Facts
-      const days = Object.values(r.days ?? {});
-      const lateMarks = days.filter((d) => d.isLate).length;
-      const unresolvedExceptions = days.filter(
-        (d) =>
-          d.isMissingPunch || d.status === 'incomplete' || d.processingState === 'pending_review',
-      ).length;
+      const lateMarks = r.lateMarks;
+      const unresolvedExceptions = r.unresolvedDays;
 
       // 2. Policy-derived penalty recommendation (ADVISORY, NOT DIRECT DEDUCTION OF ATTENDANCE PAYABLE DAYS)
       const penalty = penaltyRules
@@ -1619,18 +1618,15 @@ export class AttendanceSettingsService {
           };
       const penaltyDays = penalty.penaltyUnits ?? 0;
 
-      // Eligible work days based strictly on attendance facts, by the payable
-      // day rule ESS also shows (audit ATT-27).
-      const eligibleWorkDays = payableDays({
-        presentDays: r.totals.present,
-        halfDays: r.totals.halfDay,
-        leaveDays: r.totals.onLeave,
-        holidayDays: r.totals.holiday,
-      });
+      // Working days earned; payableDays adds the paid weekly offs on top.
+      const eligibleWorkDays = r.presentDays + r.paidLeaveDays + r.holidayDays;
       const readinessStatus: 'ready' | 'blocked' | 'requires_review' =
-        unresolvedExceptions > 0 ? 'requires_review' : 'ready';
+        unresolvedExceptions > 0 || r.employmentStatus === 'suspended'
+          ? 'requires_review'
+          : 'ready';
 
       totalEligibleDays += eligibleWorkDays;
+      totalPayableDays += r.payableDays;
       totalRecommendedPenaltyUnits += penaltyDays;
 
       return {
@@ -1640,16 +1636,21 @@ export class AttendanceSettingsService {
         department: r.departmentName ?? 'General',
         attendanceSummary: {
           totalDays: daysInMonth,
-          // Working days while employed: days outside employment are not in r.days.
-          scheduledDays:
-            Object.keys(r.days ?? {}).length - r.totals.holiday - (r.totals.weeklyOff ?? 0),
-          presentDays: r.totals.present,
-          halfDays: r.totals.halfDay,
-          absentDays: r.totals.absent,
-          approvedLeaveDays: r.totals.onLeave,
-          approvedOdDays: r.totals.onDutyDays ?? 0,
-          verifiedWorkedMinutes: r.totals.totalWorkedMinutes,
-          eligibleWorkDays: Math.round(eligibleWorkDays * 10) / 10,
+          employedDays: r.employedDays,
+          scheduledDays: r.scheduledDays,
+          presentDays: r.presentDays,
+          halfDays: r.halfDays,
+          absentDays: r.absentDays,
+          approvedLeaveDays: r.paidLeaveDays + r.unpaidLeaveDays,
+          paidLeaveDays: r.paidLeaveDays,
+          unpaidLeaveDays: r.unpaidLeaveDays,
+          approvedOdDays: r.onDutyDays,
+          holidayDays: r.holidayDays,
+          weeklyOffDays: r.weeklyOffDays,
+          pendingDays: r.pendingDays,
+          verifiedWorkedMinutes: r.workedMinutes,
+          eligibleWorkDays,
+          payableDays: r.payableDays,
         },
         penaltyRecommendations: [
           {
@@ -1663,19 +1664,19 @@ export class AttendanceSettingsService {
           status: readinessStatus,
           unresolvedExceptionCount: unresolvedExceptions,
         },
-        calculationVersion: '1.0',
+        calculationVersion: PAYROLL_CALCULATION_VERSION,
         // Backward-compatibility fields for consumers
         totalDays: daysInMonth,
-        presentDays: r.totals.present,
-        absentDays: r.totals.absent,
-        halfDays: r.totals.halfDay,
-        leaveDays: r.totals.onLeave,
-        holidayDays: r.totals.holiday,
-        payableDays: Math.round(eligibleWorkDays * 10) / 10,
+        presentDays: r.presentDays,
+        absentDays: r.absentDays,
+        halfDays: r.halfDays,
+        leaveDays: r.paidLeaveDays + r.unpaidLeaveDays,
+        holidayDays: r.holidayDays,
+        payableDays: r.payableDays,
         deductionUnits: Math.round(penaltyDays * 10) / 10,
         penaltyUnits: Math.round(penaltyDays * 10) / 10,
-        workedHours: Math.round((r.totals.totalWorkedMinutes / 60) * 10) / 10,
-        lateMinutes: r.totals.totalLateMinutes,
+        workedHours: Math.round((r.workedMinutes / 60) * 10) / 10,
+        lateMinutes: r.lateMinutes,
       };
     });
 
@@ -1684,17 +1685,18 @@ export class AttendanceSettingsService {
       periodId: period.id,
       batchNumber,
       totalEmployees: rows.length,
-      totalPayableDays: Math.round(totalEligibleDays * 10) / 10,
+      totalPayableDays: Math.round(totalPayableDays * 10) / 10,
       totalDeductionUnits: Math.round(totalRecommendedPenaltyUnits * 10) / 10,
       exportedFormat: format,
       generatedByUserId: userId,
       summarySnapshot: {
         totalEmployees: rows.length,
+        totalPayableDays: Math.round(totalPayableDays * 10) / 10,
         totalEligibleWorkDays: Math.round(totalEligibleDays * 10) / 10,
         totalRecommendedPenaltyUnits: Math.round(totalRecommendedPenaltyUnits * 10) / 10,
         periodCode,
         policyVersionId: effectivePolicy.policy.id,
-        calculationVersion: '1.0',
+        calculationVersion: PAYROLL_CALCULATION_VERSION,
       },
     });
 
@@ -1718,13 +1720,19 @@ export class AttendanceSettingsService {
       'Employee Name',
       'Department',
       'Total Days',
+      'Employed Days',
+      'Working Days',
       'Present Days',
-      'Absent Days',
+      'On Duty Days',
       'Half Days',
-      'Leave Days',
+      'Absent Days',
+      'Paid Leave Days',
+      'Unpaid Leave Days (LOP)',
       'Holidays',
+      'Weekly Offs',
+      'Days Not Yet Completed',
+      'Payable Days',
       'Verified Worked Hours',
-      'Eligible Work Days',
       'Recommended Penalty Units',
       'Readiness Status',
     ];
@@ -1736,13 +1744,19 @@ export class AttendanceSettingsService {
           `"${rec.employeeName}"`,
           `"${rec.department}"`,
           rec.totalDays,
+          rec.attendanceSummary.employedDays,
+          rec.attendanceSummary.scheduledDays,
           rec.presentDays,
-          rec.absentDays,
+          rec.attendanceSummary.approvedOdDays,
           rec.halfDays,
-          rec.leaveDays,
+          rec.absentDays,
+          rec.attendanceSummary.paidLeaveDays,
+          rec.attendanceSummary.unpaidLeaveDays,
           rec.holidayDays,
-          rec.workedHours,
+          rec.attendanceSummary.weeklyOffDays,
+          rec.attendanceSummary.pendingDays,
           rec.payableDays,
+          rec.workedHours,
           rec.deductionUnits,
           rec.readiness.status,
         ].join(','),
@@ -1777,6 +1791,9 @@ export class AttendanceSettingsService {
   ): Promise<ShiftRosterSettings> {
     const prev = await this.repo.getShiftRosterSettings(tenantId, companyId);
     const updated = await this.repo.updateShiftRosterSettings(tenantId, companyId, input);
+    await attendanceMonthlySummaryRepository
+      .markNonLockedSummariesStale(tenantId, companyId)
+      .catch(() => {});
 
     await this.repo.recordAuditLog(tenantId, companyId, {
       category: 'general',
@@ -1809,6 +1826,12 @@ export class AttendanceSettingsService {
     );
     if (normalized.error) {
       throw new BadRequestError(normalized.error);
+    }
+
+    const code = input.code.trim().toLowerCase();
+    const { shifts } = await this.repo.getShiftRosterSettings(tenantId, companyId);
+    if (shifts.some((s) => s.code.trim().toLowerCase() === code)) {
+      throw new ConflictError(`A shift with code '${input.code}' already exists in this company`);
     }
 
     const created = await this.repo.createCompanyShift(tenantId, companyId, {

@@ -20,7 +20,10 @@ import {
   TableSkeleton,
 } from '../../../../design-system/components';
 import { BezentIcon } from '../../../../design-system/icons';
-import type { EmployeeDocument } from '../../documents/api/documentsApi';
+import {
+  resolveDocumentAttachmentHref,
+  type EmployeeDocument,
+} from '../../documents/api/documentsApi';
 import { formatDate, getAvatarColor, getInitials } from '../../employees/model/employeeModel';
 import {
   CATEGORY_LABELS,
@@ -328,6 +331,16 @@ export function RecordsTable({
                   >
                     View
                   </Button>
+                  {record.fileAvailable && resolveDocumentAttachmentHref(record.attachmentUrl) && (
+                    <a
+                      href={resolveDocumentAttachmentHref(record.attachmentUrl)!}
+                      download={record.attachmentName ?? record.documentName}
+                      className="bezent-rec-attachment__link"
+                      aria-label={`Download ${record.attachmentName ?? record.documentName}`}
+                    >
+                      Download
+                    </a>
+                  )}
                   <Button
                     variant="text"
                     size="sm"

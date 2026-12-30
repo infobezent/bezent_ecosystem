@@ -10,7 +10,7 @@ import {
   type Employee,
   type NewEmployee,
 } from '../../../../db/schema.js';
-import { eq, and, desc, like, or, count, inArray, gte, lte, type SQL } from 'drizzle-orm';
+import { eq, and, asc, desc, like, or, count, inArray, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import type {
   CreateEmployeeDto,
@@ -67,6 +67,7 @@ const detailSelection = {
   designationName: designations.name,
   locationId: employees.locationId,
   locationName: locations.name,
+  locationCountry: locations.country,
   gender: employeePersonalDetails.gender,
   dateOfBirth: employeePersonalDetails.dateOfBirth,
   reportingManagerId: employees.reportingManagerId,
@@ -324,16 +325,11 @@ export class EmployeeRepository {
     return rows.map((r) => r.employeeNumber);
   }
 
-  async listPaginated(
+  private buildListWhereClause(
     tenantId: string,
     companyId: string,
     params: ListEmployeesParams = {},
-  ): Promise<PaginatedEmployeesResult> {
-    const db = getDb();
-    const page = params.page && params.page > 0 ? params.page : 1;
-    const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 25;
-    const offset = (page - 1) * pageSize;
-
+  ) {
     const conditions: SQL[] = [
       eq(employees.tenantId, tenantId),
       eq(employees.companyId, companyId),
@@ -359,7 +355,9 @@ export class EmployeeRepository {
       conditions.push(eq(employees.employmentType, params.employmentType));
     }
 
-    if (params.employmentStatus) {
+    if (params.employmentStatuses && params.employmentStatuses.length > 0) {
+      conditions.push(inArray(employees.employmentStatus, params.employmentStatuses));
+    } else if (params.employmentStatus) {
       conditions.push(eq(employees.employmentStatus, params.employmentStatus));
     }
 
@@ -377,19 +375,83 @@ export class EmployeeRepository {
         or(
           like(employees.firstName, searchPattern),
           like(employees.lastName, searchPattern),
+          sql`CONCAT(${employees.firstName}, ' ', COALESCE(${employees.lastName}, '')) LIKE ${searchPattern}`,
           like(employees.email, searchPattern),
           like(employees.employeeNumber, searchPattern),
+          like(departments.name, searchPattern),
+          like(designations.name, searchPattern),
         )!,
       );
     }
 
-    const whereClause = and(...conditions);
+    return and(...conditions);
+  }
+
+  private buildOrderBy(params: ListEmployeesParams = {}) {
+    const dir = params.sortOrder === 'desc' ? desc : asc;
+    switch (params.sortBy) {
+      case 'employee':
+        return [dir(employees.firstName), dir(employees.lastName), dir(employees.id)];
+      case 'department':
+        return [dir(departments.name), desc(employees.createdAt)];
+      case 'location':
+        return [dir(locations.name), desc(employees.createdAt)];
+      case 'employment':
+        return [dir(employees.employmentType), desc(employees.createdAt)];
+      case 'joinedDate':
+        return [dir(employees.joiningDate), desc(employees.createdAt)];
+      case 'status':
+        return [dir(employees.employmentStatus), desc(employees.createdAt)];
+      default:
+        return [desc(employees.createdAt), desc(employees.id)];
+    }
+  }
+
+  async listForExport(tenantId: string, companyId: string, params: ListEmployeesParams = {}) {
+    const db = getDb();
+    const whereClause = this.buildListWhereClause(tenantId, companyId, params);
+    const rows = await this.selectDetails(db, tenantId, companyId)
+      .where(whereClause)
+      .orderBy(...this.buildOrderBy(params));
+    return rows.map((r) => this.formatEmployeeRow(r));
+  }
+
+  async listPaginated(
+    tenantId: string,
+    companyId: string,
+    params: ListEmployeesParams = {},
+  ): Promise<PaginatedEmployeesResult> {
+    const db = getDb();
+    const page = params.page && params.page > 0 ? params.page : 1;
+    const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 25;
+    const offset = (page - 1) * pageSize;
+
+    const whereClause = this.buildListWhereClause(tenantId, companyId, params);
 
     const [countResult, rows, statusCountRows] = await Promise.all([
-      db.select({ total: count() }).from(employees).where(whereClause),
+      db
+        .select({ total: count() })
+        .from(employees)
+        .leftJoin(
+          departments,
+          and(
+            eq(employees.departmentId, departments.id),
+            eq(departments.tenantId, tenantId),
+            eq(departments.companyId, companyId),
+          ),
+        )
+        .leftJoin(
+          designations,
+          and(
+            eq(employees.designationId, designations.id),
+            eq(designations.tenantId, tenantId),
+            eq(designations.companyId, companyId),
+          ),
+        )
+        .where(whereClause),
       this.selectDetails(db, tenantId, companyId)
         .where(whereClause)
-        .orderBy(desc(employees.createdAt), desc(employees.id))
+        .orderBy(...this.buildOrderBy(params))
         .limit(pageSize)
         .offset(offset),
       db
@@ -410,6 +472,7 @@ export class EmployeeRepository {
       active: 0,
       probation: 0,
       pending_activation: 0,
+      notice: 0,
       inactive: 0,
     };
 
@@ -424,11 +487,12 @@ export class EmployeeRepository {
         statusCounts.probation += c;
       } else if (st === 'pending_activation') {
         statusCounts.pending_activation += c;
+      } else if (st === 'notice') {
+        statusCounts.notice += c;
       } else if (
         st === 'terminated' ||
         st === 'suspended' ||
         st === 'resigned' ||
-        st === 'notice' ||
         st === 'inactive'
       ) {
         statusCounts.inactive += c;
@@ -477,6 +541,8 @@ export class EmployeeRepository {
     if (dto.probationEndDate !== undefined) updateValues.probationEndDate = dto.probationEndDate;
     if (dto.employmentType !== undefined) updateValues.employmentType = dto.employmentType;
     if (dto.employmentStatus !== undefined) updateValues.employmentStatus = dto.employmentStatus;
+    if (dto.noticePeriodDays !== undefined) updateValues.noticePeriodDays = dto.noticePeriodDays;
+    if (dto.contractEndDate !== undefined) updateValues.contractEndDate = dto.contractEndDate;
     if (dto.userId !== undefined) updateValues.userId = dto.userId;
 
     if (Object.keys(updateValues).length > 0) {

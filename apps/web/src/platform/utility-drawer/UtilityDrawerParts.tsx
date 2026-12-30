@@ -15,6 +15,8 @@ export interface UtilityDrawerHeaderProps {
   title: string;
   description?: string;
   icon?: BezentIconName;
+  /** Decorative picture shown in place of the icon chip. */
+  image?: ReactNode;
   /** Count pill next to the title (hidden at 0). */
   count?: number;
   /** Icon actions before the close button. */
@@ -28,6 +30,7 @@ export function UtilityDrawerHeader({
   title,
   description,
   icon,
+  image,
   count,
   actions,
   onFullScreen,
@@ -37,7 +40,8 @@ export function UtilityDrawerHeader({
     <div className="ud-header">
       <div className="ud-header__text">
         <div className="ud-header__title">
-          {icon && (
+          {image && <span className="ud-header__image">{image}</span>}
+          {icon && !image && (
             <span className="ud-header__chip">
               <CompanionIcon name={icon} size={16} active />
             </span>

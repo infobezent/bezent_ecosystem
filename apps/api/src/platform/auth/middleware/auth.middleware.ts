@@ -37,6 +37,8 @@ declare global {
     interface Request {
       user?: AuthenticatedUser;
       sessionToken?: string;
+      /** When the session was issued; limits its age by current access (ADR-034). */
+      sessionStartedAt?: Date;
       companyContext?: CompanyContext;
       employeeContext?: EmployeeContext;
     }
@@ -56,9 +58,10 @@ export async function requirePlatformAuth(req: Request, _res: Response, next: Ne
       throw new UnauthorizedError('Authentication token required');
     }
 
-    const user = await authService.validateToken(token);
+    const { user, sessionStartedAt } = await authService.authenticate(token);
     req.user = user;
     req.sessionToken = token;
+    req.sessionStartedAt = sessionStartedAt;
     next();
   } catch (err) {
     next(err);

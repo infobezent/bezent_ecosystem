@@ -216,6 +216,7 @@ export interface DailyAttendanceItem {
     'incomplete' | 'pending_review' | 'provisional' | 'finalized' | 'locked' | 'pending_processing';
   workLocation: string;
   workedMinutes: number;
+  scheduledMinutes?: number;
   breakMinutes?: number;
   lateMinutes: number;
   earlyMinutes: number;

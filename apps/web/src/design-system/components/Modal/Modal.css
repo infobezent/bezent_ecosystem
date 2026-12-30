@@ -74,6 +74,11 @@
   max-width: 1140px;
 }
 
+.bezent-modal--2xl .bezent-modal__body {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
 .bezent-modal--workspace {
   width: 96vw;
   max-width: calc(100vw - 40px);

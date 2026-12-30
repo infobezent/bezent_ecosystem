@@ -8,9 +8,11 @@ import {
   type DocumentView,
   type DocumentViewCounts,
   type ListEmployeeDocumentsParams,
+  type PersistedEmployeeDocumentAttachment,
+  type UpdateEmployeeDocumentDto,
 } from '../types/employeeDocument.types.js';
 
-/** Row shape before derived fields (expiry state) are added by the service. */
+/** Row shape before derived fields (expiry state, URLs) are added by the service. */
 export interface EmployeeDocumentRow {
   id: string;
   employeeId: string;
@@ -25,6 +27,10 @@ export interface EmployeeDocumentRow {
   status: (typeof employeeDocuments.status.enumValues)[number];
   expiryDate: string | null;
   verificationRemarks: string | null;
+  attachmentName: string | null;
+  attachmentMimeType: string | null;
+  attachmentSizeBytes: number | null;
+  attachmentStorageKey: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,6 +49,10 @@ const rowSelection = {
   status: employeeDocuments.status,
   expiryDate: employeeDocuments.expiryDate,
   verificationRemarks: employeeDocuments.verificationRemarks,
+  attachmentName: employeeDocuments.attachmentName,
+  attachmentMimeType: employeeDocuments.attachmentMimeType,
+  attachmentSizeBytes: employeeDocuments.attachmentSizeBytes,
+  attachmentStorageKey: employeeDocuments.attachmentStorageKey,
   createdAt: employeeDocuments.createdAt,
   updatedAt: employeeDocuments.updatedAt,
 };
@@ -104,23 +114,90 @@ export class EmployeeDocumentRepository {
     tenantId: string,
     companyId: string,
     dto: CreateEmployeeDocumentDto,
+    attachment: PersistedEmployeeDocumentAttachment | null = null,
   ): Promise<string> {
     const id = `edoc_${randomUUID()}`;
     const now = new Date();
-    await getDb().insert(employeeDocuments).values({
-      id,
-      tenantId,
-      companyId,
-      employeeId: dto.employeeId,
-      category: dto.category,
-      documentName: dto.documentName,
-      documentNumber: dto.documentNumber,
-      expiryDate: dto.expiryDate,
-      status: 'pending',
-      createdAt: now,
-      updatedAt: now,
-    });
+    await getDb()
+      .insert(employeeDocuments)
+      .values({
+        id,
+        tenantId,
+        companyId,
+        employeeId: dto.employeeId,
+        category: dto.category,
+        documentName: dto.documentName,
+        documentNumber: dto.documentNumber,
+        expiryDate: dto.expiryDate,
+        attachmentName: attachment?.attachmentName ?? null,
+        attachmentMimeType: attachment?.attachmentMimeType ?? null,
+        attachmentSizeBytes: attachment?.attachmentSizeBytes ?? null,
+        attachmentStorageKey: attachment?.attachmentStorageKey ?? null,
+        status: 'pending',
+        createdAt: now,
+        updatedAt: now,
+      });
     return id;
+  }
+
+  async findByAttachmentKey(
+    tenantId: string,
+    storageKey: string,
+  ): Promise<{ companyId: string; employeeId: string; employeeUserId: string | null } | null> {
+    const rows = await getDb()
+      .select({
+        companyId: employeeDocuments.companyId,
+        employeeId: employeeDocuments.employeeId,
+        employeeUserId: employees.userId,
+      })
+      .from(employeeDocuments)
+      .innerJoin(
+        employees,
+        and(
+          eq(employeeDocuments.employeeId, employees.id),
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, employeeDocuments.companyId),
+        ),
+      )
+      .where(
+        and(
+          eq(employeeDocuments.tenantId, tenantId),
+          eq(employeeDocuments.attachmentStorageKey, storageKey),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async update(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    dto: UpdateEmployeeDocumentDto,
+    attachmentUpdate?: PersistedEmployeeDocumentAttachment | null,
+  ): Promise<void> {
+    const patch: Partial<typeof employeeDocuments.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (dto.category !== undefined) patch.category = dto.category;
+    if (dto.documentName !== undefined) patch.documentName = dto.documentName;
+    if (dto.documentNumber !== undefined) patch.documentNumber = dto.documentNumber;
+    if (dto.expiryDate !== undefined) patch.expiryDate = dto.expiryDate;
+    if (dto.status !== undefined) patch.status = dto.status;
+    if (dto.verificationRemarks !== undefined) {
+      patch.verificationRemarks = dto.verificationRemarks;
+    }
+    if (attachmentUpdate !== undefined) {
+      patch.attachmentName = attachmentUpdate?.attachmentName ?? null;
+      patch.attachmentMimeType = attachmentUpdate?.attachmentMimeType ?? null;
+      patch.attachmentSizeBytes = attachmentUpdate?.attachmentSizeBytes ?? null;
+      patch.attachmentStorageKey = attachmentUpdate?.attachmentStorageKey ?? null;
+    }
+
+    await getDb()
+      .update(employeeDocuments)
+      .set(patch)
+      .where(and(...this.scope(tenantId, companyId), eq(employeeDocuments.id, id)));
   }
 
   async getById(

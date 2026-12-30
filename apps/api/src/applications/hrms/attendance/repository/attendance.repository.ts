@@ -30,7 +30,6 @@ import {
   type NewAttendanceOnDutyRequest,
 } from '../../../../db/schema.js';
 import { generateSurrogateId } from '../../../../platform/auth/security.js';
-import { getDayOfWeekName } from '../service/attendanceCalculation.service.js';
 import { addDays } from '../service/attendancePeriodCalendar.js';
 import type {
   DailyAttendanceItem,
@@ -1264,7 +1263,8 @@ export class AttendanceRepository {
       db
         .select()
         .from(hrmsShifts)
-        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
     ]);
 
     const attMap = new Map<string, EmployeeAttendance>();
@@ -1301,10 +1301,15 @@ export class AttendanceRepository {
       }
     }
 
-    const dayOfWeek = getDayOfWeekName(filter.date);
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const isToday = filter.date === todayStr;
-    const isFuture = filter.date > todayStr;
+    const now = new Date();
+    const resolveTodayInTz = (tz?: string | null): string => {
+      const targetTz = tz?.trim() || 'Asia/Kolkata';
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: targetTz }).format(now);
+      } catch {
+        return now.toISOString().slice(0, 10);
+      }
+    };
 
     // A public holiday of the employee's location is not an absence (audit ATT-16).
     const holidaysByLocation = new Map<string, ReadonlySet<string>>();
@@ -1315,6 +1320,9 @@ export class AttendanceRepository {
     }
 
     const allItems: (DailyAttendanceItem & { isScheduledDay: boolean })[] = empList.map((emp) => {
+      const todayStr = resolveTodayInTz(emp.scheduleTimezone || emp.locationTimezone);
+      const isToday = filter.date === todayStr;
+      const isFuture = filter.date > todayStr;
       const att = attMap.get(emp.employeeId);
       const isLeave = leaveMap.has(emp.employeeId);
       const isOd = odMap.has(emp.employeeId);
@@ -1327,6 +1335,19 @@ export class AttendanceRepository {
 
       const shiftStart = matchedShift?.startTime || emp.scheduleStartTime || '09:00';
       const shiftEnd = matchedShift?.endTime || emp.scheduleEndTime || '18:00';
+      const parseHm = (t: string): number | null => {
+        const m = /^(\d{1,2}):(\d{2})/.exec(t.trim());
+        if (!m) return null;
+        return Number(m[1]) * 60 + Number(m[2]);
+      };
+      const sMins = parseHm(shiftStart);
+      const eMins = parseHm(shiftEnd);
+      const scheduledMinutes =
+        sMins !== null && eMins !== null
+          ? eMins >= sMins
+            ? eMins - sMins
+            : 1440 - sMins + eMins
+          : 480;
       const shiftScheduleRef = emp.scheduleRef || `General ${shiftStart} - ${shiftEnd}`;
       const shiftName =
         (emp.scheduleRef || 'General')
@@ -1376,7 +1397,8 @@ export class AttendanceRepository {
       if (isRegularized) indicators.push('regularized');
       if (processingState === 'provisional') indicators.push('device_sync_pending');
 
-      const punchSource = punchSourceMap.get(emp.employeeId) ?? (isRegularized ? 'manual' : 'web');
+      const punchSource =
+        punchSourceMap.get(emp.employeeId) ?? (isRegularized ? 'manual' : att ? 'web' : null);
 
       return {
         id: att?.id ?? `missing_${emp.employeeId}`,
@@ -1392,6 +1414,7 @@ export class AttendanceRepository {
         locationName: emp.locationName ?? null,
         shiftScheduleRef,
         shiftName,
+        scheduledMinutes,
         punchSource,
         indicators,
         date: filter.date,

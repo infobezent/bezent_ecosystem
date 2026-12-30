@@ -3,7 +3,7 @@ import {
   OTP_MAX_ATTEMPTS,
   OTP_RESEND_COOLDOWN_SECONDS,
 } from '../../auth/service/otpAuth.service.js';
-import { SESSION_TTL_HOURS } from '../../auth/service/auth.service.js';
+import { SESSION_TTL_HOURS } from '../../auth/sessionPolicy.js';
 import { MODULE_CATALOG } from '../../modules/types/module.types.js';
 import type { GovernanceSummary } from '../types/governance.types.js';
 
@@ -24,7 +24,9 @@ export class GovernanceService {
         resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
       },
       session: {
-        ttlHours: SESSION_TTL_HOURS,
+        ttlHours: SESSION_TTL_HOURS.standard,
+        elevatedTtlHours: SESSION_TTL_HOURS.elevated,
+        adminTtlHours: SESSION_TTL_HOURS.admin,
         platformAuthorization: true,
       },
       isolation: {

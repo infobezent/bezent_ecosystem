@@ -123,6 +123,8 @@ export class AttendanceHolidayService {
           anchor,
         );
         for (const holiday of calendar?.holidays ?? []) {
+          // Optional holidays are taken as leave, so they are not a day off for everyone.
+          if (holiday.type === 'optional') continue;
           if (holiday.date >= startDate && holiday.date <= endDate) dates.add(holiday.date);
         }
       } catch (err) {

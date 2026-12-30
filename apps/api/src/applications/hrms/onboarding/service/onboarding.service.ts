@@ -10,9 +10,68 @@ import type {
   WithdrawCaseDto,
   OnboardingCaseListItem,
   OnboardingCaseHistoryItem,
+  OnboardingTableColumnConfig,
+  OnboardingColumnDataType,
   PaginatedNewHiresResult,
   ListNewHiresParams,
 } from '../types/onboarding.types.js';
+
+export const DEFAULT_ONBOARDING_COLUMNS: readonly OnboardingTableColumnConfig[] = [
+  {
+    key: 'newHire',
+    label: 'New Hire',
+    kind: 'default',
+    fixed: true,
+    visible: true,
+    order: 0,
+    width: 260,
+  },
+  { key: 'department', label: 'Department', kind: 'default', visible: true, order: 1, width: 170 },
+  {
+    key: 'location',
+    label: 'Work Location',
+    kind: 'default',
+    visible: false,
+    order: 2,
+    width: 160,
+  },
+  {
+    key: 'employment',
+    label: 'Employment Type',
+    kind: 'default',
+    visible: false,
+    order: 3,
+    width: 150,
+  },
+  {
+    key: 'joiningDate',
+    label: 'Date of Joining',
+    kind: 'default',
+    visible: true,
+    order: 4,
+    width: 140,
+  },
+  { key: 'stage', label: 'Onboarding Stage', kind: 'default', visible: true, order: 5, width: 180 },
+  { key: 'progress', label: 'Progress', kind: 'default', visible: true, order: 6, width: 130 },
+  { key: 'assignedHr', label: 'Assigned HR', kind: 'default', visible: true, order: 7, width: 160 },
+  {
+    key: 'actions',
+    label: 'Actions',
+    kind: 'default',
+    fixed: true,
+    visible: true,
+    order: 999,
+    width: 130,
+  },
+];
+
+const VALID_COL_TYPES: OnboardingColumnDataType[] = [
+  'text',
+  'number',
+  'date',
+  'dropdown',
+  'checkbox',
+];
 import {
   NotFoundError,
   ConflictError,
@@ -45,11 +104,33 @@ export class OnboardingService {
     const page = params?.page ?? 1;
     const pageSize = params?.pageSize ?? 25;
     return this.repo.listNewHiresPaginated(tenantId, companyId, {
+      ...params,
       page,
       pageSize,
-      stage: params?.stage,
-      search: params?.search,
     });
+  }
+
+  async listNewHiresForExport(
+    tenantId: string,
+    companyId: string,
+    params?: ListNewHiresParams,
+  ): Promise<OnboardingCaseListItem[]> {
+    const first = await this.repo.listNewHiresPaginated(tenantId, companyId, {
+      ...params,
+      page: 1,
+      pageSize: 100,
+    });
+    const all = [...first.items];
+    const totalPages = first.pagination.totalPages || 1;
+    for (let p = 2; p <= totalPages; p++) {
+      const next = await this.repo.listNewHiresPaginated(tenantId, companyId, {
+        ...params,
+        page: p,
+        pageSize: 100,
+      });
+      all.push(...next.items);
+    }
+    return all;
   }
 
   async listCases(
@@ -86,6 +167,14 @@ export class OnboardingService {
     dto: CreateNewHireDto,
   ): Promise<OnboardingCaseListItem> {
     await this.ensureOnboardingEnabled(tenantId, companyId);
+
+    const existingDuplicate = await this.repo.findActiveByEmail(tenantId, companyId, dto.email);
+    if (existingDuplicate) {
+      throw new ConflictError(
+        `An active onboarding record already exists for email '${dto.email}'.`,
+        'ONBOARDING_DUPLICATE_EMAIL',
+      );
+    }
 
     const id = `case_${randomUUID()}`;
 
@@ -164,7 +253,29 @@ export class OnboardingService {
         `Cannot update draft: Case ${id} is in '${existing.status}' status, not 'draft'`,
       );
     }
+    return this.applyCaseUpdate(tenantId, companyId, id, existing, dto);
+  }
 
+  async updateCase(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    dto: UpdateDraftDto,
+  ): Promise<OnboardingCaseListItem> {
+    const existing = await this.getCaseById(tenantId, companyId, id);
+    if (existing.status === 'completed' || existing.status === 'withdrawn') {
+      throw new ConflictError(`Cannot update case: Case ${id} is already '${existing.status}'`);
+    }
+    return this.applyCaseUpdate(tenantId, companyId, id, existing, dto);
+  }
+
+  private async applyCaseUpdate(
+    tenantId: string,
+    companyId: string,
+    id: string,
+    existing: OnboardingCaseListItem,
+    dto: UpdateDraftDto,
+  ): Promise<OnboardingCaseListItem> {
     const expectedVersion = dto.version ?? existing.version;
 
     const updated = await this.repo.updateWithVersion(tenantId, companyId, id, expectedVersion, {
@@ -256,6 +367,7 @@ export class OnboardingService {
     companyId: string,
     id: string,
     dto: TransitionStageDto,
+    actorLabel?: string,
   ): Promise<OnboardingCaseListItem> {
     const existing = await this.getCaseById(tenantId, companyId, id);
 
@@ -342,6 +454,17 @@ export class OnboardingService {
       action = targetConfig.isTerminal || dto.toStage === 'completed' ? 'complete' : 'transition';
     }
 
+    if (
+      action === 'complete' &&
+      existing.progress &&
+      existing.progress.mandatoryIncompleteCount > 0
+    ) {
+      throw new BadRequestError(
+        `Cannot complete onboarding: ${existing.progress.mandatoryIncompleteCount} mandatory task(s) or required document(s) remain incomplete.`,
+        'MANDATORY_TASKS_INCOMPLETE',
+      );
+    }
+
     const success = await this.repo.transitionStageWithHistory(
       tenantId,
       companyId,
@@ -350,7 +473,7 @@ export class OnboardingService {
       existing.stage,
       dto.toStage,
       action,
-      dto.notes,
+      dto.notes ?? (actorLabel ? `By: ${actorLabel}` : undefined),
     );
 
     if (!success) {
@@ -371,6 +494,7 @@ export class OnboardingService {
     companyId: string,
     id: string,
     dto: WithdrawCaseDto,
+    actorLabel?: string,
   ): Promise<OnboardingCaseListItem> {
     const existing = await this.getCaseById(tenantId, companyId, id);
 
@@ -424,5 +548,115 @@ export class OnboardingService {
   ): Promise<OnboardingCaseHistoryItem[]> {
     await this.getCaseById(tenantId, companyId, id);
     return this.repo.getHistoryByCaseId(tenantId, companyId, id);
+  }
+
+  async getTableColumns(
+    tenantId: string,
+    companyId: string,
+  ): Promise<OnboardingTableColumnConfig[]> {
+    const stored = await this.repo.getTableColumnsConfig(tenantId, companyId).catch(() => null);
+    if (!stored || stored.length === 0) {
+      return DEFAULT_ONBOARDING_COLUMNS.map((c) => ({ ...c }));
+    }
+
+    const byKey = new Map(stored.map((c) => [c.key, c]));
+    const merged: OnboardingTableColumnConfig[] = DEFAULT_ONBOARDING_COLUMNS.map((def) => {
+      const saved = byKey.get(def.key);
+      if (!saved) return { ...def };
+      return {
+        ...def,
+        visible: def.fixed ? true : Boolean(saved.visible),
+        order: typeof saved.order === 'number' ? saved.order : def.order,
+        width:
+          typeof saved.width === 'number' && saved.width >= 90 && saved.width <= 500
+            ? saved.width
+            : def.width,
+      };
+    });
+
+    const defaultKeys = new Set(DEFAULT_ONBOARDING_COLUMNS.map((d) => d.key));
+    for (const col of stored) {
+      if (col.kind === 'custom' && !defaultKeys.has(col.key)) {
+        merged.push({
+          ...col,
+          kind: 'custom',
+          fixed: false,
+          visible: Boolean(col.visible),
+        });
+      }
+    }
+
+    return merged.sort((a, b) => a.order - b.order);
+  }
+
+  async saveTableColumns(
+    tenantId: string,
+    companyId: string,
+    inputColumns: unknown,
+  ): Promise<OnboardingTableColumnConfig[]> {
+    if (!Array.isArray(inputColumns)) {
+      throw new BadRequestError('columns must be an array.');
+    }
+
+    const defaultKeys = new Set(DEFAULT_ONBOARDING_COLUMNS.map((d) => d.key));
+    const seenKeys = new Set<string>();
+    const sanitized: OnboardingTableColumnConfig[] = [];
+
+    for (let i = 0; i < inputColumns.length; i++) {
+      const raw = inputColumns[i] as Record<string, unknown>;
+      if (!raw || typeof raw !== 'object') continue;
+      const key = typeof raw.key === 'string' ? raw.key.trim() : '';
+      const label = typeof raw.label === 'string' ? raw.label.trim() : '';
+      if (!key || !label) {
+        throw new BadRequestError('Each column must have a non-empty key and label.');
+      }
+      if (seenKeys.has(key)) {
+        throw new BadRequestError(`Duplicate column key '${key}'.`);
+      }
+      seenKeys.add(key);
+
+      const isDefault = defaultKeys.has(key);
+      const def = DEFAULT_ONBOARDING_COLUMNS.find((d) => d.key === key);
+      const dataType = VALID_COL_TYPES.includes(raw.dataType as OnboardingColumnDataType)
+        ? (raw.dataType as OnboardingColumnDataType)
+        : 'text';
+
+      sanitized.push({
+        key,
+        label: isDefault && def ? def.label : label.slice(0, 60),
+        kind: isDefault ? 'default' : 'custom',
+        fixed: def?.fixed ?? false,
+        visible: def?.fixed ? true : Boolean(raw.visible),
+        order: typeof raw.order === 'number' ? raw.order : i,
+        width:
+          typeof raw.width === 'number' && raw.width >= 90 && raw.width <= 500
+            ? Math.round(raw.width)
+            : (def?.width ?? 160),
+        ...(isDefault
+          ? {}
+          : {
+              dataType,
+              options: Array.isArray(raw.options)
+                ? raw.options.map((o) => String(o).trim()).filter(Boolean)
+                : undefined,
+              defaultValue:
+                raw.defaultValue !== undefined
+                  ? (raw.defaultValue as string | number | boolean | null)
+                  : null,
+              required: Boolean(raw.required),
+            }),
+      });
+    }
+
+    // Ensure all default columns exist
+    for (const def of DEFAULT_ONBOARDING_COLUMNS) {
+      if (!seenKeys.has(def.key)) {
+        sanitized.push({ ...def });
+      }
+    }
+
+    sanitized.sort((a, b) => a.order - b.order);
+    await this.repo.saveTableColumnsConfig(tenantId, companyId, sanitized);
+    return this.getTableColumns(tenantId, companyId);
   }
 }

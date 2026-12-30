@@ -185,6 +185,38 @@ export async function fetchGrades(): Promise<MasterOption[]> {
   return body.data.map((item) => ({ id: item.id, name: item.name, code: item.code }));
 }
 
+/**
+ * Fetch active business units (organisation units) configured by Company Admin.
+ */
+export async function fetchBusinessUnits(): Promise<MasterOption[]> {
+  const res = await authorizedFetch(
+    `${appConfig.apiBaseUrl}/hrms/organization/structure/business-units`,
+  );
+
+  let body: {
+    data?: { id: string; name: string; code: string; status?: string }[];
+    error?: { message?: string };
+  } | null = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+
+  if (!res.ok || !body?.data) {
+    if (res.status === 403) {
+      throw new Error(
+        body?.error?.message ??
+          'Access denied: You do not have permission to view organisation units in HRMS (403 Forbidden).',
+      );
+    }
+    throw new Error(body?.error?.message ?? `Failed to fetch organisation units: ${res.status}`);
+  }
+  return body.data
+    .filter((item) => !item.status || item.status === 'active')
+    .map((item) => ({ id: item.id, name: item.name, code: item.code }));
+}
+
 // Aliases for compatibility
 export const fetchDepartments = fetchHrmsDepartments;
 export const fetchWorkLocations = fetchHrmsWorkLocations;

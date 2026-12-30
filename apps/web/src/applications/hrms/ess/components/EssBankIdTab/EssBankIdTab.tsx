@@ -161,7 +161,7 @@ export function EssBankIdTab({
       {/* ── 1. Salary Bank Account ─────────────────────────────────── */}
       <SectionPanel
         id="ess-section-bank-account"
-        iconName="bank"
+        iconName="payroll"
         title="Salary Bank Account"
         description="Verified corporate bank account for monthly payroll and expense reimbursement disbursements"
         action={
@@ -171,7 +171,7 @@ export function EssBankIdTab({
             onClick={() => setBankModalOpen(true)}
             data-testid="request-bank-update-btn"
           >
-            Request Account Update
+            <span className="ess-hide-mobile">Request Account </span>Update
           </Button>
         }
       >
@@ -202,7 +202,7 @@ export function EssBankIdTab({
           </div>
         ) : (
           <CompactEmptyInline
-            iconName="bank"
+            iconName="payroll"
             title="No bank account registered"
             description="Corporate salary disbursement account details will appear here once registered."
           />
@@ -212,7 +212,7 @@ export function EssBankIdTab({
       {/* ── 2. Tax & Government Identifiers ────────────────────────── */}
       <SectionPanel
         id="ess-section-government-ids"
-        iconName="badge-check"
+        iconName="approvals"
         title="Tax & Government Identifiers"
         description="Statutory tax identifiers and government-issued personal identification records"
       >
@@ -238,7 +238,7 @@ export function EssBankIdTab({
           </div>
         ) : (
           <CompactEmptyInline
-            iconName="badge-check"
+            iconName="approvals"
             title="No government identifiers on file"
             description="Statutory tax and personal identity records will appear here when verified."
           />
@@ -248,7 +248,7 @@ export function EssBankIdTab({
       {/* ── 3. Social Security & Benefits ───────────────────────────── */}
       <SectionPanel
         id="ess-section-social-security"
-        iconName="shield-check"
+        iconName="security"
         title="Social Security & Benefits"
         description="Universal retirement, provident fund, and statutory social security enrollment"
       >
@@ -274,7 +274,7 @@ export function EssBankIdTab({
           </div>
         ) : (
           <CompactEmptyInline
-            iconName="shield-check"
+            iconName="security"
             title="No social security records available"
             description="Provident Fund (UAN) and Employee State Insurance (ESI) details will appear here once verified by HR."
           />
@@ -330,12 +330,11 @@ export function EssBankIdTab({
       <Modal
         isOpen={bankModalOpen}
         title="Salary Bank Account Update"
-        description="Payroll security and statutory compliance instructions"
         onClose={() => setBankModalOpen(false)}
         footer={
           <Inline gap="sm" justify="end">
             <Button variant="secondary" onClick={() => setBankModalOpen(false)}>
-              Cancel
+              Close
             </Button>
             {onNavigateToDocuments && (
               <Button
@@ -345,40 +344,32 @@ export function EssBankIdTab({
                   onNavigateToDocuments();
                 }}
               >
-                Go to Documents Portal
+                Upload Proof
               </Button>
             )}
           </Inline>
         }
       >
         <Stack gap="md">
-          <Alert variant="info" title="Verification Policy Notice">
-            For payroll fraud prevention and banking regulation compliance, salary account changes
-            require formal HR & Payroll verification. Direct online modification of bank account
-            numbers is restricted.
+          <Alert variant="info" title="HR Verification Required">
+            Salary account changes require HR &amp; Payroll verification and cannot be edited
+            directly.
           </Alert>
 
           <div className="ess-bank-id-steps">
             <div className="ess-bank-id-step-item">
               <span className="ess-bank-id-step-num">1</span>
-              <span>
-                Obtain a signed cancelled cheque or official bank statement showing your legal name,
-                account number, and IFSC code.
-              </span>
+              <span>Prepare a cancelled cheque or bank statement with your name and IFSC.</span>
             </div>
             <div className="ess-bank-id-step-item">
               <span className="ess-bank-id-step-num">2</span>
               <span>
-                Upload the document under <strong>Bank & Payroll</strong> in the ESS Documents
-                portal for administrative review.
+                Upload it under <strong>Bank &amp; Payroll</strong> in ESS Documents.
               </span>
             </div>
             <div className="ess-bank-id-step-item">
               <span className="ess-bank-id-step-num">3</span>
-              <span>
-                HR & Payroll Administration will verify your bank mandate before the upcoming
-                monthly payroll cutoff.
-              </span>
+              <span>HR verifies and updates your account before the next payroll run.</span>
             </div>
           </div>
         </Stack>

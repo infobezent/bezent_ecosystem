@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "24b64be4-05c6-4760-a11c-4c2c391f027d",
-  "prevId": "55da1897-4735-4485-b2d3-d53cfb4e1f34",
+  "id": "88540732-07b6-42ab-b004-cb5c8352a313",
+  "prevId": "63fe08f4-d57a-4b30-a546-763e15da88ac",
   "tables": {
     "attendance_adjustments": {
       "name": "attendance_adjustments",
@@ -5111,13 +5111,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "overridden_fields": {
-          "name": "overridden_fields",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -9772,6 +9765,34 @@
           "notNull": false,
           "autoincrement": false
         },
+        "attachment_name": {
+          "name": "attachment_name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attachment_mime_type": {
+          "name": "attachment_mime_type",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attachment_size_bytes": {
+          "name": "attachment_size_bytes",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attachment_storage_key": {
+          "name": "attachment_storage_key",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "status": {
           "name": "status",
           "type": "enum('pending','under_review','verified','rejected','resubmission_required','expired')",
@@ -9832,6 +9853,11 @@
           "name": "idx_employee_documents_expiry",
           "columns": ["expiry_date"],
           "isUnique": false
+        },
+        "idx_employee_documents_attachment_key": {
+          "name": "idx_employee_documents_attachment_key",
+          "columns": ["attachment_storage_key"],
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -9857,6 +9883,146 @@
       "compositePrimaryKeys": {
         "employee_documents_id": {
           "name": "employee_documents_id",
+          "columns": ["id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "employee_educations": {
+      "name": "employee_educations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "employee_id": {
+          "name": "employee_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "qualification_level": {
+          "name": "qualification_level",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "degree_course": {
+          "name": "degree_course",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "specialisation": {
+          "name": "specialisation",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "institution": {
+          "name": "institution",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year_of_passing": {
+          "name": "year_of_passing",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "score": {
+          "name": "score",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "onUpdate": true,
+          "default": "(now())"
+        }
+      },
+      "indexes": {
+        "idx_emp_edu_tenant_company": {
+          "name": "idx_emp_edu_tenant_company",
+          "columns": ["tenant_id", "company_id"],
+          "isUnique": false
+        },
+        "idx_emp_edu_employee": {
+          "name": "idx_emp_edu_employee",
+          "columns": ["employee_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "employee_educations_company_id_companies_id_fk": {
+          "name": "employee_educations_company_id_companies_id_fk",
+          "tableFrom": "employee_educations",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "employee_educations_employee_id_employees_id_fk": {
+          "name": "employee_educations_employee_id_employees_id_fk",
+          "tableFrom": "employee_educations",
+          "tableTo": "employees",
+          "columnsFrom": ["employee_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "employee_educations_id": {
+          "name": "employee_educations_id",
           "columns": ["id"]
         }
       },

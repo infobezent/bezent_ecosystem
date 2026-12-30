@@ -51,10 +51,9 @@ const PROFILE_TABS: TabItem[] = [
 ];
 
 const CHANGE_SECTIONS = [
-  { value: 'personal', label: 'Basic & Identity Details (Name, DOB, Gender, Marital Status)' },
-  { value: 'address', label: 'Permanent / Residential Address' },
-  { value: 'emergency_contact', label: 'Emergency Contact Hierarchy' },
-  { value: 'bank_account', label: 'Salary Bank Account' },
+  { value: 'personal', label: 'Basic & Identity Details' },
+  { value: 'address', label: 'Residential / Permanent Address' },
+  { value: 'emergency_contact', label: 'Emergency Contact' },
 ];
 
 const RELATIONSHIP_OPTIONS = [
@@ -263,8 +262,9 @@ export function EssProfilePage() {
   // Active Tab
   const [activeTab, setActiveTab] = useState<string>('personal');
 
-  // ── Contact Details Edit State ──────────────────────────────────────
+  // ── Contact & Address Details Edit State ────────────────────────────
   const [isEditingContact, setIsEditingContact] = useState(false);
+  const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [contactForm, setContactForm] = useState<Partial<EssPersonalDetails>>({});
   const [savingContact, setSavingContact] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
@@ -283,6 +283,7 @@ export function EssProfilePage() {
   });
   const [savingEmergency, setSavingEmergency] = useState(false);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
+  const [showEmergencyOptional, setShowEmergencyOptional] = useState(false);
 
   // ── Family Member Modal State ───────────────────────────────────────
   const [familyModalOpen, setFamilyModalOpen] = useState(false);
@@ -387,6 +388,7 @@ export function EssProfilePage() {
       setError(err instanceof Error ? err.message : 'Failed to retrieve employee profile');
     } finally {
       setLoading(false);
+      setCareerHistoryLoading(false);
     }
   }, []);
 
@@ -439,6 +441,11 @@ export function EssProfilePage() {
     setContactError(null);
   };
 
+  const handleCancelAddressEdit = () => {
+    setIsEditingAddress(false);
+    setContactError(null);
+  };
+
   const handleSaveContactDetails = async () => {
     setSavingContact(true);
     setContactError(null);
@@ -453,6 +460,7 @@ export function EssProfilePage() {
       const updated = await essProfileApi.updateContactDetails(contactForm);
       setProfile(updated);
       setIsEditingContact(false);
+      setIsEditingAddress(false);
       toast.success(
         'Your contact telephone numbers and residential addresses have been saved successfully.',
         'Contact Details Updated',
@@ -984,8 +992,13 @@ export function EssProfilePage() {
               {emp.locationName ? ` · ${emp.locationName}` : ''}
             </p>
             <p className="ess-profile-mobile-sub">
-              {emp.email}
-              {emp.employeeNumber ? ` | ${emp.employeeNumber}` : ''}
+              <span>{emp.email}</span>
+              {emp.employeeNumber && (
+                <>
+                  {' · '}
+                  <span className="ess-profile-emp-id">{emp.employeeNumber}</span>
+                </>
+              )}
             </p>
 
             <div className="ess-profile-mobile-hero-stats">
@@ -1005,7 +1018,7 @@ export function EssProfilePage() {
               <span>
                 Manager:{' '}
                 <strong>
-                  {reportingManager?.name || emp.reportingManagerName || 'Unassigned'}
+                  {reportingManager?.name || emp.reportingManagerName || 'Not assigned'}
                 </strong>
               </span>
             </div>
@@ -1091,17 +1104,6 @@ export function EssProfilePage() {
               <button
                 type="button"
                 className="ess-profile-mobile-row"
-                onClick={() => handleOpenChangeRequest()}
-              >
-                <span className="ess-profile-mobile-row-left">
-                  <BezentIcon name="edit" size={18} color="currentColor" />
-                  <span>Edit profile information</span>
-                </span>
-                <BezentIcon name="chevron-right" size={16} color="currentColor" />
-              </button>
-              <button
-                type="button"
-                className="ess-profile-mobile-row"
                 onClick={() => {
                   setActiveTab('change_requests');
                   setMobileSection('change_requests');
@@ -1164,7 +1166,10 @@ export function EssProfilePage() {
           <button
             type="button"
             className="ess-profile-mobile-backbtn"
-            onClick={() => setMobileSection(null)}
+            onClick={() => {
+              setMobileSection(null);
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
           >
             <BezentIcon name="arrowLeft" size={16} color="currentColor" />
             <span>Back to Profile</span>
@@ -1200,25 +1205,15 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="information" size={16} />
+                        <BezentIcon name="support" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Basic Information</h3>
                         <p className="ess-profile-section-desc">
-                          Official employee identity and organization placement recorded on
-                          corporate file
+                          Official employee identity and account status recorded on corporate file
                         </p>
                       </div>
                     </div>
-                    <Button
-                      id="ess-profile-basic-change-btn"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<BezentIcon name="edit" size={14} />}
-                      onClick={() => handleOpenChangeRequest('name')}
-                    >
-                      Request Change
-                    </Button>
                   </div>
 
                   <div className="ess-profile-field-grid">
@@ -1250,61 +1245,6 @@ export function EssProfilePage() {
 
                     <div className="ess-profile-field-item">
                       <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Designation</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.designationTitle || 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Department</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.departmentName || 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Reporting Manager</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {reportingManager?.name || emp.reportingManagerName || 'Not assigned'}
-                        {reportingManager?.designation && ` (${reportingManager.designation})`}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Work Location</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.locationName || 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Date of Joining</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {emp.joiningDate ? formatDate(emp.joiningDate) : 'Not specified'}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
-                        <span className="ess-profile-field-label">Employment Type</span>
-                      </div>
-                      <span className="ess-profile-field-value">
-                        {formatLabel(emp.employmentType || 'full_time')}
-                      </span>
-                    </div>
-
-                    <div className="ess-profile-field-item">
-                      <div className="ess-profile-field-label-row">
                         <span className="ess-profile-field-label">Employment Status</span>
                       </div>
                       <span className="ess-profile-field-value">
@@ -1319,7 +1259,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="personal" size={16} />
+                        <BezentIcon name="contacts" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Personal Details</h3>
@@ -1329,15 +1269,6 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <Button
-                      id="ess-profile-personal-change-btn"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<BezentIcon name="edit" size={14} />}
-                      onClick={() => handleOpenChangeRequest('dateOfBirth')}
-                    >
-                      Request Change
-                    </Button>
                   </div>
 
                   <div className="ess-profile-field-grid">
@@ -1440,7 +1371,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="mail" size={16} />
+                        <BezentIcon name="notifications" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Contact Information</h3>
@@ -1449,17 +1380,6 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    {!isEditingContact && (
-                      <Button
-                        id="ess-profile-contact-edit-btn"
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<BezentIcon name="edit" size={14} />}
-                        onClick={handleStartEditContact}
-                      >
-                        Edit Contact Details
-                      </Button>
-                    )}
                   </div>
 
                   {contactError && (
@@ -1586,7 +1506,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="location" size={16} />
+                        <BezentIcon name="home" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Address Information</h3>
@@ -1595,20 +1515,9 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    {!isEditingContact && (
-                      <Button
-                        id="ess-profile-address-edit-btn"
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<BezentIcon name="edit" size={14} />}
-                        onClick={handleStartEditContact}
-                      >
-                        Edit Addresses
-                      </Button>
-                    )}
                   </div>
 
-                  {!isEditingContact ? (
+                  {!isEditingAddress ? (
                     <div className="ess-profile-field-grid">
                       <div className="ess-profile-field-item">
                         <div className="ess-profile-field-label-row">
@@ -1638,16 +1547,22 @@ export function EssProfilePage() {
                       <div className="ess-profile-field-item">
                         <div className="ess-profile-field-label-row">
                           <span className="ess-profile-field-label">Permanent Address</span>
-                          {pd?.isPermanentSameAsCurrent && (
+                          {pd?.isPermanentSameAsCurrent && pd?.addressStreet && (
                             <Badge variant="info" size="sm">
                               Same as Current
                             </Badge>
                           )}
                         </div>
                         {pd?.isPermanentSameAsCurrent ? (
-                          <span className="ess-profile-field-value">
-                            Identical to current residential address.
-                          </span>
+                          pd?.addressStreet ? (
+                            <span className="ess-profile-field-value">
+                              Identical to current residential address.
+                            </span>
+                          ) : (
+                            <span className="ess-profile-field-value is-empty">
+                              No permanent address specified.
+                            </span>
+                          )
                         ) : pd?.permanentAddressStreet ? (
                           <div className="ess-profile-address-block">
                             <div>{pd.permanentAddressStreet}</div>
@@ -1852,7 +1767,7 @@ export function EssProfilePage() {
                         <Button
                           id="ess-address-cancel-btn"
                           variant="secondary"
-                          onClick={handleCancelContactEdit}
+                          onClick={handleCancelAddressEdit}
                           disabled={savingContact}
                         >
                           Cancel
@@ -1879,7 +1794,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="employees" size={16} />
+                        <BezentIcon name="support" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Emergency Contacts</h3>
@@ -1889,7 +1804,7 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    {emergencyContacts.length < 2 && (
+                    {emergencyContacts.length > 0 && emergencyContacts.length < 2 && (
                       <Button
                         id="ess-add-emergency-btn"
                         variant="secondary"
@@ -1961,15 +1876,28 @@ export function EssProfilePage() {
                       ))}
                     </div>
                   ) : (
-                    <EmptyState
-                      size="compact"
-                      title="No Emergency Contacts Configured"
-                      description="Designate a primary contact for urgent medical or workplace reachability."
-                      primaryAction={{
-                        label: 'Add Emergency Contact',
-                        onClick: handleOpenAddEmergency,
-                      }}
-                    />
+                    <div className="ess-profile-empty-inline">
+                      <span className="ess-profile-empty-inline-icon" aria-hidden="true">
+                        <BezentIcon name="support" size={16} />
+                      </span>
+                      <div className="ess-profile-empty-inline-content">
+                        <span className="ess-profile-empty-inline-title">
+                          No emergency contacts added
+                        </span>
+                        <span className="ess-profile-empty-inline-desc">
+                          Add a primary contact for urgent reachability
+                        </span>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<BezentIcon name="add" size={14} />}
+                        onClick={handleOpenAddEmergency}
+                        className="ess-profile-empty-inline-action"
+                      >
+                        Add
+                      </Button>
+                    </div>
                   )}
                 </div>
 
@@ -1978,7 +1906,7 @@ export function EssProfilePage() {
                   <div className="ess-profile-section-header">
                     <div className="ess-profile-section-title-wrap">
                       <div className="ess-profile-section-icon-badge">
-                        <BezentIcon name="employees" size={16} />
+                        <BezentIcon name="support" size={16} />
                       </div>
                       <div>
                         <h3 className="ess-profile-section-heading">Family & Dependents</h3>
@@ -1987,15 +1915,17 @@ export function EssProfilePage() {
                         </p>
                       </div>
                     </div>
-                    <Button
-                      id="ess-add-family-btn"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<BezentIcon name="add" size={14} />}
-                      onClick={handleOpenAddFamily}
-                    >
-                      Add Family Member
-                    </Button>
+                    {familyMembers.length > 0 && (
+                      <Button
+                        id="ess-add-family-btn"
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<BezentIcon name="add" size={14} />}
+                        onClick={handleOpenAddFamily}
+                      >
+                        Add Family Member
+                      </Button>
+                    )}
                   </div>
 
                   {familyMembers.length > 0 ? (
@@ -2048,15 +1978,28 @@ export function EssProfilePage() {
                       ))}
                     </div>
                   ) : (
-                    <EmptyState
-                      size="compact"
-                      title="No Family Members Registered"
-                      description="Register dependents and beneficiaries for corporate healthcare and welfare records."
-                      primaryAction={{
-                        label: 'Add Family Member',
-                        onClick: handleOpenAddFamily,
-                      }}
-                    />
+                    <div className="ess-profile-empty-inline">
+                      <span className="ess-profile-empty-inline-icon" aria-hidden="true">
+                        <BezentIcon name="employees" size={16} />
+                      </span>
+                      <div className="ess-profile-empty-inline-content">
+                        <span className="ess-profile-empty-inline-title">
+                          No family members added
+                        </span>
+                        <span className="ess-profile-empty-inline-desc">
+                          Add dependents for welfare and insurance records
+                        </span>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<BezentIcon name="add" size={14} />}
+                        onClick={handleOpenAddFamily}
+                        className="ess-profile-empty-inline-action"
+                      >
+                        Add
+                      </Button>
+                    </div>
                   )}
                 </div>
               </>
@@ -2078,7 +2021,11 @@ export function EssProfilePage() {
 
         {/* ── Tab: Bank & ID (Four Finalized Sections) ─────────────── */}
         {activeTab === 'bank_id' && profile && (
-          <EssBankIdTab profile={profile} documents={documents} />
+          <EssBankIdTab
+            profile={profile}
+            documents={documents}
+            onNavigateToDocuments={() => navigate?.('/ess/documents')}
+          />
         )}
 
         {/* ── Tab: Change Requests (V1 Production Tab) ─────────────── */}
@@ -2105,7 +2052,6 @@ export function EssProfilePage() {
       <Modal
         isOpen={emergencyModalOpen}
         title={editingEmergencyIndex !== null ? 'Edit Emergency Contact' : 'Add Emergency Contact'}
-        description="Configure trusted contact information for urgent workplace emergencies"
         onClose={() => setEmergencyModalOpen(false)}
         footer={
           <Inline gap="sm" justify="end">
@@ -2126,70 +2072,82 @@ export function EssProfilePage() {
           </Inline>
         }
       >
-        <Stack gap="md">
+        <Stack gap="sm" className="ess-profile-change-modal-stack">
           {emergencyError && (
             <Alert variant="error" title="Validation Error">
               {emergencyError}
             </Alert>
           )}
 
-          <FormSection title="Contact Credentials">
+          <FormGrid columns={1}>
+            <Input
+              label="Full Name"
+              placeholder="e.g. Priya Narayanan"
+              value={emergencyForm.name}
+              onChange={(e) => setEmergencyForm({ ...emergencyForm, name: e.target.value })}
+              required
+            />
+
+            <Input
+              label="Phone Number"
+              placeholder="e.g. +91 98765 43210"
+              value={emergencyForm.phone}
+              onChange={(e) => setEmergencyForm({ ...emergencyForm, phone: e.target.value })}
+              required
+            />
+          </FormGrid>
+
+          <FormGrid columns={2}>
+            <Select
+              label="Relationship"
+              value={emergencyForm.relationship}
+              onChange={(e) => setEmergencyForm({ ...emergencyForm, relationship: e.target.value })}
+              options={RELATIONSHIP_OPTIONS}
+            />
+
+            <Select
+              label="Priority"
+              value={emergencyForm.priority}
+              onChange={(e) =>
+                setEmergencyForm({
+                  ...emergencyForm,
+                  priority: e.target.value as 'primary' | 'secondary',
+                })
+              }
+              options={[
+                { value: 'primary', label: 'Primary' },
+                { value: 'secondary', label: 'Secondary' },
+              ]}
+            />
+          </FormGrid>
+
+          {showEmergencyOptional || Boolean(emergencyForm.email || emergencyForm.address) ? (
             <FormGrid columns={1}>
               <Input
-                label="Contact Full Name"
-                placeholder="Full name of emergency contact person"
-                value={emergencyForm.name}
-                onChange={(e) => setEmergencyForm({ ...emergencyForm, name: e.target.value })}
-                required
-              />
-
-              <Select
-                label="Relationship to Employee"
-                value={emergencyForm.relationship}
-                onChange={(e) =>
-                  setEmergencyForm({ ...emergencyForm, relationship: e.target.value })
-                }
-                options={RELATIONSHIP_OPTIONS}
-              />
-
-              <Input
-                label="Primary Phone Number"
-                placeholder="e.g. +91 98765 43210"
-                value={emergencyForm.phone}
-                onChange={(e) => setEmergencyForm({ ...emergencyForm, phone: e.target.value })}
-                required
-              />
-
-              <Input
-                label="Email Address (Optional)"
+                label="Email (Optional)"
                 placeholder="e.g. contact@example.com"
                 value={emergencyForm.email ?? ''}
                 onChange={(e) => setEmergencyForm({ ...emergencyForm, email: e.target.value })}
               />
 
               <Input
-                label="Residential Address (Optional)"
+                label="Address (Optional)"
                 placeholder="Street address or city"
                 value={emergencyForm.address ?? ''}
                 onChange={(e) => setEmergencyForm({ ...emergencyForm, address: e.target.value })}
               />
-
-              <Select
-                label="Priority Hierarchy"
-                value={emergencyForm.priority}
-                onChange={(e) =>
-                  setEmergencyForm({
-                    ...emergencyForm,
-                    priority: e.target.value as 'primary' | 'secondary',
-                  })
-                }
-                options={[
-                  { value: 'primary', label: 'Primary (First point of contact)' },
-                  { value: 'secondary', label: 'Secondary (Fallback contact)' },
-                ]}
-              />
             </FormGrid>
-          </FormSection>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              leftIcon={<BezentIcon name="add" size={14} />}
+              onClick={() => setShowEmergencyOptional(true)}
+            >
+              Add email or address (optional)
+            </Button>
+          )}
         </Stack>
       </Modal>
 
@@ -2197,7 +2155,6 @@ export function EssProfilePage() {
       <Modal
         isOpen={familyModalOpen}
         title={editingFamilyIndex !== null ? 'Edit Family Member' : 'Add Family Member'}
-        description="Register dependents and family members on corporate record"
         onClose={() => setFamilyModalOpen(false)}
         footer={
           <Inline gap="sm" justify="end">
@@ -2214,45 +2171,46 @@ export function EssProfilePage() {
           </Inline>
         }
       >
-        <Stack gap="md">
+        <Stack gap="sm" className="ess-profile-change-modal-stack">
           {familyError && (
             <Alert variant="error" title="Validation Error">
               {familyError}
             </Alert>
           )}
 
-          <FormSection title="Dependent Information">
-            <FormGrid columns={1}>
-              <Input
-                label="Full Name"
-                placeholder="Legal name of family member"
-                value={familyForm.name}
-                onChange={(e) => setFamilyForm({ ...familyForm, name: e.target.value })}
-                required
-              />
+          <FormGrid columns={1}>
+            <Input
+              label="Full Name"
+              placeholder="e.g. Aarav Narayanan"
+              value={familyForm.name}
+              onChange={(e) => setFamilyForm({ ...familyForm, name: e.target.value })}
+              required
+            />
+          </FormGrid>
 
-              <Select
-                label="Relationship"
-                value={familyForm.relationship}
-                onChange={(e) => setFamilyForm({ ...familyForm, relationship: e.target.value })}
-                options={RELATIONSHIP_OPTIONS}
-              />
+          <FormGrid columns={2}>
+            <Select
+              label="Relationship"
+              value={familyForm.relationship}
+              onChange={(e) => setFamilyForm({ ...familyForm, relationship: e.target.value })}
+              options={RELATIONSHIP_OPTIONS}
+            />
 
-              <LocaleDatePicker
-                label="Date of Birth"
-                value={familyForm.dateOfBirth ?? ''}
-                onChange={(val) => setFamilyForm({ ...familyForm, dateOfBirth: val })}
-                helperText="Format: YYYY-MM-DD. Cannot be in the future."
-              />
+            <LocaleDatePicker
+              label="Date of Birth"
+              value={familyForm.dateOfBirth ?? ''}
+              onChange={(val) => setFamilyForm({ ...familyForm, dateOfBirth: val })}
+            />
+          </FormGrid>
 
-              <Input
-                label="Contact Phone (Optional)"
-                placeholder="e.g. +91 98765 43210"
-                value={familyForm.phone ?? ''}
-                onChange={(e) => setFamilyForm({ ...familyForm, phone: e.target.value })}
-              />
-            </FormGrid>
-          </FormSection>
+          <FormGrid columns={1}>
+            <Input
+              label="Phone (Optional)"
+              placeholder="e.g. +91 98765 43210"
+              value={familyForm.phone ?? ''}
+              onChange={(e) => setFamilyForm({ ...familyForm, phone: e.target.value })}
+            />
+          </FormGrid>
         </Stack>
       </Modal>
 
@@ -2282,155 +2240,148 @@ export function EssProfilePage() {
           </Inline>
         }
       >
-        <Stack gap="md">
+        <Stack gap="sm" className="ess-profile-change-modal-stack">
           {changeError && (
             <Alert variant="error" title="Submission Error">
               {changeError}
             </Alert>
           )}
 
-          <span>
-            To preserve organizational compliance and data integrity, core employment and statutory
-            fields must be verified by HR Administration before changes are applied.
-          </span>
+          <FormGrid columns={1}>
+            <Select
+              label="Section"
+              value={changeSection}
+              onChange={(e) => {
+                const s = e.target.value as typeof changeSection;
+                setChangeSection(s);
+                setChangeProposedValue('');
+                if (s === 'personal') setChangeField('name');
+                else if (s === 'address') setChangeField('addressStreet');
+                else if (s === 'emergency_contact') setChangeField('emergencyContactName');
+                else setChangeField('');
+              }}
+              options={CHANGE_SECTIONS}
+            />
 
-          <FormSection title="Requested Correction Details">
-            <FormGrid columns={1}>
-              <Select
-                label="Category Section"
-                value={changeSection}
-                onChange={(e) => {
-                  const s = e.target.value as typeof changeSection;
-                  setChangeSection(s);
-                  setChangeProposedValue('');
-                  if (s === 'personal') setChangeField('name');
-                  else if (s === 'address') setChangeField('addressStreet');
-                  else if (s === 'emergency_contact') setChangeField('emergencyContactName');
-                  else setChangeField('');
-                }}
-                options={CHANGE_SECTIONS}
-              />
-
-              {changeSection === 'bank_account' ? (
-                <Alert variant="warning" title="Controlled Statutory Verification Protocol">
-                  Salary bank account modifications cannot be submitted through generic change
-                  requests. To safeguard employee payroll funds, please refer to the Bank &amp; ID
-                  tab for instructions and submit verified cancelled cheque documentation directly
-                  to HR Administration.
-                </Alert>
-              ) : (
-                <>
-                  {changeSection === 'personal' && (
-                    <Select
-                      label="Specific Field to Correct"
-                      value={changeField}
-                      onChange={(e) => {
-                        setChangeField(e.target.value);
-                        setChangeProposedValue('');
-                      }}
-                      options={[
-                        { value: 'name', label: 'Legal Full Name' },
-                        { value: 'dateOfBirth', label: 'Date of Birth' },
-                        { value: 'gender', label: 'Gender' },
-                        { value: 'maritalStatus', label: 'Marital Status' },
-                        { value: 'bloodGroup', label: 'Blood Group' },
-                        { value: 'nationality', label: 'Nationality' },
-                      ]}
-                    />
-                  )}
-
-                  {changeSection === 'address' && (
-                    <Select
-                      label="Specific Field to Correct"
-                      value={changeField}
-                      onChange={(e) => {
-                        setChangeField(e.target.value);
-                        setChangeProposedValue('');
-                      }}
-                      options={[
-                        { value: 'addressStreet', label: 'Residential Street Address' },
-                        { value: 'addressCity', label: 'City / Town' },
-                        { value: 'addressPostalCode', label: 'Postal PIN Code' },
-                        { value: 'addressState', label: 'State / Province' },
-                      ]}
-                    />
-                  )}
-
-                  {changeSection === 'emergency_contact' && (
-                    <Select
-                      label="Specific Field to Correct"
-                      value={changeField}
-                      onChange={(e) => {
-                        setChangeField(e.target.value);
-                        setChangeProposedValue('');
-                      }}
-                      options={[
-                        { value: 'emergencyContactName', label: 'Primary Contact Name' },
-                        { value: 'emergencyContactPhone', label: 'Primary Contact Phone' },
-                        {
-                          value: 'emergencyContactRelationship',
-                          label: 'Relationship to Contact',
-                        },
-                      ]}
-                    />
-                  )}
-
-                  {changeField === 'gender' ? (
-                    <Select
-                      label="Proposed Value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={GENDER_OPTIONS}
-                    />
-                  ) : changeField === 'maritalStatus' ? (
-                    <Select
-                      label="Proposed Value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={MARITAL_STATUS_OPTIONS}
-                    />
-                  ) : changeField === 'bloodGroup' ? (
-                    <Select
-                      label="Proposed Value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={BLOOD_GROUP_OPTIONS}
-                    />
-                  ) : changeField === 'emergencyContactRelationship' ? (
-                    <Select
-                      label="Proposed Relationship"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      options={RELATIONSHIP_OPTIONS}
-                    />
-                  ) : changeField === 'dateOfBirth' ? (
-                    <LocaleDatePicker
-                      label="Proposed Date of Birth"
-                      value={changeProposedValue}
-                      onChange={(val) => setChangeProposedValue(val)}
-                    />
-                  ) : (
-                    <Input
-                      label="Proposed New Value"
-                      placeholder="Enter exact new legal value"
-                      value={changeProposedValue}
-                      onChange={(e) => setChangeProposedValue(e.target.value)}
-                      required
-                    />
-                  )}
-
-                  <Input
-                    label="Official Reason / Justification"
-                    placeholder="e.g. Legal name update after marriage, corrected birth certificate record"
-                    value={changeReason}
-                    onChange={(e) => setChangeReason(e.target.value)}
-                    required
-                    helperText="Provide context for HR verification."
+            {changeSection === 'bank_account' ? (
+              <Alert variant="warning" title="Controlled Statutory Verification Protocol">
+                Salary bank account modifications cannot be submitted through generic change
+                requests. To safeguard employee payroll funds, please refer to the Bank &amp; ID tab
+                for instructions and submit verified cancelled cheque documentation directly to HR
+                Administration.
+              </Alert>
+            ) : (
+              <>
+                {changeSection === 'personal' && (
+                  <Select
+                    label="Specific Field to Correct"
+                    value={changeField}
+                    onChange={(e) => {
+                      setChangeField(e.target.value);
+                      setChangeProposedValue('');
+                    }}
+                    options={[
+                      { value: 'name', label: 'Legal Full Name' },
+                      { value: 'dateOfBirth', label: 'Date of Birth' },
+                      { value: 'gender', label: 'Gender' },
+                      { value: 'maritalStatus', label: 'Marital Status' },
+                      { value: 'bloodGroup', label: 'Blood Group' },
+                      { value: 'nationality', label: 'Nationality' },
+                    ]}
                   />
-                </>
-              )}
-            </FormGrid>
-          </FormSection>
+                )}
+
+                {changeSection === 'address' && (
+                  <Select
+                    label="Specific Field to Correct"
+                    value={changeField}
+                    onChange={(e) => {
+                      setChangeField(e.target.value);
+                      setChangeProposedValue('');
+                    }}
+                    options={[
+                      { value: 'addressStreet', label: 'Residential Street Address' },
+                      { value: 'addressCity', label: 'City / Town' },
+                      { value: 'addressPostalCode', label: 'Postal PIN Code' },
+                      { value: 'addressState', label: 'State / Province' },
+                    ]}
+                  />
+                )}
+
+                {changeSection === 'emergency_contact' && (
+                  <Select
+                    label="Specific Field to Correct"
+                    value={changeField}
+                    onChange={(e) => {
+                      setChangeField(e.target.value);
+                      setChangeProposedValue('');
+                    }}
+                    options={[
+                      { value: 'emergencyContactName', label: 'Primary Contact Name' },
+                      { value: 'emergencyContactPhone', label: 'Primary Contact Phone' },
+                      {
+                        value: 'emergencyContactRelationship',
+                        label: 'Relationship to Contact',
+                      },
+                    ]}
+                  />
+                )}
+
+                {changeField === 'gender' ? (
+                  <Select
+                    label="Proposed Value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={GENDER_OPTIONS}
+                  />
+                ) : changeField === 'maritalStatus' ? (
+                  <Select
+                    label="Proposed Value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={MARITAL_STATUS_OPTIONS}
+                  />
+                ) : changeField === 'bloodGroup' ? (
+                  <Select
+                    label="Proposed Value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={BLOOD_GROUP_OPTIONS}
+                  />
+                ) : changeField === 'emergencyContactRelationship' ? (
+                  <Select
+                    label="Proposed Relationship"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    options={RELATIONSHIP_OPTIONS}
+                  />
+                ) : changeField === 'dateOfBirth' ? (
+                  <LocaleDatePicker
+                    label="Proposed Date of Birth"
+                    value={changeProposedValue}
+                    onChange={(val) => setChangeProposedValue(val)}
+                  />
+                ) : (
+                  <Input
+                    label="Proposed New Value"
+                    placeholder="Enter exact new legal value"
+                    value={changeProposedValue}
+                    onChange={(e) => setChangeProposedValue(e.target.value)}
+                    required
+                  />
+                )}
+
+                <Input
+                  label="Reason"
+                  placeholder="e.g. Name update or typo correction"
+                  value={changeReason}
+                  onChange={(e) => setChangeReason(e.target.value)}
+                  required
+                  helperText="Briefly explain why this change is needed."
+                />
+              </>
+            )}
+          </FormGrid>
         </Stack>
       </Modal>
     </Page>

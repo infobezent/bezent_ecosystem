@@ -163,7 +163,12 @@ export class NotificationSettingsRepository {
       return DEFAULT_EMAIL_TEMPLATES;
     }
 
-    return (row.metadata as any).templates as EmailTemplate[];
+    const existing = (row.metadata as any).templates as EmailTemplate[];
+    const welcomeDefault = DEFAULT_EMAIL_TEMPLATES.find((t) => t.id === 'tpl_employee_welcome');
+    if (welcomeDefault && !existing.some((t) => t.id === 'tpl_employee_welcome')) {
+      return [...existing, welcomeDefault];
+    }
+    return existing;
   }
 
   async saveEmailTemplates(

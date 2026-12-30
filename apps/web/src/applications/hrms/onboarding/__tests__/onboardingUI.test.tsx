@@ -86,14 +86,12 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(html).toContain('Manage new hires from pre-joining through employee creation.');
     expect(html).toContain('Add New Hire');
 
-    // Streamlined layout (summary KPI cards removed to match employee directory)
-    expect(html).not.toContain('Total New Hires');
-
-    // Stage Filter Tabs
-    expect(html).toContain('All');
+    // Onboarding KPI summary cards (clickable stage quick-filters matching Employee Directory)
+    expect(html).toContain('Total New Hires');
     expect(html).toContain('Preboarding');
     expect(html).toContain('Documents');
     expect(html).toContain('Completed');
+    expect(html).toContain('Withdrawn');
 
     // Search
     expect(html).toContain('Search by name, email, department...');
@@ -163,15 +161,15 @@ describe('HRMS Onboarding UI Components & Pages', () => {
     expect(html).toContain('bezent-page-header');
     expect(html).toContain('Employee Registration');
 
-    // 10 JourneyNav Steps remain completely frozen and intact
+    // 6 JourneyNav Steps (Working Hours, Skills, Emergency Contact, and Online Access removed)
     expect(html).toContain('General');
     expect(html).toContain('Personal Information');
     expect(html).toContain('Onboarding');
-    expect(html).toContain('Skills');
-    expect(html).toContain('Emergency Contact');
+    expect(html).not.toContain('Skills');
+    expect(html).not.toContain('Emergency Contact');
     expect(html).toContain('Accounts');
-    expect(html).toContain('Online Access');
-    expect(html).toContain('Working Hours');
+    expect(html).not.toContain('Online Access');
+    expect(html).not.toContain('Working Hours');
     expect(html).toContain('Documents');
     expect(html).toContain('Review');
 

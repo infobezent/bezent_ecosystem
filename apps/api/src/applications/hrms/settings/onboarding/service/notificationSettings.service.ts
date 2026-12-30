@@ -31,6 +31,9 @@ export const ALLOWED_DYNAMIC_VARIABLES = [
   'document_name',
   'stage_name',
   'employee_name',
+  'first_name',
+  'employee_number',
+  'work_email',
 ] as const;
 
 export class NotificationSettingsService {
@@ -264,6 +267,10 @@ export class NotificationSettingsService {
       relatedEvent: dto.relatedEvent?.trim() || 'candidate_stage_changed',
       subject: dto.subject.trim(),
       body: dto.body.trim(),
+      ...(dto.htmlBody !== undefined ? { htmlBody: dto.htmlBody } : {}),
+      ...(Array.isArray(dto.blocks) ? { blocks: dto.blocks } : {}),
+      ...(dto.showCompanyLogo !== undefined ? { showCompanyLogo: dto.showCompanyLogo } : {}),
+      ...(dto.brandColor !== undefined ? { brandColor: dto.brandColor } : {}),
       availableVariables: Array.isArray(dto.availableVariables)
         ? dto.availableVariables
         : [...ALLOWED_DYNAMIC_VARIABLES],
@@ -300,6 +307,11 @@ export class NotificationSettingsService {
         dto.relatedEvent !== undefined ? dto.relatedEvent.trim() : existing.relatedEvent,
       subject: dto.subject !== undefined ? dto.subject.trim() : existing.subject,
       body: dto.body !== undefined ? dto.body.trim() : existing.body,
+      htmlBody: dto.htmlBody !== undefined ? dto.htmlBody : existing.htmlBody,
+      blocks: Array.isArray(dto.blocks) ? dto.blocks : existing.blocks,
+      showCompanyLogo:
+        dto.showCompanyLogo !== undefined ? Boolean(dto.showCompanyLogo) : existing.showCompanyLogo,
+      brandColor: dto.brandColor !== undefined ? dto.brandColor : existing.brandColor,
       isActive: dto.isActive !== undefined ? Boolean(dto.isActive) : existing.isActive,
       version: existing.version + 1,
       updatedAt: new Date().toISOString(),
@@ -364,18 +376,36 @@ export class NotificationSettingsService {
     });
   }
 
+  interpolateHtmlVariables(html: string, variables: Record<string, string>): string {
+    const escapeHtml = (val: string) =>
+      val
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    return html.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, varName) => {
+      if (Object.prototype.hasOwnProperty.call(variables, varName)) {
+        return escapeHtml(variables[varName] ?? '');
+      }
+      return match;
+    });
+  }
+
   async previewTemplate(
     tenantId: string,
     companyId: string,
     dto: TemplatePreviewDto,
-  ): Promise<{ subject: string; body: string }> {
+  ): Promise<{ subject: string; body: string; htmlBody?: string }> {
     let subject = dto.subject || '';
     let body = dto.body || '';
+    let htmlBody = dto.htmlBody || '';
 
     if (dto.templateId) {
       const template = await this.getEmailTemplateById(tenantId, companyId, dto.templateId);
       subject = subject || template.subject;
       body = body || template.body;
+      htmlBody = htmlBody || template.htmlBody || '';
     }
 
     const sampleVars: Record<string, string> = {
@@ -394,6 +424,7 @@ export class NotificationSettingsService {
     return {
       subject: this.interpolateVariables(subject, sampleVars),
       body: this.interpolateVariables(body, sampleVars),
+      ...(htmlBody ? { htmlBody: this.interpolateHtmlVariables(htmlBody, sampleVars) } : {}),
     };
   }
 
@@ -409,6 +440,7 @@ export class NotificationSettingsService {
     const template = await this.getEmailTemplateById(tenantId, companyId, dto.templateId);
     const preview = await this.previewTemplate(tenantId, companyId, {
       templateId: dto.templateId,
+      htmlBody: dto.htmlBody,
       sampleVariables: dto.sampleVariables,
     });
 
@@ -434,6 +466,7 @@ export class NotificationSettingsService {
         to: dto.recipientEmail.trim(),
         subject: `[TEST] ${preview.subject}`,
         text: preview.body,
+        ...(preview.htmlBody ? { html: preview.htmlBody } : {}),
       });
 
       await this.repository.appendHistoryItem(tenantId, companyId, historyItem);
@@ -591,6 +624,9 @@ export class NotificationSettingsService {
 
         const subject = this.interpolateVariables(template.subject, sampleVars);
         const body = this.interpolateVariables(template.body, sampleVars);
+        const html = template.htmlBody
+          ? this.interpolateHtmlVariables(template.htmlBody, sampleVars)
+          : undefined;
 
         const historyItem: NotificationHistoryItem = {
           id: `nh_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
@@ -613,6 +649,7 @@ export class NotificationSettingsService {
             to: payload.candidateEmail,
             subject,
             text: body,
+            ...(html ? { html } : {}),
           });
           dispatchedEmail = true;
         } catch (err: any) {

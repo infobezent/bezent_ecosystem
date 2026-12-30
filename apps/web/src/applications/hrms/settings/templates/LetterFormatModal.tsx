@@ -21,13 +21,26 @@ interface LetterFormatModalProps {
   onClose: () => void;
   letter: LetterFormatItem | null;
   onSave: (updated: LetterFormatItem) => void;
+  onOpenStudio?: (letter: LetterFormatItem) => void;
 }
 
-export function LetterFormatModal({ isOpen, onClose, letter, onSave }: LetterFormatModalProps) {
+export function LetterFormatModal({
+  isOpen,
+  onClose,
+  letter,
+  onSave,
+  onOpenStudio,
+}: LetterFormatModalProps) {
   if (!letter || !isOpen) return null;
 
   return (
-    <LetterFormatModalInner isOpen={isOpen} onClose={onClose} letter={letter} onSave={onSave} />
+    <LetterFormatModalInner
+      isOpen={isOpen}
+      onClose={onClose}
+      letter={letter}
+      onSave={onSave}
+      onOpenStudio={onOpenStudio}
+    />
   );
 }
 
@@ -36,11 +49,13 @@ function LetterFormatModalInner({
   onClose,
   letter,
   onSave,
+  onOpenStudio,
 }: {
   isOpen: boolean;
   onClose: () => void;
   letter: LetterFormatItem;
   onSave: (updated: LetterFormatItem) => void;
+  onOpenStudio?: (letter: LetterFormatItem) => void;
 }) {
   const [name, setName] = useState(letter.name);
   const [referencePattern, setReferencePattern] = useState(letter.referencePattern);
@@ -105,6 +120,24 @@ function LetterFormatModalInner({
           >
             Letterhead Preview
           </Button>
+          {onOpenStudio && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                onOpenStudio({
+                  ...letter,
+                  referencePattern,
+                  authorizerRole,
+                  bodyContent,
+                  showCompanyLogo,
+                })
+              }
+              type="button"
+            >
+              Visual Studio
+            </Button>
+          )}
         </Inline>
       }
       footer={

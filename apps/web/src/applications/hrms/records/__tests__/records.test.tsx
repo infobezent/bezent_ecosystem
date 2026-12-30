@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { RecordsPage } from '../pages/RecordsPage';
 import { RecordsTable } from '../components/RecordsTable';
+import { RecordsFolderView } from '../components/RecordsFolderView';
 import { RecordsFilterPanel, EMPTY_RECORDS_FILTER_STATE } from '../components/RecordsFilterPanel';
 import { NewRecordModal } from '../components/NewRecordModal';
 import type { EmployeeDocument } from '../../documents/api/documentsApi';
@@ -241,7 +242,7 @@ describe('RecordsFilterPanel and NewRecordModal', () => {
     expect(html).toContain('Clear');
   });
 
-  it('renders NewRecordModal with input fields and compliance notice', () => {
+  it('renders NewRecordModal with input fields, file upload option, and compliance notice', () => {
     const html = renderToStaticMarkup(
       <NewRecordModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />,
     );
@@ -253,6 +254,60 @@ describe('RecordsFilterPanel and NewRecordModal', () => {
     expect(html).toContain('Document / Record Name');
     expect(html).toContain('Document Number / Ref');
     expect(html).toContain('Expiry Date');
+    expect(html).toContain('Document File');
+    expect(html).toContain('Upload Document File');
+    expect(html).toContain('Click to upload');
+    expect(html).toContain('PDF, PNG, JPG, or WEBP (max 5 MB)');
     expect(html).toContain('Save Record');
+  });
+
+  it('renders employee folders only when documents exist and shows stored employee details inside the opened folder', () => {
+    const emptyHtml = renderToStaticMarkup(
+      <RecordsFolderView
+        status="ready"
+        documents={[]}
+        openFolderId={null}
+        onOpenFolder={vi.fn()}
+        onRetry={vi.fn()}
+        onView={vi.fn()}
+        onOpenEmployee={vi.fn()}
+      />,
+    );
+    expect(emptyHtml).toContain('No employee records yet');
+    expect(emptyHtml).not.toContain('0 documents');
+
+    const gridHtml = renderToStaticMarkup(
+      <RecordsFolderView
+        status="ready"
+        documents={[samplePassport]}
+        openFolderId={null}
+        onOpenFolder={vi.fn()}
+        onRetry={vi.fn()}
+        onView={vi.fn()}
+        onOpenEmployee={vi.fn()}
+      />,
+    );
+    expect(gridHtml).toContain('Aarav Patel');
+    expect(gridHtml).toContain('1 document');
+    expect(gridHtml).not.toContain('0 documents');
+
+    const openHtml = renderToStaticMarkup(
+      <RecordsFolderView
+        status="ready"
+        documents={[samplePassport]}
+        openFolderId="emp_001"
+        onOpenFolder={vi.fn()}
+        onRetry={vi.fn()}
+        onView={vi.fn()}
+        onEdit={vi.fn()}
+        onAddForEmployee={vi.fn()}
+        onOpenEmployee={vi.fn()}
+      />,
+    );
+    expect(openHtml).toContain('Aarav Patel (EMP-001)');
+    expect(openHtml).toContain('Passport');
+    expect(openHtml).toContain('Add / Upload Record');
+    expect(openHtml).toContain('Update Employee Details');
+    expect(openHtml).toContain('Edit');
   });
 });

@@ -5,6 +5,7 @@ import {
   PROFICIENCY_LEVELS,
   WEEKDAYS,
   type BankAccountInput,
+  type EducationInput,
   type EmergencyContactInput,
   type EmployeeRecordDetailsInput,
   type EmployeeRecordSection,
@@ -237,6 +238,23 @@ function nominees(value: unknown, errors: Errors): NomineeInput[] {
   return items;
 }
 
+function educations(value: unknown, errors: Errors): EducationInput[] {
+  return list(value, 'educations', errors).map((raw, i) => {
+    const p = `educations[${i}]`;
+    return {
+      qualificationLevel: text(raw, 'qualificationLevel', p, errors, {
+        required: true,
+        max: 100,
+      })!,
+      degreeCourse: text(raw, 'degreeCourse', p, errors, { max: 200 }),
+      specialisation: text(raw, 'specialisation', p, errors, { max: 200 }),
+      institution: text(raw, 'institution', p, errors, { required: true, max: 255 })!,
+      yearOfPassing: text(raw, 'yearOfPassing', p, errors, { max: 10 }),
+      score: text(raw, 'score', p, errors, { max: 50 }),
+    };
+  });
+}
+
 function emergencyContacts(value: unknown, errors: Errors): EmergencyContactInput[] {
   const items = list(value, 'emergencyContacts', errors).map((raw, i) => {
     const p = `emergencyContacts[${i}]`;
@@ -371,6 +389,7 @@ const SECTION_VALIDATORS: {
   familyMembers,
   parentGuardians,
   nominees,
+  educations,
   emergencyContacts,
   bankAccount,
   skills,

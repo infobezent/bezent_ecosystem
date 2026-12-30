@@ -177,7 +177,7 @@ describe('BEZENT HRMS — Missing Punch Classification, Payroll Boundary & On-Du
   describe('Phase 2: Attendance / Payroll Responsibility Boundary', () => {
     it('does NOT subtract penalty days from eligible payable days in payroll handover', async () => {
       const mockSettingsRepo = {
-        findPeriodByCode: async () => ({
+        getPeriodByCode: async () => ({
           id: 'per_2026_09',
           tenantId: 'tenant_test_01',
           companyId: 'comp_test_01',
@@ -186,7 +186,7 @@ describe('BEZENT HRMS — Missing Punch Classification, Payroll Boundary & On-Du
           startDate: '2026-09-01',
           endDate: '2026-09-30',
           cutoffDate: '2026-09-25',
-          status: 'locked', // a handover needs a locked period (ATT-05)
+          status: 'locked',
           canLock: true,
           unresolvedMissingPunches: 0,
           pendingRegularizations: 0,
@@ -199,30 +199,6 @@ describe('BEZENT HRMS — Missing Punch Classification, Payroll Boundary & On-Du
           createdAt: new Date(),
           updatedAt: new Date(),
         }),
-        listPeriods: async () => [
-          {
-            id: 'per_2026_09',
-            tenantId: 'tenant_test_01',
-            companyId: 'comp_test_01',
-            periodCode: '2026-09',
-            name: 'September 2026',
-            startDate: '2026-09-01',
-            endDate: '2026-09-30',
-            cutoffDate: '2026-09-25',
-            status: 'locked',
-            canLock: true,
-            unresolvedMissingPunches: 0,
-            pendingRegularizations: 0,
-            warnings: null,
-            lockedAt: null,
-            lockedByUserId: null,
-            reopenedAt: null,
-            reopenedByUserId: null,
-            reopenReason: null,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        ],
         getPublishedPolicies: async () => [basePolicy],
         listPolicies: async () => [basePolicy],
         getEmployeeDepartmentId: async () => null,
@@ -252,31 +228,34 @@ describe('BEZENT HRMS — Missing Punch Classification, Payroll Boundary & On-Du
         }),
       } as unknown as AttendanceSettingsRepository;
 
-      const mockAttendanceRepo = {
-        getPeriodMatrix: async () => [
+      const settingsService = new AttendanceSettingsService(mockSettingsRepo, undefined, {
+        calculatePeriod: async () => [
           {
             employeeId: 'emp_01',
             employeeCode: 'EMP001',
             employeeName: 'Jane Doe',
-            days: {
-              '2026-09-02': { status: 'present', isLate: true, workedMinutes: 480 },
-              '2026-09-03': { status: 'present', isLate: true, workedMinutes: 480 },
-              '2026-09-04': { status: 'present', isLate: true, workedMinutes: 480 },
-            },
-            totals: {
-              present: 3,
-              halfDay: 0,
-              absent: 0,
-              onLeave: 0,
-              holiday: 0,
-              totalWorkedMinutes: 1440,
-              totalLateMinutes: 45,
-            },
+            departmentId: null,
+            departmentName: null,
+            employmentStatus: 'active',
+            employedDays: 3,
+            scheduledDays: 3,
+            presentDays: 3,
+            onDutyDays: 0,
+            halfDays: 0,
+            absentDays: 0,
+            paidLeaveDays: 0,
+            unpaidLeaveDays: 0,
+            holidayDays: 0,
+            weeklyOffDays: 0,
+            pendingDays: 0,
+            payableDays: 3,
+            workedMinutes: 1440,
+            lateMinutes: 45,
+            lateMarks: 3,
+            unresolvedDays: 0,
           },
         ],
-      } as unknown as AttendanceRepository;
-
-      const settingsService = new AttendanceSettingsService(mockSettingsRepo, mockAttendanceRepo);
+      });
 
       const { batch, exportData } = await settingsService.generatePayrollHandover(
         'tenant_test_01',

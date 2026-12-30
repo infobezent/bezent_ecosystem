@@ -294,12 +294,15 @@ describe.skipIf(!isDatabaseConfigured)(
     });
 
     it('manager correcting a direct report is routed to approval, not applied directly (default approvalMode)', async () => {
+      const recentWorkday = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
       const res = await request(app)
         .post('/api/v1/hrms/attendance/manual-correction')
         .set(managerHeaders)
         .send({
           employeeId: directReportId,
-          date: '2026-11-25',
+          date: recentWorkday,
           checkInTime: '09:00',
           checkOutTime: '18:00',
           reason: 'C4 test: manager correction for direct report',

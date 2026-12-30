@@ -8,7 +8,8 @@ import {
   type BezentRouteHandle,
 } from '../../layouts/app-shell';
 import { BezentAiDrawerPanel } from '../../platform/ai';
-import { applyPolicySettings } from './applyPolicySettings';
+import { policySettings, POLICY_UPLOAD_PERMISSIONS } from './policySettings';
+import { renderAiCard } from './renderAiCard';
 import { ApprovalsDrawer } from '../../platform/approvals';
 import { useShellApprovals } from './useShellApprovals';
 import { CalendarDrawer } from '../../platform/calendar';
@@ -254,7 +255,8 @@ export function ShellLayout() {
           <BezentAiDrawerPanel
             onClose={utility.close}
             onNavigate={(path) => navigate(path)}
-            onApplyPolicySettings={applyPolicySettings}
+            policySettings={auth?.canAny(POLICY_UPLOAD_PERMISSIONS) ? policySettings : undefined}
+            renderCard={renderAiCard}
           />
         );
       default:

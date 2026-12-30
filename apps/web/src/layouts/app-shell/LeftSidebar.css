@@ -18,6 +18,16 @@
      --bg-surface (#FFF) provides the visual separation naturally. */
 }
 
+/* Promote sidebar stacking context only while flyout or More launcher is open
+   so z-index (--z-flyout: 340 / --z-launcher: 350) is not capped at --z-sidebar (90). */
+.left-sidebar:has(.subnav-flyout) {
+  z-index: var(--z-flyout);
+}
+
+.left-sidebar:has(.more-launcher) {
+  z-index: var(--z-launcher);
+}
+
 .left-sidebar__list {
   flex: 1;
   width: 100%;

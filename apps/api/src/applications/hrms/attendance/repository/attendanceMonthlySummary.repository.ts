@@ -1,4 +1,18 @@
-import { eq, and, desc, sql, gte, lte, or, like, inArray } from 'drizzle-orm';
+import {
+  eq,
+  ne,
+  and,
+  asc,
+  desc,
+  sql,
+  gte,
+  lte,
+  or,
+  like,
+  inArray,
+  notInArray,
+  isNull,
+} from 'drizzle-orm';
 import { matchShiftTemplateForSchedule } from '../service/attendanceCalculation.service.js';
 import { getDb } from '../../../../db/connection.js';
 import {
@@ -19,6 +33,7 @@ import {
   attendanceExceptions,
   employeeWorkSchedules,
   attendancePeriods,
+  attendanceGeneralSettings,
   employeeNotifications,
   hrmsShifts,
   hrmsShiftAssignments,
@@ -39,6 +54,19 @@ import type {
   MonthlySummaryRow,
   MonthlySummaryCounters,
 } from '../types/attendanceMonthlySummary.types.js';
+import { leaveHolidaysService } from '../../leave/service/leaveHolidays.service.js';
+
+type ShiftScheduleOverlayCandidate = {
+  id: string;
+  name: string;
+  code: string;
+  workingDays: string[];
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  lunchMinutes: number;
+  isActive: boolean;
+};
 
 export class AttendanceMonthlySummaryRepository {
   async getSummaryById(
@@ -649,6 +677,45 @@ export class AttendanceMonthlySummaryRepository {
       );
   }
 
+  /** Everyone employed at any time in the inclusive period, whatever their status is today. */
+  async getEmployeesForPayrollPeriod(
+    tenantId: string,
+    companyId: string,
+    startDate: string,
+    endDate: string,
+  ) {
+    return getDb()
+      .select({
+        id: employees.id,
+        employeeNumber: employees.employeeNumber,
+        firstName: employees.firstName,
+        lastName: employees.lastName,
+        joiningDate: employees.joiningDate,
+        lastWorkingDate: employees.lastWorkingDate,
+        employmentStatus: employees.employmentStatus,
+        departmentId: employees.departmentId,
+        departmentName: departments.name,
+      })
+      .from(employees)
+      .leftJoin(departments, eq(employees.departmentId, departments.id))
+      .where(
+        and(
+          eq(employees.tenantId, tenantId),
+          eq(employees.companyId, companyId),
+          ne(employees.employmentStatus, 'pending_activation'),
+          lte(employees.joiningDate, endDate),
+          or(
+            gte(employees.lastWorkingDate, startDate),
+            and(
+              isNull(employees.lastWorkingDate),
+              notInArray(employees.employmentStatus, ['terminated', 'resigned']),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(employees.employeeNumber));
+  }
+
   async getDailySourcesForEmployeeMonth(
     tenantId: string,
     companyId: string,
@@ -670,7 +737,8 @@ export class AttendanceMonthlySummaryRepository {
       overtimeRequests,
       overtimePolicies,
       shiftTemplates,
-      employeeLocation,
+      generalSettingsRows,
+      empLocationRows,
     ] = await Promise.all([
       db
         .select()
@@ -697,7 +765,11 @@ export class AttendanceMonthlySummaryRepository {
           ),
         ),
       db
-        .select({ request: employeeLeaveRequests, leaveTypeCode: leaveTypes.code })
+        .select({
+          request: employeeLeaveRequests,
+          leaveTypeCode: leaveTypes.code,
+          payrollImpact: leaveTypes.payrollImpact,
+        })
         .from(employeeLeaveRequests)
         .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveRequests.leaveTypeId))
         .where(
@@ -710,7 +782,13 @@ export class AttendanceMonthlySummaryRepository {
             gte(employeeLeaveRequests.endDate, startDate),
           ),
         )
-        .then((rows) => rows.map((r) => ({ ...r.request, leaveTypeCode: r.leaveTypeCode }))),
+        .then((rows) =>
+          rows.map((r) => ({
+            ...r.request,
+            leaveTypeCode: r.leaveTypeCode,
+            payrollImpact: r.payrollImpact,
+          })),
+        ),
       db
         .select()
         .from(attendanceRegularizations)
@@ -803,7 +881,18 @@ export class AttendanceMonthlySummaryRepository {
       db
         .select()
         .from(hrmsShifts)
-        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
+      db
+        .select({ alertPreferences: attendanceGeneralSettings.alertPreferences })
+        .from(attendanceGeneralSettings)
+        .where(
+          and(
+            eq(attendanceGeneralSettings.tenantId, tenantId),
+            eq(attendanceGeneralSettings.companyId, companyId),
+          ),
+        )
+        .limit(1),
       db
         .select({ locationId: employees.locationId })
         .from(employees)
@@ -817,13 +906,21 @@ export class AttendanceMonthlySummaryRepository {
         .limit(1),
     ]);
 
+    const resolvedShiftTemplates = this.resolveShiftTemplates(
+      shiftTemplates,
+      generalSettingsRows[0]?.alertPreferences,
+    );
     const resolvedSchedule = this.overlayMatchedShiftSchedule(
       tenantId,
       companyId,
       employeeId,
       schedules[0] ?? null,
-      shiftTemplates,
+      resolvedShiftTemplates,
     );
+    const locationId = empLocationRows[0]?.locationId ?? null;
+    const resolvedCalendar = await leaveHolidaysService
+      .resolveForEmployee(tenantId, companyId, locationId, startDate)
+      .catch(() => null);
 
     return {
       dailyRecords,
@@ -836,8 +933,7 @@ export class AttendanceMonthlySummaryRepository {
       punches,
       overtimeRequests,
       overtimePolicies,
-      /** The employee's location, for its holiday calendar. */
-      locationId: employeeLocation[0]?.locationId ?? null,
+      holidays: resolvedCalendar?.holidays ?? [],
     };
   }
 
@@ -867,7 +963,8 @@ export class AttendanceMonthlySummaryRepository {
       overtimeRequests,
       overtimePolicies,
       shiftTemplates,
-      employeeLocations,
+      generalSettingsRows,
+      empLocationRows,
     ] = await Promise.all([
       db
         .select()
@@ -894,7 +991,11 @@ export class AttendanceMonthlySummaryRepository {
           ),
         ),
       db
-        .select({ request: employeeLeaveRequests, leaveTypeCode: leaveTypes.code })
+        .select({
+          request: employeeLeaveRequests,
+          leaveTypeCode: leaveTypes.code,
+          payrollImpact: leaveTypes.payrollImpact,
+        })
         .from(employeeLeaveRequests)
         .innerJoin(leaveTypes, eq(leaveTypes.id, employeeLeaveRequests.leaveTypeId))
         .where(
@@ -907,7 +1008,13 @@ export class AttendanceMonthlySummaryRepository {
             gte(employeeLeaveRequests.endDate, startDate),
           ),
         )
-        .then((rows) => rows.map((r) => ({ ...r.request, leaveTypeCode: r.leaveTypeCode }))),
+        .then((rows) =>
+          rows.map((r) => ({
+            ...r.request,
+            leaveTypeCode: r.leaveTypeCode,
+            payrollImpact: r.payrollImpact,
+          })),
+        ),
       db
         .select()
         .from(attendanceRegularizations)
@@ -999,7 +1106,18 @@ export class AttendanceMonthlySummaryRepository {
       db
         .select()
         .from(hrmsShifts)
-        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+        .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+        .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
+      db
+        .select({ alertPreferences: attendanceGeneralSettings.alertPreferences })
+        .from(attendanceGeneralSettings)
+        .where(
+          and(
+            eq(attendanceGeneralSettings.tenantId, tenantId),
+            eq(attendanceGeneralSettings.companyId, companyId),
+          ),
+        )
+        .limit(1),
       db
         .select({ id: employees.id, locationId: employees.locationId })
         .from(employees)
@@ -1011,7 +1129,29 @@ export class AttendanceMonthlySummaryRepository {
           ),
         ),
     ]);
-    const locationByEmp = new Map(employeeLocations.map((e) => [e.id, e.locationId]));
+
+    const resolvedShiftTemplates = this.resolveShiftTemplates(
+      shiftTemplates,
+      generalSettingsRows[0]?.alertPreferences,
+    );
+    const locByEmp = new Map(empLocationRows.map((e) => [e.id, e.locationId ?? null]));
+    const uniqueLocations = Array.from(new Set<string | null>([null, ...locByEmp.values()]));
+    const holidaysByLocation = new Map<
+      string | null,
+      Awaited<ReturnType<typeof leaveHolidaysService.resolveForEmployee>> extends infer R
+        ? R extends { holidays: infer H }
+          ? H
+          : never
+        : never
+    >();
+    await Promise.all(
+      uniqueLocations.map(async (locId) => {
+        const resolved = await leaveHolidaysService
+          .resolveForEmployee(tenantId, companyId, locId, startDate)
+          .catch(() => null);
+        holidaysByLocation.set(locId, resolved?.holidays ?? []);
+      }),
+    );
 
     const groupByEmployee = <T extends { employeeId: string | null }>(rows: T[]) => {
       const map = new Map<string, T[]>();
@@ -1048,16 +1188,45 @@ export class AttendanceMonthlySummaryRepository {
           companyId,
           empId,
           scheduleByEmp.get(empId) ?? null,
-          shiftTemplates,
+          resolvedShiftTemplates,
         ),
         periods,
         punches: punchByEmp.get(empId) ?? [],
         overtimeRequests: otByEmp.get(empId) ?? [],
         overtimePolicies,
-        locationId: locationByEmp.get(empId) ?? null,
+        holidays: holidaysByLocation.get(locByEmp.get(empId) ?? null) ?? [],
       });
     }
     return result;
+  }
+
+  private resolveShiftTemplates(
+    dbShifts: Array<typeof hrmsShifts.$inferSelect>,
+    alertPreferences: unknown,
+  ): ShiftScheduleOverlayCandidate[] {
+    if (dbShifts.length > 0) {
+      return dbShifts;
+    }
+    const prefs = (alertPreferences ?? {}) as Record<string, unknown>;
+    const rawRoster = prefs.shiftRosterConfig as
+      { shifts?: Array<Partial<ShiftScheduleOverlayCandidate>> } | undefined;
+    const configShifts = Array.isArray(rawRoster?.shifts) ? rawRoster.shifts : [];
+    return configShifts
+      .filter(
+        (s): s is Partial<ShiftScheduleOverlayCandidate> & { workingDays: string[] } =>
+          Array.isArray(s.workingDays) && s.workingDays.length > 0,
+      )
+      .map((s, idx) => ({
+        id: s.id ?? `shift-${idx}`,
+        name: s.name ?? 'General Shift',
+        code: s.code ?? 'GEN',
+        workingDays: s.workingDays,
+        startTime: s.startTime ?? '09:00',
+        endTime: s.endTime ?? '18:00',
+        breakMinutes: s.breakMinutes ?? 60,
+        lunchMinutes: s.lunchMinutes ?? 30,
+        isActive: s.isActive ?? true,
+      }));
   }
 
   private overlayMatchedShiftSchedule(
@@ -1065,9 +1234,12 @@ export class AttendanceMonthlySummaryRepository {
     companyId: string,
     employeeId: string,
     rawSchedule: typeof employeeWorkSchedules.$inferSelect | null,
-    shiftTemplates: Array<typeof hrmsShifts.$inferSelect>,
+    shiftTemplates: ShiftScheduleOverlayCandidate[],
   ): typeof employeeWorkSchedules.$inferSelect | null {
-    const matchedShift = matchShiftTemplateForSchedule(shiftTemplates, rawSchedule?.workSchedule);
+    const activeShifts = shiftTemplates.filter((s) => s.isActive !== false);
+    const matchedShift =
+      matchShiftTemplateForSchedule(shiftTemplates, rawSchedule?.workSchedule) ??
+      (!rawSchedule ? (activeShifts[0] ?? shiftTemplates[0]) : undefined);
     if (!matchedShift) return rawSchedule;
     if (rawSchedule) {
       return {
@@ -1093,6 +1265,20 @@ export class AttendanceMonthlySummaryRepository {
       timeZone: null,
       updatedAt: new Date(),
     };
+  }
+
+  async markNonLockedSummariesStale(tenantId: string, companyId: string): Promise<void> {
+    const db = getDb();
+    await db
+      .update(attendanceMonthlySummaries)
+      .set({ calculationState: 'stale', updatedAt: new Date() })
+      .where(
+        and(
+          eq(attendanceMonthlySummaries.tenantId, tenantId),
+          eq(attendanceMonthlySummaries.companyId, companyId),
+          eq(attendanceMonthlySummaries.isLocked, false),
+        ),
+      );
   }
 
   async sendNotification(
@@ -1144,7 +1330,8 @@ export class AttendanceMonthlySummaryRepository {
         db
           .select({ id: hrmsShifts.id, name: hrmsShifts.name })
           .from(hrmsShifts)
-          .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId))),
+          .where(and(eq(hrmsShifts.tenantId, tenantId), eq(hrmsShifts.companyId, companyId)))
+          .orderBy(asc(hrmsShifts.createdAt), asc(hrmsShifts.id)),
         db
           .select({
             shiftId: hrmsShiftAssignments.shiftId,

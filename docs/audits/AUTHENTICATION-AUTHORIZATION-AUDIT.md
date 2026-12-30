@@ -77,7 +77,7 @@ sequenceDiagram
     OtpService->>OtpRepo: findById(challengeId) & recordAttempt()
     Note over OtpService: Timing-safe comparison (timingSafeEqualHex)
     OtpService->>OtpRepo: consume(challengeId) [Single-use lock]
-    OtpService->>AuthRepo: createSession(userId, tokenDigest, 24h expiresAt)
+    OtpService->>AuthRepo: createSession(userId, tokenDigest, expiresAt by access tier)
     OtpService->>Audit: logEvent("otp_verified" & "user_logged_in")
     OtpService-->>User: 200 OK { token, user, access, defaultDestination }
 ```
@@ -91,7 +91,7 @@ sequenceDiagram
 
 - **Session Tokens:** 32-byte cryptographically secure random hexadecimal strings (64 characters, `generateSessionToken()`).
 - **Database Storage:** Sessions are stored as SHA-256 digests (`sha256:<hex>`). The raw token is returned to the client upon sign-in and never retained on the server.
-- **Expiration & Revocation:** Sessions carry a strict 24-hour TTL (`SESSION_TTL_HOURS = 24`). Revocation sets `revoked_at = NOW()` via `authService.logout()`.
+- **Expiration & Revocation:** Email OTP sessions carry a fixed TTL by effective access (`SESSION_TTL_HOURS` in `sessionPolicy.ts`, ADR-034): 30 days for employees and managers, 7 days for HR, payroll and other company-wide access, 24 hours for administrators. Session age is checked again on protected requests against current access. Review/development password sessions last 24 hours. Revocation sets `revoked_at = NOW()` via `authService.logout()`.
 - **Client Storage:** Handled by [session.ts](file:///e:/Company/bezent_ecosystem/apps/web/src/platform/auth/session.ts#L12-L41) using `localStorage.getItem('bezent_platform_token')`.
 
 ---

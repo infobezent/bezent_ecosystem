@@ -28,7 +28,6 @@ import type {
 } from '../types/attendanceMonthlySummary.types.js';
 import { BadRequestError, NotFoundError } from '../../../../app/errors/AppError.js';
 import type { AttendanceMonthlySummary } from '../../../../db/schema.js';
-import { attendanceHolidayService } from './attendanceHoliday.service.js';
 
 export class AttendanceMonthlySummaryService {
   constructor(
@@ -87,12 +86,6 @@ export class AttendanceMonthlySummaryService {
       const joiningByEmp = new Map(
         activeEmployees.map((e) => [e.id, e.joiningDate ?? '1970-01-01']),
       );
-      const resolveHolidayDates = attendanceHolidayService.holidayDatesResolver(
-        tenantId,
-        companyId,
-        startDate,
-        endDate,
-      );
 
       const entries = await Promise.all(
         items.map(async (row) => {
@@ -106,7 +99,6 @@ export class AttendanceMonthlySummaryService {
                 timezone: row.timezone,
                 prefetchedSources: sourcesByEmp.get(row.employeeId),
                 prefetchedJoiningDate: joiningByEmp.get(row.employeeId) ?? '1970-01-01',
-                resolveHolidayDates,
               },
             );
             // Strip null/undefined optional fields to keep grid payload compact
@@ -206,12 +198,6 @@ export class AttendanceMonthlySummaryService {
           monthStart,
           monthEnd,
         );
-        const resolveHolidayDates = attendanceHolidayService.holidayDatesResolver(
-          tenantId,
-          companyId,
-          monthStart,
-          monthEnd,
-        );
         for (const emp of staleEmployees) {
           const calcResult = await this.engine.calculateEmployeeMonth(
             tenantId,
@@ -221,7 +207,6 @@ export class AttendanceMonthlySummaryService {
             {
               prefetchedSources: sourcesByEmp.get(emp.id),
               prefetchedJoiningDate: emp.joiningDate ?? '1970-01-01',
-              resolveHolidayDates,
             },
           );
           await this.repo.upsertSummary(calcResult.summaryData);

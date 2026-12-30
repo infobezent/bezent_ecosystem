@@ -144,6 +144,7 @@ export interface EssDashboardData {
   profileCompleteness: number;
   recentNotifications: EssNotification[];
   upcomingHolidays: Array<{ name: string; date: string; dayOfWeek: string }>;
+  holidays?: Array<{ name: string; date: string; dayOfWeek: string }>;
 }
 
 export interface EssTask {

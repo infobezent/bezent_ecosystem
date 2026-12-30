@@ -1,0 +1,163 @@
+/*
+ * BEZENT AI floating button — bottom-right corner of the workspace card.
+ */
+
+.ai-assistant-button-anchor {
+  position: absolute;
+  right: calc(var(--app-shell-rail-width) + var(--shell-ai-button-inset-inline));
+  bottom: calc(var(--shell-bottom-bar-height) + var(--shell-ai-button-inset-block));
+  z-index: var(--z-ai-button);
+  transition: right 0.2s var(--motion-ease-standard);
+}
+
+/* An open non-AI utility drawer overlays the corner, so the button moves beside it. */
+.app-shell--drawer-open .ai-assistant-button-anchor:not(:has(.ai-assistant-button.is-active)) {
+  right: calc(
+    var(--app-shell-rail-width) + var(--shell-utility-drawer-width) +
+      var(--shell-ai-button-inset-inline)
+  );
+}
+
+/* Keep the AI launch button in its corner when the AI drawer is open (it hands off cleanly). */
+.ai-assistant-button-anchor:has(.ai-assistant-button.is-active) {
+  pointer-events: none;
+}
+
+/* The hit area never moves; only the body inside it lifts and presses. */
+.ai-assistant-button {
+  position: relative;
+  width: var(--shell-ai-button-size);
+  height: var(--shell-ai-button-size);
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  cursor: pointer;
+  /* A finger on the companion pulls it rather than scrolling the page. */
+  touch-action: none;
+}
+
+.ai-assistant-button__body {
+  display: block;
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-popup);
+  pointer-events: none;
+  transition:
+    transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s var(--motion-ease-standard);
+}
+
+@media (hover: hover) {
+  .ai-assistant-button:hover .ai-assistant-button__body {
+    transform: translate3d(0, -3px, 0) scale(1.07);
+    box-shadow:
+      var(--shadow-popup),
+      0 0 0 4px var(--accent-subtle);
+  }
+}
+
+.ai-assistant-button:focus-visible .ai-assistant-button__body {
+  transform: translate3d(0, -3px, 0) scale(1.07);
+}
+
+.ai-assistant-button:active .ai-assistant-button__body {
+  transform: scale(0.92);
+  transition-duration: 0.09s;
+}
+
+/* While pulled, the companion's own spring moves the body, above the bars around it. */
+.ai-assistant-button-anchor:has([data-pulled]) {
+  z-index: var(--z-tooltip);
+}
+
+.ai-assistant-button .ai-assistant-button__body[data-pulled] {
+  transition: none;
+  will-change: transform;
+}
+
+.ai-assistant-button:has([data-pulled]) {
+  cursor: grabbing;
+}
+
+.ai-assistant-button-anchor:has([data-pulled]) .bezent-tooltip {
+  display: none;
+}
+
+/* Instant zero-ghost handoff on open: the drawer's hero badge starts from this exact rect. */
+.ai-assistant-button.is-active {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ai-assistant-button.is-active .ai-assistant-button__body {
+  transform: none;
+  transition: none;
+}
+
+/* Outside the button, so it plays on after the button has handed off to the drawer. */
+.ai-assistant-button__ripple {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--companion-blue);
+  border-radius: var(--radius-full);
+  pointer-events: none;
+  animation: aiCompanionRipple 0.6s var(--motion-ease-standard) both;
+}
+
+@keyframes aiCompanionRipple {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+.ai-assistant-button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* Lets the end of a page (pagination, action bars) scroll clear of the button. */
+.app-shell--ai-button .app-shell__workspace--default {
+  padding-bottom: var(--shell-ai-button-size);
+  scroll-padding-bottom: calc(var(--shell-ai-button-size) + var(--shell-ai-button-inset-block));
+}
+
+/* Too narrow for the button and a drawer side by side; the drawer has its own close button. */
+@media (max-width: 639px) {
+  .app-shell--drawer-open .ai-assistant-button-anchor:not(:has(.ai-assistant-button.is-active)) {
+    display: none;
+  }
+
+  /* ESS mobile shell: no right rail, and the button clears the fixed bottom nav. */
+  .app-shell--mobile-ess .ai-assistant-button-anchor {
+    right: 16px;
+    bottom: calc(var(--shell-mobile-nav-height) + 16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-shell--mobile-ess.app-shell--ai-button .app-shell__workspace {
+    padding-bottom: calc(
+      var(--shell-mobile-nav-height) + var(--shell-ai-button-size) + 32px +
+        env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-assistant-button-anchor,
+  .ai-assistant-button .ai-assistant-button__body {
+    transition: none;
+  }
+
+  .ai-assistant-button .ai-assistant-button__body {
+    transform: none;
+  }
+
+  .ai-assistant-button__ripple {
+    display: none;
+  }
+}

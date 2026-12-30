@@ -12,7 +12,8 @@ employeeDocumentRouter.use(
   requireReadWrite(['hrms.documents.read'], 'hrms.documents.manage'),
 );
 
-// Documents — canonical employee documents (metadata; no file storage yet)
+// Documents — canonical employee documents (metadata and optional file attachments)
 employeeDocumentRouter.get('/hrms/employee-documents', controller.listDocuments);
 employeeDocumentRouter.post('/hrms/employee-documents', controller.createDocument);
 employeeDocumentRouter.get('/hrms/employee-documents/:documentId', controller.getDocument);
+employeeDocumentRouter.patch('/hrms/employee-documents/:documentId', controller.updateDocument);

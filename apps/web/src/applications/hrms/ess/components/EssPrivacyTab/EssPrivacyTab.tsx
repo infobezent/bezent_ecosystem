@@ -137,7 +137,7 @@ export function EssPrivacyTab({
         </div>
 
         <div className="ess-profile-info-banner">
-          <BezentIcon name="information" size={16} />
+          <BezentIcon name="help" size={16} />
           <div>
             <strong>Passwordless Enterprise Security:</strong> User passwords are not stored or
             required for workforce sign-in. Access is authenticated through single-use, time-limited
@@ -151,7 +151,7 @@ export function EssPrivacyTab({
         <div className="ess-profile-section-header">
           <div className="ess-profile-section-title-wrap">
             <div className="ess-profile-section-icon-badge">
-              <BezentIcon name="hierarchy" size={16} />
+              <BezentIcon name="organization" size={16} />
             </div>
             <div>
               <h3 className="ess-profile-section-heading">
@@ -168,7 +168,7 @@ export function EssPrivacyTab({
           <div className="ess-privacy-card">
             <div className="ess-privacy-card-header">
               <span className="ess-privacy-card-title">
-                <BezentIcon name="person" size={16} />
+                <BezentIcon name="employees" size={16} />
                 Employee Self-Service (ESS)
               </span>
               <Badge variant="neutral" size="sm">
@@ -184,7 +184,7 @@ export function EssPrivacyTab({
           <div className="ess-privacy-card">
             <div className="ess-privacy-card-header">
               <span className="ess-privacy-card-title">
-                <BezentIcon name="work" size={16} />
+                <BezentIcon name="workforce" size={16} />
                 HR &amp; Administrative Reviewers
               </span>
               <Badge variant="warning" size="sm">
@@ -201,7 +201,7 @@ export function EssPrivacyTab({
           <div className="ess-privacy-card">
             <div className="ess-privacy-card-header">
               <span className="ess-privacy-card-title">
-                <BezentIcon name="lock" size={16} />
+                <BezentIcon name="security" size={16} />
                 Statutory Data Masking
               </span>
               <Badge variant="success" size="sm">
@@ -292,7 +292,7 @@ export function EssPrivacyTab({
         <div className="ess-profile-section-header">
           <div className="ess-profile-section-title-wrap">
             <div className="ess-profile-section-icon-badge">
-              <BezentIcon name="file" size={16} />
+              <BezentIcon name="documents" size={16} />
             </div>
             <div>
               <h3 className="ess-profile-section-heading">Data Privacy &amp; Statutory Requests</h3>
