@@ -615,6 +615,233 @@
   font-size: var(--font-size-sm);
 }
 
+.bezent-ai-plan__group {
+  border-top: 1px solid var(--border-divider);
+}
+
+.bezent-ai-plan__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bezent-ai-plan__summary::-webkit-details-marker {
+  display: none;
+}
+
+.bezent-ai-plan__summary:hover .bezent-ai-plan__chevron {
+  color: var(--action-blue);
+}
+
+.bezent-ai-plan__summary:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.bezent-ai-plan__summary-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bezent-ai-plan__chevron {
+  display: inline-grid;
+  color: var(--text-secondary);
+}
+
+details[open] > .bezent-ai-plan__summary .bezent-ai-plan__chevron {
+  transform: rotate(180deg);
+}
+
+.bezent-ai-plan__tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.bezent-ai-plan__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.bezent-ai-plan__tile--changes {
+  --tile-color: var(--status-info-fg);
+  --tile-bg: var(--status-info-bg);
+}
+
+.bezent-ai-plan__tile--questions {
+  --tile-color: var(--status-warning-fg);
+  --tile-bg: var(--status-warning-bg);
+}
+
+.bezent-ai-plan__tile--kept {
+  --tile-color: var(--status-success-fg);
+  --tile-bg: var(--status-success-bg);
+}
+
+.bezent-ai-plan__tile:hover {
+  border-color: var(--tile-color);
+}
+
+.bezent-ai-plan__tile:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.bezent-ai-plan__tile[aria-pressed='true'] {
+  border-color: var(--tile-color);
+  background: var(--tile-bg);
+  color: var(--tile-color);
+  font-weight: 600;
+}
+
+.bezent-ai-plan__tile-count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--tile-color);
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+}
+
+.bezent-ai-plan__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.bezent-ai-plan__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+
+.bezent-ai-plan__title {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+}
+
+.bezent-ai-plan__count {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.bezent-ai-plan__body {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-2);
+}
+
+.bezent-ai-plan__setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.bezent-ai-plan__setting--long {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.bezent-ai-plan__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.bezent-ai-plan__value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.bezent-ai-plan__setting--long .bezent-ai-plan__value {
+  align-items: flex-start;
+}
+
+.bezent-ai-plan__setting:not(.bezent-ai-plan__setting--long) .bezent-ai-plan__value {
+  flex: none;
+}
+
+.bezent-ai-plan__new {
+  color: var(--status-info-fg);
+}
+
+.bezent-ai-plan__kept {
+  color: var(--status-success-fg);
+}
+
+.bezent-ai-plan__old {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.bezent-ai-plan__question {
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.bezent-ai-plan__options {
+  margin: 0;
+  padding: var(--space-1) 0 var(--space-2) var(--space-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.bezent-ai-plan__sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border-default);
+}
+
+.bezent-ai-plan__source {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 .bezent-ai-drawer__composer {
   display: flex;
   align-items: center;

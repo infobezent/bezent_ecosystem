@@ -4,12 +4,18 @@ import {
   aiPolicyParserService,
   type AiPolicyParserService,
 } from '../service/aiPolicyParser.service.js';
-import { parseAiChatRequest, parsePolicyParseRequest } from '../validation/aiChat.schema.js';
+import { aiSetupPlanService, type AiSetupPlanService } from '../setup/aiSetupPlan.service.js';
+import {
+  parseAiChatRequest,
+  parsePolicyParseRequest,
+  parseSetupPlanRequest,
+} from '../validation/aiChat.schema.js';
 
 export class AiAssistantController {
   constructor(
     private readonly service: AiAssistantService = aiAssistantService,
     private readonly policyParser: AiPolicyParserService = aiPolicyParserService,
+    private readonly setupPlan: AiSetupPlanService = aiSetupPlanService,
   ) {}
 
   /** POST /platform/ai/chat — scoped to the caller's server-resolved access only. */
@@ -36,6 +42,23 @@ export class AiAssistantController {
     try {
       const input = parsePolicyParseRequest(req.body);
       const data = this.policyParser.parsePolicy(input);
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** POST /platform/ai/setup-plan — a settings plan from several policies; saves nothing. */
+  buildSetupPlan = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const files = parseSetupPlanRequest(req.body);
+      const { tenantId, companyId } = req.companyContext!;
+      const { permissions, workspaces } = req.access!;
+      const data = await this.setupPlan.buildPlan(
+        { tenantId, companyId },
+        { permissions, workspaces },
+        files,
+      );
       res.status(200).json({ data });
     } catch (err) {
       next(err);

@@ -1,4 +1,5 @@
 import { ValidationError } from '../../../app/errors/AppError.js';
+import type { PolicyFileInput } from '../setup/aiSetupPlan.service.js';
 import type { AiChatHistoryMessage, AiChatRequest } from '../types/ai.types.js';
 
 export const AI_CHAT_MAX_MESSAGE_LENGTH = 1000;
@@ -46,6 +47,31 @@ export function parseAiChatRequest(body: unknown): AiChatRequest {
 }
 
 export const AI_POLICY_MAX_TEXT_LENGTH = 200000;
+export const AI_SETUP_MAX_FILES = 15;
+/** Together, so the request stays under the 10 MB body limit. */
+export const AI_SETUP_MAX_TOTAL_LENGTH = 9_500_000;
+
+/** Validates `POST /platform/ai/setup-plan`: `{ files: [{ name, text | fileBase64 }] }`. */
+export function parseSetupPlanRequest(body: unknown): PolicyFileInput[] {
+  const files = (body as { files?: unknown } | null)?.files;
+  const invalid = (message: string) => new ValidationError('Validation failed', { files: message });
+  if (!Array.isArray(files) || files.length === 0) throw invalid('Attach at least one policy file');
+  if (files.length > AI_SETUP_MAX_FILES) {
+    throw invalid(`Attach at most ${AI_SETUP_MAX_FILES} files at a time`);
+  }
+  let total = 0;
+  return files.map((item: unknown) => {
+    const { name, text, fileBase64 } = (item ?? {}) as Record<string, unknown>;
+    if (typeof name !== 'string' || !name.trim()) throw invalid('Every file needs a name');
+    const isPdf = typeof fileBase64 === 'string';
+    const content = isPdf ? fileBase64 : text;
+    if (typeof content !== 'string') throw invalid(`"${name.slice(0, 200)}" is empty`);
+    total += content.length;
+    if (total > AI_SETUP_MAX_TOTAL_LENGTH) throw invalid('These files are too large (max 7 MB)');
+    const file = { name: name.trim().slice(0, 200) };
+    return isPdf ? { ...file, fileBase64: content } : { ...file, text: content };
+  });
+}
 
 export function parsePolicyParseRequest(body: unknown): {
   policyText: string;

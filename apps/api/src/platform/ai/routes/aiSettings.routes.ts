@@ -58,14 +58,24 @@ aiSettingsRouter.put(
  */
 aiSettingsRouter.post('/chat', aiChatRateLimiter, aiAssistantController.chat);
 
+const requirePolicyUpload = requireAnyPermission(
+  'company.profile.edit',
+  'hrms.settings.manage',
+  'hrms.workforce.manage',
+  'hrms.recruitment.requisitions_manage',
+);
+
 aiSettingsRouter.post(
   '/parse-policy',
-  requireAnyPermission(
-    'company.profile.edit',
-    'hrms.settings.manage',
-    'hrms.workforce.manage',
-    'hrms.recruitment.requisitions_manage',
-  ),
+  requirePolicyUpload,
   aiPolicyRateLimiter,
   aiAssistantController.parsePolicy,
+);
+
+/** Settings the caller may not change are left out of the plan (ADR-033). */
+aiSettingsRouter.post(
+  '/setup-plan',
+  requirePolicyUpload,
+  aiPolicyRateLimiter,
+  aiAssistantController.buildSetupPlan,
 );

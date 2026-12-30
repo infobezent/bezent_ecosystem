@@ -25,6 +25,7 @@ import aiRobot from '../../assets/bezent-ai-robot.png';
 import { UtilityDrawerHeader, UtilityIconAction } from '../utility-drawer';
 import {
   AI_CHAT_MAX_MESSAGE_LENGTH,
+  buildSetupPlan,
   parseAiPolicy,
   sendAiChatMessage,
   type AiAnswerSource,
@@ -32,6 +33,7 @@ import {
   type AiChatReply,
   type AiLeaveRequestCard,
   type PolicyParseResult,
+  type SetupPlan,
 } from './aiAssistantApi';
 import {
   aiConversationReducer,
@@ -41,6 +43,8 @@ import {
   type AiConversationMessage,
 } from './bezentAiConversation';
 import { AiReplyContent } from './AiReplyContent';
+import { SetupPlanCard } from './SetupPlanCard';
+import { AI_SETUP_MAX_FILES, toBase64, toPlanFile } from './policyFiles';
 import { PolicyProposalCard, type PolicySettingsHost } from './PolicyProposalCard';
 import './BezentAiDrawerPanel.css';
 
@@ -97,6 +101,8 @@ export function BezentAiDrawerPanel({
   const [input, setInput] = useState('');
   const [policyParsing, setPolicyParsing] = useState(false);
   const [policyProposal, setPolicyProposal] = useState<PolicyParseResult | null>(null);
+  const planRef = useRef<HTMLDivElement | null>(null);
+  const [setupPlan, setSetupPlan] = useState<SetupPlan | null>(null);
   const [policyStatus, setPolicyStatus] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -165,8 +171,18 @@ export function BezentAiDrawerPanel({
   }, []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [state.messages, state.pending, state.failure, policyParsing, policyProposal, policyStatus]);
+    // A plan is long and read from the top; everything else is read from its end.
+    if (setupPlan && planRef.current) planRef.current.scrollIntoView?.({ block: 'start' });
+    else endRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [
+    state.messages,
+    state.pending,
+    state.failure,
+    policyParsing,
+    policyProposal,
+    setupPlan,
+    policyStatus,
+  ]);
 
   const request = useCallback(
     async (question: string, epoch: number, history: AiChatHistoryMessage[]) => {
@@ -261,6 +277,7 @@ export function BezentAiDrawerPanel({
   const startOver = () => {
     if (closingRef.current) return;
     setPolicyProposal(null);
+    setSetupPlan(null);
     setPolicyStatus(null);
     setCopiedMessageId(null);
     dispatch({ type: 'reset' });
@@ -285,24 +302,28 @@ export function BezentAiDrawerPanel({
   }, []);
 
   const handlePolicyFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = [...(e.target.files ?? [])];
     e.target.value = '';
+    const file = files[0];
     if (!file || policyParsing) return;
 
     setPolicyParsing(true);
     setPolicyProposal(null);
+    setSetupPlan(null);
     setPolicyStatus(null);
     try {
+      if (files.length > 1) {
+        if (files.length > AI_SETUP_MAX_FILES) {
+          throw new Error(`Attach at most ${AI_SETUP_MAX_FILES} files at a time.`);
+        }
+        const plan = await buildSetupPlan(await Promise.all(files.map(toPlanFile)));
+        if (mounted.current) setSetupPlan(plan);
+        return;
+      }
       const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
       let parsed: PolicyParseResult;
       if (isPdf) {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += 8192) {
-          binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-        }
-        const fileBase64 = btoa(binary);
+        const fileBase64 = await toBase64(file);
         parsed = await parseAiPolicy({
           fileBase64,
         });
@@ -350,6 +371,7 @@ export function BezentAiDrawerPanel({
       input={input}
       policyParsing={policyParsing}
       policyProposal={policyProposal}
+      setupPlan={setupPlan}
       policyStatus={policyStatus}
       policySettings={policySettings}
       copiedMessageId={copiedMessageId}
@@ -360,6 +382,7 @@ export function BezentAiDrawerPanel({
       onCopyMessage={handleCopyMessage}
       onPolicySaved={handlePolicySaved}
       onDismissPolicy={() => setPolicyProposal(null)}
+      onDismissPlan={() => setSetupPlan(null)}
       onInputChange={setInput}
       onAsk={ask}
       onRetry={retry}
@@ -368,6 +391,7 @@ export function BezentAiDrawerPanel({
       onNavigate={onNavigate}
       renderCard={renderCard}
       endRef={endRef}
+      planRef={planRef}
     />
   );
 }
@@ -379,6 +403,7 @@ export interface BezentAiConversationViewProps {
   input: string;
   policyParsing?: boolean;
   policyProposal?: PolicyParseResult | null;
+  setupPlan?: SetupPlan | null;
   policyStatus?: { type: 'success' | 'error'; message: string } | null;
   policySettings?: PolicySettingsHost;
   copiedMessageId?: number | null;
@@ -389,6 +414,7 @@ export interface BezentAiConversationViewProps {
   onCopyMessage?: (message: AiConversationMessage) => void;
   onPolicySaved?: (message: string) => void;
   onDismissPolicy?: () => void;
+  onDismissPlan?: () => void;
   onInputChange: (value: string) => void;
   onAsk: (question: string) => void;
   onRetry: () => void;
@@ -397,6 +423,7 @@ export interface BezentAiConversationViewProps {
   onNavigate: (path: string) => void;
   renderCard?: (card: AiLeaveRequestCard, onNavigate: (path: string) => void) => ReactNode;
   endRef?: Ref<HTMLDivElement>;
+  planRef?: Ref<HTMLDivElement>;
 }
 
 /** Presentational, hook-free view of the conversation. */
@@ -407,6 +434,7 @@ export function BezentAiConversationView({
   input,
   policyParsing,
   policyProposal,
+  setupPlan,
   policyStatus,
   policySettings,
   copiedMessageId,
@@ -417,6 +445,7 @@ export function BezentAiConversationView({
   onCopyMessage,
   onPolicySaved,
   onDismissPolicy,
+  onDismissPlan,
   onInputChange,
   onAsk,
   onRetry,
@@ -425,6 +454,7 @@ export function BezentAiConversationView({
   onNavigate,
   renderCard,
   endRef,
+  planRef,
 }: BezentAiConversationViewProps) {
   const isEmpty = messages.length === 0;
 
@@ -638,6 +668,16 @@ export function BezentAiConversationView({
             />
           )}
 
+          {setupPlan && (
+            <div ref={planRef}>
+              <SetupPlanCard
+                plan={setupPlan}
+                onNavigate={onNavigate}
+                onDismiss={() => onDismissPlan?.()}
+              />
+            </div>
+          )}
+
           <div ref={endRef} />
         </Stack>
       </div>
@@ -647,16 +687,17 @@ export function BezentAiConversationView({
           <input
             ref={fileInputRef}
             type="file"
+            multiple
             accept=".txt,.md,.csv,.json,.pdf,.doc,.docx"
             onChange={onPolicyFileChange}
             hidden
-            aria-label="Upload policy file"
+            aria-label="Upload policy files"
           />
         )}
         {policySettings && (
           <UtilityIconAction
             icon="add"
-            label="Upload policy to configure settings"
+            label="Upload policies to plan settings"
             onClick={openPolicyPicker}
           />
         )}
