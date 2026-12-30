@@ -1,3 +1,4 @@
+import { COMPANION_CONFIG as CONFIG } from './companionConfig';
 import { MEANING, POSE_KEYS, type CompanionPose } from './companionFace';
 import { COMPANION_POSES, type CompanionExpression } from './companionModel';
 
@@ -133,7 +134,25 @@ const PERFORMANCES: Partial<Record<CompanionExpression, Performance>> = {
   },
   strained: (t) => ({ headTilt: wave(t, 900) * 2.5 }),
   screaming: (t) => ({ headTilt: wave(t, 760) * 3 }),
-  raging: (t) => ({ headX: wave(t, 300) * 1.6 * fade(t, 1_000) }),
+  raging: (t, held) => {
+    // Shakes itself, glares at its captor, screws its face up and starts over.
+    const { every, burst } = CONFIG.pull.struggle;
+    const fit = t % every;
+    return {
+      headX: wave(fit, burst / 4) * 3 * fade(fit, burst),
+      headTilt: wave(fit, burst / 2) * 6 * fade(fit, burst),
+      headSquash: track(fit, [0, 0], [120, 0.07], [burst, 0], [burst + 200, -0.05], [every, 0]),
+      upperLid: track(
+        fit,
+        [burst, held.upperLid],
+        [burst + 160, 0.34],
+        [every - 260, 0.34],
+        [every - 80, held.upperLid],
+      ),
+      lidTilt: track(fit, [burst, held.lidTilt], [burst + 160, -30], [every, held.lidTilt]),
+      gazeWeight: track(fit, [burst, held.gazeWeight], [burst + 160, 1], [every, held.gazeWeight]),
+    };
+  },
   unimpressed: (t) => ({
     upperLid: track(t % 2_600, [700, 0.54], [900, 1], [1_050, 1], [1_300, 0.54]),
   }),

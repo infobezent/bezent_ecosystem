@@ -325,8 +325,11 @@ export class CompanionEngine {
 
     this.host.addEventListener('pointerenter', this.onEnter, passive);
     this.host.addEventListener('pointerleave', this.onLeave, passive);
-    this.host.addEventListener('focus', this.onFocus, { signal });
-    this.host.addEventListener('blur', this.onLeave, { signal });
+    // Chrome makes an SVG focusable, ring and all, once it has a focus listener.
+    if (!(this.host instanceof SVGElement)) {
+      this.host.addEventListener('focus', this.onFocus, { signal });
+      this.host.addEventListener('blur', this.onLeave, { signal });
+    }
     this.host.addEventListener('click', this.onClick, { signal });
   }
 
