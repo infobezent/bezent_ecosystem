@@ -116,7 +116,9 @@ const mockGovernanceSummary: GovernanceSummary = {
     resendCooldownSeconds: 60,
   },
   session: {
-    ttlHours: 24,
+    ttlHours: 720,
+    elevatedTtlHours: 168,
+    adminTtlHours: 24,
     platformAuthorization: true,
   },
   isolation: {
@@ -193,7 +195,7 @@ describe('Super Admin Governance UI Suite', () => {
 
     it('verifies canonical governance summary payload structure', () => {
       expect(mockGovernanceSummary.authentication.method).toBe('email_otp');
-      expect(mockGovernanceSummary.session.ttlHours).toBe(24);
+      expect(mockGovernanceSummary.session.ttlHours).toBe(720);
       expect(mockGovernanceSummary.isolation.tenantIsolation).toBe(true);
       expect(mockGovernanceSummary.audit.sensitiveMetadataProtection).toBe(true);
       expect(mockGovernanceSummary.applications.total).toBe(3);

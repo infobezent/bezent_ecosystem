@@ -147,6 +147,22 @@ describe('AuthService', () => {
     expect(JSON.stringify(mockAudit.logEvent.mock.calls)).not.toContain(result.token);
   });
 
+  it('ends a Super Admin session after 24 hours even if it was issued for longer', async () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+    const promoted = { ...sessionFor(sampleSuperAdmin), createdAt: hoursAgo(25) };
+    vi.mocked(mockRepo.findActiveSession!).mockResolvedValue(promoted);
+    await expect(authService.validateToken(generateSessionToken())).rejects.toMatchObject({
+      statusCode: 401,
+      code: 'SESSION_REVERIFICATION_REQUIRED',
+    });
+
+    const regular = { ...sessionFor(sampleRegularUser), createdAt: hoursAgo(25) };
+    vi.mocked(mockRepo.findActiveSession!).mockResolvedValue(regular);
+    await expect(authService.validateToken(generateSessionToken())).resolves.toMatchObject({
+      id: sampleRegularUser.id,
+    });
+  });
+
   it('refuses sessions for suspended or inactive accounts', async () => {
     await expect(
       authService.issueSession({ ...sampleRegularUser, status: 'suspended' }),

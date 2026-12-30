@@ -1005,3 +1005,48 @@ Adding ADR-017 and beyond follows the process defined in
 [AGENTS.md, Article 4](../../AGENTS.md#article-4--changing-this-stack):
 justification → ADR entry here → explicit approval → implementation, in
 that order.
+
+<a id="adr-034"></a>
+
+### ADR-034 — Session length by access after Email OTP sign-in (amends ADR-018)
+
+**Context:** Sessions lasted 24 hours. Email OTP is the only production sign-in,
+so every user had to request and enter a new code every day. One long session
+for everyone would leave administrator and HR accounts exposed for too long.
+
+**Decision:**
+
+1. An Email OTP session lasts a fixed time from sign-in; activity does not
+   extend it:
+
+   | Effective access                                                              | Session  |
+   | ----------------------------------------------------------------------------- | -------- |
+   | Self-service and what the system Manager role grants                          | 30 days  |
+   | Any other company permission (HR, payroll, compensation, reports, settings)   | 7 days   |
+   | Super Admin, Tenant Admin, or any permission to change company administration | 24 hours |
+
+2. The tier comes from effective permissions (ADR-017), never a role name, and
+   the strictest tier across the user's companies applies. A permission added
+   later is 7 days until it is granted to the Manager role.
+3. Session age is checked again against current access on the access overview,
+   company-scoped, Tenant Admin and Super Admin requests. A user promoted
+   during a longer session gets `401 SESSION_REVERIFICATION_REQUIRED` and signs
+   in again.
+4. Review/development password sessions stay at 24 hours.
+5. Signing out still revokes the session, and a new browser or device needs its
+   own code. Account status and permissions are still checked on every request.
+
+**Alternatives considered:**
+
+- _30 days for everyone:_ simplest, but leaves the most powerful accounts open
+  longest.
+- _Separate trusted-device token with daily sessions:_ needs a new table and a
+  code-free sign-in path.
+- _Rolling expiry:_ an active session might never ask for a code again.
+
+**Consequences:** A stolen token or unattended signed-in browser stays usable
+until its tier's limit unless the user signs out. There is no "sign out of all
+devices" yet; suspending the account is the way to cut off a lost device. No
+schema change; sessions issued earlier keep their original expiry.
+
+**Approval:** session lengths approved by the user on 2026-12-30 per Article 4.

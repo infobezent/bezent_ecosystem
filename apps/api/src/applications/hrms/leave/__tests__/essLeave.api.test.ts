@@ -175,7 +175,7 @@ describe('ESS Leave API (Phase 3)', () => {
       if (!scenario.shifted) return;
       vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
       vi.setSystemTime(scenario.now);
-      // Sessions last 24 hours, so sign in again on the moved clock.
+      // Sign in again so the session is issued on the moved clock.
       employeeToken = (await signInForTest('ess_emp@test.example')).token;
     });
 

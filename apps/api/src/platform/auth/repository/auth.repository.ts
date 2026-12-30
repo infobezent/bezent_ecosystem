@@ -63,6 +63,8 @@ export class AuthRepository {
       token: hashSessionToken(token),
       userId,
       expiresAt,
+      // Same clock as `expiresAt`: session age is checked against it (ADR-034).
+      createdAt: new Date(),
     });
     const [session] = await db.select().from(sessions).where(eq(sessions.id, id));
     if (!session) throw new Error('Failed to create session');

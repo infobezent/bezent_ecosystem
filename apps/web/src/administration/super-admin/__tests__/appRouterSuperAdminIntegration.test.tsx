@@ -80,7 +80,7 @@ vi.mock('../api/superAdminApi', () => ({
     listAuditLogs: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     getGovernanceSummary: vi.fn().mockResolvedValue({
       authentication: { method: 'otp', enabled: true },
-      session: { ttlHours: 24 },
+      session: { ttlHours: 720, elevatedTtlHours: 168, adminTtlHours: 24 },
       isolation: { tenantIsolation: true },
       audit: { enabled: true },
       applications: { total: 1, available: 1, comingSoon: 0 },
