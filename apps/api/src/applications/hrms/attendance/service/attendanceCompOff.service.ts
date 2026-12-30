@@ -1080,7 +1080,7 @@ export class AttendanceCompOffService {
       tenantId,
       companyId,
       policyName: input.policyName,
-      version: 1,
+      version: input.version || 1,
       status: input.status || 'published',
       description: input.description || null,
       scope: input.scope || 'company',

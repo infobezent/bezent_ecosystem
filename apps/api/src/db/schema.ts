@@ -6413,6 +6413,37 @@ export type CompanyAiSettingsRow = typeof companyAiSettings.$inferSelect;
 export type NewCompanyAiSettingsRow = typeof companyAiSettings.$inferInsert;
 
 /**
+ * Platform Capability: settings plans BEZENT AI built from a company's policies (ADR-033).
+ * Holds the plan with short quotes, never the policy files, and what applying it changed.
+ */
+export const aiSetupPlans = mysqlTable(
+  'ai_setup_plans',
+  {
+    id: varchar('id', { length: 64 }).primaryKey(),
+    tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+    companyId: varchar('company_id', { length: 64 })
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    /** Only this person can approve, retry or undo the plan. */
+    createdByUserId: varchar('created_by_user_id', { length: 64 }).notNull(),
+    status: mysqlEnum('status', ['ready', 'applying', 'applied', 'undoing'])
+      .default('ready')
+      .notNull(),
+    plan: json('plan').$type<Record<string, unknown>>().notNull(),
+    /** Per group: the approved values, the values they replaced and what happened. */
+    results: json('results').$type<Record<string, unknown>[]>(),
+    approvedAt: timestamp('approved_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    index('idx_ai_setup_plans_company').on(table.tenantId, table.companyId, table.createdByUserId),
+  ],
+);
+
+export type AiSetupPlanRow = typeof aiSetupPlans.$inferSelect;
+
+/**
  * HRMS Domain: Recruitment / Hiring Settings V1.
  * Company-scoped configuration governing requisitions, pipeline SLAs, interviews,
  * assessments, offers, talent pool DPDP privacy, and onboarding handoff.

@@ -4,15 +4,14 @@ import type {
   SetupSetting,
   SetupValue,
 } from '../../../../platform/ai/setup/aiSetup.js';
-import { attendanceCompOffService } from '../../attendance/service/attendanceCompOff.service.js';
 import { attendanceSettingsService } from '../../attendance/service/attendanceSettings.service.js';
-import { leaveGeneralSettingsService } from '../../leave/service/leaveGeneralSettings.service.js';
-import { leavePoliciesService } from '../../leave/service/leavePolicies.service.js';
-import { leaveTypesService } from '../../leave/service/leaveTypes.service.js';
-import { recruitmentExtendedService } from '../../recruitment/service/recruitmentExtended.service.js';
-import { shiftService } from '../../shifts/service/shift.service.js';
-import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
 import type { PenaltyRulesConfig } from '../../attendance/types/attendance.types.js';
+import { leaveAccrualService } from '../../leave/service/leaveAccrual.service.js';
+import { leaveGeneralSettingsService } from '../../leave/service/leaveGeneralSettings.service.js';
+import { recruitmentExtendedService } from '../../recruitment/service/recruitmentExtended.service.js';
+import { workforceSettingsService } from '../../workforce/service/workforceSettings.service.js';
+import * as save from './policySetupApply.js';
+import { LEAVE_KINDS, part } from './policySetupApply.js';
 import * as read from './policySetupReaders.js';
 
 const SETTINGS_PAGE = '/hrms/settings';
@@ -23,24 +22,12 @@ const unit =
     `${String(value)} ${value === 1 ? one : many}`;
 const days = unit('day');
 const minutes = unit('minute');
-const part = (value: SetupValue, key: string) =>
-  typeof value === 'object' ? value[key] : undefined;
-
 const SATURDAY_TEXT: Record<string, string> = {
   all_working: 'Every Saturday is a working day',
   all_off: 'Every Saturday off',
   '1st_3rd_off': '1st and 3rd Saturdays off',
   '2nd_4th_off': '2nd and 4th Saturdays off',
-  custom: 'Chosen Saturdays off',
 };
-
-function minutesBetween(start: string, end: string): number {
-  const at = (time: string) => {
-    const [h = 0, m = 0] = time.split(':').map(Number);
-    return h * 60 + m;
-  };
-  return (at(end) - at(start) + 1440) % 1440;
-}
 
 const workingHours: SetupGroup = {
   id: 'working_hours',
@@ -53,14 +40,17 @@ const workingHours: SetupGroup = {
       id: 'startTime',
       label: 'Start time',
       read: read.readStartTime,
-      question: { text: 'What time does the working day start?' },
+      question: { text: 'What time does the working day start?', answer: { type: 'time' } },
     },
     {
       id: 'dayHours',
       label: 'Hours a day, breaks included',
       read: read.readHoursWithBreaks,
       describe: unit('hour'),
-      question: { text: 'How many hours is the working day, breaks included?' },
+      question: {
+        text: 'How many hours is the working day, breaks included?',
+        answer: { type: 'number', min: 1, max: 23 },
+      },
     },
     {
       id: 'lunchMinutes',
@@ -78,7 +68,9 @@ const workingHours: SetupGroup = {
       id: 'saturdayRule',
       label: 'Saturdays',
       read: read.readSaturdays,
-      describe: (value) => SATURDAY_TEXT[String(value)] ?? String(value),
+      describe: (value) =>
+        SATURDAY_TEXT[String(value)] ??
+        `Saturdays ${String(value).slice('custom:'.length).replaceAll(',', ', ')} of the month off`,
       question: {
         text: 'Which Saturdays are off?',
         options: ['all_off', '2nd_4th_off', '1st_3rd_off', 'all_working'].map((value) => ({
@@ -88,19 +80,22 @@ const workingHours: SetupGroup = {
       },
     },
   ],
-  async readCurrent({ tenantId, companyId }) {
-    const { items } = await shiftService.listShifts(tenantId, companyId, { status: 'active' });
-    // With several shifts there is no single value to compare with.
-    const shift = items.length === 1 ? items[0] : undefined;
+  async describeTarget(scope) {
+    const shift = await save.findOfficeShift(scope);
+    return shift ? shift.name : 'No general shift found, so these need the shifts page.';
+  },
+  async readCurrent(scope) {
+    const shift = await save.findOfficeShift(scope);
     if (!shift) return {};
     return {
       startTime: shift.startTime.slice(0, 5),
-      dayHours: minutesBetween(shift.startTime, shift.endTime) / 60,
+      dayHours: save.minutesBetween(shift.startTime, shift.endTime) / 60,
       lunchMinutes: shift.lunchMinutes,
       breakMinutes: shift.breakMinutes,
-      saturdayRule: shift.weeklyOffConfig?.saturdayRule,
+      saturdayRule: save.saturdayRuleOf(shift),
     };
   },
+  apply: save.applyWorkingHours,
 };
 
 const attendancePolicy: SetupGroup = {
@@ -115,26 +110,16 @@ const attendancePolicy: SetupGroup = {
       label: 'Late arrival allowed',
       read: read.readGraceMinutes,
       describe: minutes,
-      question: { text: 'How many minutes late may someone arrive without a penalty?' },
+      question: {
+        text: 'How many minutes late may someone arrive without a penalty?',
+        answer: { type: 'number', min: 0, max: 240 },
+      },
     },
     {
       id: 'graceTimes',
       label: 'Late arrivals allowed a month',
       read: read.readGraceTimesPerMonth,
       describe: unit('time'),
-    },
-    {
-      id: 'lateAfterAllowance',
-      label: 'Late again after the monthly allowance',
-      affectsPay: true,
-      asksOnlyWith: 'graceTimes',
-      question: {
-        text: 'The allowance is used up and someone is a few minutes late again. What happens?',
-        options: [
-          { value: 'none', label: 'Mark late, no deduction' },
-          { value: 'one_hour', label: "Deduct one hour's pay" },
-        ],
-      },
     },
     {
       id: 'lateHourlyDeduction',
@@ -163,41 +148,46 @@ const attendancePolicy: SetupGroup = {
       describe: (value) =>
         `Up to ${minutes(part(value, 'minutes') ?? 0)}, ${unit('time')(part(value, 'times') ?? 0)} a month`,
     },
+  ],
+  async readCurrent({ tenantId, companyId }, date) {
+    const { policy } = await attendanceSettingsService.resolveEffectivePolicy(
+      tenantId,
+      companyId,
+      undefined,
+      undefined,
+      date,
+    );
+    return {
+      graceMinutes: policy.gracePeriodMinutes,
+      ...save.readPenalties(policy.penaltyRules as unknown as PenaltyRulesConfig | null),
+    };
+  },
+  apply: save.applyAttendancePolicy,
+};
+
+const attendanceCorrections: SetupGroup = {
+  id: 'attendance_corrections',
+  label: 'Attendance corrections',
+  pagePath: `${SETTINGS_PAGE}?module=attendance&tab=regularization`,
+  anyPermission: ['hrms.settings.manage'],
+  applies: 'at_once',
+  settings: [
     {
       id: 'regularizationDays',
       label: 'Days to correct attendance',
       read: read.readAttendanceSetting('regularizationWindowDays'),
       describe: days,
-      question: { text: 'Within how many days may an employee correct a missed punch?' },
+      question: {
+        text: 'Within how many days may an employee correct a missed punch?',
+        answer: { type: 'number', min: 1, max: 365 },
+      },
     },
   ],
   async readCurrent({ tenantId, companyId }) {
-    const { policy } = await attendanceSettingsService.resolveEffectivePolicy(tenantId, companyId);
-    const penalty = policy.penaltyRules as PenaltyRulesConfig | null;
-    const slab = penalty?.hourlySlabDeduction;
-    const early = penalty?.earlyDepartureAllowance;
-    const unitDays = { quarter_day: 0.25, half_day: 0.5, full_day: 1 } as Record<string, number>;
-    const lateDays = penalty?.enabled ? unitDays[penalty.penaltyUnit] : undefined;
-    return {
-      graceMinutes: policy.gracePeriodMinutes,
-      graceTimes: penalty?.monthlyGraceAllowanceCount,
-      lateHourlyDeduction: slab?.enabled
-        ? {
-            afterMinutes: slab.thresholdMinutes,
-            firstUpToMinutes: slab.firstSlabMinutes,
-            firstHours: slab.firstSlabPenaltyHours,
-            stepMinutes: slab.stepMinutes,
-            stepHours: slab.stepPenaltyHours,
-          }
-        : null,
-      lateCountDeduction:
-        penalty && lateDays ? { times: penalty.lateMarksThreshold, days: lateDays } : null,
-      earlyDeparture: early?.enabled
-        ? { minutes: early.maxMinutesPerOccurrence, times: early.maxOccurrencesPerMonth }
-        : null,
-      regularizationDays: policy.regularizationCutoffDays,
-    };
+    const settings = await attendanceSettingsService.getRegularizationSettings(tenantId, companyId);
+    return { regularizationDays: settings.submissionWindowDays };
   },
+  apply: save.applyAttendanceCorrections,
 };
 
 const compOff: SetupGroup = {
@@ -214,24 +204,11 @@ const compOff: SetupGroup = {
       describe: days,
     },
   ],
-  async readCurrent({ tenantId, companyId }) {
-    const policies = await attendanceCompOffService.listPolicies(tenantId, companyId, 'published');
-    return { compOffValidityDays: policies.find((p) => p.scope === 'company')?.validityDays };
+  async readCurrent(scope, date) {
+    return { compOffValidityDays: (await save.compOffPolicyOn(scope, date))?.validityDays };
   },
+  apply: save.applyCompOff,
 };
-
-const LEAVE_KINDS = [
-  {
-    id: 'annual',
-    label: 'Annual leave',
-    name: '(?:annual|earned|privilege)',
-    codes: ['AL', 'EL', 'PL'],
-  },
-  { id: 'casual', label: 'Casual leave', name: 'casual', codes: ['CL'] },
-  { id: 'sick', label: 'Sick leave', name: '(?:sick|medical)', codes: ['SL'] },
-  { id: 'maternity', label: 'Maternity leave', name: 'maternity', codes: ['ML', 'MAT'] },
-  { id: 'paternity', label: 'Paternity leave', name: 'paternity', codes: ['PTL', 'PAT'] },
-] as const;
 
 const leaveDays = (kind: (typeof LEAVE_KINDS)[number]): SetupSetting => ({
   id: `${kind.id}Days`,
@@ -239,18 +216,45 @@ const leaveDays = (kind: (typeof LEAVE_KINDS)[number]): SetupSetting => ({
   read: read.readLeaveDays(kind.name),
   describe: days,
   ...(kind.id === 'annual' || kind.id === 'maternity'
-    ? { question: { text: `How many days of ${kind.label.toLowerCase()} does an employee get?` } }
+    ? {
+        question: {
+          text: `How many days of ${kind.label.toLowerCase()} does an employee get?`,
+          answer: { type: 'number', min: 0, max: 365 },
+        },
+      }
     : {}),
 });
 
 const leave: SetupGroup = {
   id: 'leave',
-  label: 'Leave',
+  label: 'Leave days',
   pagePath: `${SETTINGS_PAGE}?module=leave`,
   anyPermission: ['hrms.leave.settings.manage'],
   applies: 'from_a_date',
+  settings: LEAVE_KINDS.map(leaveDays),
+  async readCurrent(scope, date) {
+    const types = await save.listActiveLeaveTypes(scope);
+    const policy = await save.leavePolicyOn(scope, date);
+    return Object.fromEntries(
+      LEAVE_KINDS.map(({ id }) => {
+        const type = save.leaveTypeFor(id, types);
+        return [
+          `${id}Days`,
+          policy?.entitlements.find((e) => e.leaveTypeId === type?.id)?.annualQuota,
+        ];
+      }),
+    );
+  },
+  apply: save.applyLeaveDays,
+};
+
+const leaveYear: SetupGroup = {
+  id: 'leave_year',
+  label: 'Leave year',
+  pagePath: `${SETTINGS_PAGE}?module=leave`,
+  anyPermission: ['hrms.leave.settings.manage'],
+  applies: 'at_once',
   settings: [
-    ...LEAVE_KINDS.map(leaveDays),
     {
       id: 'leaveYear',
       label: 'Leave year',
@@ -262,6 +266,21 @@ const leave: SetupGroup = {
             ? 'April to March'
             : 'Chosen dates',
     },
+  ],
+  async readCurrent({ tenantId, companyId }) {
+    const { settings } = await leaveGeneralSettingsService.getSettings(tenantId, companyId);
+    return { leaveYear: save.leaveYearValue(settings) };
+  },
+  apply: save.applyLeaveYear,
+};
+
+const leaveRules: SetupGroup = {
+  id: 'leave_rules',
+  label: 'Leave rules',
+  pagePath: `${SETTINGS_PAGE}?module=leave`,
+  anyPermission: ['hrms.leave.settings.manage'],
+  applies: 'at_once',
+  settings: [
     {
       id: 'annualInProbation',
       label: 'Annual leave during probation',
@@ -272,19 +291,27 @@ const leave: SetupGroup = {
       id: 'carryForwardDays',
       label: 'Unused annual leave carried to next year',
       read: read.readCarryForward,
-      describe: days,
-      question: { text: 'How many unused days of annual leave carry over? Enter 0 for none.' },
+      describe: (value) => (value === 'no_limit' ? 'All unused days' : days(value)),
+      question: {
+        text: 'How many unused days of annual leave carry over? Enter 0 for none.',
+        answer: { type: 'number', min: 0, max: 365 },
+      },
     },
     {
       id: 'certificateAfterDays',
       label: 'Medical certificate needed after',
       read: read.readCertificateDays,
-      describe: days,
-      question: { text: 'After how many days of sick leave is a medical certificate needed?' },
+      describe: (value) =>
+        value === 'optional' ? 'Optional' : value === 0 ? 'Always needed' : days(value),
+      question: {
+        text: 'After how many days of sick leave is a medical certificate needed?',
+        answer: { type: 'number', min: 1, max: 365 },
+      },
     },
     {
       id: 'daysOffInsideLeave',
       label: 'Weekly offs and holidays inside a leave',
+      describe: (value) => (value === 'count' ? 'Every day counts' : 'Only working days count'),
       question: {
         text: 'Someone is on leave from Friday to Monday. Do the days off in between use up leave?',
         options: [
@@ -294,29 +321,24 @@ const leave: SetupGroup = {
       },
     },
   ],
-  async readCurrent({ tenantId, companyId }) {
-    const [{ items: types }, { items: policies }, { settings }] = await Promise.all([
-      leaveTypesService.listLeaveTypes(tenantId, companyId, { status: 'active', limit: 100 }),
-      leavePoliciesService.listLeavePolicies(tenantId, companyId, {
-        status: 'active',
-        scope: 'company',
-        limit: 100,
-      }),
+  async readCurrent(scope, date) {
+    const { tenantId, companyId } = scope;
+    const [types, { settings }] = await Promise.all([
+      save.listActiveLeaveTypes(scope),
       leaveGeneralSettingsService.getSettings(tenantId, companyId),
     ]);
-    const entitlements = policies.length === 1 ? (policies[0]?.entitlements ?? []) : [];
-    const typeOf = (codes: readonly string[]) => types.find((t) => codes.includes(t.code));
-    const annual = typeOf(LEAVE_KINDS[0].codes);
-    const current: Record<string, SetupValue | null | undefined> = {
-      leaveYear: settings.leaveYearCycle,
+    const annual = save.leaveTypeFor('annual', types);
+    const sick = save.leaveTypeFor('sick', types);
+    const carry = annual && (await leaveAccrualService.ruleFor(annual.id, date));
+    return {
       annualInProbation: annual?.allowedInProbation,
+      carryForwardDays:
+        carry && (carry.carryForwardEnabled ? (carry.maxCarryForwardDays ?? 'no_limit') : 0),
+      certificateAfterDays: sick && save.certificateValue(sick),
+      daysOffInsideLeave: settings.dayCountingMethod === 'calendar_days' ? 'count' : 'exclude',
     };
-    for (const kind of LEAVE_KINDS) {
-      const type = typeOf(kind.codes);
-      current[`${kind.id}Days`] = entitlements.find((e) => e.leaveTypeId === type?.id)?.annualQuota;
-    }
-    return current;
   },
+  apply: save.applyLeaveRules,
 };
 
 const workforce: SetupGroup = {
@@ -331,14 +353,20 @@ const workforce: SetupGroup = {
       label: 'Probation',
       read: read.readProbationDays,
       describe: days,
-      question: { text: 'How many days is probation?' },
+      question: {
+        text: 'How many days is probation?',
+        answer: { type: 'number', min: 0, max: 365 },
+      },
     },
     {
       id: 'confirmedNoticeDays',
       label: 'Notice after confirmation',
       read: read.readNoticeDays,
       describe: days,
-      question: { text: 'How many days of notice does a confirmed employee give?' },
+      question: {
+        text: 'How many days of notice does a confirmed employee give?',
+        answer: { type: 'number', min: 0, max: 365 },
+      },
     },
     {
       id: 'allowNoticeBuyout',
@@ -359,6 +387,7 @@ const workforce: SetupGroup = {
       allowNoticeBuyout: offboarding.allowNoticeBuyout,
     };
   },
+  apply: save.applyWorkforce,
 };
 
 const HIRING_SETTINGS = [
@@ -384,11 +413,23 @@ const hiring: SetupGroup = {
     const settings = await recruitmentExtendedService.getSettings(tenantId, companyId);
     return Object.fromEntries(HIRING_SETTINGS.map(({ id }) => [id, settings[id]]));
   },
+  apply: save.applyHiring,
 };
 
 /** What HRMS lets BEZENT AI plan from a company's policies (ADR-033). */
 export const hrmsSetupCatalog: SetupCatalog = {
-  groups: [workingHours, attendancePolicy, compOff, leave, workforce, hiring],
+  groups: [
+    workingHours,
+    attendancePolicy,
+    attendanceCorrections,
+    compOff,
+    leave,
+    // Before the leave rules: saving those can start leave, which fixes the leave year.
+    leaveYear,
+    leaveRules,
+    workforce,
+    hiring,
+  ],
   unsupported: [
     {
       label: 'Travel and expense claims',

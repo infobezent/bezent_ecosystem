@@ -1,13 +1,31 @@
-import { useState, type ReactNode } from 'react';
-import { Alert, Badge, Button, Card, Inline, Stack } from '../../design-system/components';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Inline,
+  Input,
+  LocaleDatePicker,
+  Stack,
+} from '../../design-system/components';
 import { BezentIcon } from '../../design-system/icons';
-import type {
-  SetupPlan,
-  SetupPlanGroup,
-  SetupPlanLine,
-  SetupPlanQuestion,
-  SetupPlanSource,
+import {
+  approveSetupPlan,
+  getSetupPlan,
+  retrySetupPlan,
+  undoSetupPlan,
+  type SetupPlan,
+  type SetupPlanAnswer,
+  type SetupPlanApproval,
+  type SetupPlanGroup,
+  type SetupPlanLine,
+  type SetupPlanQuestion,
+  type SetupPlanSource,
 } from './aiAssistantApi';
+import { count, Expander, GroupHeading } from './SetupPlanParts';
+import { SetupPlanResult } from './SetupPlanResult';
 
 export interface SetupPlanCardProps {
   plan: SetupPlan;
@@ -15,35 +33,8 @@ export interface SetupPlanCardProps {
   onDismiss: () => void;
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /** "Leave_Policy.pdf" reads as "Leave Policy". */
 const fileTitle = (name: string) => name.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_+/g, ' ');
-
-/** A row or section that opens to show more. */
-function Expander({
-  className,
-  open,
-  summary,
-  children,
-}: {
-  className: string;
-  open?: boolean;
-  summary: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <details className={className} open={open}>
-      <summary className="bezent-ai-plan__summary">
-        <span className="bezent-ai-plan__summary-text">{summary}</span>
-        <span className="bezent-ai-plan__chevron" aria-hidden="true">
-          <BezentIcon name="expand_more" size={18} />
-        </span>
-      </summary>
-      {children}
-    </details>
-  );
-}
 
 function Sources({ sources }: { sources: readonly SetupPlanSource[] }) {
   return (
@@ -61,7 +52,7 @@ function Sources({ sources }: { sources: readonly SetupPlanSource[] }) {
 /** A value this long gets its own line under the label. */
 const LONG_VALUE = 18;
 
-function SettingRow({ line }: { line: SetupPlanLine }) {
+function SettingValue({ line }: { line: SetupPlanLine }) {
   const long = line.text.length > LONG_VALUE;
   return (
     <Expander
@@ -94,25 +85,101 @@ function SettingRow({ line }: { line: SetupPlanLine }) {
   );
 }
 
-function QuestionRow({ question }: { question: SetupPlanQuestion }) {
-  const sources = question.options.filter((o) => o.sources.length > 0);
+/** One change. Unticked, it is not saved. */
+function SettingRow({
+  line,
+  ticked,
+  onTick,
+}: {
+  line: SetupPlanLine;
+  ticked: boolean;
+  onTick: () => void;
+}) {
+  if (line.alreadySet) return <SettingValue line={line} />;
+  return (
+    <div className="bezent-ai-plan__choice-row">
+      <Checkbox size="sm" checked={ticked} aria-label={`Save ${line.label}`} onChange={onTick} />
+      <SettingValue line={line} />
+    </div>
+  );
+}
+
+/** What HR chose or typed so far, by setting. */
+type Draft = { option: number } | { typed: string };
+
+/** The answer to send, null while there is none, or what is wrong with it. */
+function readDraft(
+  question: SetupPlanQuestion,
+  draft: Draft | undefined,
+): SetupPlanAnswer | { error: string } | null {
+  if (!draft) return null;
+  if ('option' in draft) return draft;
+  const typed = draft.typed.trim();
+  if (!typed || !question.answer) return null;
+  if (question.answer.type === 'time') return { value: typed };
+  const { min, max } = question.answer;
+  const value = Number(typed);
+  return value >= min && value <= max && Number.isInteger(value * 2)
+    ? { value }
+    : { error: `Enter a number from ${min} to ${max}.` };
+}
+
+function QuestionRow({
+  question,
+  draft,
+  onAnswer,
+}: {
+  question: SetupPlanQuestion;
+  draft: Draft | undefined;
+  onAnswer: (draft: Draft | undefined) => void;
+}) {
+  const text =
+    question.reason === 'files_disagree' ? `${question.label}: ${question.text}` : question.text;
+  const answer = readDraft(question, draft);
   return (
     <div className="bezent-ai-plan__question">
       <span className="bezent-ai-drawer__text">
-        {question.reason === 'files_disagree'
-          ? `${question.label}: ${question.text}`
-          : question.text}
+        {text}
+        {question.affectsPay && (
+          <Badge size="sm" variant="warning">
+            Changes pay
+          </Badge>
+        )}
       </span>
-      {question.options.length > 0 && (
-        <ul className="bezent-ai-plan__options">
-          {question.options.map((o) => (
-            <li key={o.text}>
-              {o.text}
-              {sources.length > 0 &&
-                ` (${o.sources.map((source) => fileTitle(source.file)).join(', ')})`}
-            </li>
-          ))}
-        </ul>
+      {question.currentText !== 'Not set' && (
+        <span className="bezent-ai-plan__old">Now: {question.currentText}</span>
+      )}
+      {question.answer ? (
+        <Input
+          size="sm"
+          type={question.answer.type}
+          aria-label={text}
+          value={draft && 'typed' in draft ? draft.typed : ''}
+          error={answer && 'error' in answer ? answer.error : undefined}
+          onChange={(e) => onAnswer({ typed: e.target.value })}
+        />
+      ) : (
+        <div className="bezent-ai-plan__choices" role="group" aria-label={text}>
+          {question.options.map((o, option) => {
+            const chosen = draft !== undefined && 'option' in draft && draft.option === option;
+            return (
+              <button
+                key={o.text}
+                type="button"
+                className="bezent-ai-plan__choice"
+                aria-pressed={chosen}
+                onClick={() => onAnswer(chosen ? undefined : { option })}
+              >
+                <span>{o.text}</span>
+                {o.sources.length > 0 && (
+                  <span className="bezent-ai-plan__old">
+                    {o.sources.map((source) => fileTitle(source.file)).join(', ')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -126,15 +193,6 @@ const VIEWS: readonly { id: View; label: string; icon: string }[] = [
   { id: 'kept', label: 'No change', icon: 'check_circle' },
 ];
 
-const GROUP_ICONS: Record<string, string> = {
-  working_hours: 'clock',
-  attendance_policy: 'fingerprint',
-  comp_off: 'event_available',
-  leave: 'beach_access',
-  workforce: 'badge',
-  hiring: 'person_search',
-};
-
 /** What one view shows of a group. A group that failed to load is shown with the changes. */
 function itemsIn(group: SetupPlanGroup, view: View) {
   const lines =
@@ -143,15 +201,25 @@ function itemsIn(group: SetupPlanGroup, view: View) {
   return { lines, questions, count: lines.length + questions.length };
 }
 
+interface Choices {
+  /** Changes HR unticked. */
+  skipped: ReadonlySet<string>;
+  drafts: Readonly<Record<string, Draft | undefined>>;
+  onTick: (settingId: string) => void;
+  onAnswer: (settingId: string, draft: Draft | undefined) => void;
+}
+
 function GroupSection({
   group,
   view,
   open,
+  choices,
   onNavigate,
 }: {
   group: SetupPlanGroup;
   view: View;
   open: boolean;
+  choices: Choices;
   onNavigate: (path: string) => void;
 }) {
   const { lines, questions, count: items } = itemsIn(group, view);
@@ -160,13 +228,12 @@ function GroupSection({
       className="bezent-ai-plan__group"
       open={open}
       summary={
-        <span className="bezent-ai-plan__heading">
-          <span className="bezent-ai-plan__icon" aria-hidden="true">
-            <BezentIcon name={GROUP_ICONS[group.id] ?? 'tune'} size={18} />
-          </span>
-          <strong className="bezent-ai-plan__title">{group.label}</strong>
-          <span className="bezent-ai-plan__count">{group.failed ? 'Not loaded' : items}</span>
-        </span>
+        <GroupHeading
+          id={group.id}
+          label={group.label}
+          note={group.target}
+          end={group.failed ? 'Not loaded' : items}
+        />
       }
     >
       <div className="bezent-ai-plan__body">
@@ -176,14 +243,21 @@ function GroupSection({
           </Alert>
         )}
         {lines.map((line) => (
-          <SettingRow key={line.settingId} line={line} />
+          <SettingRow
+            key={line.settingId}
+            line={line}
+            ticked={!choices.skipped.has(line.settingId)}
+            onTick={() => choices.onTick(line.settingId)}
+          />
         ))}
         {questions.map((question) => (
-          <QuestionRow key={question.settingId} question={question} />
+          <QuestionRow
+            key={question.settingId}
+            question={question}
+            draft={choices.drafts[question.settingId]}
+            onAnswer={(draft) => choices.onAnswer(question.settingId, draft)}
+          />
         ))}
-        {view === 'changes' && group.applies === 'from_a_date' && items > 0 && (
-          <span className="bezent-ai-drawer__muted">Needs a start date, today or later.</span>
-        )}
         <Inline>
           <Button
             type="button"
@@ -200,8 +274,167 @@ function GroupSection({
   );
 }
 
-/** Settings planned from several policies, for HR to check (ADR-033 step A). It saves nothing. */
-export function SetupPlanCard({ plan, onNavigate, onDismiss }: SetupPlanCardProps) {
+/** What HR approves, and the start date and pay changes it needs a word on. */
+function useApproval(plan: SetupPlan) {
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
+  const [payApproved, setPayApproved] = useState(false);
+  const [startDate, setStartDate] = useState('');
+
+  const settingIds: string[] = [];
+  const answers: Record<string, SetupPlanAnswer> = {};
+  const dated: string[] = [];
+  let payChanges = 0;
+  let unanswered = 0;
+  let invalid = false;
+  for (const group of plan.groups) {
+    let used = false;
+    /** Pay changes count only with their own tick. */
+    const include = (affectsPay: boolean) => {
+      if (affectsPay) payChanges++;
+      if (affectsPay && !payApproved) return false;
+      used = true;
+      return true;
+    };
+    for (const line of group.lines) {
+      if (!line.alreadySet && !skipped.has(line.settingId) && include(line.affectsPay)) {
+        settingIds.push(line.settingId);
+      }
+    }
+    for (const question of group.questions) {
+      const answer = readDraft(question, drafts[question.settingId]);
+      if (!answer) unanswered++;
+      else if ('error' in answer) invalid = true;
+      else if (include(question.affectsPay)) answers[question.settingId] = answer;
+    }
+    if (used && group.applies === 'from_a_date') dated.push(group.label);
+  }
+
+  const approval: SetupPlanApproval = {
+    settingIds,
+    answers,
+    payApproved,
+    startDate: dated.length > 0 ? startDate || null : null,
+  };
+  const choices: Choices = {
+    skipped,
+    drafts,
+    onTick: (id) =>
+      setSkipped((before) => {
+        const next = new Set(before);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    onAnswer: (id, draft) => setDrafts((before) => ({ ...before, [id]: draft })),
+  };
+  return {
+    approval,
+    choices,
+    total: settingIds.length + Object.keys(answers).length,
+    payChanges,
+    payApproved,
+    setPayApproved,
+    startDate,
+    setStartDate,
+    dated,
+    unanswered,
+    invalid,
+  };
+}
+
+const message = (err: unknown) => (err instanceof Error ? err.message : 'Please try again.');
+
+const POLL_MS = 1000;
+
+/** Settings planned from several policies: HR checks, approves once and follows it (ADR-033). */
+export function SetupPlanCard({ plan: initial, onNavigate, onDismiss }: SetupPlanCardProps) {
+  const [plan, setPlan] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failedChecks, setFailedChecks] = useState(0);
+  const working = plan.status === 'applying' || plan.status === 'undoing';
+
+  useEffect(() => {
+    if (!working) return;
+    let stopped = false;
+    // A lost connection does not stop the work, so it keeps asking, more slowly.
+    const timer = window.setTimeout(
+      () => {
+        getSetupPlan(plan.id).then(
+          (next) => {
+            if (stopped) return;
+            setPlan(next);
+            setFailedChecks(0);
+          },
+          () => {
+            if (!stopped) setFailedChecks((n) => n + 1);
+          },
+        );
+      },
+      failedChecks > 0 ? POLL_MS * 5 : POLL_MS,
+    );
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [working, plan, failedChecks]);
+
+  const act = async (request: () => Promise<SetupPlan>) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setPlan(await request());
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (plan.status !== 'ready') {
+    return (
+      <SetupPlanResult
+        plan={plan}
+        error={
+          working && failedChecks > 1
+            ? 'The connection was lost. The work goes on; this updates when it is back.'
+            : error
+        }
+        busy={busy}
+        onRetry={() => void act(() => retrySetupPlan(plan.id))}
+        onUndo={() => void act(() => undoSetupPlan(plan.id))}
+        onNavigate={onNavigate}
+        onDismiss={onDismiss}
+      />
+    );
+  }
+  return (
+    <SetupPlanReview
+      plan={plan}
+      error={error}
+      busy={busy}
+      onApprove={(approval) => void act(() => approveSetupPlan(plan.id, approval))}
+      onNavigate={onNavigate}
+      onDismiss={onDismiss}
+    />
+  );
+}
+
+function SetupPlanReview({
+  plan,
+  error,
+  busy,
+  onApprove,
+  onNavigate,
+  onDismiss,
+}: SetupPlanCardProps & {
+  error: string | null;
+  busy: boolean;
+  onApprove: (approval: SetupPlanApproval) => void;
+}) {
+  const form = useApproval(plan);
+  const [dateMissing, setDateMissing] = useState(false);
   const total = (view: View) =>
     plan.groups.reduce((sum, group) => sum + itemsIn(group, view).count, 0);
   const failed = plan.groups.some((g) => g.failed);
@@ -219,8 +452,8 @@ export function SetupPlanCard({ plan, onNavigate, onDismiss }: SetupPlanCardProp
         <Stack gap="none">
           <strong className="bezent-ai-plan__title">Your settings plan is ready</strong>
           <span className="bezent-ai-drawer__muted">
-            From {count(plan.files.length - unread.length, 'policy', 'policies')}. Nothing has been
-            saved.
+            From {count(plan.files.length - unread.length, 'policy', 'policies')}. Check it, then
+            approve once.
           </span>
         </Stack>
         <div className="bezent-ai-plan__tiles" role="group" aria-label="Show">
@@ -251,6 +484,7 @@ export function SetupPlanCard({ plan, onNavigate, onDismiss }: SetupPlanCardProp
               key={`${view}-${group.id}`}
               group={group}
               view={view}
+              choices={form.choices}
               open={view !== 'changes' || groups.length === 1}
               onNavigate={onNavigate}
             />
@@ -260,13 +494,11 @@ export function SetupPlanCard({ plan, onNavigate, onDismiss }: SetupPlanCardProp
             <Expander
               className="bezent-ai-plan__group"
               summary={
-                <span className="bezent-ai-plan__heading">
-                  <span className="bezent-ai-plan__icon" aria-hidden="true">
-                    <BezentIcon name="block" size={18} />
-                  </span>
-                  <strong className="bezent-ai-plan__title">Rules without a setting</strong>
-                  <span className="bezent-ai-plan__count">{plan.unsupported.length}</span>
-                </span>
+                <GroupHeading
+                  id="unsupported"
+                  label="Rules without a setting"
+                  end={plan.unsupported.length}
+                />
               }
             >
               <ul className="bezent-ai-plan__options">
@@ -284,11 +516,50 @@ export function SetupPlanCard({ plan, onNavigate, onDismiss }: SetupPlanCardProp
             Left out because you cannot change them: {plan.notPermitted.join(', ')}.
           </span>
         )}
-        <Inline justify="end">
-          <Button type="button" size="sm" variant="ghost" onClick={onDismiss}>
-            Close plan
-          </Button>
-        </Inline>
+        <div className="bezent-ai-plan__approve">
+          {form.payChanges > 0 && (
+            <Checkbox
+              size="sm"
+              label={`Also save ${count(form.payChanges, 'change')} that affect${form.payChanges === 1 ? 's' : ''} pay`}
+              checked={form.payApproved}
+              onChange={(e) => form.setPayApproved(e.target.checked)}
+            />
+          )}
+          {form.dated.length > 0 && (
+            <LocaleDatePicker
+              label="Start date"
+              helperText={`For ${form.dated.join(', ')}. The rest works at once.`}
+              error={dateMissing && !form.startDate ? 'Choose a start date.' : undefined}
+              minDate={plan.today}
+              value={form.startDate}
+              onChange={form.setStartDate}
+            />
+          )}
+          {form.unanswered > 0 && (
+            <span className="bezent-ai-drawer__muted">
+              {count(form.unanswered, 'question')} not answered. Those settings stay as they are.
+            </span>
+          )}
+          {error && <Alert variant="error">{error}</Alert>}
+          <Inline justify="end">
+            <Button type="button" size="sm" variant="ghost" onClick={onDismiss}>
+              Close plan
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              loading={busy}
+              disabled={form.total === 0 || form.invalid}
+              onClick={() => {
+                const missing = form.dated.length > 0 && !form.startDate;
+                setDateMissing(missing);
+                if (!missing) onApprove(form.approval);
+              }}
+            >
+              Approve and save {form.total}
+            </Button>
+          </Inline>
+        </div>
       </Stack>
     </Card>
   );

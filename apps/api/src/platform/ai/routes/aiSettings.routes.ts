@@ -79,3 +79,11 @@ aiSettingsRouter.post(
   aiPolicyRateLimiter,
   aiAssistantController.buildSetupPlan,
 );
+
+/** Only the person who made a plan can open or change it; the service checks each group again. */
+aiSettingsRouter.use('/setup-plan/:id', requirePolicyUpload);
+aiSettingsRouter.get('/setup-plan/last', aiAssistantController.getLastSetupPlan);
+aiSettingsRouter.get('/setup-plan/:id', aiAssistantController.getSetupPlan);
+aiSettingsRouter.post('/setup-plan/:id/approve', aiAssistantController.approveSetupPlan);
+aiSettingsRouter.post('/setup-plan/:id/retry', aiAssistantController.retrySetupPlan);
+aiSettingsRouter.post('/setup-plan/:id/undo', aiAssistantController.undoSetupPlan);

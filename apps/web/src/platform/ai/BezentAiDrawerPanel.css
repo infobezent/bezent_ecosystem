@@ -735,7 +735,9 @@ details[open] > .bezent-ai-plan__summary .bezent-ai-plan__chevron {
 }
 
 .bezent-ai-plan__title {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   color: var(--text-primary);
   font-size: var(--font-size-md);
 }
@@ -804,10 +806,97 @@ details[open] > .bezent-ai-plan__summary .bezent-ai-plan__chevron {
 }
 
 .bezent-ai-plan__question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   margin-bottom: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
+}
+
+.bezent-ai-plan__question .bezent-ai-drawer__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.bezent-ai-plan__choice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.bezent-ai-plan__choice-row > .bezent-checkbox-wrapper {
+  flex: none;
+  padding-top: var(--space-2);
+}
+
+.bezent-ai-plan__choice-row > .bezent-ai-plan__row {
+  flex: 1;
+  min-width: 0;
+}
+
+.bezent-ai-plan__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bezent-ai-plan__choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bezent-ai-plan__choice:hover {
+  border-color: var(--action-blue);
+}
+
+.bezent-ai-plan__choice:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.bezent-ai-plan__choice[aria-pressed='true'] {
+  border-color: var(--status-info-fg);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  font-weight: 600;
+}
+
+.bezent-ai-plan__approve {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-divider);
+}
+
+.bezent-ai-plan__result {
+  padding-block: var(--space-2);
+}
+
+.bezent-ai-plan__state {
+  display: inline-grid;
+}
+
+.bezent-ai-plan__state--done {
+  color: var(--status-success-fg);
+}
+
+.bezent-ai-plan__state--problem {
+  color: var(--status-warning-fg);
 }
 
 .bezent-ai-plan__options {

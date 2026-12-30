@@ -26,6 +26,7 @@ import { UtilityDrawerHeader, UtilityIconAction } from '../utility-drawer';
 import {
   AI_CHAT_MAX_MESSAGE_LENGTH,
   buildSetupPlan,
+  getLastSetupPlan,
   parseAiPolicy,
   sendAiChatMessage,
   type AiAnswerSource,
@@ -359,6 +360,33 @@ export function BezentAiDrawerPanel({
     }
   };
 
+  /** The plan approved last, to see what it saved or to undo it. */
+  const handleOpenLastPlan = async () => {
+    if (policyParsing) return;
+    setPolicyParsing(true);
+    setPolicyStatus(null);
+    try {
+      const plan = await getLastSetupPlan();
+      if (!mounted.current) return;
+      setSetupPlan(plan);
+      if (!plan) {
+        setPolicyStatus({
+          type: 'error',
+          message: 'You have not approved a settings plan yet. Upload your policies to make one.',
+        });
+      }
+    } catch (err) {
+      if (mounted.current) {
+        setPolicyStatus({
+          type: 'error',
+          message: err instanceof Error ? err.message : 'The plan could not be opened.',
+        });
+      }
+    } finally {
+      if (mounted.current) setPolicyParsing(false);
+    }
+  };
+
   const handlePolicySaved = (message: string) => {
     setPolicyProposal(null);
     setPolicyStatus({ type: 'success', message });
@@ -380,6 +408,7 @@ export function BezentAiDrawerPanel({
       drawerRef={drawerRef}
       heroBadgeRef={heroBadgeRef}
       onPolicyFileChange={handlePolicyFileChange}
+      onOpenLastPlan={() => void handleOpenLastPlan()}
       onCopyMessage={handleCopyMessage}
       onPolicySaved={handlePolicySaved}
       onDismissPolicy={() => setPolicyProposal(null)}
@@ -412,6 +441,7 @@ export interface BezentAiConversationViewProps {
   drawerRef?: Ref<HTMLDivElement>;
   heroBadgeRef?: Ref<HTMLDivElement>;
   onPolicyFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onOpenLastPlan?: () => void;
   onCopyMessage?: (message: AiConversationMessage) => void;
   onPolicySaved?: (message: string) => void;
   onDismissPolicy?: () => void;
@@ -443,6 +473,7 @@ export function BezentAiConversationView({
   drawerRef,
   heroBadgeRef,
   onPolicyFileChange,
+  onOpenLastPlan,
   onCopyMessage,
   onPolicySaved,
   onDismissPolicy,
@@ -546,6 +577,25 @@ export function BezentAiConversationView({
                       Upload a policy
                       <span className="bezent-ai-drawer__suggestion-hint">
                         Get suggested settings to review
+                      </span>
+                    </span>
+                    <BezentIcon name="chevronRight" size={16} color="currentColor" />
+                  </button>
+                )}
+                {policySettings && onOpenLastPlan && (
+                  <button
+                    type="button"
+                    className="bezent-ai-drawer__suggestion bezent-ai-drawer__suggestion--policy"
+                    disabled={policyParsing}
+                    onClick={onOpenLastPlan}
+                  >
+                    <span className="bezent-ai-drawer__suggestion-icon" aria-hidden="true">
+                      <BezentIcon name="history" size={18} color="currentColor" />
+                    </span>
+                    <span className="bezent-ai-drawer__suggestion-label">
+                      My last settings plan
+                      <span className="bezent-ai-drawer__suggestion-hint">
+                        See what was saved, or undo it
                       </span>
                     </span>
                     <BezentIcon name="chevronRight" size={16} color="currentColor" />
@@ -681,6 +731,7 @@ export function BezentAiConversationView({
           {setupPlan && (
             <div ref={planRef}>
               <SetupPlanCard
+                key={setupPlan.id}
                 plan={setupPlan}
                 onNavigate={onNavigate}
                 onDismiss={() => onDismissPlan?.()}

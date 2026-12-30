@@ -4,6 +4,7 @@ import { AiSetupPlanService } from '../../../../../platform/ai/setup/aiSetupPlan
 import { hrmsSetupCatalog } from '../hrmsSetupCatalog.js';
 
 const SCOPE = { tenantId: 't1', companyId: 'c1' };
+const TODAY = '2027-01-04';
 const ALL = [...new Set(hrmsSetupCatalog.groups.flatMap((g) => g.anyPermission))];
 type Current = Record<string, Record<string, SetupValue>>;
 
@@ -13,6 +14,7 @@ function planner(current: Current = {}, failing: string[] = []) {
     ...hrmsSetupCatalog,
     groups: hrmsSetupCatalog.groups.map((g) => ({
       ...g,
+      describeTarget: undefined,
       readCurrent: () =>
         failing.includes(g.id)
           ? Promise.reject(new Error('down'))
@@ -29,6 +31,7 @@ const build = (
     SCOPE,
     { permissions, workspaces: ['hrms'] },
     Object.entries(files).map(([name, text]) => ({ name, text })),
+    TODAY,
   );
 
 async function values(text: string) {
@@ -163,18 +166,16 @@ describe('HRMS settings plan from policies', () => {
     });
   });
 
-  it('asks for what is missing, and only when it matters', async () => {
+  it('asks for what is missing', async () => {
     const asked = async (text: string) =>
       (await build({ a: text })).groups.flatMap((g) => g.questions.map((q) => q.settingId));
     expect(await asked(`${HR_MANUAL}\n${LEAVE_POLICY}`)).toEqual([
-      'lateAfterAllowance',
       'regularizationDays',
       'maternityDays',
       'carryForwardDays',
       'certificateAfterDays',
       'daysOffInsideLeave',
     ]);
-    expect(await asked('Be kind.')).not.toContain('lateAfterAllowance');
   });
 
   it('quotes a table label with its value, but not the next section', async () => {
@@ -202,7 +203,7 @@ describe('HRMS settings plan from policies', () => {
       { a: `${HR_MANUAL}\n${LEAVE_POLICY}` },
       { permissions: ['hrms.leave.settings.manage'] },
     );
-    expect(plan.groups.map((g) => g.id)).toEqual(['leave']);
+    expect(plan.groups.map((g) => g.id)).toEqual(['leave', 'leave_year', 'leave_rules']);
     expect(plan.notPermitted).toContain('Attendance policy');
   });
 
@@ -211,6 +212,7 @@ describe('HRMS settings plan from policies', () => {
       SCOPE,
       { permissions: ALL, workspaces: ['hrms'] },
       [{ name: 'a', text: `${HR_MANUAL}\n${LEAVE_POLICY}` }],
+      TODAY,
     );
     expect(plan.groups.find((g) => g.id === 'leave')).toMatchObject({ failed: true, lines: [] });
     expect(plan.groups.find((g) => g.id === 'workforce')!.lines).toHaveLength(3);
@@ -220,16 +222,21 @@ describe('HRMS settings plan from policies', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const scan = Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
     const caller = { permissions: ALL, workspaces: ['hrms' as const] };
-    const plan = await planner().buildPlan(SCOPE, caller, [
-      { name: 'scan.pdf', fileBase64: scan },
-      { name: 'ok.txt', text: LEAVE_POLICY },
-    ]);
+    const plan = await planner().buildPlan(
+      SCOPE,
+      caller,
+      [
+        { name: 'scan.pdf', fileBase64: scan },
+        { name: 'ok.txt', text: LEAVE_POLICY },
+      ],
+      TODAY,
+    );
     expect(plan.files).toEqual([
       { name: 'scan.pdf', readable: false },
       { name: 'ok.txt', readable: true },
     ]);
     await expect(
-      planner().buildPlan(SCOPE, caller, [{ name: 'scan.pdf', fileBase64: scan }]),
+      planner().buildPlan(SCOPE, caller, [{ name: 'scan.pdf', fileBase64: scan }], TODAY),
     ).rejects.toThrow('Validation failed');
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
