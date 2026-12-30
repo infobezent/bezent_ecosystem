@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, Badge, Button, Card, Inline, Stack } from '../../design-system/components';
 import { BezentIcon } from '../../design-system/icons';
 import type {
@@ -58,12 +58,16 @@ function Sources({ sources }: { sources: readonly SetupPlanSource[] }) {
   );
 }
 
-function ChangeRow({ line }: { line: SetupPlanLine }) {
+/** A value this long gets its own line under the label. */
+const LONG_VALUE = 18;
+
+function SettingRow({ line }: { line: SetupPlanLine }) {
+  const long = line.text.length > LONG_VALUE;
   return (
     <Expander
       className="bezent-ai-plan__row"
       summary={
-        <>
+        <span className={`bezent-ai-plan__setting${long ? ' bezent-ai-plan__setting--long' : ''}`}>
           <span className="bezent-ai-plan__label">
             {line.label}
             {line.affectsPay && (
@@ -73,11 +77,16 @@ function ChangeRow({ line }: { line: SetupPlanLine }) {
             )}
           </span>
           <span className="bezent-ai-plan__value">
-            <span className="bezent-ai-plan__old">{line.currentText}</span>
-            {' → '}
-            <strong>{line.text}</strong>
+            <strong className={line.alreadySet ? 'bezent-ai-plan__kept' : 'bezent-ai-plan__new'}>
+              {line.text}
+            </strong>
+            {!line.alreadySet && (
+              <span className="bezent-ai-plan__old">
+                {line.currentText === 'Not set' ? 'new' : `was ${line.currentText}`}
+              </span>
+            )}
           </span>
-        </>
+        </span>
       }
     >
       <Sources sources={line.sources} />
@@ -89,7 +98,7 @@ function QuestionRow({ question }: { question: SetupPlanQuestion }) {
   const sources = question.options.filter((o) => o.sources.length > 0);
   return (
     <div className="bezent-ai-plan__question">
-      <span className="bezent-ai-plan__value">
+      <span className="bezent-ai-drawer__text">
         {question.reason === 'files_disagree'
           ? `${question.label}: ${question.text}`
           : question.text}
@@ -109,35 +118,55 @@ function QuestionRow({ question }: { question: SetupPlanQuestion }) {
   );
 }
 
+type View = 'changes' | 'questions' | 'kept';
+
+const VIEWS: readonly { id: View; label: string; icon: string }[] = [
+  { id: 'changes', label: 'To change', icon: 'tune' },
+  { id: 'questions', label: 'To decide', icon: 'help' },
+  { id: 'kept', label: 'No change', icon: 'check_circle' },
+];
+
+const GROUP_ICONS: Record<string, string> = {
+  working_hours: 'clock',
+  attendance_policy: 'fingerprint',
+  comp_off: 'event_available',
+  leave: 'beach_access',
+  workforce: 'badge',
+  hiring: 'person_search',
+};
+
+/** What one view shows of a group. A group that failed to load is shown with the changes. */
+function itemsIn(group: SetupPlanGroup, view: View) {
+  const lines =
+    view === 'questions' ? [] : group.lines.filter((l) => l.alreadySet === (view === 'kept'));
+  const questions = view === 'questions' ? group.questions : [];
+  return { lines, questions, count: lines.length + questions.length };
+}
+
 function GroupSection({
   group,
+  view,
   open,
   onNavigate,
 }: {
   group: SetupPlanGroup;
+  view: View;
   open: boolean;
   onNavigate: (path: string) => void;
 }) {
-  const changes = group.lines.filter((l) => !l.alreadySet);
-  const already = group.lines.filter((l) => l.alreadySet);
-  const status = group.failed
-    ? 'Not loaded'
-    : [
-        changes.length > 0 && count(changes.length, 'change'),
-        group.questions.length > 0 && `${group.questions.length} to decide`,
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'No changes';
-
+  const { lines, questions, count: items } = itemsIn(group, view);
   return (
     <Expander
       className="bezent-ai-plan__group"
       open={open}
       summary={
-        <>
+        <span className="bezent-ai-plan__heading">
+          <span className="bezent-ai-plan__icon" aria-hidden="true">
+            <BezentIcon name={GROUP_ICONS[group.id] ?? 'tune'} size={18} />
+          </span>
           <strong className="bezent-ai-plan__title">{group.label}</strong>
-          <span className="bezent-ai-drawer__muted">{status}</span>
-        </>
+          <span className="bezent-ai-plan__count">{group.failed ? 'Not loaded' : items}</span>
+        </span>
       }
     >
       <div className="bezent-ai-plan__body">
@@ -146,25 +175,20 @@ function GroupSection({
             The current settings could not be loaded, so this part is not in the plan.
           </Alert>
         )}
-        {changes.map((line) => (
-          <ChangeRow key={line.settingId} line={line} />
+        {lines.map((line) => (
+          <SettingRow key={line.settingId} line={line} />
         ))}
-        {group.questions.map((question) => (
+        {questions.map((question) => (
           <QuestionRow key={question.settingId} question={question} />
         ))}
-        {already.length > 0 && (
-          <span className="bezent-ai-drawer__muted">
-            Already right: {already.map((l) => `${l.label} (${l.text})`).join(', ')}
-          </span>
-        )}
-        {group.applies === 'from_a_date' && changes.length > 0 && (
+        {view === 'changes' && group.applies === 'from_a_date' && items > 0 && (
           <span className="bezent-ai-drawer__muted">Needs a start date, today or later.</span>
         )}
         <Inline>
           <Button
             type="button"
             size="sm"
-            variant="secondary"
+            variant="ghost"
             aria-label={`Open ${group.label} settings`}
             onClick={() => onNavigate(group.pagePath)}
           >
@@ -178,37 +202,44 @@ function GroupSection({
 
 /** Settings planned from several policies, for HR to check (ADR-033 step A). It saves nothing. */
 export function SetupPlanCard({ plan, onNavigate, onDismiss }: SetupPlanCardProps) {
-  const groups = plan.groups.filter((g) => g.failed || g.lines.length + g.questions.length > 0);
-  const lines = groups.flatMap((g) => g.lines);
-  const already = lines.filter((l) => l.alreadySet).length;
-  const questions = groups.flatMap((g) => g.questions).length;
+  const total = (view: View) =>
+    plan.groups.reduce((sum, group) => sum + itemsIn(group, view).count, 0);
+  const failed = plan.groups.some((g) => g.failed);
+  const [view, setView] = useState<View>(
+    () => (failed ? 'changes' : VIEWS.find((v) => total(v.id) > 0)?.id) ?? 'changes',
+  );
+  const groups = plan.groups.filter(
+    (g) => itemsIn(g, view).count > 0 || (g.failed && view === 'changes'),
+  );
   const unread = plan.files.filter((f) => !f.readable).map((f) => f.name);
 
   return (
     <Card padding="sm" aria-label="Settings plan from your policies">
       <Stack gap="sm">
-        <Stack gap="xs">
-          <strong className="bezent-ai-plan__title">Settings plan</strong>
+        <Stack gap="none">
+          <strong className="bezent-ai-plan__title">Your settings plan is ready</strong>
           <span className="bezent-ai-drawer__muted">
             From {count(plan.files.length - unread.length, 'policy', 'policies')}. Nothing has been
             saved.
           </span>
-          <Inline gap="xs" wrap>
-            <Badge size="sm" variant="info">
-              {count(lines.length - already, 'change')}
-            </Badge>
-            {questions > 0 && (
-              <Badge size="sm" variant="warning">
-                {questions} to decide
-              </Badge>
-            )}
-            {already > 0 && (
-              <Badge size="sm" variant="success">
-                {already} already right
-              </Badge>
-            )}
-          </Inline>
         </Stack>
+        <div className="bezent-ai-plan__tiles" role="group" aria-label="Show">
+          {VIEWS.map(({ id, label, icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`bezent-ai-plan__tile bezent-ai-plan__tile--${id}`}
+              aria-pressed={view === id}
+              onClick={() => setView(id)}
+            >
+              <span className="bezent-ai-plan__tile-count">
+                <BezentIcon name={icon} size={18} />
+                {total(id)}
+              </span>
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
         {unread.length > 0 && (
           <Alert variant="warning">
             Could not read {unread.join(', ')}. Try a text file or a PDF that is not a scan.
@@ -217,22 +248,25 @@ export function SetupPlanCard({ plan, onNavigate, onDismiss }: SetupPlanCardProp
         <div>
           {groups.map((group) => (
             <GroupSection
-              key={group.id}
+              key={`${view}-${group.id}`}
               group={group}
-              open={groups.length === 1}
+              view={view}
+              open={view !== 'changes' || groups.length === 1}
               onNavigate={onNavigate}
             />
           ))}
+          {groups.length === 0 && <span className="bezent-ai-drawer__muted">Nothing here.</span>}
           {plan.unsupported.length > 0 && (
             <Expander
               className="bezent-ai-plan__group"
               summary={
-                <>
-                  <strong className="bezent-ai-plan__title">Not available in BEZENT</strong>
-                  <span className="bezent-ai-drawer__muted">
-                    {count(plan.unsupported.length, 'rule')} without a setting
+                <span className="bezent-ai-plan__heading">
+                  <span className="bezent-ai-plan__icon" aria-hidden="true">
+                    <BezentIcon name="block" size={18} />
                   </span>
-                </>
+                  <strong className="bezent-ai-plan__title">Rules without a setting</strong>
+                  <span className="bezent-ai-plan__count">{plan.unsupported.length}</span>
+                </span>
               }
             >
               <ul className="bezent-ai-plan__options">

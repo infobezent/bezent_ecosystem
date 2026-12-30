@@ -39,6 +39,14 @@ let host: HTMLDivElement;
 let root: Root;
 const show = (value: SetupPlan) =>
   act(() => root.render(<SetupPlanCard plan={value} {...{ onNavigate, onDismiss }} />));
+const tiles = () =>
+  [...host.querySelectorAll('.bezent-ai-plan__tile-count')].map((t) => t.lastChild!.textContent);
+const openTile = (label: string) =>
+  act(() =>
+    [...host.querySelectorAll<HTMLButtonElement>('.bezent-ai-plan__tile')]
+      .find((b) => b.textContent!.endsWith(label))!
+      .click(),
+  );
 const click = (text: string) =>
   act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!.click());
 
@@ -71,12 +79,14 @@ describe('SetupPlanCard', () => {
       }),
     );
     expect(host.textContent).toContain('From 1 policy. Nothing has been saved');
-    expect(host.textContent).toContain('2 changes');
-    expect(host.textContent).toContain('1 already right');
-    expect(host.textContent).toContain('Notice after confirmation60 days → 90 days');
+    expect(tiles()).toEqual(['2', '0', '1']);
+    expect(host.textContent).toContain('Notice after confirmation90 dayswas 60 days');
     expect(host.textContent).toContain('ManualThe notice period is 3 months.');
-    expect(host.textContent).toContain('Already right: Probation (90 days)');
+    expect(host.textContent).not.toContain('Probation90 days');
     expect(host.textContent!.split('Changes pay')).toHaveLength(2);
+    openTile('No change');
+    expect(host.textContent).toContain('Probation90 days');
+    expect(host.textContent).not.toContain('Notice after');
   });
 
   it('shows disagreements with both sources, and missing values', () => {
@@ -111,7 +121,8 @@ describe('SetupPlanCard', () => {
     expect(host.textContent).toContain('Notice after confirmation: Which one is right?');
     expect(host.textContent).toContain('30 days (Handbook)');
     expect(host.textContent).toContain('How many days?');
-    expect(host.textContent).toContain('2 to decide');
+    // With nothing to change, it starts on what needs an answer.
+    expect(tiles()).toEqual(['0', '2', '0']);
   });
 
   it('says what is not in the plan and hides empty groups', () => {
