@@ -112,3 +112,68 @@ export async function parseAiPolicy(payload: {
   }
   return body.data;
 }
+
+export type SetupPlanFile = { name: string; text: string } | { name: string; fileBase64: string };
+
+export interface SetupPlanSource {
+  file: string;
+  quote: string;
+}
+
+export interface SetupPlanLine {
+  settingId: string;
+  label: string;
+  currentText: string;
+  text: string;
+  sources: SetupPlanSource[];
+  alreadySet: boolean;
+  affectsPay: boolean;
+}
+
+export interface SetupPlanQuestion {
+  settingId: string;
+  label: string;
+  text: string;
+  reason: 'missing' | 'files_disagree';
+  options: { text: string; sources: SetupPlanSource[] }[];
+  currentText: string;
+  affectsPay: boolean;
+}
+
+export interface SetupPlanGroup {
+  id: string;
+  label: string;
+  pagePath: string;
+  applies: 'at_once' | 'from_a_date';
+  lines: SetupPlanLine[];
+  questions: SetupPlanQuestion[];
+  failed: boolean;
+}
+
+export interface SetupPlan {
+  files: { name: string; readable: boolean }[];
+  groups: SetupPlanGroup[];
+  notPermitted: string[];
+  unsupported: { label: string; source: SetupPlanSource }[];
+}
+
+/** Builds one settings plan from several policies (ADR-033). Nothing is saved. */
+export async function buildSetupPlan(files: SetupPlanFile[]): Promise<SetupPlan> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/platform/ai/setup-plan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ files }),
+  });
+  const body = (await res.json().catch(() => null)) as {
+    data?: SetupPlan;
+    error?: { message?: string; details?: Record<string, string> };
+  } | null;
+  if (!res.ok || !body?.data) {
+    throw new Error(
+      body?.error?.details?.files ??
+        body?.error?.message ??
+        'BEZENT AI could not read these policies.',
+    );
+  }
+  return body.data;
+}

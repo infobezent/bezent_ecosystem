@@ -935,6 +935,72 @@ and checklist. (3) Optional reading of a file by Gemini, under rule 7.
 **Consequences:** Until step 3, policy upload finds less, and scanned PDFs cannot
 be read.
 
+<a id="adr-033"></a>
+
+### ADR-033 — HR attaches policies, approves one plan, and BEZENT AI applies the settings (amends ADR-032)
+
+**Status:** Approved (2026-12-30). A language model for step C needs a separate approval.
+
+**Context:** ADR-032 sets up company settings from questions and saves
+Attendance and Leave policies as drafts, each published by hand. HR wants to
+attach the company's policy files, approve one plan and have the settings
+applied without visiting each page. Policies also leave gaps, disagree with each
+other, and contain rules BEZENT has no setting for.
+
+**Decision:**
+
+1. **Attach.** HR attaches up to 15 policy files. They are read on our server.
+   Files are not stored, and ADR-032 rule 7 still governs any external model.
+2. **Plan.** BEZENT AI builds one plan. Each line shows the setting, the old and
+   new value, and the file and sentence it came from. The plan also lists what is
+   missing, where files disagree, and rules BEZENT has no setting for. A missing
+   value becomes a question; it is never guessed.
+3. **Approve.** HR answers the questions, can untick any line, and approves once.
+   Settings that change pay (late deductions, notice buyout, loss of pay) are a
+   separate group with its own tick.
+4. **Apply.** After approval the plan is applied through the existing services,
+   as the person who approved it, with their permissions, validation and audit.
+   The target is under two minutes, with progress on screen.
+5. **Publishing (changes ADR-032 rule 3).** Attendance and Leave policies may be
+   published by the same approval, only when the plan names the policy and its
+   start date, which is today or later. An unfinished draft made by someone else
+   is never touched; that part stops and says so.
+6. **Only what was approved.** The approval covers that exact plan. If a setting
+   changed after the plan was made, that line is not applied and is shown again.
+   Repeating a request does not apply anything twice.
+7. **If a part fails,** the others continue. The result says what was saved, what
+   was not and why, and HR can retry only the failed part.
+8. **Undo.** Old values are kept with the plan. Ordinary settings can be put back.
+   A published policy is replaced by a new version, because attendance or leave
+   may already have used it.
+9. **Never automatic:** salaries, payroll locking, leave balance adjustments,
+   deleting data, choosing which person approves, and devices.
+10. **Structure.** `platform/ai` holds the plan and does not import HRMS. HRMS
+    registers which settings it can read and apply, as it does for AI records. The
+    plan, its short source quotes and its result are stored in a new table.
+
+**Steps:**
+
+- **A. Read and plan.** Several files, all supported settings, questions,
+  disagreements. Read-only. Includes the ADR-032 step 2 questions.
+- **B. Approve and apply.** Rules 3 to 8.
+- **C. Conversation.** Answers HR's questions about the plan and the policies in a
+  friendly, professional tone, quoting the policy. Known questions work without a
+  model. Free-form questions need a language model, which is a separate approval.
+
+**Alternatives considered:**
+
+- _Apply without approval:_ a misread notice period or leave quota changes pay and
+  balances unnoticed.
+- _Let a model save the settings:_ refused by ADR-032 rule 8, which stays.
+- _Keep publishing by hand:_ safest, but HR would still visit several pages.
+
+**Consequences:** One approval can now publish policies, so the plan screen has to
+be clear about start dates and pay. A new table needs a migration. Wording the
+local rules do not know becomes a question to HR instead of a setting.
+
+**Approval:** explicit, approved by the user on 2026-12-30 per Article 4.
+
 Adding ADR-017 and beyond follows the process defined in
 [AGENTS.md, Article 4](../../AGENTS.md#article-4--changing-this-stack):
 justification → ADR entry here → explicit approval → implementation, in
