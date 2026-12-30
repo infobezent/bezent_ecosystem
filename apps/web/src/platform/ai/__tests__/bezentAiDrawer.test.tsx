@@ -9,6 +9,7 @@ import {
 } from '../BezentAiDrawerPanel';
 import {
   aiConversationReducer,
+  companionActivity,
   initialAiConversation,
   recentHistory,
   type AiConversationMessage,
@@ -453,5 +454,26 @@ describe('BEZENT AI utility registration', () => {
     const button = collect(tree).find((el) => el.type === AiAssistantButton)!;
     expect(button.props.onClick).toBe(onAI);
     expect(button.props.active).toBe(true);
+  });
+});
+
+describe('BEZENT AI drawer — companion activity', () => {
+  const base = { messages: [], pending: false, failure: null };
+  const failure = { message: 'Offline', question: 'Hi' };
+
+  it('follows the real request state', () => {
+    expect(companionActivity(base)).toBe('attentive');
+    expect(companionActivity({ ...base, pending: true })).toBe('thinking');
+    expect(companionActivity({ ...base, policyParsing: true })).toBe('thinking');
+    expect(companionActivity({ ...base, failure })).toBe('error');
+    expect(companionActivity({ ...base, messages: CONVERSATION })).toBe('responding');
+    expect(companionActivity({ ...base, messages: CONVERSATION.slice(0, 1) })).toBe('attentive');
+    expect(companionActivity({ ...base, policyProposal: {} })).toBe('responding');
+    expect(companionActivity({ ...base, policyStatus: { type: 'success' } })).toBe('success');
+    expect(companionActivity({ ...base, policyStatus: { type: 'error' } })).toBe('error');
+  });
+
+  it('thinks again while retrying after a failure or an earlier answer', () => {
+    expect(companionActivity({ messages: CONVERSATION, pending: true, failure })).toBe('thinking');
   });
 });

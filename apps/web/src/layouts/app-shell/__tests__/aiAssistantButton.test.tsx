@@ -42,39 +42,39 @@ describe('Floating BEZENT AI button', () => {
 
     expect(aiButtons()).toHaveLength(1);
     expect(aiButtons()[0].closest('.right-rail')).toBeNull();
-    expect(aiButtons()[0].querySelector('img')?.getAttribute('alt')).toBe('');
+    expect(aiButtons()[0].querySelector('img')).toBeNull();
+    expect(aiButtons()[0].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     const rail = container.querySelector('.right-rail')!;
     expect(rail.querySelector('button[aria-label="Quick Create"]')).not.toBeNull();
     expect(rail.querySelector('button[aria-label="Calendar"]')).not.toBeNull();
   });
 
-  it('calls onAI on click, triggers the click launch animation, and reflects pressed state', () => {
-    vi.useFakeTimers();
-    try {
-      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-        cb(0);
-        return 1;
-      });
-      const onAI = vi.fn();
-      render({ onAI });
-      expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('false');
-      expect(aiButtons()[0].classList.contains('is-launching')).toBe(false);
+  it('opens the assistant at once, ripples, and rests while the drawer is open', () => {
+    const onAI = vi.fn();
+    render({ onAI });
+    const ripple = () => container.querySelector('.ai-assistant-button__ripple');
+    const companion = () => aiButtons()[0].querySelector('svg')!;
+    expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('false');
+    expect(companion().dataset.expression).toBe('idle');
+    expect(ripple()).toBeNull();
 
-      act(() => aiButtons()[0].click());
-      expect(onAI).toHaveBeenCalledTimes(1);
-      expect(aiButtons()[0].classList.contains('is-launching')).toBe(true);
+    act(() => aiButtons()[0].click());
+    expect(onAI).toHaveBeenCalledTimes(1);
+    expect(companion().dataset.expression).toBe('excited');
+    expect(ripple()).not.toBeNull();
 
-      act(() => {
-        aiButtons()[0].dispatchEvent(new Event('animationend', { bubbles: true }));
-      });
-      expect(aiButtons()[0].classList.contains('is-launching')).toBe(false);
+    act(() => {
+      ripple()!.dispatchEvent(new Event('animationend', { bubbles: true }));
+    });
+    expect(ripple()).toBeNull();
 
-      render({ onAI, aiActive: true });
-      expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('true');
-      expect(aiButtons()[0].classList.contains('is-active')).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+    render({ onAI, aiActive: true });
+    expect(aiButtons()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(aiButtons()[0].classList.contains('is-active')).toBe(true);
+    expect(companion().dataset.live).toBeUndefined();
+
+    render({ onAI, aiActive: false });
+    expect(companion().dataset.expression).toBe('idle');
   });
 
   it('stays available when the right rail is collapsed', () => {
@@ -96,7 +96,7 @@ describe('Floating BEZENT AI button', () => {
     act(() => {
       aiButtons()[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     });
-    expect(container.querySelector('[role="tooltip"]')?.textContent).toBe('BEZENT AI');
+    expect(container.querySelector('[role="tooltip"]')?.textContent).toBe('How can I help?');
   });
 
   it('is not rendered when the host supplies no AI action', () => {

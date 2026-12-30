@@ -1,3 +1,4 @@
+import type { CompanionActivity } from '../../design-system/components';
 import {
   AI_CHAT_MAX_HISTORY,
   AI_CHAT_MAX_MESSAGE_LENGTH,
@@ -123,4 +124,27 @@ export function aiConversationReducer(
     default:
       return state;
   }
+}
+
+/**
+ * What the drawer's companion should express, read from the real request state.
+ * Answers arrive whole rather than streamed, so `responding` marks one landing.
+ */
+export function companionActivity({
+  messages,
+  pending,
+  failure,
+  policyParsing = false,
+  policyProposal = null,
+  policyStatus = null,
+}: Pick<AiConversationState, 'messages' | 'pending' | 'failure'> & {
+  policyParsing?: boolean;
+  policyProposal?: object | null;
+  policyStatus?: { type: 'success' | 'error' } | null;
+}): CompanionActivity {
+  if (pending || policyParsing) return 'thinking';
+  if (failure) return 'error';
+  if (policyStatus) return policyStatus.type;
+  const answered = policyProposal !== null || messages.at(-1)?.role === 'assistant';
+  return answered ? 'responding' : 'attentive';
 }

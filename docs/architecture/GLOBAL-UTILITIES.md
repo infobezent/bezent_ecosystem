@@ -39,7 +39,9 @@ are derived from it; nothing lists rail buttons by hand.
 by the shell's floating robot button (`AiAssistantButton`, driven by the `AppShell`
 props `onAI` / `aiActive`), not by a derived rail item. It shares
 `useActiveUtility()` with every other utility, so opening it closes any other
-drawer and vice versa.
+drawer and vice versa. The robot is the Design System's `AiCompanion`; the
+drawer shows it again, driven by the real chat state (`companionActivity()`).
+Pulling the button never opens the chat, a click or Enter/Space does.
 
 **Update (Phase 0B.8):** the rail item is now labelled **Notes** with the
 `notes` icon; "Documents" is a separate HRMS destination

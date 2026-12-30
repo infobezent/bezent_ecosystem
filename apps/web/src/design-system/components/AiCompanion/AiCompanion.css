@@ -1,0 +1,451 @@
+/*
+ * BEZENT AI companion. Colours come from the --companion-* tokens. The engine
+ * positions the eyes, lids, mouth and head; this file owns the ambient motion and
+ * what each `data-expression` lights up. Ambient motion needs `data-live`, so a
+ * still portrait costs nothing.
+ */
+
+.bezent-companion {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* ── Paint ───────────────────────────────────────────────────────────── */
+
+.bezent-companion__disc-from {
+  stop-color: var(--companion-disc-from);
+}
+
+.bezent-companion__disc-to {
+  stop-color: var(--companion-disc-to);
+}
+
+.bezent-companion__lavender {
+  stop-color: var(--companion-lavender);
+}
+
+.bezent-companion__blue {
+  stop-color: var(--companion-blue);
+}
+
+.bezent-companion__shell-from {
+  stop-color: var(--companion-shell-from);
+}
+
+.bezent-companion__shell-to {
+  stop-color: var(--companion-shell-to);
+}
+
+.bezent-companion__eye-from {
+  stop-color: var(--companion-eye-from);
+}
+
+.bezent-companion__eye-to {
+  stop-color: var(--companion-eye-to);
+}
+
+.bezent-companion__eye-from,
+.bezent-companion__eye-to,
+.bezent-companion__glow-from,
+.bezent-companion__glow-to {
+  transition: stop-color 0.35s var(--motion-ease-standard);
+}
+
+.bezent-companion__glow-from {
+  stop-color: var(--companion-eye-to);
+  stop-opacity: 0.6;
+}
+
+.bezent-companion__glow-to {
+  stop-color: var(--companion-eye-to);
+  stop-opacity: 0;
+}
+
+.bezent-companion__sheen-from {
+  stop-color: var(--companion-glint);
+  stop-opacity: 0.18;
+}
+
+.bezent-companion__sheen-to {
+  stop-color: var(--companion-glint);
+  stop-opacity: 0;
+}
+
+.bezent-companion__shell {
+  stroke: var(--companion-shell-edge);
+  stroke-width: 1;
+}
+
+.bezent-companion__ears {
+  fill: var(--companion-ear);
+}
+
+.bezent-companion__screen {
+  fill: var(--companion-face);
+  stroke: var(--companion-face-edge);
+  stroke-width: 1.2;
+}
+
+.bezent-companion__eye {
+  stroke: var(--companion-eye-to);
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+  transition: stroke 0.35s var(--motion-ease-standard);
+}
+
+.bezent-companion__cheek {
+  fill: var(--companion-blush);
+}
+
+.bezent-companion__swirl {
+  fill: none;
+  stroke: var(--companion-eye-from);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+
+.bezent-companion__glint {
+  fill: var(--companion-glint);
+  opacity: 0.85;
+}
+
+.bezent-companion__mouth {
+  fill: var(--companion-mouth);
+  stroke: var(--companion-eye-from);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.bezent-companion__brow {
+  fill: none;
+  stroke: var(--companion-eye-from);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.bezent-companion__mouth,
+.bezent-companion__brow {
+  transition:
+    fill 0.35s var(--motion-ease-standard),
+    stroke 0.35s var(--motion-ease-standard);
+}
+
+.bezent-companion__tether {
+  fill: var(--companion-lavender);
+  stroke: var(--companion-lavender);
+  stroke-linecap: round;
+}
+
+.bezent-companion__tether circle {
+  stroke: none;
+}
+
+.bezent-companion__sweat {
+  stroke: var(--companion-blue);
+  stroke-width: 0.8;
+  opacity: 0;
+  transition: opacity 0.25s var(--motion-ease-standard);
+}
+
+.bezent-companion__star,
+.bezent-companion__shock,
+.bezent-companion__z,
+.bezent-companion__grr {
+  opacity: 0;
+  transition: opacity 0.25s var(--motion-ease-standard);
+}
+
+.bezent-companion__star {
+  fill: var(--companion-star);
+}
+
+.bezent-companion__shock {
+  stroke: var(--companion-blue);
+  stroke-width: 1.5;
+  transform-origin: 50px 50px;
+}
+
+.bezent-companion__z,
+.bezent-companion__grr {
+  fill: none;
+  stroke: var(--companion-blue);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bezent-companion__grr {
+  stroke: var(--companion-cross);
+  stroke-width: 2;
+}
+
+.bezent-companion__scan {
+  fill: var(--companion-eye-from);
+  opacity: 0;
+}
+
+.bezent-companion__sparkle {
+  fill: var(--companion-blue);
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity 0.25s var(--motion-ease-standard),
+    transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.bezent-companion__ring {
+  opacity: 0.55;
+  transition: opacity 0.35s var(--motion-ease-standard);
+}
+
+.bezent-companion__orbit {
+  stroke: var(--companion-status);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 62 237;
+  opacity: 0;
+  transform-origin: 50px 50px;
+  transition: opacity 0.35s var(--motion-ease-standard);
+}
+
+/* ── Expressions ─────────────────────────────────────────────────────── */
+
+/* Playful anger warms the eyes to a soft red; the transition above fades it in and out. */
+.bezent-companion:is(
+  [data-expression='angry'],
+  [data-expression='furious'],
+  [data-expression='raging']
+) {
+  --companion-eye-from: var(--companion-cross-light);
+  --companion-eye-to: var(--companion-cross);
+}
+
+.bezent-companion__sweat path {
+  fill: var(--companion-sweat);
+}
+
+/* Reserved for the few moments they add meaning to, and only as strong as the face. */
+.bezent-companion[data-expression='success'] .bezent-companion__star,
+.bezent-companion[data-expression='screaming'] .bezent-companion__sweat,
+.bezent-companion[data-expression='furious'] .bezent-companion__grr {
+  opacity: var(--companion-intensity, 0.5);
+}
+
+.bezent-companion[data-expression='sleeping'] .bezent-companion__ring {
+  opacity: 0.25;
+}
+
+.bezent-companion:is(
+    [data-expression='hovered'],
+    [data-expression='attentive'],
+    [data-expression='responding'],
+    [data-expression='success'],
+    [data-expression='excited'],
+    [data-expression='happy']
+  )
+  .bezent-companion__ring {
+  opacity: 1;
+}
+
+.bezent-companion:is([data-expression='twinkling'], [data-expression='happy'])
+  .bezent-companion__sparkle {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.bezent-companion[data-expression='thinking'] .bezent-companion__orbit {
+  opacity: 1;
+}
+
+/* A steady, complete amber ring: noticeable, never flashing. */
+.bezent-companion[data-expression='error'] .bezent-companion__orbit {
+  --companion-status: var(--companion-caution);
+  stroke-dasharray: none;
+  opacity: 0.9;
+}
+
+/* ── Ambient motion ──────────────────────────────────────────────────── */
+
+.bezent-companion__float {
+  transform-origin: 50px 79px;
+}
+
+.bezent-companion[data-live] .bezent-companion__float {
+  animation: bezentCompanionFloat 5.2s ease-in-out infinite;
+}
+
+.bezent-companion[data-live] .bezent-companion__ring circle {
+  animation: bezentCompanionBreathe 6.4s ease-in-out infinite;
+}
+
+.bezent-companion[data-live][data-expression='twinkling'] .bezent-companion__sparkle {
+  animation: bezentCompanionSparkle 2.6s ease-in-out 0.4s infinite;
+}
+
+.bezent-companion[data-live][data-expression='thinking'] .bezent-companion__orbit {
+  animation: bezentCompanionOrbit 2.8s linear infinite;
+}
+
+.bezent-companion[data-live][data-expression='thinking'] .bezent-companion__scan {
+  animation: bezentCompanionScan 2.4s ease-in-out infinite;
+}
+
+/* ── Effects ─────────────────────────────────────────────────────────── */
+
+.bezent-companion__ears {
+  transform-origin: 50px 70px;
+}
+
+.bezent-companion[data-live][data-expression='sleeping'] .bezent-companion__float {
+  animation: bezentCompanionSnooze 4.6s ease-in-out infinite;
+}
+
+.bezent-companion[data-live][data-expression='shocked'] .bezent-companion__shock {
+  animation: bezentCompanionShock 0.6s ease-out;
+}
+
+.bezent-companion[data-live][data-expression='dizzy'] .bezent-companion__swirl {
+  animation: bezentCompanionOrbit 1.8s linear infinite;
+}
+
+.bezent-companion[data-live][data-expression='tuning'] .bezent-companion__ears {
+  animation: bezentCompanionTune 0.8s ease-in-out;
+}
+
+.bezent-companion[data-live][data-expression='success'] .bezent-companion__star {
+  animation: bezentCompanionStar 1.2s ease-in-out infinite;
+}
+
+.bezent-companion[data-live][data-expression='sleeping'] .bezent-companion__z {
+  animation: bezentCompanionZ 5.4s ease-in-out infinite;
+}
+
+.bezent-companion__stars > :nth-child(2) > *,
+.bezent-companion__zs > :nth-child(2) > * {
+  animation-delay: 0.4s !important;
+}
+
+.bezent-companion__stars > :nth-child(3) > *,
+.bezent-companion__zs > :nth-child(3) > * {
+  animation-delay: 0.8s !important;
+}
+
+.bezent-companion[data-paused] * {
+  animation-play-state: paused;
+}
+
+@keyframes bezentCompanionFloat {
+  0%,
+  100% {
+    transform: translateY(1px);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes bezentCompanionBreathe {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes bezentCompanionSparkle {
+  0%,
+  100% {
+    transform: scale(1) translateY(0);
+  }
+  50% {
+    transform: scale(0.78) translateY(-3px);
+  }
+}
+
+@keyframes bezentCompanionOrbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bezentCompanionScan {
+  0% {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  50% {
+    opacity: 0.16;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(60px);
+  }
+}
+
+@keyframes bezentCompanionSnooze {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: translateY(1.2px) scale(1, 0.985);
+  }
+}
+
+@keyframes bezentCompanionShock {
+  from {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes bezentCompanionTune {
+  0%,
+  100% {
+    transform: none;
+  }
+  30%,
+  70% {
+    transform: translateY(-2px) scaleX(0.97);
+  }
+}
+
+@keyframes bezentCompanionStar {
+  0%,
+  100% {
+    transform: scale(0.6) rotate(0deg);
+  }
+  50% {
+    transform: scale(0.85) rotate(12deg);
+  }
+}
+
+/* Visible for under half of each cycle, so the Zs stay occasional. */
+@keyframes bezentCompanionZ {
+  0%,
+  55%,
+  100% {
+    opacity: 0;
+    transform: translate(-2px, 3px);
+  }
+  15%,
+  35% {
+    opacity: 0.8;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bezent-companion * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
