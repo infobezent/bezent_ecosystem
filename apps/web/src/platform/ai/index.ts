@@ -12,6 +12,7 @@ export { sendAiChatMessage, parseAiPolicy, AI_CHAT_MAX_MESSAGE_LENGTH } from './
 export type {
   AiAnswerSource,
   AiChatReply,
+  AiLeaveRequestCard,
   AiSuggestedAction,
   PolicyTargetModule,
   PolicySettingChange,

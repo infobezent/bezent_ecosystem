@@ -334,6 +334,44 @@ describe('recent conversation for follow-ups', () => {
     expect(JSON.stringify(history)).not.toContain('7 days');
   });
 
+  it('never sends a leave request, whichever part of it is in range', () => {
+    const history = recentHistory([
+      { id: 1, role: 'user', text: 'fever, sick leave tomorrow' },
+      {
+        id: 2,
+        role: 'assistant',
+        text: 'Ready for 2026-12-30',
+        source: 'local',
+        actions: [],
+        card: { type: 'leave_request', from: '2026-12-30', to: '2026-12-30' },
+      },
+      { id: 3, role: 'user', text: 'thanks' },
+    ]);
+
+    expect(JSON.stringify(history)).not.toMatch(/fever|2026-12-30/);
+    expect(history[2]).toEqual({ role: 'user', text: 'thanks' });
+  });
+
+  it('shows the card in place of the shortcuts when the host can render it', () => {
+    const messages: AiConversationMessage[] = [
+      {
+        id: 1,
+        role: 'assistant',
+        text: 'Ready',
+        source: 'local',
+        actions: [{ label: 'Open full form', path: '/ess/leave' }],
+        card: { type: 'leave_request', from: '2026-12-30', to: '2026-12-30' },
+      },
+    ];
+    const render = (props: object) =>
+      renderToStaticMarkup(<BezentAiConversationView {...viewProps({ messages, ...props })} />);
+
+    const withCard = render({ renderCard: () => <b>leave card</b> });
+    expect(withCard).toContain('<b>leave card</b>');
+    expect(withCard).not.toContain('Open full form');
+    expect(render({})).toContain('Open full form');
+  });
+
   it('sends only the role and text of a message', () => {
     expect(recentHistory(CONVERSATION)[1]).toEqual({
       role: 'assistant',

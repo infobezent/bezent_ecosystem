@@ -61,10 +61,21 @@ export interface AiSuggestedAction {
   path: string;
 }
 
+/** A leave request read from the question, for the person to check and submit (ADR-030). */
+export interface AiLeaveRequestCard {
+  type: 'leave_request';
+  from: string;
+  to: string;
+  /** A word from the leave type's name, such as "sick". */
+  leaveType?: string;
+  session?: 'first_half' | 'second_half';
+}
+
 export interface AiChatResponse {
   reply: string;
   source: AiAnswerSource;
   suggestedActions: AiSuggestedAction[];
+  card?: AiLeaveRequestCard;
 }
 
 /**

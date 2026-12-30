@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 
@@ -29,6 +30,7 @@ import {
   type AiAnswerSource,
   type AiChatHistoryMessage,
   type AiChatReply,
+  type AiLeaveRequestCard,
   type PolicyParseResult,
 } from './aiAssistantApi';
 import {
@@ -72,6 +74,11 @@ export interface BezentAiDrawerPanelProps {
    * people who may upload a policy. Without it, uploading is hidden.
    */
   policySettings?: PolicySettingsHost;
+  /**
+   * Renders a card the server attached to an answer; the host owns the application
+   * component. The card brings its own links, so the answer's shortcuts are not repeated.
+   */
+  renderCard?: (card: AiLeaveRequestCard, onNavigate: (path: string) => void) => ReactNode;
 }
 
 /**
@@ -85,6 +92,7 @@ export function BezentAiDrawerPanel({
   onNavigate,
   sendMessage = sendAiChatMessage,
   policySettings,
+  renderCard,
 }: BezentAiDrawerPanelProps) {
   const [state, dispatch] = useReducer(aiConversationReducer, initialAiConversation);
   const [input, setInput] = useState('');
@@ -359,6 +367,7 @@ export function BezentAiDrawerPanel({
       onStartOver={startOver}
       onClose={handleRequestClose}
       onNavigate={onNavigate}
+      renderCard={renderCard}
       endRef={endRef}
     />
   );
@@ -387,6 +396,7 @@ export interface BezentAiConversationViewProps {
   onStartOver: () => void;
   onClose: () => void;
   onNavigate: (path: string) => void;
+  renderCard?: (card: AiLeaveRequestCard, onNavigate: (path: string) => void) => ReactNode;
   endRef?: Ref<HTMLDivElement>;
 }
 
@@ -414,6 +424,7 @@ export function BezentAiConversationView({
   onStartOver,
   onClose,
   onNavigate,
+  renderCard,
   endRef,
 }: BezentAiConversationViewProps) {
   const isEmpty = messages.length === 0;
@@ -560,8 +571,9 @@ export function BezentAiConversationView({
                 </div>
 
                 <AiReplyContent text={message.text} />
+                {message.card && renderCard?.(message.card, onNavigate)}
 
-                {message.actions.length > 0 && (
+                {message.actions.length > 0 && !(message.card && renderCard) && (
                   <div className="bezent-ai-drawer__reply-actions">
                     <Inline gap="xs" wrap aria-label="Suggested pages">
                       {message.actions.map((action) => (

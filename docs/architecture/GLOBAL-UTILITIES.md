@@ -160,6 +160,9 @@ viewport, drawer list scrolls internally, footer stays visible.
   Questions about the person's own leave balance are answered from the Leave
   module (ADR-029): the server reads and words the balance, and it is never
   cached or sent to Gemini.
+  A question that names leave dates returns a leave request card (ADR-030). The
+  host renders it through `renderCard`; only a click on Submit sends it, through
+  the normal ESS leave endpoints.
   Before matching, `rules/questionLanguage.ts` reads Tamil written with Latin
   letters, common synonyms and one-letter spelling mistakes; questions that
   needed this go to Gemini when it is available, and otherwise get the local
