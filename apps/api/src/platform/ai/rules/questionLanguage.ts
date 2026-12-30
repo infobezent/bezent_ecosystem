@@ -9,6 +9,7 @@
 const SYNONYMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:salary|pay) slips?\b/g, 'payslip'],
   [/\bcompensatory off\b/g, 'comp off'],
+  [/\b(?:tommorow|tommorrow|tomorow|tmrw|tmr)\b/g, 'tomorrow'],
 ];
 
 /** Tamil (Latin letters) → English. Several spellings per word are normal. */
@@ -30,6 +31,18 @@ const TANGLISH: ReadonlyArray<readonly [readonly string[], string]> = [
     'tomorrow',
   ],
   [['innaiku', 'innaikku', 'inaiku', 'inaikku', 'inniku', 'innikku', 'innaiki', 'indru'], 'today'],
+  [['naal'], 'days'],
+  [['arai'], 'half'],
+  [['kaalai', 'kaalaila', 'kalaila'], 'morning'],
+  [['madhiyam', 'mathiyam'], 'afternoon'],
+  [['adutha', 'aduththa'], 'next'],
+  [['thingal', 'thingalkizhamai'], 'monday'],
+  [['sevvai', 'sevvaikizhamai'], 'tuesday'],
+  [['budhan', 'budhankizhamai'], 'wednesday'],
+  [['viyazhan', 'viyazhankizhamai'], 'thursday'],
+  [['velli', 'vellikizhamai'], 'friday'],
+  [['sani', 'sanikizhamai'], 'saturday'],
+  [['nyayiru', 'gnayiru', 'nyayitrukizhamai'], 'sunday'],
   // Question words
   [['epdi', 'eppadi', 'epadi', 'yepdi', 'yeppadi'], 'how'],
   [['enga', 'engae', 'yenga'], 'where'],

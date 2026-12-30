@@ -4,6 +4,7 @@ import { BezentIcon, CompanionIcon } from '../../design-system/icons';
 import { Avatar } from '../../design-system/components';
 import { BezentAiDrawerPanel } from '../../platform/ai';
 import { policySettings, POLICY_UPLOAD_PERMISSIONS } from './policySettings';
+import { renderAiCard } from './renderAiCard';
 import { ApprovalsDrawer } from '../../platform/approvals';
 import { CalendarDrawer } from '../../platform/calendar';
 import { NotesDrawer } from '../../platform/notes';
@@ -212,6 +213,7 @@ export function StandaloneUtilityLayout() {
             onClose={() => setActiveDrawerId(null)}
             onNavigate={(path) => navigate(path)}
             policySettings={auth?.canAny(POLICY_UPLOAD_PERMISSIONS) ? policySettings : undefined}
+            renderCard={renderAiCard}
           />
         );
       default:

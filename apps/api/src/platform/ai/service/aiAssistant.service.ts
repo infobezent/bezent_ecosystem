@@ -36,7 +36,7 @@ import {
 import { aiSettingsService, AiSettingsService } from './aiSettings.service.js';
 
 const MAX_SUGGESTED_ACTIONS = 4;
-const LEAVE_DRAFT_LABEL = 'Review leave request';
+const LEAVE_DRAFT_LABEL = 'Open full form';
 const MAX_REPLY_LENGTH = 2000;
 const GEMINI_TIMEOUT_MS = 20_000;
 /**
@@ -150,6 +150,7 @@ const PAGE_KEYWORDS = AI_NAVIGATION_PAGES.map((page) => ({
 /** Single words the matching knows; the only words a misspelling is corrected to. */
 const VOCABULARY: ReadonlySet<string> = new Set([
   ...FILLER_WORDS,
+  ...['tomorrow', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
   ...[
     ...AI_ASSISTANT_TOPICS.flatMap((t) => t.keywords),
     ...AI_NAVIGATION_PAGES.flatMap((p) => p.entry.keywords),
@@ -423,9 +424,8 @@ export class AiAssistantService {
     }
 
     const local = this.answerLocally(scope, request.message, 'gemini');
-    if (isConfidentLocalMatch(request.message)) return local;
-    // The model cannot prefill a form, so a leave request asked for in Tamil keeps its draft.
-    if (local.suggestedActions[0]?.label === LEAVE_DRAFT_LABEL && question.tanglish) return local;
+    // A leave request may hold health details, so it is never sent to the model (ADR-030).
+    if (local.card || isConfidentLocalMatch(request.message)) return local;
 
     const cacheKey = AiAnswerCache.key({
       tenantId,
@@ -508,13 +508,23 @@ export class AiAssistantService {
       return response;
     // Tamil puts the question word anywhere ("naalaiku leave eduka mudiyuma").
     if (tanglish && /\b(how|what|when|why|where|who|can)\b/.test(message)) return response;
-    if (/\b(not|don'?t|cancel|withdraw|revoke)\b/.test(message)) return response;
+    if (/\b(not|don'?t|cancel|withdraw|revoke|approve|reject|was|were|took|taken)\b/.test(message))
+      return response;
     const draft = parseLeaveDraft(message, today);
     if (!draft) return response;
     const range = draft.from === draft.to ? draft.from : `${draft.from} to ${draft.to}`;
     return {
       ...response,
-      reply: `I've prepared a leave request for ${range}. Open it to pick the leave type, check the details and submit; nothing is sent until you do.`,
+      reply: tanglish
+        ? `${range}-ku leave request ready. Check pannitu submit pannunga; neenga submit pannadha varaikkum edhuvum pogaadhu.`
+        : `I've prepared a leave request for ${range}. Check the details and submit; nothing is sent until you do.`,
+      card: {
+        type: 'leave_request',
+        from: draft.from,
+        to: draft.to,
+        ...(draft.type ? { leaveType: draft.type } : {}),
+        ...(draft.session ? { session: draft.session } : {}),
+      },
       suggestedActions: [
         { label: LEAVE_DRAFT_LABEL, path: leaveDraftPath(draft) },
         ...response.suggestedActions.filter((a) => a.path !== apply.path),

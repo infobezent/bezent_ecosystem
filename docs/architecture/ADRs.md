@@ -846,6 +846,46 @@ balance and says "your". Each further record needs its own registration.
 
 **Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
 
+<a id="adr-030"></a>
+
+### ADR-030 — Employees apply for leave from a card in BEZENT AI (amends ADR-022)
+
+**Status:** Approved (2026-12-29).
+
+**Context:** "I need sick leave tomorrow" already gives a link to a prefilled
+form. People expect to finish the request where they typed it.
+
+**Decision:**
+
+1. When the server reads leave dates in the question, the chat answer carries
+   a `card` with the dates and, when named, the leave type and half day. The
+   card is data only. The host app renders it with a component owned by ESS,
+   so `platform/ai` still imports no application code.
+2. The card uses the existing `/ess/leave`, `/ess/leave/preview` and
+   `/ess/leave/apply` endpoints. There is no new write path, so every leave
+   rule, permission check and duplicate check stays in the Leave module.
+3. Only a click on Submit sends the request. Typing "yes, submit it" does not.
+4. The request is always for the signed-in employee.
+5. A question that gives a card is answered without the model. The question and
+   its answer are replaced by a placeholder in the history sent later
+   (ADR-028), and the reason and result never enter the conversation.
+6. The card appears only for people who can open the Apply Leave page.
+7. Requests that need a document, or more days than the balance, go to the full
+   form.
+
+**Alternatives considered:**
+
+- _Let the model call a submit tool:_ a misread message could file a request,
+  and health details would reach the model.
+- _Keep only the link:_ no new code, but the person leaves the conversation for
+  a one-line request.
+
+**Consequences:** A leave message the server cannot read may still go to the
+model, masked, as any question does. Other request types can reuse the card
+mechanism, but each needs its own decision.
+
+**Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
+
 <a id="adr-032"></a>
 
 ### ADR-032 — Company settings are set up from questions, and a person reviews every change
