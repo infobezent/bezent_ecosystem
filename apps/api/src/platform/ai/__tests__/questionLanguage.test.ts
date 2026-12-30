@@ -81,6 +81,8 @@ describe('leave requests in Tamil', () => {
     ['naan naalaiku leave venum', '2026-12-19'],
     ['innaiku leave venum', '2026-12-18'],
     ['naalannaiku leave venum', '2026-12-20'],
+    ['velli leave venum', '2026-12-25'],
+    ['tommorow leave', '2026-12-19'],
   ])('prefills "%s"', (message, date) => {
     expect(firstPath(message)).toBe(`/ess/leave?apply=1&from=${date}&to=${date}`);
   });
@@ -101,7 +103,16 @@ describe('leave requests in Tamil', () => {
     const res = await geminiService().chat('t_1', 'c_1', EMPLOYEE, {
       message: 'naan naalaiku leave venum',
     });
-    expect(res.suggestedActions[0]?.label).toBe('Review leave request');
+    expect(res.suggestedActions[0]?.label).toBe('Open full form');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps a request with health details away from the model', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const res = await geminiService().chat('t_1', 'c_1', EMPLOYEE, {
+      message: 'I have high fever and stomach pain so I need sick leave tomorrow',
+    });
+    expect(res.card).toMatchObject({ type: 'leave_request', leaveType: 'sick' });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

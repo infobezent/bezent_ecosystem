@@ -4,6 +4,7 @@ import {
   type AiAnswerSource,
   type AiChatHistoryMessage,
   type AiChatReply,
+  type AiLeaveRequestCard,
   type AiSuggestedAction,
 } from './aiAssistantApi';
 
@@ -15,6 +16,7 @@ export type AiConversationMessage =
       text: string;
       source: AiAnswerSource;
       actions: AiSuggestedAction[];
+      card?: AiLeaveRequestCard;
     };
 
 export interface AiConversationFailure {
@@ -49,19 +51,30 @@ export const initialAiConversation: AiConversationState = {
 
 /** Stands in for an answer read from the person's records, whose text never leaves BEZENT. */
 const RECORD_ANSWER_PLACEHOLDER = '[Answered from the person’s own records; not shared]';
+/** Stands in for both sides of a leave request, which may mention health. */
+const LEAVE_REQUEST_PLACEHOLDER = '[Leave request details; not shared]';
 
 /**
  * The end of the conversation, in the form and size the API accepts. History
- * may reach an external model, so answers from records are left out (ADR-029).
+ * may reach an external model, so answers from records (ADR-029) and leave
+ * requests (ADR-030) are left out.
  */
 export function recentHistory(messages: readonly AiConversationMessage[]): AiChatHistoryMessage[] {
-  return messages.slice(-AI_CHAT_MAX_HISTORY).map((message) => ({
-    role: message.role,
-    text:
-      message.role === 'assistant' && message.source === 'records'
-        ? RECORD_ANSWER_PLACEHOLDER
-        : message.text.slice(0, AI_CHAT_MAX_MESSAGE_LENGTH),
-  }));
+  const isLeaveRequest = (message: AiConversationMessage | undefined) =>
+    message?.role === 'assistant' && Boolean(message.card);
+  const text = (message: AiConversationMessage, index: number) => {
+    if (isLeaveRequest(message)) return LEAVE_REQUEST_PLACEHOLDER;
+    if (message.role === 'user') {
+      return isLeaveRequest(messages[index + 1]) ? LEAVE_REQUEST_PLACEHOLDER : message.text;
+    }
+    return message.source === 'records' ? RECORD_ANSWER_PLACEHOLDER : message.text;
+  };
+  return messages
+    .map((message, index) => ({
+      role: message.role,
+      text: text(message, index).slice(0, AI_CHAT_MAX_MESSAGE_LENGTH),
+    }))
+    .slice(-AI_CHAT_MAX_HISTORY);
 }
 
 /** Pure state machine for the BEZENT AI drawer conversation (in memory only). */
@@ -92,6 +105,7 @@ export function aiConversationReducer(
             text: event.reply.reply,
             source: event.reply.source,
             actions: event.reply.suggestedActions,
+            card: event.reply.card,
           },
         ],
         nextId: state.nextId + 1,

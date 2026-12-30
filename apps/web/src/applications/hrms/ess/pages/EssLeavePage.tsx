@@ -24,6 +24,7 @@ import {
 import { BezentIcon } from '../../../../design-system/icons';
 import { useToast } from '../../../../platform/toast';
 import {
+  ESS_LEAVE_CHANGED_EVENT,
   essLeaveApi,
   type EssLeaveApprovalItem,
   type EssLeaveRequest,
@@ -136,6 +137,12 @@ export function EssLeavePage({
       void load();
     }
   }, [load, initialWorkspace]);
+
+  useEffect(() => {
+    const reload = () => void load();
+    window.addEventListener(ESS_LEAVE_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(ESS_LEAVE_CHANGED_EVENT, reload);
+  }, [load]);
 
   const handleOpenLedger = async () => {
     setLedgerOpen(true);
