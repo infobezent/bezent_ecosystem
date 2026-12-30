@@ -1,0 +1,66 @@
+/* Development-only expression gallery; never part of the production build. */
+
+body {
+  overflow: auto;
+}
+
+.companion-gallery {
+  min-height: 100vh;
+  padding: var(--space-4);
+  background: var(--bg-surface-secondary);
+  color: var(--text-primary);
+}
+
+.companion-gallery__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.companion-gallery__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+  gap: var(--space-3);
+}
+
+.companion-gallery__card {
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-popup);
+}
+
+.companion-gallery__faces {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding-top: var(--space-2);
+}
+
+.companion-gallery__still {
+  width: 104px;
+}
+
+.companion-gallery__demo {
+  width: 72px;
+}
+
+/* The size it has to be readable at. */
+.companion-gallery__actual {
+  width: 56px;
+}
+
+.companion-gallery__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.companion-gallery__controls input {
+  width: 72px;
+}

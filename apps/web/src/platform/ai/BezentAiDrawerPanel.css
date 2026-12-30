@@ -111,20 +111,23 @@
 .bezent-ai-drawer__hero-badge {
   width: 96px;
   height: 96px;
-  display: grid;
-  place-items: center;
   margin-bottom: var(--space-4);
   border-radius: var(--radius-full);
-  background: var(--bezent-logo-surface);
   box-shadow: 0 0 0 12px var(--accent-subtle);
   transform-origin: center;
   will-change: transform;
 }
 
-.bezent-ai-drawer__hero-badge img {
-  width: 76%;
-  height: auto;
-  display: block;
+/* The large companion can be pulled about like the floating one. */
+.bezent-ai-drawer__hero-badge .bezent-companion {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.bezent-ai-drawer__hero-badge[data-pulled] {
+  position: relative;
+  z-index: 2;
 }
 
 .bezent-ai-drawer__hero-title {
@@ -321,21 +324,11 @@
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
   border-radius: var(--radius-full);
-  background: var(--bezent-logo-surface);
-  border: 1px solid var(--border-default);
 }
 
 .bezent-ai-drawer__reply--gemini .bezent-ai-drawer__reply-avatar {
   box-shadow: 0 0 0 2px var(--accent-subtle);
-}
-
-.bezent-ai-drawer__reply-avatar img {
-  width: 78%;
-  height: auto;
-  display: block;
 }
 
 .bezent-ai-drawer__reply-author {

@@ -3,6 +3,30 @@
   /* Core Enterprise SaaS Surfaces */
   --bezent-logo-surface: #dcebff;
   --bezent-logo-text: #202938;
+
+  /* BEZENT AI companion character */
+  --companion-disc-from: #eef4ff;
+  --companion-disc-to: #b9cffa;
+  --companion-shell-from: #ffffff;
+  --companion-shell-to: #c9d8f8;
+  --companion-shell-edge: #b4c6ee;
+  --companion-ear: #8f9df0;
+  --companion-face: #0a1735;
+  --companion-face-edge: #2a4488;
+  --companion-eye-from: #7ce9ff;
+  --companion-eye-to: #2f8dff;
+  --companion-glint: #ffffff;
+  --companion-lavender: #a9a2ff;
+  --companion-blue: #3f86ff;
+  --companion-status: #3f86ff;
+  --companion-caution: #f0a43a;
+  --companion-star: #f2b33d;
+  --companion-cross: #ee6a6a;
+  --companion-cross-light: #ffb3a8;
+  --companion-sweat: #8fdcff;
+  --companion-blush: #ff8fb4;
+  --companion-mouth: #2a1c4d;
+
   --primary: #dcebff;
   --primary-accent: #3978f6;
   --app-canvas: #ffffff;
@@ -358,6 +382,23 @@
   /* Core Brand & Canvas Surfaces */
   --bezent-logo-surface: #0b254e;
   --bezent-logo-text: #38bdf8;
+
+  /* BEZENT AI companion character */
+  --companion-disc-from: #1b3a72;
+  --companion-disc-to: #0a1c3f;
+  --companion-shell-from: #eef4ff;
+  --companion-shell-to: #9fb6e6;
+  --companion-shell-edge: #6f8bc8;
+  --companion-ear: #8d9bf5;
+  --companion-face: #07112a;
+  --companion-face-edge: #2c4a94;
+  --companion-lavender: #b0a8ff;
+  --companion-blue: #4aa3ff;
+  --companion-status: #4fd8ff;
+  --companion-caution: #f5b450;
+  --companion-star: #ffcf66;
+  --companion-cross: #f27a7a;
+
   --primary: #0b254e;
   --app-canvas: #020b1c;
   --workspace: #061633;

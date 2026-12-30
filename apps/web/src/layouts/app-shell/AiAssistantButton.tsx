@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Tooltip } from '../../design-system/components';
-import aiRobot from '../../assets/bezent-ai-robot.png';
+import { AiCompanion, Tooltip } from '../../design-system/components';
 import './AiAssistantButton.css';
 
 export interface AiAssistantButtonProps {
@@ -14,35 +13,47 @@ export interface AiAssistantButtonProps {
  * entry point to the assistant. It sits beside an open utility drawer, never
  * over it. Positioning and stacking come from the --shell-ai-button-* and
  * --z-ai-button tokens.
+ *
+ * While the AI drawer is open the button is invisible and its companion rests:
+ * the drawer shows the same character, which carries on with the chat states.
  */
 export function AiAssistantButton({ onClick, active = false }: AiAssistantButtonProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [launching, setLaunching] = useState(false);
+  /** Counts clicks, so each one mounts a fresh ripple; 0 when none is showing. */
+  const [ripple, setRipple] = useState(0);
 
   const handleClick = () => {
-    setLaunching(false);
-    requestAnimationFrame(() => setLaunching(true));
+    setRipple((count) => count + 1);
     onClick();
   };
 
   return (
     <div className="ai-assistant-button-anchor">
+      {ripple > 0 && (
+        <span
+          key={ripple}
+          className="ai-assistant-button__ripple"
+          aria-hidden="true"
+          onAnimationEnd={() => setRipple(0)}
+        />
+      )}
       <button
         type="button"
-        className={`ai-assistant-button ${active ? 'is-active' : ''} ${launching ? 'is-launching' : ''}`.trim()}
+        className={`ai-assistant-button ${active ? 'is-active' : ''}`.trim()}
         aria-label="BEZENT AI"
         aria-pressed={active}
         onClick={handleClick}
-        onAnimationEnd={() => setLaunching(false)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onFocus={(event) => setFocused(event.currentTarget.matches(':focus-visible'))}
         onBlur={() => setFocused(false)}
       >
-        <img src={aiRobot} alt="" className="ai-assistant-button__image" draggable={false} />
+        <span className="ai-assistant-button__body">
+          <AiCompanion live={!active} />
+        </span>
       </button>
-      {(hovered || focused) && !active && <Tooltip label="BEZENT AI" direction="left" />}
+      {(hovered || focused) && !active && <Tooltip label="How can I help?" direction="left" />}
     </div>
   );
 }

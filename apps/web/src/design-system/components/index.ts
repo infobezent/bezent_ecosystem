@@ -67,6 +67,7 @@ export * from './ChapterFocusCarousel';
 /* ─── Display ─────────────────────────────────────────────────────────────── */
 export * from './Avatar';
 export * from './EmployeeCartoonAvatar';
+export * from './AiCompanion';
 export * from './Card';
 export * from './StatCard';
 export * from './Logo/BezentLogo';

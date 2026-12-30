@@ -11,6 +11,7 @@ import {
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import {
+  AiCompanion,
   Alert,
   Badge,
   Button,
@@ -20,7 +21,6 @@ import {
   Stack,
 } from '../../design-system/components';
 import { BezentIcon, type BezentIconName } from '../../design-system/icons';
-import aiRobot from '../../assets/bezent-ai-robot.png';
 import { UtilityDrawerHeader, UtilityIconAction } from '../utility-drawer';
 import {
   AI_CHAT_MAX_MESSAGE_LENGTH,
@@ -33,6 +33,7 @@ import {
 } from './aiAssistantApi';
 import {
   aiConversationReducer,
+  companionActivity,
   initialAiConversation,
   recentHistory,
   type AiConversationFailure,
@@ -416,6 +417,14 @@ export function BezentAiConversationView({
   endRef,
 }: BezentAiConversationViewProps) {
   const isEmpty = messages.length === 0;
+  const activity = companionActivity({
+    messages,
+    pending,
+    failure,
+    policyParsing,
+    policyProposal,
+    policyStatus,
+  });
 
   const openPolicyPicker = () => {
     (fileInputRef as { current: HTMLInputElement | null } | undefined)?.current?.click();
@@ -430,7 +439,8 @@ export function BezentAiConversationView({
     <div ref={drawerRef} className="bezent-ai-drawer">
       <UtilityDrawerHeader
         title="BEZENT AI"
-        imageSrc={aiRobot}
+        // One companion is alive at a time: the hero's until the conversation starts.
+        image={<AiCompanion activity={activity} live={!isEmpty} playful={false} />}
         onClose={onClose}
         actions={
           isEmpty ? undefined : (
@@ -450,7 +460,7 @@ export function BezentAiConversationView({
             <div className="bezent-ai-drawer__empty">
               <div className="bezent-ai-drawer__hero">
                 <div ref={heroBadgeRef} className="bezent-ai-drawer__hero-badge" aria-hidden="true">
-                  <img src={aiRobot} alt="" draggable={false} />
+                  <AiCompanion activity={activity} />
                 </div>
                 <h3 className="bezent-ai-drawer__hero-title">Hi, I’m BEZENT AI</h3>
                 <p className="bezent-ai-drawer__hero-text">
@@ -525,7 +535,7 @@ export function BezentAiConversationView({
                 <div className="bezent-ai-drawer__reply-header">
                   <div className="bezent-ai-drawer__reply-identity">
                     <span className="bezent-ai-drawer__reply-avatar" aria-hidden="true">
-                      <img src={aiRobot} alt="" draggable={false} />
+                      <AiCompanion live={false} />
                     </span>
                     <span className="bezent-ai-drawer__reply-author">BEZENT AI</span>
                     <Badge size="sm" variant={message.source === 'gemini' ? 'info' : 'neutral'}>

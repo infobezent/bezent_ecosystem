@@ -23,89 +23,96 @@
   pointer-events: none;
 }
 
+/* The hit area never moves; only the body inside it lifts and presses. */
 .ai-assistant-button {
   position: relative;
   width: var(--shell-ai-button-size);
   height: var(--shell-ai-button-size);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-full);
-  background: var(--bezent-logo-surface);
-  box-shadow: var(--shadow-popup);
-  cursor: pointer;
-  transform: translate3d(0, 0, 0) scale(1);
-  opacity: 1;
-  transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color var(--motion-duration-icon) var(--motion-ease-standard),
-    box-shadow var(--motion-duration-icon) var(--motion-ease-standard);
-}
-
-.ai-assistant-button__image {
-  width: 76%;
-  height: auto;
   display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  cursor: pointer;
+  /* A finger on the companion pulls it rather than scrolling the page. */
+  touch-action: none;
+}
+
+.ai-assistant-button__body {
+  display: block;
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-popup);
   pointer-events: none;
-  transform-origin: center bottom;
+  transition:
+    transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s var(--motion-ease-standard);
 }
 
-.ai-assistant-button:not(.is-active):hover {
-  transform: translate3d(0, -2px, 0) scale(1.04);
-  border-color: var(--border-focus);
-  box-shadow:
-    var(--shadow-popup),
-    0 0 0 4px var(--accent-subtle);
+@media (hover: hover) {
+  .ai-assistant-button:hover .ai-assistant-button__body {
+    transform: translate3d(0, -3px, 0) scale(1.07);
+    box-shadow:
+      var(--shadow-popup),
+      0 0 0 4px var(--accent-subtle);
+  }
 }
 
-.ai-assistant-button:not(.is-active):hover .ai-assistant-button__image {
-  animation: aiRobotTilt 0.55s var(--motion-ease-standard);
+.ai-assistant-button:focus-visible .ai-assistant-button__body {
+  transform: translate3d(0, -3px, 0) scale(1.07);
+}
+
+.ai-assistant-button:active .ai-assistant-button__body {
+  transform: scale(0.92);
+  transition-duration: 0.09s;
+}
+
+/* While pulled, the companion's own spring moves the body, above the bars around it. */
+.ai-assistant-button-anchor:has([data-pulled]) {
+  z-index: var(--z-tooltip);
+}
+
+.ai-assistant-button .ai-assistant-button__body[data-pulled] {
+  transition: none;
+  will-change: transform;
+}
+
+.ai-assistant-button:has([data-pulled]) {
+  cursor: grabbing;
+}
+
+.ai-assistant-button-anchor:has([data-pulled]) .bezent-tooltip {
+  display: none;
 }
 
 /* Instant zero-ghost handoff on open: the drawer's hero badge starts from this exact rect. */
 .ai-assistant-button.is-active {
-  transform: none;
   opacity: 0;
   pointer-events: none;
+}
+
+.ai-assistant-button.is-active .ai-assistant-button__body {
+  transform: none;
   transition: none;
 }
 
-.ai-assistant-button.is-launching .ai-assistant-button__image {
-  animation: aiRobotLaunchWave 0.28s var(--motion-ease-standard);
+/* Outside the button, so it plays on after the button has handed off to the drawer. */
+.ai-assistant-button__ripple {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--companion-blue);
+  border-radius: var(--radius-full);
+  pointer-events: none;
+  animation: aiCompanionRipple 0.6s var(--motion-ease-standard) both;
 }
 
-@keyframes aiRobotTilt {
-  0% {
-    transform: rotate(0deg) scale(1);
+@keyframes aiCompanionRipple {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
   }
-  30% {
-    transform: rotate(-8deg) scale(1.06);
-  }
-  65% {
-    transform: rotate(5deg) scale(1.04);
-  }
-  100% {
-    transform: rotate(0deg) scale(1);
-  }
-}
-
-@keyframes aiRobotLaunchWave {
-  0% {
-    transform: scale(0.86) rotate(0deg);
-  }
-  32% {
-    transform: scale(1.14) translateY(-3px) rotate(-10deg);
-  }
-  62% {
-    transform: scale(1.06) translateY(-1px) rotate(8deg);
-  }
-  82% {
-    transform: scale(0.98) rotate(-3deg);
-  }
-  100% {
-    transform: scale(1) rotate(0deg);
+  to {
+    opacity: 0;
+    transform: scale(1.9);
   }
 }
 
@@ -142,24 +149,15 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ai-assistant-button-anchor,
-  .ai-assistant-button,
-  .ai-assistant-button.is-active,
-  .ai-assistant-button__image {
+  .ai-assistant-button .ai-assistant-button__body {
     transition: none;
-    animation: none;
   }
 
-  .ai-assistant-button.is-active {
+  .ai-assistant-button .ai-assistant-button__body {
     transform: none;
-    opacity: 0;
   }
 
-  .ai-assistant-button:hover,
-  .ai-assistant-button:active,
-  .ai-assistant-button:hover .ai-assistant-button__image,
-  .ai-assistant-button.is-launching,
-  .ai-assistant-button.is-launching .ai-assistant-button__image {
-    transform: none;
-    animation: none;
+  .ai-assistant-button__ripple {
+    display: none;
   }
 }
