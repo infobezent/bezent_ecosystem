@@ -1,5 +1,5 @@
-import { inflateSync } from 'node:zlib';
 import { ValidationError } from '../../../app/errors/AppError.js';
+import { readPolicyPdfText } from './aiPolicyPdfText.js';
 
 export type PolicyTargetModule = 'hiring' | 'leave' | 'attendance' | 'workforce';
 
@@ -93,13 +93,109 @@ function detectModule(text: string, hint?: string): PolicyTargetModule {
   );
 }
 
+const NUMBER_WORDS = [
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+];
+
+/** "three months" and "three (3) months" both become "3 months". */
+function writeNumbersAsDigits(text: string): string {
+  return text.replace(
+    new RegExp(
+      `\\b(${NUMBER_WORDS.join('|')})\\b(?:\\s*\\(\\d+\\))?(?=\\s+(?:days?|months?|hours?|minutes?)\\b)`,
+      'g',
+    ),
+    (_all, word: string) => String(NUMBER_WORDS.indexOf(word) + 1),
+  );
+}
+
+interface PolicyDuration {
+  days: number;
+  wording: string;
+}
+
+/** The first length in days or months that `pattern` finds and `accepts` agrees is about the rule. */
+function findDuration(
+  text: string,
+  pattern: RegExp,
+  accepts: (sentenceBefore: string, between: string) => boolean,
+): PolicyDuration | null {
+  for (const m of text.matchAll(pattern)) {
+    const { between = '', amount, unit } = m.groups ?? {};
+    const before =
+      text
+        .slice(Math.max(0, m.index - 300), m.index)
+        .split(/[.\n]/)
+        .pop() ?? '';
+    if (!accepts(before, between)) continue;
+    const count = Number(amount);
+    const isMonths = unit === 'month';
+    const days = isMonths ? count * 30 : count;
+    return { days, wording: isMonths ? `${count} months (${days} days)` : `${days} days` };
+  }
+  return null;
+}
+
+const DURATION = '(?<amount>\\d{1,3})\\s*(?<unit>day|month)s?\\b';
+
+/** How long probation lasts, and not a leave, review or notice rule that mentions probation. */
+function findProbationLength(text: string): PolicyDuration | null {
+  return (
+    findDuration(
+      text,
+      new RegExp(`\\bprobation(?:ary)?(?<between>[^.\\n]{0,40}?)${DURATION}`, 'g'),
+      (before, between) =>
+        !/\b(?:after|during|end\s+of)\s+(?:the\s+)?$/.test(before) &&
+        !/leave|notice|review|apprais|exten|after|within|before|end/.test(between),
+    ) ??
+    findDuration(
+      text,
+      /\bfinal\s+(?:probation\s+)?(?:review|appraisal)(?<between>[^.\n]{0,30}?)(?<amount>\d{1,3})(?:st|nd|rd|th)\s+(?<unit>day)\b/g,
+      () => true,
+    )
+  );
+}
+
+/** Notice after confirmation. A shorter notice during probation is a different setting. */
+function findNoticeLength(text: string): PolicyDuration | null {
+  const isConfirmedNotice = (before: string, between: string) =>
+    !(/probation/.test(before) && !/confirm/.test(before)) &&
+    !/probation|leave|within|prior|exten/.test(between);
+  return (
+    findDuration(
+      text,
+      new RegExp(`\\bnotice\\s*period(?<between>[^.\\n]{0,40}?)${DURATION}`, 'g'),
+      isConfirmedNotice,
+    ) ??
+    findDuration(
+      text,
+      new RegExp(
+        `\\b(?:giving|give|serve|with)\\s+(?<between>)${DURATION}['’]?\\s+(?:written\\s+)?notice\\b`,
+        'g',
+      ),
+      (before, between) => isConfirmedNotice(before, between) && !/leave/.test(before),
+    )
+  );
+}
+
 function readSettings(module: PolicyTargetModule, text: string): PolicySettingChange[] {
   const changes: PolicySettingChange[] = [];
-  const lower = text.toLowerCase();
+  const lower = writeNumbersAsDigits(text.toLowerCase());
+  const sentences = lower.split(/[.\n]/);
 
-  const matchNumber = (patterns: RegExp[]): number | null => {
+  const matchNumber = (patterns: RegExp[], source = lower): number | null => {
     for (const rx of patterns) {
-      const m = lower.match(rx);
+      const m = source.match(rx);
       if (m && m[1]) {
         const val = Number(m[1]);
         if (Number.isFinite(val)) return Math.round(val);
@@ -109,10 +205,7 @@ function readSettings(module: PolicyTargetModule, text: string): PolicySettingCh
   };
 
   if (module === 'hiring') {
-    const reqSla = matchNumber([
-      /(?:requisition|hiring|role|position)[^.\n]{0,40}?(\d{1,3})\s*days?/i,
-      /sla[^.\n]{0,25}?(\d{1,3})\s*days?/i,
-    ]);
+    const reqSla = matchNumber([/(?:requisition|hiring|vacancy)[^.\n]{0,40}?(\d{1,3})\s*days?/i]);
     if (reqSla !== null) {
       changes.push({
         key: 'requisitionSlaDays',
@@ -143,7 +236,17 @@ function readSettings(module: PolicyTargetModule, text: string): PolicySettingCh
         reason: `Detected ${offerDays} days offer validity window`,
       });
     }
-    const passPct = matchNumber([/(?:pass|passing|minimum)[^.\n]{0,30}?(\d{1,3})\s*%/i]);
+    // The pass score applies to every candidate, so a mark set only for trainees is left out.
+    const generalText = sentences
+      .filter((sentence) => !/\b(?:trainees?|interns?|freshers?)\b/.test(sentence))
+      .join('\n');
+    const passPct = matchNumber(
+      [
+        /pass(?:ing)?\s+(?:score|mark|percentage)[^.\n]{0,30}?(\d{1,3})\s*%/i,
+        /assessment[^.\n]{0,30}?(?:pass|minimum|at\s+least)[^.\n]{0,20}?(\d{1,3})\s*%/i,
+      ],
+      generalText,
+    );
     if (passPct !== null) {
       changes.push({
         key: 'assessmentPassScorePct',
@@ -237,14 +340,21 @@ function readSettings(module: PolicyTargetModule, text: string): PolicySettingCh
   } else if (module === 'attendance') {
     const grace = matchNumber([
       /grace(?:\s*period)?[^.\n]{0,60}?(\d{1,3})\s*(?:min|mins|minutes?)/i,
-      /(?:late\s*arrival|no\s*more\s*than)[^.\n]{0,40}?(\d{1,3})\s*(?:min|mins|minutes?)/i,
+      /\blate\b[^.\n]{0,80}?(?:up\s+to|no\s+more\s+than)\s+(\d{1,3})\s*(?:min|mins|minutes?)/i,
+    ]);
+    // A monthly limit on the grace is a separate setting, so the admin is told about it.
+    const graceLimit = matchNumber([
+      /(?:\blate\b|grace)[^.\n]{0,40}?(\d{1,2})\s*times\s+(?:a|per)\s+month/i,
     ]);
     if (grace !== null) {
       changes.push({
         key: 'gracePeriodMinutes',
         label: 'Late Grace Period (Minutes)',
         value: Math.min(180, Math.max(0, grace)),
-        reason: `Detected ${grace} minutes late grace period`,
+        reason:
+          graceLimit !== null
+            ? `Detected ${grace} minutes late grace, only ${graceLimit} times a month. Set that limit in Attendance settings.`
+            : `Detected ${grace} minutes late grace period`,
       });
     }
     const fullDay = matchNumber([
@@ -276,12 +386,15 @@ function readSettings(module: PolicyTargetModule, text: string): PolicySettingCh
         reason: `Detected ${regDays} days regularization window`,
       });
     }
-    if (/regularis(?:e|ed|ation)|regulariz(?:e|ed|ation)/i.test(lower)) {
+    const regularization = sentences.find((sentence) =>
+      /(?:attendance|punch|check-?in|clock)[^.\n]{0,60}regulari[sz](?:e|ed|ation)\b/.test(sentence),
+    );
+    if (regularization && !/\bnot\b|\bno\b/.test(regularization)) {
       changes.push({
         key: 'autoRegularizeEnabled',
         label: 'Allow Attendance Regularization',
         value: true,
-        reason: 'Policy mentions attendance regularisation',
+        reason: 'Policy lets employees regularise attendance',
       });
     }
   } else if (module === 'workforce') {
@@ -294,34 +407,26 @@ function readSettings(module: PolicyTargetModule, text: string): PolicySettingCh
         reason: `Detected employee ID prefix "${prefixMatch[1]}"`,
       });
     }
-    const probMonths = matchNumber([/probation[^.\n]{0,40}?(\d{1,2})\s*months?/i]);
-    const probDays = matchNumber([
-      /(?:final\s*(?:review|appraisal)|probation)[^.\n]{0,40}?(\d{1,3})(?:th|st|nd|rd)?\s*days?/i,
-    ]);
-    if (probDays !== null || probMonths !== null) {
-      const days = probDays ?? probMonths! * 30;
+    const probation = findProbationLength(lower);
+    if (probation !== null) {
       changes.push({
         key: 'defaultProbationDays',
         label: 'Probation Period (Days)',
-        value: Math.min(365, Math.max(1, days)),
-        reason: `Detected ${days} days probation period`,
+        value: Math.min(365, Math.max(1, probation.days)),
+        reason: `Detected ${probation.wording} probation period`,
       });
     }
-    const noticeDays = matchNumber([/notice\s*period[^.\n]{0,40}?(\d{1,3})\s*days?/i]);
-    const noticeMonths = matchNumber([/notice\s*period[^.\n]{0,40}?(\d{1,2})\s*months?/i]);
-    if (noticeDays !== null || noticeMonths !== null) {
-      const days = noticeDays ?? noticeMonths! * 30;
+    const notice = findNoticeLength(lower);
+    if (notice !== null) {
       changes.push({
         key: 'confirmedNoticeDays',
         label: 'Notice Period (Days)',
-        value: Math.min(365, Math.max(0, days)),
-        reason:
-          noticeDays !== null
-            ? `Detected ${days} days notice period`
-            : `Detected ${noticeMonths} months (${days} days) notice period`,
+        value: Math.min(365, Math.max(0, notice.days)),
+        reason: `Detected ${notice.wording} notice period`,
       });
     }
-    if (/salary\s+in\s+lieu\s+of\s+notice/i.test(lower)) {
+    const buyout = sentences.find((sentence) => /salary\s+in\s+lieu\s+of\s+notice/.test(sentence));
+    if (buyout && !/\bnot\b|\bno\b/.test(buyout)) {
       changes.push({
         key: 'allowNoticeBuyout',
         label: 'Allow Notice Buyout (Salary in Lieu)',
@@ -334,47 +439,6 @@ function readSettings(module: PolicyTargetModule, text: string): PolicySettingCh
   return changes;
 }
 
-function extractTextFromPdfBase64(base64: string): string {
-  const buf = Buffer.from(base64, 'base64');
-  const raw = buf.toString('latin1');
-  const chunks: string[] = [];
-
-  const collectLiterals = (src: string) => {
-    for (const m of src.matchAll(/\(([^()\\]{2,200})\)/g)) {
-      if (m[1]) chunks.push(m[1]);
-    }
-  };
-
-  let idx = 0;
-  while (idx < raw.length) {
-    const start = raw.indexOf('stream', idx);
-    if (start === -1) break;
-    const afterStart = start + 6;
-    const nl =
-      raw[afterStart] === '\r' && raw[afterStart + 1] === '\n'
-        ? afterStart + 2
-        : raw[afterStart] === '\n' || raw[afterStart] === '\r'
-          ? afterStart + 1
-          : afterStart;
-    const end = raw.indexOf('endstream', nl);
-    if (end === -1) break;
-    const streamSlice = buf.subarray(nl, end);
-    try {
-      const inflated = inflateSync(streamSlice).toString('latin1');
-      collectLiterals(inflated);
-    } catch {
-      // Not a zlib-compressed stream or partial stream; try raw literals
-      collectLiterals(streamSlice.toString('latin1'));
-    }
-    idx = end + 9;
-  }
-
-  if (chunks.length === 0) {
-    collectLiterals(raw);
-  }
-  return chunks.join(' ').replace(/\s+/g, ' ').trim();
-}
-
 /**
  * Reads candidate settings from a company policy. The document is read on this
  * server only and is never sent to an external model (ADR-032).
@@ -385,10 +449,11 @@ export class AiPolicyParserService {
     fileBase64?: string;
     targetModule?: string;
   }): PolicyParseResult {
-    const text = input.fileBase64 ? extractTextFromPdfBase64(input.fileBase64) : input.policyText;
+    const text = input.fileBase64 ? readPolicyPdfText(input.fileBase64) : input.policyText;
     if (!text) {
       throw new ValidationError('Validation failed', {
-        policyText: 'No text could be read from this PDF. It may be a scan. Try a text file.',
+        policyText:
+          'The text in this PDF could not be read. It may be a scan or a protected file. Try a text file.',
       });
     }
     const module = detectModule(text, input.targetModule);
