@@ -1,5 +1,5 @@
 import net from 'node:net';
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import { createApp } from '../../../../app/server/createApp.js';
@@ -503,7 +503,8 @@ describe.skipIf(!isDatabaseConfigured)(
       });
     });
 
-    describe('Location & Security settings apply to ESS punches', () => {
+    // Each test drives several HTTP and MySQL round trips; a slow CI runner can need over 5 s.
+    describe('Location & Security settings apply to ESS punches', { timeout: 30_000 }, () => {
       const campus = {
         locationId: 'loc_enf_campus',
         name: 'Enforcement Campus',
@@ -513,6 +514,12 @@ describe.skipIf(!isDatabaseConfigured)(
       };
       const inside = { latitude: 12.9718, longitude: 80.2439, accuracy: 8 };
       const faraway = { latitude: 28.6139, longitude: 77.209, accuracy: 8 };
+
+      // One failed test must not leave its settings or punches behind for the next.
+      beforeEach(async () => {
+        await resetPunchesAndAttendance();
+        await resetSecurity();
+      }, 30_000);
 
       it("keeps today's behaviour for an unconfigured company (no strict rules)", async () => {
         await resetPunchesAndAttendance();
@@ -544,6 +551,7 @@ describe.skipIf(!isDatabaseConfigured)(
 
       it('blocked punches leave no punch record behind', async () => {
         await resetPunchesAndAttendance();
+        await hrPut('security', { geofenceConfigs: [{ ...campus, enforceStrict: true }] });
         await checkIn({ workLocation: 'office', deviceMetadata: faraway });
         const rows = await getDb()
           .select({ id: attendancePunches.id })
