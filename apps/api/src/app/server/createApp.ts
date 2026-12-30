@@ -29,6 +29,8 @@ import { publicCareersRouter } from '../../applications/hrms/recruitment/routes/
 import { shiftRouter } from '../../applications/hrms/shifts/routes/shift.routes.js';
 import { platformRouter } from '../../platform/routes.js';
 import { registerMediaAccessRule } from '../../platform/data/files/mediaAccessRules.js';
+import { registerAiRecord } from '../../platform/ai/records/aiRecords.js';
+import { createLeaveBalanceAiRecord } from '../../applications/hrms/leave/service/leaveAiRecord.js';
 import { leaveAttachmentAccessRule } from '../../applications/hrms/leave/service/leaveAttachmentAccess.js';
 import { employeeDocumentAttachmentAccessRule } from '../../applications/hrms/documents/service/employeeDocumentAttachmentAccess.js';
 import { companyAdminRouter } from '../../platform/company-admin/routes/companyAdmin.routes.js';
@@ -166,6 +168,7 @@ export function createApp(options?: AppOptions): Express {
     publicCareersRouter,
   );
   app.use('/api/v1/public/leave-calendar', leaveCalendarFeedRouter);
+  registerAiRecord(createLeaveBalanceAiRecord());
   registerMediaAccessRule(leaveAttachmentAccessRule);
   registerMediaAccessRule(employeeDocumentAttachmentAccessRule);
   app.use('/api/v1/platform', platformRouter);

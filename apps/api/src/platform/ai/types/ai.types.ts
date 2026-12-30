@@ -39,7 +39,8 @@ export interface HeaderMappingInferenceResult {
 
 /* ── BEZENT AI Assistant (POST /api/v1/platform/ai/chat) ───────────── */
 
-export type AiAnswerSource = 'local' | 'gemini';
+/** `records`: read from the caller's own records; never cached or sent to a model (ADR-029). */
+export type AiAnswerSource = 'local' | 'gemini' | 'records';
 
 /** An earlier message of the same conversation, as the browser remembers it (ADR-028). */
 export interface AiChatHistoryMessage {

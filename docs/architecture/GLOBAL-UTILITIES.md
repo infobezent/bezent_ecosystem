@@ -155,6 +155,9 @@ viewport, drawer list scrolls internally, footer stays visible.
   server-side to the caller's permissions and workspaces.
   A question that goes to Gemini carries at most the last 6 messages, masked,
   so follow-ups make sense; those answers are not cached (ADR-028).
+  Questions about the person's own leave balance are answered from the Leave
+  module (ADR-029): the server reads and words the balance, and it is never
+  cached or sent to Gemini.
   Before matching, `rules/questionLanguage.ts` reads Tamil written with Latin
   letters, common synonyms and one-letter spelling mistakes; questions that
   needed this go to Gemini when it is available, and otherwise get the local
