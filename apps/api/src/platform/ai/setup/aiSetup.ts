@@ -14,11 +14,13 @@ export type SetupValue =
  */
 export type SetupReader = (lines: readonly string[], index: number) => SetupValue | null;
 
-export interface SetupQuestion {
-  text: string;
-  /** Answers to choose from; without them the answer is typed in. */
-  options?: readonly { value: SetupValue; label: string }[];
-}
+/** What a typed answer must be. */
+export type SetupAnswer = { type: 'number'; min: number; max: number } | { type: 'time' };
+
+export type SetupQuestion = { text: string } & (
+  | { options: readonly { value: SetupValue; label: string }[]; answer?: undefined }
+  | { answer: SetupAnswer; options?: undefined }
+);
 
 /** One company setting BEZENT AI can take from a policy. */
 export interface SetupSetting {
@@ -31,9 +33,16 @@ export interface SetupSetting {
   describe?: (value: SetupValue) => string;
   /** Asked when no policy gives the value. Without one, a missing value is left alone. */
   question?: SetupQuestion;
-  /** The question matters only when a policy sets this other setting. */
-  asksOnlyWith?: string;
 }
+
+/** The person who approved the plan. Every change is made in their name. */
+export interface SetupActor {
+  userId: string;
+  email: string | null;
+}
+
+/** New values by setting id. Null puts back "not set", which only an undo needs. */
+export type SetupChanges = Readonly<Record<string, SetupValue | null>>;
 
 /** Settings that are read, saved and permitted together. */
 export interface SetupGroup {
@@ -46,8 +55,19 @@ export interface SetupGroup {
   /** Whether a change works at once or needs a policy with a start date. */
   applies: 'at_once' | 'from_a_date';
   settings: readonly SetupSetting[];
-  /** The values in use now. A setting left out is shown as not set. */
-  readCurrent(scope: SetupScope): Promise<Record<string, SetupValue | null | undefined>>;
+  /** The values in use on a date (YYYY-MM-DD). A setting left out is shown as not set. */
+  readCurrent(
+    scope: SetupScope,
+    date: string,
+  ): Promise<Record<string, SetupValue | null | undefined>>;
+  /** What the group changes, when the company has more than one, such as its shifts. */
+  describeTarget?(scope: SetupScope): Promise<string | null>;
+  /**
+   * Saves the changes through the services that own them, which validate and
+   * audit them. `date` is the start date of a group that applies from a date,
+   * and today for any other. An undo calls this with the old values.
+   */
+  apply(scope: SetupScope, actor: SetupActor, changes: SetupChanges, date: string): Promise<void>;
 }
 
 /** A kind of rule companies write down that BEZENT has no setting for. */

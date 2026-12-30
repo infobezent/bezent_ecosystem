@@ -1,4 +1,5 @@
 import { ValidationError } from '../../../app/errors/AppError.js';
+import type { PlanApproval } from '../setup/aiSetupApply.service.js';
 import type { PolicyFileInput } from '../setup/aiSetupPlan.service.js';
 import type { AiChatHistoryMessage, AiChatRequest } from '../types/ai.types.js';
 
@@ -71,6 +72,42 @@ export function parseSetupPlanRequest(body: unknown): PolicyFileInput[] {
     const file = { name: name.trim().slice(0, 200) };
     return isPdf ? { ...file, fileBase64: content } : { ...file, text: content };
   });
+}
+
+/**
+ * Validates `POST /platform/ai/setup-plan/:id/approve`:
+ * `{ settingIds, answers, payApproved, startDate }`. The service checks them against the plan.
+ */
+export function parsePlanApproval(body: unknown): PlanApproval {
+  const { settingIds, answers, payApproved, startDate } = (body ?? {}) as Record<string, unknown>;
+  const isId = (id: unknown): id is string => typeof id === 'string' && id.length <= 64;
+  if (!Array.isArray(settingIds) || settingIds.length > 200 || !settingIds.every(isId)) {
+    throw new ValidationError('Validation failed', { settingIds: 'Choose the changes to save.' });
+  }
+  if (typeof answers !== 'object' || answers === null || Array.isArray(answers)) {
+    throw new ValidationError('Validation failed', { answers: 'Answers must be an object.' });
+  }
+  const parsed: PlanApproval['answers'] = {};
+  for (const [id, raw] of Object.entries(answers)) {
+    const { option, value } = (raw ?? {}) as Record<string, unknown>;
+    if (Number.isInteger(option)) parsed[id] = { option: option as number };
+    else if (typeof value === 'string' || typeof value === 'number') parsed[id] = { value };
+    else throw new ValidationError('Validation failed', { answers: 'An answer is not valid.' });
+  }
+  const isDate =
+    typeof startDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
+    !Number.isNaN(Date.parse(startDate)) &&
+    new Date(startDate).toISOString().startsWith(startDate);
+  if (startDate !== null && startDate !== undefined && !isDate) {
+    throw new ValidationError('Validation failed', { startDate: 'Choose a valid start date.' });
+  }
+  return {
+    settingIds,
+    answers: parsed,
+    payApproved: payApproved === true,
+    startDate: isDate ? startDate : null,
+  };
 }
 
 export function parsePolicyParseRequest(body: unknown): {

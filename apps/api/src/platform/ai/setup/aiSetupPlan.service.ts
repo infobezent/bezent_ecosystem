@@ -5,6 +5,7 @@ import { readPolicyPdfText } from '../service/aiPolicyPdfText.js';
 import type { AiCallerScope } from '../types/ai.types.js';
 import {
   getSetupCatalog,
+  type SetupAnswer,
   type SetupCatalog,
   type SetupGroup,
   type SetupScope,
@@ -45,6 +46,8 @@ export interface PlanQuestion {
   text: string;
   reason: 'missing' | 'files_disagree';
   options: PlanChoice[];
+  /** Set when the answer is typed in instead of chosen. */
+  answer?: SetupAnswer;
   currentText: string;
   affectsPay: boolean;
 }
@@ -54,6 +57,10 @@ export interface PlanGroup {
   label: string;
   pagePath: string;
   applies: SetupGroup['applies'];
+  /** What changes, when the company has more than one, such as its shifts. */
+  target: string | null;
+  /** The values in use when the plan was made. */
+  current: Record<string, SetupValue | null>;
   lines: PlanLine[];
   questions: PlanQuestion[];
   /** Set when the current values could not be read; the group is then left out of the plan. */
@@ -108,10 +115,32 @@ export function describeSetupValue(
 }
 
 /** Key order does not matter, so a stored value and a found one compare equal. */
-function valueKey(value: SetupValue): string {
+function valueKey(value: SetupValue | null | undefined): string {
+  if (value === null || value === undefined) return '';
   return typeof value === 'object'
     ? JSON.stringify(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
     : `${typeof value}:${String(value)}`;
+}
+
+export const sameSetupValue = (
+  a: SetupValue | null | undefined,
+  b: SetupValue | null | undefined,
+): boolean => valueKey(a) === valueKey(b);
+
+/** The groups a person may change. */
+export function permittedGroups(
+  caller: AiCallerScope,
+  groups: readonly SetupGroup[],
+): SetupGroup[] {
+  return groups.filter((g) =>
+    canOpenAction(caller, {
+      id: g.id,
+      label: g.label,
+      path: g.pagePath,
+      workspace: 'hrms',
+      anyPermission: [...g.anyPermission],
+    }),
+  );
 }
 
 /** The line a value came from. A table label means little without the cell after it. */
@@ -152,7 +181,7 @@ function findChoices(setting: SetupSetting, files: readonly PolicyLines[]): Plan
     .map(({ value, text, sources }) => ({ value, text, sources }));
 }
 
-/** Builds the plan HR reviews (ADR-033 step A). It reads settings and saves nothing. */
+/** Builds the plan HR reviews (ADR-033 step A). It reads settings and changes none. */
 export class AiSetupPlanService {
   constructor(private readonly catalog: () => SetupCatalog = getSetupCatalog) {}
 
@@ -160,6 +189,7 @@ export class AiSetupPlanService {
     scope: SetupScope,
     caller: AiCallerScope,
     files: readonly PolicyFileInput[],
+    today: string,
   ): Promise<SetupPlan> {
     const readable: PolicyLines[] = [];
     const fileResults = files.map(({ name, text, fileBase64 }) => {
@@ -175,18 +205,10 @@ export class AiSetupPlanService {
     }
 
     const { groups, unsupported } = this.catalog();
-    const permitted = groups.filter((g) =>
-      canOpenAction(caller, {
-        id: g.id,
-        label: g.label,
-        path: g.pagePath,
-        workspace: 'hrms',
-        anyPermission: [...g.anyPermission],
-      }),
-    );
+    const permitted = permittedGroups(caller, groups);
     return {
       files: fileResults,
-      groups: await Promise.all(permitted.map((g) => this.planGroup(scope, g, readable))),
+      groups: await Promise.all(permitted.map((g) => this.planGroup(scope, g, readable, today))),
       notPermitted: groups.filter((g) => !permitted.includes(g)).map((g) => g.label),
       unsupported: unsupported.flatMap(({ label, matches }) => {
         for (const { file, original, normalized } of readable) {
@@ -202,27 +224,31 @@ export class AiSetupPlanService {
     scope: SetupScope,
     group: SetupGroup,
     files: readonly PolicyLines[],
+    today: string,
   ): Promise<PlanGroup> {
     const plan: PlanGroup = {
       id: group.id,
       label: group.label,
       pagePath: group.pagePath,
       applies: group.applies,
+      target: null,
+      current: {},
       lines: [],
       questions: [],
       failed: false,
     };
     let current: Awaited<ReturnType<SetupGroup['readCurrent']>>;
     try {
-      current = await group.readCurrent(scope);
+      current = await group.readCurrent(scope, today);
+      plan.target = (await group.describeTarget?.(scope)) ?? null;
     } catch {
       return { ...plan, failed: true };
     }
 
-    const choices = new Map(group.settings.map((s) => [s.id, findChoices(s, files)]));
     for (const setting of group.settings) {
-      const found = choices.get(setting.id) ?? [];
-      const now = current[setting.id];
+      const found = findChoices(setting, files);
+      const now = current[setting.id] ?? null;
+      plan.current[setting.id] = now;
       const common = {
         settingId: setting.id,
         label: setting.label,
@@ -240,13 +266,9 @@ export class AiSetupPlanService {
         plan.lines.push({
           ...common,
           ...found[0],
-          alreadySet:
-            now !== null && now !== undefined && valueKey(now) === valueKey(found[0].value),
+          alreadySet: sameSetupValue(now, found[0].value),
         });
-      } else if (
-        setting.question &&
-        (!setting.asksOnlyWith || (choices.get(setting.asksOnlyWith)?.length ?? 0) > 0)
-      ) {
+      } else if (setting.question) {
         plan.questions.push({
           ...common,
           text: setting.question.text,
@@ -256,6 +278,7 @@ export class AiSetupPlanService {
             text: label,
             sources: [],
           })),
+          ...(setting.question.answer ? { answer: setting.question.answer } : {}),
         });
       }
     }

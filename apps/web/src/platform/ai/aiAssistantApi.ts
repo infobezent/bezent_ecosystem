@@ -136,6 +136,8 @@ export interface SetupPlanQuestion {
   text: string;
   reason: 'missing' | 'files_disagree';
   options: { text: string; sources: SetupPlanSource[] }[];
+  /** Set when the answer is typed in instead of chosen. */
+  answer?: { type: 'number'; min: number; max: number } | { type: 'time' };
   currentText: string;
   affectsPay: boolean;
 }
@@ -145,35 +147,90 @@ export interface SetupPlanGroup {
   label: string;
   pagePath: string;
   applies: 'at_once' | 'from_a_date';
+  target: string | null;
   lines: SetupPlanLine[];
   questions: SetupPlanQuestion[];
   failed: boolean;
 }
 
+export interface SetupPlanSettingResult {
+  settingId: string;
+  label: string;
+  text: string;
+  oldText: string;
+  /** `changed` and `kept`: somebody else changed it, so it was not saved or not undone. */
+  status: 'waiting' | 'saved' | 'changed' | 'failed' | 'undone' | 'kept';
+}
+
+export interface SetupPlanGroupResult {
+  id: string;
+  label: string;
+  pagePath: string;
+  startDate: string | null;
+  settings: SetupPlanSettingResult[];
+  message: string | null;
+}
+
 export interface SetupPlan {
+  id: string;
+  status: 'ready' | 'applying' | 'applied' | 'undoing';
+  /** Today at the company, the earliest start date. */
+  today: string;
+  results: SetupPlanGroupResult[] | null;
   files: { name: string; readable: boolean }[];
   groups: SetupPlanGroup[];
   notPermitted: string[];
   unsupported: { label: string; source: SetupPlanSource }[];
 }
 
-/** Builds one settings plan from several policies (ADR-033). Nothing is saved. */
-export async function buildSetupPlan(files: SetupPlanFile[]): Promise<SetupPlan> {
-  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/platform/ai/setup-plan`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ files }),
+export type SetupPlanAnswer = { option: number } | { value: string | number };
+
+/** What HR approves. The server checks it against the plan it stored. */
+export interface SetupPlanApproval {
+  settingIds: string[];
+  answers: Record<string, SetupPlanAnswer>;
+  payApproved: boolean;
+  startDate: string | null;
+}
+
+async function planRequest<T>(path: string, body?: object): Promise<T> {
+  const res = await authorizedFetch(`${appConfig.apiBaseUrl}/platform/ai/setup-plan${path}`, {
+    ...(body
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }
+      : {}),
   });
-  const body = (await res.json().catch(() => null)) as {
-    data?: SetupPlan;
+  const json = (await res.json().catch(() => null)) as {
+    data?: T;
     error?: { message?: string; details?: Record<string, string> };
   } | null;
-  if (!res.ok || !body?.data) {
+  if (!res.ok || json?.data === undefined) {
     throw new Error(
-      body?.error?.details?.files ??
-        body?.error?.message ??
-        'BEZENT AI could not read these policies.',
+      Object.values(json?.error?.details ?? {})[0] ??
+        json?.error?.message ??
+        'BEZENT AI could not do this. Please try again.',
     );
   }
-  return body.data;
+  return json.data;
 }
+
+/** Builds one settings plan from several policies (ADR-033). No setting is changed. */
+export const buildSetupPlan = (files: SetupPlanFile[]) => planRequest<SetupPlan>('', { files });
+
+const planPath = (id: string) => `/${encodeURIComponent(id)}`;
+
+export const getSetupPlan = (id: string) => planRequest<SetupPlan>(planPath(id));
+
+/** The plan the person approved last, or null. */
+export const getLastSetupPlan = () => planRequest<SetupPlan | null>('/last');
+
+/** Starts saving the approved changes; follow it with `getSetupPlan`. */
+export const approveSetupPlan = (id: string, approval: SetupPlanApproval) =>
+  planRequest<SetupPlan>(`${planPath(id)}/approve`, approval);
+
+export const retrySetupPlan = (id: string) => planRequest<SetupPlan>(`${planPath(id)}/retry`, {});
+
+export const undoSetupPlan = (id: string) => planRequest<SetupPlan>(`${planPath(id)}/undo`, {});

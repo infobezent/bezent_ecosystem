@@ -44,8 +44,11 @@ describe.skipIf(!isDatabaseConfigured)('POST /api/v1/platform/ai/setup-plan (MyS
     expect(groups.map((g) => g.id)).toEqual([
       'working_hours',
       'attendance_policy',
+      'attendance_corrections',
       'comp_off',
       'leave',
+      'leave_year',
+      'leave_rules',
       'workforce',
       'hiring',
     ]);
