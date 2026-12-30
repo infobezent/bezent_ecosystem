@@ -57,6 +57,7 @@ const QUICK_PROMPT_ICONS: Record<(typeof BEZENT_AI_QUICK_PROMPTS)[number], Bezen
 const SOURCE_LABEL: Record<AiAnswerSource, string> = {
   local: 'Answered by BEZENT',
   gemini: 'Answered with Gemini',
+  records: 'From your BEZENT records',
 };
 
 export interface BezentAiDrawerPanelProps {
@@ -666,7 +667,7 @@ export function BezentAiConversationView({
         />
       </form>
       <p className="bezent-ai-drawer__footnote">
-        Role-scoped help · BEZENT AI never sees employee records.
+        Role-scoped help · Employee records are never sent to Gemini.
       </p>
     </div>
   );

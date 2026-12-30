@@ -23,6 +23,7 @@ export class AiAssistantController {
         ctx.companyId,
         { permissions: access.permissions, workspaces: access.workspaces },
         input,
+        access.employeeId,
       );
       res.status(200).json({ data });
     } catch (err) {

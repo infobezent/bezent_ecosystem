@@ -805,6 +805,47 @@ Masking catches emails and digit runs, not names a person types.
 
 **Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
 
+<a id="adr-029"></a>
+
+### ADR-029 — BEZENT AI answers from the caller's own records, starting with leave balance (amends ADR-022)
+
+**Status:** Approved (2026-12-29).
+
+**Context:** People ask "how much leave do I have left?". BEZENT AI could only
+name the page, because ADR-022 keeps every record away from the model. The
+answer already exists in the Leave module.
+
+**Decision:**
+
+1. An application registers an `AiRecordAnswer` with `platform/ai` at startup,
+   as it does with media access rules. `platform` still imports no application
+   code. The first one is `my_leave_balance`, owned by the Leave module and read
+   through the same service as the Leave page.
+2. The employee is the one the server resolved for the signed-in user. Nothing
+   in the question or the request can name another person.
+3. A clear question is recognised on the server. For any other wording Gemini
+   may return the record's id; it is told the id and a description, never the
+   data. The server then reads the record and writes the reply itself.
+4. The caller must be able to open the page that shows the same data.
+5. The reply is marked `source: 'records'`. It is never cached, and the client
+   replaces it with a fixed placeholder in the history it sends (ADR-028).
+6. Read only: a record answer changes nothing and submits nothing.
+7. With company AI off, no record is read. Strict local-only mode still answers,
+   because nothing leaves BEZENT.
+
+**Alternatives considered:**
+
+- _Give the data to the model and let it word the reply:_ more natural text, but
+  sends employee data outside and risks wrong numbers.
+- _Import the Leave service into `platform/ai`:_ less code, but breaks the
+  dependency direction in AGENTS.md Article 3.
+
+**Consequences:** Replies have fixed wording. If the model picks the record for
+a question about someone else, the reply still shows only the caller's own
+balance and says "your". Each further record needs its own registration.
+
+**Approval:** explicit, approved by the user on 2026-12-29 per Article 4.
+
 <a id="adr-032"></a>
 
 ### ADR-032 — Company settings are set up from questions, and a person reviews every change

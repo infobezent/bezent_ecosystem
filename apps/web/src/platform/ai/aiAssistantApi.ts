@@ -1,7 +1,8 @@
 import { appConfig } from '../../app/config/env';
 import { authorizedFetch } from '../auth';
 
-export type AiAnswerSource = 'local' | 'gemini';
+/** `records`: read from the person's own BEZENT records; must never be sent to a model (ADR-029). */
+export type AiAnswerSource = 'local' | 'gemini' | 'records';
 
 /** A navigation shortcut the server allowed for the caller's own permissions. */
 export interface AiSuggestedAction {
