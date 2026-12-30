@@ -69,6 +69,11 @@ export const COMPANION_CONFIG = {
     extreme: 0.83,
     /** Held this long, it screams however little it is stretched. */
     patience: 5_000,
+    /**
+     * Held at a full stretch it keeps struggling: every `every` ms it spends `burst` ms
+     * shaking and tugging back by up to this share of the stretch, then glares.
+     */
+    struggle: { every: 1_900, burst: 760, tugs: 2, share: 0.12 },
     /** Spring back at about 2.8 Hz, half damped: one overshoot and a small settling bounce. */
     stiffness: 306,
     damping: 17.5,

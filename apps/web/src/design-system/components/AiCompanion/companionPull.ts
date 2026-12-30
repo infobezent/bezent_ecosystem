@@ -24,6 +24,13 @@ export function stretch(distance: number, max: number): number {
   return max * (1 - Math.exp(-distance / max));
 }
 
+/** How far it tugs back towards its place, as a share of the stretch, `t` ms into struggling. */
+export function struggle(t: number): number {
+  const { every, burst, tugs, share } = CONFIG.pull.struggle;
+  const fit = t % every;
+  return fit < burst ? share * Math.sin((fit / burst) * tugs * Math.PI) ** 2 : 0;
+}
+
 /** The face at each point of the stretch; in between, poses blend. */
 function faceStops(): [number, CompanionExpression][] {
   const { moderate, strong } = CONFIG.pull;
@@ -94,6 +101,8 @@ export class ElasticPull {
   returning = false;
   done = false;
   private target: Point = { x: 0, y: 0 };
+  /** When it was first stretched all the way, and began to struggle. */
+  private struggling: number | null = null;
 
   constructor(
     readonly anchor: Point,
@@ -129,8 +138,10 @@ export class ElasticPull {
     const { position, velocity } = this;
     if (!this.returning) {
       this.held = now - this.startedAt;
-      position.x = approach(position.x, this.target.x, dt, 22);
-      position.y = approach(position.y, this.target.y, dt, 22);
+      if (this.peak >= CONFIG.pull.extreme) this.struggling ??= now;
+      const give = this.struggling === null ? 1 : 1 - struggle(now - this.struggling);
+      position.x = approach(position.x, this.target.x * give, dt, 22);
+      position.y = approach(position.y, this.target.y * give, dt, 22);
       return;
     }
     const { stiffness, damping } = CONFIG.pull;

@@ -682,6 +682,44 @@ describe('AiCompanion', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps struggling for as long as it is held at a full stretch', () => {
+    render();
+    grab();
+    drag(-900, 0);
+    advance(4_000);
+    const drawing = () => svg().querySelector('[data-part="head"]')!.getAttribute('transform');
+    const eye = () => svg().querySelector('[data-part="eye-shape-left"]')!.getAttribute('d');
+    const seen = { heads: new Set(), eyes: new Set(), places: [] as number[] };
+    for (let i = 0; i < 40; i += 1) {
+      advance(50);
+      seen.heads.add(drawing());
+      seen.eyes.add(eye());
+      seen.places.push(displacement());
+    }
+    expect(expression()).toBe('raging');
+    expect(seen.heads.size).toBeGreaterThan(15);
+    expect(seen.eyes.size).toBeGreaterThan(5);
+    expect(Math.max(...seen.places) - Math.min(...seen.places)).toBeGreaterThan(6);
+    expect(Math.max(...seen.places)).toBeLessThanOrEqual(120);
+    release();
+    advance(1_500);
+    expect(displacement()).toBe(0);
+  });
+
+  it('listens for focus on its button only, as an SVG that does becomes focusable', () => {
+    const listen = vi.spyOn(EventTarget.prototype, 'addEventListener');
+    const focusTargets = () =>
+      listen.mock.calls.flatMap(([type], i) =>
+        type === 'focus' ? [(listen.mock.contexts[i] as Element).tagName] : [],
+      );
+    act(() => root.render(<AiCompanion />));
+    expect(svg().dataset.live).toBe('true');
+    expect(focusTargets()).toEqual([]);
+    render();
+    expect(focusTargets()).toEqual(['BUTTON']);
+    listen.mockRestore();
+  });
+
   it('treats a press that barely moves as a click', () => {
     const open = vi.fn();
     render();
