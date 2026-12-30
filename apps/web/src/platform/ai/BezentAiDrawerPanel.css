@@ -615,6 +615,117 @@
   font-size: var(--font-size-sm);
 }
 
+.bezent-ai-plan__group {
+  border-top: 1px solid var(--border-divider);
+}
+
+.bezent-ai-plan__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bezent-ai-plan__summary::-webkit-details-marker {
+  display: none;
+}
+
+.bezent-ai-plan__summary:hover .bezent-ai-plan__chevron {
+  color: var(--action-blue);
+}
+
+.bezent-ai-plan__summary:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.bezent-ai-plan__summary-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bezent-ai-plan__chevron {
+  display: inline-grid;
+  color: var(--text-secondary);
+}
+
+details[open] > .bezent-ai-plan__summary .bezent-ai-plan__chevron {
+  transform: rotate(180deg);
+}
+
+.bezent-ai-plan__title {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+}
+
+.bezent-ai-plan__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
+
+.bezent-ai-plan__row,
+.bezent-ai-plan__question {
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.bezent-ai-plan__question {
+  padding-block: var(--space-2);
+  border-left: 3px solid var(--status-warning);
+}
+
+.bezent-ai-plan__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.bezent-ai-plan__value {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  overflow-wrap: anywhere;
+}
+
+.bezent-ai-plan__old {
+  color: var(--text-secondary);
+}
+
+.bezent-ai-plan__options {
+  margin: 0;
+  padding: var(--space-1) 0 var(--space-2) var(--space-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.bezent-ai-plan__sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-3);
+  border-top: 1px solid var(--border-divider);
+}
+
+.bezent-ai-plan__source {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 .bezent-ai-drawer__composer {
   display: flex;
   align-items: center;

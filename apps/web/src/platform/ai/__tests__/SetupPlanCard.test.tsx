@@ -70,11 +70,12 @@ describe('SetupPlanCard', () => {
         ],
       }),
     );
-    expect(host.textContent).toContain('3 settings found and 0 questions to decide');
-    expect(host.textContent).toContain('Nothing has been saved');
-    expect(host.textContent).toContain('Notice after confirmation: 60 days → 90 days');
-    expect(host.textContent).toContain('Manual.pdf: “The notice period is 3 months.”');
-    expect(host.textContent).toContain('Probation: 90 days (already set)');
+    expect(host.textContent).toContain('From 1 policy. Nothing has been saved');
+    expect(host.textContent).toContain('2 changes');
+    expect(host.textContent).toContain('1 already right');
+    expect(host.textContent).toContain('Notice after confirmation60 days → 90 days');
+    expect(host.textContent).toContain('ManualThe notice period is 3 months.');
+    expect(host.textContent).toContain('Already right: Probation (90 days)');
     expect(host.textContent!.split('Changes pay')).toHaveLength(2);
   });
 
@@ -108,9 +109,9 @@ describe('SetupPlanCard', () => {
       }),
     );
     expect(host.textContent).toContain('Notice after confirmation: Which one is right?');
-    expect(host.textContent).toContain('Handbook.pdf: “Notice is 30 days.”');
+    expect(host.textContent).toContain('30 days (Handbook)');
     expect(host.textContent).toContain('How many days?');
-    expect(host.textContent).toContain('need a start date');
+    expect(host.textContent).toContain('2 to decide');
   });
 
   it('says what is not in the plan and hides empty groups', () => {
@@ -133,13 +134,25 @@ describe('SetupPlanCard', () => {
     expect(host.textContent).toContain('Could not read scan.pdf');
     expect(host.textContent).not.toContain('Hiring');
     expect(host.textContent).toContain('current settings could not be loaded');
-    expect(host.textContent).toContain('Referral reward (Manual.pdf)');
+    expect(host.textContent).toContain('Referral reward (Manual)');
     expect(host.textContent).toContain('you cannot change them: Attendance policy');
+  });
+
+  it('starts with everything closed, so the whole plan fits', () => {
+    show(
+      plan({
+        groups: [group({ lines: [line] }), group({ id: 'leave', label: 'Leave', lines: [line] })],
+      }),
+    );
+    const open = (selector: string) =>
+      [...host.querySelectorAll<HTMLDetailsElement>(selector)].map((d) => d.open);
+    expect(open('.bezent-ai-plan__group')).toEqual([false, false]);
+    expect(open('.bezent-ai-plan__row')).toEqual([false, false]);
   });
 
   it('opens the settings page and closes', () => {
     show(plan({ groups: [group({ lines: [line] })] }));
-    click('Open Probation and notice settings');
+    click('Open settings');
     expect(onNavigate).toHaveBeenCalledWith('/hrms/settings?module=workforce');
     click('Close plan');
     expect(onDismiss).toHaveBeenCalledOnce();
