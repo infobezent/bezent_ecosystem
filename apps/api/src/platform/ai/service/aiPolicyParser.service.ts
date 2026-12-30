@@ -1,11 +1,5 @@
 import { inflateSync } from 'node:zlib';
-import { aiSettingsService, type AiSettingsService } from './aiSettings.service.js';
-import {
-  geminiThinkingConfig,
-  readGeminiAnswer,
-  resolveGeminiModel,
-  type GeminiGenerateContentResponse,
-} from './aiGemini.js';
+import { ValidationError } from '../../../app/errors/AppError.js';
 
 export type PolicyTargetModule = 'hiring' | 'leave' | 'attendance' | 'workforce';
 
@@ -27,18 +21,9 @@ export interface PolicyParseResult {
   module: PolicyTargetModule;
   moduleLabel: string;
   summary: string;
-  source: 'gemini' | 'local';
+  source: 'local';
   changes: PolicySettingChange[];
   modules?: PolicyModuleProposal[];
-}
-
-interface FieldSpec {
-  key: string;
-  label: string;
-  type: 'number' | 'boolean' | 'string';
-  min?: number;
-  max?: number;
-  enumValues?: readonly string[];
 }
 
 const MODULE_LABELS: Record<PolicyTargetModule, string> = {
@@ -46,175 +31,6 @@ const MODULE_LABELS: Record<PolicyTargetModule, string> = {
   leave: 'Leave Settings',
   attendance: 'Attendance Settings',
   workforce: 'Workforce Settings',
-};
-
-const MODULE_FIELDS: Record<PolicyTargetModule, readonly FieldSpec[]> = {
-  hiring: [
-    {
-      key: 'requisitionSlaDays',
-      label: 'Requisition SLA (Days)',
-      type: 'number',
-      min: 1,
-      max: 365,
-    },
-    {
-      key: 'stageInactivityDays',
-      label: 'Stage Inactivity Alert (Days)',
-      type: 'number',
-      min: 1,
-      max: 180,
-    },
-    {
-      key: 'interviewFeedbackSlaHours',
-      label: 'Interview Feedback SLA (Hours)',
-      type: 'number',
-      min: 1,
-      max: 240,
-    },
-    {
-      key: 'defaultInterviewDurationMins',
-      label: 'Default Interview Duration (Mins)',
-      type: 'number',
-      min: 15,
-      max: 240,
-    },
-    {
-      key: 'assessmentExpiryDays',
-      label: 'Assessment Expiry (Days)',
-      type: 'number',
-      min: 1,
-      max: 90,
-    },
-    {
-      key: 'assessmentPassScorePct',
-      label: 'Assessment Pass Score (%)',
-      type: 'number',
-      min: 1,
-      max: 100,
-    },
-    { key: 'offerValidityDays', label: 'Offer Validity (Days)', type: 'number', min: 1, max: 90 },
-    { key: 'offerApprovalRequired', label: 'Require Offer Approval', type: 'boolean' },
-    { key: 'offerEsignRequired', label: 'Require Candidate E-Signature', type: 'boolean' },
-    {
-      key: 'talentPoolConsentMonths',
-      label: 'DPDP Consent Retention (Months)',
-      type: 'number',
-      min: 1,
-      max: 60,
-    },
-    {
-      key: 'reapplicationCooldownDays',
-      label: 'Re-application Cooldown (Days)',
-      type: 'number',
-      min: 0,
-      max: 365,
-    },
-    { key: 'autoCloseFilledRequisition', label: 'Auto-Close Filled Requisitions', type: 'boolean' },
-    {
-      key: 'autoCreateOnboardingOnOfferAccept',
-      label: 'Auto-Create Onboarding on Offer Accept',
-      type: 'boolean',
-    },
-  ],
-  leave: [
-    {
-      key: 'maxCarryForwardDays',
-      label: 'Max Carry Forward (Days)',
-      type: 'number',
-      min: 0,
-      max: 365,
-    },
-    { key: 'allowHalfDayLeave', label: 'Allow Half-Day Leave', type: 'boolean' },
-    { key: 'allowNegativeBalance', label: 'Allow Negative Leave Balance', type: 'boolean' },
-    {
-      key: 'requireAttachmentAfterDays',
-      label: 'Medical Certificate Required After (Days)',
-      type: 'number',
-      min: 1,
-      max: 60,
-    },
-    {
-      key: 'minAdvanceNoticeDays',
-      label: 'Minimum Advance Notice (Days)',
-      type: 'number',
-      min: 0,
-      max: 90,
-    },
-  ],
-  attendance: [
-    {
-      key: 'gracePeriodMinutes',
-      label: 'Late Grace Period (Minutes)',
-      type: 'number',
-      min: 0,
-      max: 180,
-    },
-    {
-      key: 'earlyExitGraceMinutes',
-      label: 'Early Exit Grace (Minutes)',
-      type: 'number',
-      min: 0,
-      max: 180,
-    },
-    {
-      key: 'halfDayThresholdHours',
-      label: 'Half-Day Threshold (Hours)',
-      type: 'number',
-      min: 1,
-      max: 12,
-    },
-    {
-      key: 'fullDayThresholdHours',
-      label: 'Full-Day Threshold (Hours)',
-      type: 'number',
-      min: 1,
-      max: 24,
-    },
-    { key: 'autoRegularizeEnabled', label: 'Allow Attendance Regularization', type: 'boolean' },
-    {
-      key: 'regularizationWindowDays',
-      label: 'Regularization Window (Days)',
-      type: 'number',
-      min: 1,
-      max: 90,
-    },
-  ],
-  workforce: [
-    { key: 'idPrefix', label: 'Employee ID Prefix', type: 'string' },
-    { key: 'allowManualOverride', label: 'Allow Manual Employee ID Override', type: 'boolean' },
-    { key: 'preventIdReuse', label: 'Prevent Employee ID Reuse', type: 'boolean' },
-    { key: 'autoProvisionUser', label: 'Auto-Provision User Account', type: 'boolean' },
-    {
-      key: 'defaultProbationDays',
-      label: 'Probation Period (Days)',
-      type: 'number',
-      min: 1,
-      max: 365,
-    },
-    {
-      key: 'confirmationMode',
-      label: 'Confirmation Mode',
-      type: 'string',
-      enumValues: ['manager_review', 'auto_confirm'],
-    },
-    {
-      key: 'autoGenerateLetter',
-      label: 'Auto-Generate Confirmation Letter',
-      type: 'boolean',
-    },
-    {
-      key: 'confirmedNoticeDays',
-      label: 'Notice Period (Days)',
-      type: 'number',
-      min: 0,
-      max: 365,
-    },
-    {
-      key: 'allowNoticeBuyout',
-      label: 'Allow Notice Buyout (Salary in Lieu)',
-      type: 'boolean',
-    },
-  ],
 };
 
 function detectModule(text: string, hint?: string): PolicyTargetModule {
@@ -277,30 +93,7 @@ function detectModule(text: string, hint?: string): PolicyTargetModule {
   );
 }
 
-function coerceFieldValue(spec: FieldSpec, raw: unknown): string | number | boolean | null {
-  if (spec.type === 'boolean') {
-    if (typeof raw === 'boolean') return raw;
-    if (raw === 'true') return true;
-    if (raw === 'false') return false;
-    return null;
-  }
-  if (spec.type === 'number') {
-    const n = typeof raw === 'number' ? raw : Number(raw);
-    if (!Number.isFinite(n)) return null;
-    const rounded = Math.round(n);
-    if (spec.min !== undefined && rounded < spec.min) return spec.min;
-    if (spec.max !== undefined && rounded > spec.max) return spec.max;
-    return rounded;
-  }
-  if (typeof raw === 'string' && raw.trim()) {
-    const trimmed = raw.trim().slice(0, 32);
-    if (spec.enumValues && !spec.enumValues.includes(trimmed)) return null;
-    return trimmed;
-  }
-  return null;
-}
-
-function localFallbackParse(module: PolicyTargetModule, text: string): PolicySettingChange[] {
+function readSettings(module: PolicyTargetModule, text: string): PolicySettingChange[] {
   const changes: PolicySettingChange[] = [];
   const lower = text.toLowerCase();
 
@@ -582,174 +375,32 @@ function extractTextFromPdfBase64(base64: string): string {
   return chunks.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Reads candidate settings from a company policy. The document is read on this
+ * server only and is never sent to an external model (ADR-032).
+ */
 export class AiPolicyParserService {
-  constructor(private readonly settings: AiSettingsService = aiSettingsService) {}
-
-  async parsePolicy(
-    tenantId: string,
-    companyId: string,
-    input: { policyText: string; fileBase64?: string; fileName?: string; targetModule?: string },
-  ): Promise<PolicyParseResult> {
-    let resolvedText = input.policyText;
-    if (input.fileBase64) {
-      const pdfText = extractTextFromPdfBase64(input.fileBase64);
-      if (pdfText) {
-        resolvedText = pdfText;
-      }
+  parsePolicy(input: {
+    policyText: string;
+    fileBase64?: string;
+    targetModule?: string;
+  }): PolicyParseResult {
+    const text = input.fileBase64 ? extractTextFromPdfBase64(input.fileBase64) : input.policyText;
+    if (!text) {
+      throw new ValidationError('Validation failed', {
+        policyText: 'No text could be read from this PDF. It may be a scan. Try a text file.',
+      });
     }
-    const module = detectModule(resolvedText, input.targetModule);
-    const fields = MODULE_FIELDS[module];
-    const cfg = await this.settings.resolveRuntimeConfig(tenantId, companyId);
+    const module = detectModule(text, input.targetModule);
 
-    if (cfg && cfg.enabled && cfg.apiKey && !cfg.strictLocalOnly) {
-      try {
-        const model = resolveGeminiModel(cfg.model);
-        const thinking = geminiThinkingConfig(model);
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-        const allFieldCatalog = input.targetModule ? { [module]: fields } : MODULE_FIELDS;
-        const prompt = [
-          'Extract ALL applicable HR policy configuration values into strict JSON from the provided policy document.',
-          input.targetModule
-            ? `Target module: "${module}" (${MODULE_LABELS[module]}).`
-            : 'Extract settings for EVERY module from ["hiring", "leave", "attendance", "workforce"] that has clear rules/numbers in the document.',
-          'Allowed fields per module:',
-          JSON.stringify(allFieldCatalog),
-          'Return ONLY valid JSON: { "summary": string, "modules": [{ "module": "hiring"|"leave"|"attendance"|"workforce", "summary": string, "changes": [{ "key": string, "value": string|number|boolean, "reason": string }] }] }.',
-          'Only include modules with at least 1 explicitly supported setting. Do not invent values.',
-          ...(input.fileBase64
-            ? [`Policy file: ${input.fileName ?? 'policy.pdf'}`]
-            : [`Policy (${input.fileName ?? 'uploaded text'}):`, resolvedText.slice(0, 20000)]),
-        ].join('\n');
-
-        const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
-          [{ text: prompt }];
-        if (input.fileBase64) {
-          parts.push({
-            inlineData: {
-              mimeType: 'application/pdf',
-              data: input.fileBase64,
-            },
-          });
-        }
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 15_000);
-        let res: Response;
-        try {
-          res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts }],
-              generationConfig: {
-                temperature: 0.1,
-                maxOutputTokens: 2048,
-                responseMimeType: 'application/json',
-                ...(thinking ? { thinkingConfig: thinking } : {}),
-              },
-            }),
-          });
-        } finally {
-          clearTimeout(timeoutId);
-        }
-
-        if (res.ok) {
-          const data = (await res.json()) as GeminiGenerateContentResponse;
-          const { text } = readGeminiAnswer(data);
-          if (text) {
-            const parsed = JSON.parse(text) as {
-              module?: string;
-              summary?: string;
-              changes?: Array<{ key?: string; value?: unknown; reason?: string }>;
-              modules?: Array<{
-                module?: string;
-                summary?: string;
-                changes?: Array<{ key?: string; value?: unknown; reason?: string }>;
-              }>;
-            };
-
-            const rawModules =
-              Array.isArray(parsed.modules) && parsed.modules.length > 0
-                ? parsed.modules
-                : [
-                    {
-                      module: parsed.module,
-                      summary: parsed.summary,
-                      changes: parsed.changes,
-                    },
-                  ];
-
-            const validModules: PolicyModuleProposal[] = [];
-            for (const rawMod of rawModules) {
-              const modId = rawMod.module;
-              const targetMod: PolicyTargetModule =
-                modId === 'hiring' ||
-                modId === 'leave' ||
-                modId === 'attendance' ||
-                modId === 'workforce'
-                  ? modId
-                  : module;
-              const fieldMap = new Map(MODULE_FIELDS[targetMod].map((f) => [f.key, f]));
-              const validChanges: PolicySettingChange[] = [];
-              for (const c of rawMod.changes ?? []) {
-                if (!c.key) continue;
-                const spec = fieldMap.get(c.key);
-                if (!spec) continue;
-                const coerced = coerceFieldValue(spec, c.value);
-                if (coerced === null) continue;
-                validChanges.push({
-                  key: spec.key,
-                  label: spec.label,
-                  value: coerced,
-                  reason:
-                    typeof c.reason === 'string' && c.reason.trim()
-                      ? c.reason.trim()
-                      : 'Extracted from policy',
-                });
-              }
-              if (validChanges.length > 0) {
-                validModules.push({
-                  module: targetMod,
-                  moduleLabel: MODULE_LABELS[targetMod],
-                  summary:
-                    typeof rawMod.summary === 'string' && rawMod.summary.trim()
-                      ? rawMod.summary.trim()
-                      : `Extracted ${validChanges.length} setting(s) for ${MODULE_LABELS[targetMod]}.`,
-                  changes: validChanges,
-                });
-              }
-            }
-
-            if (validModules.length > 0) {
-              const primary = validModules[0]!;
-              return {
-                module: primary.module,
-                moduleLabel: primary.moduleLabel,
-                summary:
-                  typeof parsed.summary === 'string' && parsed.summary.trim()
-                    ? parsed.summary.trim()
-                    : `Extracted settings across ${validModules.length} module(s).`,
-                source: 'gemini',
-                changes: primary.changes,
-                modules: validModules,
-              };
-            }
-          }
-        }
-      } catch {
-        // Fall through to local deterministic extraction
-      }
-    }
-
-    const fallbackModules: PolicyModuleProposal[] = [];
+    const modules: PolicyModuleProposal[] = [];
     const modsToCheck: readonly PolicyTargetModule[] = input.targetModule
       ? [module]
       : ['attendance', 'workforce', 'leave', 'hiring'];
     for (const candidateMod of modsToCheck) {
-      const candidateChanges = localFallbackParse(candidateMod, resolvedText);
+      const candidateChanges = readSettings(candidateMod, text);
       if (candidateChanges.length > 0) {
-        fallbackModules.push({
+        modules.push({
           module: candidateMod,
           moduleLabel: MODULE_LABELS[candidateMod],
           summary: `Extracted ${candidateChanges.length} setting(s) for ${MODULE_LABELS[candidateMod]}.`,
@@ -757,17 +408,17 @@ export class AiPolicyParserService {
         });
       }
     }
-    const primaryFallback = fallbackModules[0];
+    const primary = modules[0];
     return {
-      module: primaryFallback?.module ?? module,
-      moduleLabel: primaryFallback?.moduleLabel ?? MODULE_LABELS[module],
+      module: primary?.module ?? module,
+      moduleLabel: primary?.moduleLabel ?? MODULE_LABELS[module],
       summary:
-        fallbackModules.length > 0
-          ? `Extracted settings across ${fallbackModules.length} module(s).`
+        modules.length > 0
+          ? `Extracted settings across ${modules.length} module(s).`
           : `No matching numeric/rule settings found. Try including specific days, hours, or percentages.`,
       source: 'local',
-      changes: primaryFallback?.changes ?? [],
-      modules: fallbackModules,
+      changes: primary?.changes ?? [],
+      modules,
     };
   }
 }

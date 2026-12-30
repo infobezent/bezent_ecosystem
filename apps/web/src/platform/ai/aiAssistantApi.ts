@@ -73,7 +73,7 @@ export interface PolicyParseResult {
   module: PolicyTargetModule;
   moduleLabel: string;
   summary: string;
-  source: AiAnswerSource;
+  source: 'local';
   changes: PolicySettingChange[];
   modules?: PolicyModuleProposal[];
 }
@@ -81,7 +81,6 @@ export interface PolicyParseResult {
 export async function parseAiPolicy(payload: {
   policyText?: string;
   fileBase64?: string;
-  fileName?: string;
   targetModule?: PolicyTargetModule | 'auto';
 }): Promise<PolicyParseResult> {
   const res = await authorizedFetch(`${appConfig.apiBaseUrl}/platform/ai/parse-policy`, {

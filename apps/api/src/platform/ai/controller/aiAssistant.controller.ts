@@ -32,11 +32,10 @@ export class AiAssistantController {
   };
 
   /** POST /platform/ai/parse-policy — extracts candidate settings from an uploaded policy. */
-  parsePolicy = async (req: Request, res: Response, next: NextFunction) => {
+  parsePolicy = (req: Request, res: Response, next: NextFunction) => {
     try {
       const input = parsePolicyParseRequest(req.body);
-      const ctx = req.companyContext!;
-      const data = await this.policyParser.parsePolicy(ctx.tenantId, ctx.companyId, input);
+      const data = this.policyParser.parsePolicy(input);
       res.status(200).json({ data });
     } catch (err) {
       next(err);
