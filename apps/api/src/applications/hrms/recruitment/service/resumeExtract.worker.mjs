@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { createRequire } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
 import { inflateRawSync } from 'node:zlib';
 
@@ -105,7 +106,38 @@ function extractDocxText(buffer, maxLength) {
   return textParts.join(' ').replace(/\s+/g, ' ').trim().slice(0, maxLength);
 }
 
+/**
+ * Stops pdfjs-dist from loading its optional native dependency @napi-rs/canvas (Skia).
+ *
+ * pdfjs requires it on import, only to polyfill the drawing globals below. Text extraction
+ * never draws. When this worker exits, Node unloads the native library again, and on Windows
+ * that intermittently kills the whole API process with an access violation (0xC0000005):
+ * resourceLimits, 'error' handlers and try/catch cannot contain a native crash.
+ *
+ * Must run before pdfjs is imported. require.cache is per thread, so only this worker is affected.
+ */
+function blockNativeCanvas() {
+  const pdfjsRequire = createRequire(import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs'));
+  let canvasPath;
+  try {
+    canvasPath = pdfjsRequire.resolve('@napi-rs/canvas');
+  } catch {
+    return; // Optional dependency not installed: nothing to block.
+  }
+  pdfjsRequire.cache[canvasPath] = {
+    id: canvasPath,
+    filename: canvasPath,
+    loaded: true,
+    exports: {
+      DOMMatrix: class DOMMatrix {},
+      ImageData: class ImageData {},
+      Path2D: class Path2D {},
+    },
+  };
+}
+
 async function extractPdfText(data, maxPages, maxLength) {
+  blockNativeCanvas();
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(data),
